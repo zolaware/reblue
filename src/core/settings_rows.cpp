@@ -22,6 +22,7 @@
 #include "audio/audio.h"
 #include "engine/engine.h"
 #include "gpu/gpu.h"
+#include "platform/platform.h"
 #include "ui/ui.h"
 
 namespace bd {
@@ -44,14 +45,15 @@ bool RubyHidden() { return i18n::CurrentLocale() != engine::kLocaleJP; }
 bool VoiceLanguageHidden() { return engine::Language().VoiceCount() < 2; }
 
 double DisplayModeNum() {
-  if (CvarGet("ui.fullscreen") != "true")
+  rex::ui::IUISystem *ui = platform::UI();
+  if (!ui || !ui->GetSettings().fullscreen.Get())
     return 0.0;
-  return CvarGet("ui.fullscreen_exclusive") == "true" ? 2.0 : 1.0;
+  return ui->GetSettings().fullscreen_exclusive.Get() ? 2.0 : 1.0;
 }
 
 double RenderResolutionNum() {
   i32 w = 0, h = 0;
-  return bd::CvarResolution(w, h)
+  return gpu::Output::ConfiguredResolution(w, h)
              ? static_cast<double>(w)
              : 0.0;
 }
@@ -518,8 +520,8 @@ constexpr SettingRow kDisplaySettings[] = {
      .group = "menu.header.window",
      .binding = {.get =
                      [] {
-                       return std::strtod(
-                           CvarGet("ui.cursor_timeout").c_str(), nullptr);
+                       rex::ui::IUISystem *ui = platform::UI();
+                       return ui ? ui->GetSettings().cursor_timeout.Get() : 0.0;
                      },
                  .set =
                      [](double v) {

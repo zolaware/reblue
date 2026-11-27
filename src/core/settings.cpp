@@ -9,19 +9,15 @@
 #include "core/build_info.h"
 
 #include <algorithm>
-#include <charconv>
-#include <system_error>
 
 #include <filesystem>
 #include <functional>
 #include <memory>
 #include <vector>
 
+#include <rex/path_settings.h>
 #include <rex/settings_registry.h>
 #include <rex/title.h>
-#include <rex/ui/ui_system.h>
-
-#include "platform/host_ui.h"
 
 namespace bd {
 namespace {
@@ -64,20 +60,6 @@ bool CvarIsSet(std::string_view name) {
   return setting && setting->GetLayer() > rex::SettingLayer::kTitle;
 }
 
-f64 CvarDouble(std::string_view name, f64 fallback) {
-  const std::string text = CvarGet(name);
-  f64 out = fallback;
-  auto r = std::from_chars(text.data(), text.data() + text.size(), out);
-  return r.ec == std::errc() ? out : fallback;
-}
-
-i32 CvarInt(std::string_view name, i32 fallback) {
-  const std::string text = CvarGet(name);
-  i32 out = fallback;
-  auto r = std::from_chars(text.data(), text.data() + text.size(), out);
-  return r.ec == std::errc() ? out : fallback;
-}
-
 void CvarUnwatchAll() {
   for (SettingWatches *handles : g_watch_lists)
     handles->clear();
@@ -115,24 +97,11 @@ void CvarWatch(SettingWatches &handles, std::string_view name,
 }
 
 std::filesystem::path CacheRoot() {
-  return std::filesystem::path(CvarGet("app.cache_root"));
+  return REX_PATHS().cache_root.Get();
 }
 
 bool CvarReset(std::string_view name) {
   return rex::GetSettingsRegistry().Reset(name).has_value();
-}
-
-bool CvarResolution(i32 &w, i32 &h) {
-  rex::ui::IUISystem *ui = platform::UI();
-  const bool configured = !CvarGet("ui.resolution").empty() ||
-                          CvarIsSet("ui.video_mode_width") ||
-                          CvarIsSet("ui.video_mode_height");
-  if (!ui || !configured)
-    return false;
-  const rex::VideoMode mode = ui->GetVideoMode();
-  w = static_cast<i32>(mode.width);
-  h = static_cast<i32>(mode.height);
-  return w > 0 && h > 0;
 }
 
 rex::Result<void> SaveConfig(const std::filesystem::path &file) {

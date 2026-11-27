@@ -27,6 +27,7 @@
 #include "core/cvar_table.h"
 #include "core/logging.h"
 #include "gpu/gpu.h"
+#include "platform/platform.h"
 
 namespace bd {
 namespace {
@@ -48,10 +49,17 @@ bool ConfigWasLoaded() {
 }
 
 void SplitWindowSizeFromResolution() {
-  if (CvarIsSet("ui.resolution") || !CvarIsSet("ui.window_width"))
+  rex::ui::IUISystem *ui = platform::UI();
+  if (!ui)
     return;
-  const i32 w = CvarInt("ui.window_width", 0);
-  const i32 h = CvarInt("ui.window_height", 0);
+  rex::ui::UISettings &settings = ui->GetSettings();
+  const auto setByPlayer = [](const rex::SettingBase &setting) {
+    return setting.GetLayer() > rex::SettingLayer::kTitle;
+  };
+  if (setByPlayer(settings.resolution) || !setByPlayer(settings.window_width))
+    return;
+  const i32 w = settings.window_width.Get();
+  const i32 h = settings.window_height.Get();
   if (w <= 0 || h <= 0)
     return;
   CvarSet("ui.resolution", std::to_string(w) + "x" + std::to_string(h));

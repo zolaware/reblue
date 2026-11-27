@@ -19,6 +19,7 @@
 #include "core/logging.h"
 #include "gpu/device.h"
 #include "gpu/settings.h"
+#include "platform/platform.h"
 
 namespace bd::gpu {
 
@@ -27,10 +28,10 @@ namespace {
 std::atomic<u64> g_render_size{0};
 std::atomic<u32> g_generation{0};
 
-bool ConfiguredResolution(u32 &w, u32 &h) {
+bool ClampedConfiguredResolution(u32 &w, u32 &h) {
   i32 cfg_w = 0;
   i32 cfg_h = 0;
-  if (!bd::CvarResolution(cfg_w, cfg_h))
+  if (!Output::ConfiguredResolution(cfg_w, cfg_h))
     return false;
   w = std::clamp<u32>(static_cast<u32>(cfg_w), 320u, 16384u);
   h = std::clamp<u32>(static_cast<u32>(cfg_h), 240u, 16384u);
@@ -47,12 +48,31 @@ u64 FitInside(u32 sw, u32 sh) {
   return (fit_w && fit_h) ? ((u64(fit_w) << 32) | fit_h) : 0;
 }
 
+bool SetByPlayer(const rex::SettingBase &setting) {
+  return setting.GetLayer() > rex::SettingLayer::kTitle;
+}
+
 } // namespace
+
+bool Output::ConfiguredResolution(i32 &w, i32 &h) {
+  rex::ui::IUISystem *ui = platform::UI();
+  if (!ui)
+    return false;
+  rex::ui::UISettings &settings = ui->GetSettings();
+  if (settings.resolution.Get().empty() &&
+      !SetByPlayer(settings.video_mode_width) &&
+      !SetByPlayer(settings.video_mode_height))
+    return false;
+  const rex::VideoMode mode = ui->GetVideoMode();
+  w = static_cast<i32>(mode.width);
+  h = static_cast<i32>(mode.height);
+  return w > 0 && h > 0;
+}
 
 void Output::Init(u32 window_w, u32 window_h) {
   u32 sw = 0;
   u32 sh = 0;
-  if (!ConfiguredResolution(sw, sh)) {
+  if (!ClampedConfiguredResolution(sw, sh)) {
     sw = window_w;
     sh = window_h;
   }
@@ -66,7 +86,7 @@ bool Output::Recompute() {
 
   u32 sw = 0;
   u32 sh = 0;
-  if (!ConfiguredResolution(sw, sh)) {
+  if (!ClampedConfiguredResolution(sw, sh)) {
     sw = Video::OutputWidth();
     sh = Video::OutputHeight();
   }

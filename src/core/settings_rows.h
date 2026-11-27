@@ -36,9 +36,7 @@ struct SettingOption {
 
 // A row reads and writes through one binding. A reblue-owned value binds to a
 // Settings accessor pair, because the module that owns it owns what the setting
-// means. An SDK-owned value binds to a cvar name, because rexglue owns it and
-// reblue cannot put a facade on it from here. As rexglue grows its own facades,
-// rows move from the second form to the first.
+// means. An SDK-owned value binds to a cvar name, because rexglue owns it.
 //
 // A row reads through get, or through cvar when it has no get. It writes
 // through exactly one of four forms, which WriteValue resolves in this order:

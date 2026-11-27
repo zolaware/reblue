@@ -9,6 +9,7 @@
 
 #include "core/cvar_table.h"
 #include "engine/config.h"
+#include "platform/platform.h"
 
 namespace bd::engine {
 namespace {
@@ -22,7 +23,8 @@ HudMode GetHudMode() {
 }
 
 i32 GetFPSLimit() {
-  return static_cast<i32>(bd::CvarDouble("gpu.frame_limit", 0.0));
+  rex::gpu::IGraphicsSystem *graphics = platform::Graphics();
+  return graphics ? static_cast<i32>(graphics->GetSettings().frame_limit.Get()) : 0;
 }
 
 bool SetFPSLimit(i32 limit) {
@@ -30,8 +32,7 @@ bool SetFPSLimit(i32 limit) {
 }
 
 bool IsVibrationEnabled() {
-  const std::string value = bd::CvarGet("hid.vibration");
-  return !(value == "false" || value == "0");
+  return platform::HID().GetSettings().vibration.Get();
 }
 
 bool SetVibration(bool on) {

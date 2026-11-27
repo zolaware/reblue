@@ -94,7 +94,7 @@ constexpr f32 kRadiansPerCount = 0.0004f;
 constexpr auto kStaleLook = std::chrono::milliseconds(250);
 
 f32 RadiansPerCount() {
-  const f64 sensitivity = bd::CvarDouble("hid.mnk_sensitivity", 1.0);
+  const f64 sensitivity = platform::HID().GetSettings().mnk_sensitivity.Get();
   return sensitivity > 0.0 ? kRadiansPerCount * static_cast<f32>(sensitivity)
                            : kRadiansPerCount;
 }

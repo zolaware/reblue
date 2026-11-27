@@ -12,6 +12,7 @@
 #include "core/logging.h"
 #include "gpu/output.h"
 #include "gpu/pipeline/pso_predictor.h"
+#include "platform/platform.h"
 
 namespace bd::gpu {
 namespace {
@@ -22,7 +23,10 @@ constexpr f64 kShadowDistanceEpsilon = 0.01;
 
 } // namespace
 
-bool IsVsyncEnabled() { return bd::CvarGet("gpu.vsync") != "false"; }
+bool IsVsyncEnabled() {
+  rex::gpu::IGraphicsSystem *graphics = platform::Graphics();
+  return !graphics || graphics->GetSettings().vsync.Get();
+}
 
 bool SetVsync(bool on) { return bd::CvarSet("gpu.vsync", on ? "true" : "false"); }
 
@@ -93,8 +97,11 @@ void WatchSettings() {
     if (now != 0)
       ReemitPredictions();
   }));
-  bd::CvarWatch(g_callbacks, "ui.resolution",
-                [](std::string_view, std::string_view) { Output::Recompute(); });
+  if (rex::ui::IUISystem *ui = platform::UI())
+    g_callbacks.push_back(
+        ui->GetSettings().resolution.OnChange([](const std::string &) { Output::Recompute(); }));
 }
+
+void UnwatchSettings() { g_callbacks.clear(); }
 
 } // namespace bd::gpu

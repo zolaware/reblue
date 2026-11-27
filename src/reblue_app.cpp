@@ -17,11 +17,9 @@
 #include <string_view>
 #include <vector>
 
-#include <cstdlib>
-
 #include <imgui.h>
-#include <toml++/toml.hpp>
 
+#include <rex/path_settings.h>
 #include <rex/platform/perf.h>
 #include <rex/app/app.h>
 #include <rex/title.h>
@@ -33,6 +31,8 @@
 #include <rex/platform/file.h>
 #include <rex/platform/process.h>
 #include <rex/input_keys.h>
+#include <rex/kernel/kernel_settings.h>
+#include <rex/kernel/title_paths.h>
 #include <rex/kernel/title_runtime.h>
 #include <rex/ui/ui_system.h>
 #include <rex/version.h>
@@ -79,35 +79,6 @@ std::filesystem::path ResolveCacheRoot() {
   std::error_code ec;
   std::filesystem::create_directories(root, ec);
   return root;
-}
-
-bool ParseFlag(std::string_view text) {
-  return text.empty() || text == "true" || text == "1" || text == "yes" ||
-         text == "on";
-}
-
-// Devmode before any setting is read: the command line wins, then the
-// environment, then the profile config file. Devmode decides whether the game
-// mount is writable, and that is a title setting fixed at launch.
-bool DevmodeRequested(const rex::CLIArgList *args,
-                      const std::filesystem::path &config_file) {
-  if (args) {
-    if (args->Has("bd.devmode"))
-      return ParseFlag(args->Get("bd.devmode").value_or(""));
-    if (args->Has("no-bd.devmode"))
-      return false;
-  }
-  if (const char *env = std::getenv("REX_BD_DEVMODE"))
-    return ParseFlag(env);
-  std::error_code ec;
-  if (config_file.empty() || !std::filesystem::exists(config_file, ec))
-    return false;
-  try {
-    const toml::table parsed = toml::parse_file(config_file.string());
-    return parsed["bd"]["devmode"].value_or(false);
-  } catch (const toml::parse_error &) {
-    return false;
-  }
 }
 
 struct EarlyInstallInfo {
@@ -205,11 +176,14 @@ rex::Result<void> ReblueApp::OnInit() {
   const u32 language = ResolveUserLanguage(bd::cvars::Get().language.Get(),
                                            language_autodetected_,
                                            unknown_language_code_);
-  if (auto set = rex::GetSettingsRegistry().SetText(rex::SettingLayer::kTitle,
-                                            "kernel.user_language",
-                                            std::to_string(language));
+  if (auto set = GetTitleRuntime().GetKernelSettings().user_language.Set(language);
       !set)
     REXBD_WARN("{}", set.error().message);
+
+  if (bd::cvars::Get().devmode.Get()) {
+    if (auto set = GetTitleRuntime().GetTitlePaths().game_writable.Set(true); !set)
+      REXBD_WARN("{}", set.error().message);
+  }
 
   // The SDK settings and achievements overlays are developer tools here.
   if (!bd::cvars::Get().devmode.Get()) {
@@ -258,11 +232,15 @@ rex::Result<void> ReblueApp::OnConfigure(rex::SettingsRegistry &settings) {
   // The F3 slot is reblue's own frame time overlay.
   title("ui.bind.debug", "");
   title("log.folder_budget", std::to_string(kLogDirBudget));
-  title("kernel.debug_text_encoding", "shift_jis");
+  if (auto set = GetTitleRuntime().GetKernelSettings().debug_text_encoding.Set("shift_jis");
+      !set)
+    REXBD_WARN("default kernel.debug_text_encoding not applied: {}", set.error().message);
 
-  // The audio output guard and the pacing queue sit where the stock values left
-  // an audible gap or overrun.
+  // The stock values left an audible gap, a runaway stream or sound from a
+  // background window.
   title("apu.lfe", "0");
+  title("apu.peak_limit", "8");
+  title("apu.mute_unfocused", "true");
   title("apu.max_queued_frames", "16");
 
   settings.AddAlias("bd.audio_gain", "apu.gain");
@@ -270,6 +248,7 @@ rex::Result<void> ReblueApp::OnConfigure(rex::SettingsRegistry &settings) {
   settings.AddAlias("bd.audio_surround", "apu.surround");
   settings.AddAlias("bd.audio_lfe", "apu.lfe");
   settings.AddAlias("bd.audio_qframes", "apu.max_queued_frames");
+  settings.AddAlias("bd.audio_limit", "apu.peak_limit");
   settings.AddAlias("bd.vibration", "hid.vibration");
   settings.AddAlias("bd.vsync", "gpu.vsync");
   settings.AddAlias("bd.fps_limit", "gpu.frame_limit");
@@ -346,11 +325,11 @@ rex::Result<void> ReblueApp::OnConfigure(rex::SettingsRegistry &settings) {
   title("app.user_root", profile_root_.string());
   title("app.config_file", profile_cfg.string());
   title("app.cache_root", ResolveCacheRoot().string());
-  if (!install->game_root.empty())
-    title("title.game_root", install->game_root.string());
+  if (!install->game_root.empty()) {
+    if (auto set = GetTitleRuntime().GetTitlePaths().game_root.Set(install->game_root); !set)
+      REXBD_WARN("default title.game_root not applied: {}", set.error().message);
+  }
   bd::SettingsMigration::RewriteFile(profile_cfg);
-  if (DevmodeRequested(args_, profile_cfg))
-    title("title.game_writable", "true");
   bd::platform::SetProfileContext(active_profile_, profile_cfg);
 
 #if defined(_WIN32)
@@ -440,7 +419,8 @@ bool ReblueApp::PrepareSetup() {
   const bool user_supplied_path = args_ && args_->Has("game_data_root");
 
   if (user_supplied_path) {
-    const std::filesystem::path game_root(bd::CvarGet("title.game_root"));
+    const std::filesystem::path game_root =
+        GetTitleRuntime().GetTitlePaths().game_root.Get();
     if (!std::filesystem::exists(game_root / "default.xex")) {
       bd::platform::ShowFatal(
           "reblue - invalid game directory",
@@ -651,7 +631,9 @@ void ReblueApp::FinishInstaller(bool completed,
         bd::SetSelectedOption(pick.page, row, pick.option);
     }
     if (choices.update_check.has_value())
-      bd::cvars::Get().update_check.Set(*choices.update_check).has_value();
+      (void)bd::cvars::Get().update_check.SetText(
+          rex::SettingLayer::kRuntime,
+          *choices.update_check ? "true" : "false");
     if (auto written = bd::SaveConfig(profile_cfg); !written)
       REXBD_WARN("config save failed: {}", written.error().message);
   }
@@ -688,7 +670,7 @@ rex::Result<void> ReblueApp::OnTitleLaunch(rex::kernel::TitleRuntime &title) {
   title.GetDebugOutput().SetCategory(rex::log::engine);
 
   {
-    const u32 lang = static_cast<u32>(bd::CvarInt("kernel.user_language", 1));
+    const u32 lang = title.GetKernelSettings().user_language.Get();
     if (!unknown_language_code_.empty())
       REXBD_WARN("Unknown bd.language '{}', using English. Valid: auto, us, jp, "
               "de, fr, es, it, kr, tw, cn, po",
@@ -698,11 +680,11 @@ rex::Result<void> ReblueApp::OnTitleLaunch(rex::kernel::TitleRuntime &title) {
             language_autodetected_ ? "auto-detected" : "config override");
   }
 
-  const std::filesystem::path profile_root(bd::CvarGet("app.user_root"));
+  const std::filesystem::path profile_root(REX_PATHS().user_root.Get());
   REXBD_INFO("profile active '{}' (user data: {})", active_profile_,
           profile_root.string());
 
-  bd::vfs::VFS::Get().Init(std::filesystem::path(bd::CvarGet("title.game_root")),
+  bd::vfs::VFS::Get().Init(title.GetTitlePaths().game_root.Get(),
                            bd::CacheRoot());
   bd::vfs::VFS::Get().SetProfile(profile_root);
 
@@ -903,6 +885,7 @@ void ReblueApp::OnShutdown() {
   bd::platform::Updates::Get().Shutdown();
   bd::platform::ContentSync::Get().Shutdown();
   bd::CvarUnwatchAll();
+  bd::gpu::UnwatchSettings();
   bd::audio::Playback::Get().Bind(nullptr);
   bd::platform::SetTitle(nullptr);
   bd::mem::Bind(nullptr);

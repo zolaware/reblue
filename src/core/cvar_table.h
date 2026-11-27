@@ -35,9 +35,6 @@ std::string CvarGet(std::string_view name);
 // True when the player or the command line gave the value, not a title default.
 bool CvarIsSet(std::string_view name);
 
-f64 CvarDouble(std::string_view name, f64 fallback);
-i32 CvarInt(std::string_view name, i32 fallback);
-
 // Calls fn(name, new value as text) after every change of the named setting.
 void CvarWatch(SettingWatches &handles, std::string_view name,
                std::function<void(std::string_view, std::string_view)> fn);
@@ -49,10 +46,6 @@ bool CvarReset(std::string_view name);
 
 // app.cache_root, empty when the OS cache folder applies.
 std::filesystem::path CacheRoot();
-
-// The render resolution the player picked: ui.resolution when it names a size,
-// else the video mode size when the player set one.
-bool CvarResolution(i32 &w, i32 &h);
 
 rex::Result<void> SaveConfig(const std::filesystem::path &file);
 
@@ -222,9 +215,6 @@ public:
               rex::Range{0, 2});
   REX_SETTING(bool, audio_log, false,
               "Log cue playback and voice pitch changes.");
-  REX_SETTING(f64, audio_limit, 8.0,
-              "Peak level at which the output guard silences a stream that stays above it, 0 is off.",
-              rex::Range{0.0, 8.0});
 
   REX_SETTING(bool, mod_log, false,
               "Log title file accesses to logs/file_access_summary.csv and "

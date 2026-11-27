@@ -31,6 +31,10 @@ public:
   static void Init(u32 window_w, u32 window_h);
 
   static bool Recompute();
+
+  // The render resolution the player picked: ui.resolution when it names a
+  // size, else the video mode size when the player set one.
+  static bool ConfiguredResolution(i32 &w, i32 &h);
   static u32 Generation();
 
   static bool RenderSize(u32 &w, u32 &h);

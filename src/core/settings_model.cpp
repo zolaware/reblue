@@ -114,7 +114,10 @@ const PageSlots &Slots(SettingsPage page) {
 
 const SettingRow &At(SettingsPage page, int index) { return *Find(page, index); }
 
-bool Windowed() { return CvarGet("ui.fullscreen") != "true"; }
+bool Windowed() {
+  rex::ui::IUISystem *ui = platform::UI();
+  return !ui || !ui->GetSettings().fullscreen.Get();
+}
 
 // Menu spelling of one bind token. The cvar stores rex's canonical key names
 // (rex::ParseVirtualKey), which read as words rather than as the key legend
