@@ -510,7 +510,7 @@ void DirectoryRow(const char *heading, const char *sublabel,
     ImGui::PushFont(g_path_font);
   ImGui::Indent(12.0f);
   if (path.empty()) {
-    ImGui::TextDisabled("not selected");
+    ImGui::TextDisabled("%s", i18n::Text("installer.status.not_selected").c_str());
   } else {
     ImGui::TextWrapped("%s", path.string().c_str());
   }

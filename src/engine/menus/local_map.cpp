@@ -446,12 +446,12 @@ void AreaMap::SyncPrompts(bool available) {
       prompts_.SetText(kPromptLegendLabel[row], legend_[row].label);
   }
 
-  if (!active_)
-    return;
-
   prompts_.SetText(kPromptOpenLabel, i18n::Text("map.area"));
   prompts_.SetText(kPromptBackLabel, i18n::Text("map.world"));
   prompts_.SetText(kPromptZoomLabel, i18n::Text("map.zoom"));
+
+  if (!active_)
+    return;
 
   prompts_.SetText(kPromptTitleLabel, title_);
   prompts_.SetText(kPromptCountLabel, counts_);

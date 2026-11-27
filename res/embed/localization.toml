@@ -1491,6 +1491,7 @@ select_dlc.es = "Seleccionar paquete DLC de Blue Dragon"
 select_dlc.fr = "Sélectionnez un DLC Blue Dragon"
 select_dlc.it = "Seleziona pacchetto DLC di Blue Dragon"
 select_dlc.po = "Selecionar pacotes de DLC de Blue Dragon"
+select_mod.us = "Select a Mod Zip or mod.toml"
 
 [installer.filter]
 iso.us = "ISO Disc Images"
@@ -1511,6 +1512,7 @@ dlc.es = "Paquete DLC de Xbox 360"
 dlc.fr = "DLC Xbox 360"
 dlc.it = "Pacchetto DLC Xbox 360"
 dlc.po = "Pacote de DLC do Xbox 360"
+mod.us = "Mod files (*.zip, mod.toml)"
 
 [installer.dlc]
 add_file.us = "Add DLC file..."
@@ -1710,3 +1712,8 @@ decline.es = "Ahora no"
 decline.fr = "Plus tard"
 decline.it = "Più tardi"
 decline.po = "Agora Não"
+
+[error.file_load]
+title.us = "File Load Error"
+body.us = "Failed to load a required game file.\n\nYour installation may be incomplete or the data may be corrupt."
+body_file.us = "Failed to load a required game file.\n  {}\n\nYour installation may be incomplete or the data may be corrupt."

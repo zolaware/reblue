@@ -22,6 +22,7 @@
 #include <rex/kernel/title_runtime.h>
 #include <rex/types.h>
 
+#include "core/i18n.h"
 #include "core/logging.h"
 #include "core/memory_helpers.h"
 #include <rex/app/app.h>
@@ -241,15 +242,11 @@ void bdFileErrorHandler_hook() {
   REXBD_ERROR("disc file-load fatal, failed file: '{}'",
            file.empty() ? "<unknown>" : file);
 
-  std::string body =
-      file.empty()
-          ? "Failed to load a required game file.\n\n"
-            "Your installation may be incomplete or the data may be corrupt."
-          : "Failed to load a required game file:\n  " + file +
-                "\n\nYour installation may be incomplete or the data may be "
-                "corrupt.";
+  const std::string body =
+      file.empty() ? bd::i18n::Text("error.file_load.body")
+                   : bd::i18n::Fmt("error.file_load.body_file", file);
 
-  bd::platform::ShowFatal("File Load Error", body);
+  bd::platform::ShowFatal(bd::i18n::Text("error.file_load.title"), body);
   rex::app::RequestShutdown(1);
 }
 REX_HOOK(bdFileErrorHandler, bdFileErrorHandler_hook);

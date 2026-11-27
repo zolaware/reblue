@@ -370,8 +370,8 @@ bool InstallModFromZip(const std::filesystem::path &zip_path,
 
 bool InstallMod() {
   auto selected = bd::platform::UI()->ShowFileDialog(
-      {.title = "Select Mod (zip or mod.toml)",
-       .filters = {{"Mod files (*.zip, mod.toml)", "zip;toml"}}});
+      {.title = i18n::Text("installer.dialog.select_mod"),
+       .filters = {{i18n::Text("installer.filter.mod"), "zip;toml"}}});
   if (!selected || selected->empty()) {
     REXBD_DEBUG("mod install canceled");
     return false;
@@ -392,7 +392,8 @@ bool InstallMod() {
 
 bool InstallDLC() {
   auto selected = bd::platform::UI()->ShowFileDialog(
-      {.title = "Select DLC Package"});
+      {.title = i18n::Text("installer.dialog.select_dlc"),
+       .filters = {{i18n::Text("installer.filter.dlc"), "*"}}});
   if (!selected || selected->empty()) {
     REXBD_INFO("dlc install canceled");
     return false;
