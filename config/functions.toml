@@ -505,6 +505,7 @@
 0x8216ED28 = { name = "bdCollisionRaycast", size = 0x50 }
 0x8216EF60 = { name = "bdUvAnimInit", size = 0xB4 }
 0x8216F018 = { name = "bdUiCharUvCacheInit" }
+0x8216F9D8 = { name = "bdErrorPrintf", size = 0x80 }
 0x8216FA58 = { name = "bd__Error__Dtor", size = 0x68 }
 0x8216FAC0 = { name = "bd__Error__Draw", size = 0x1C4 }
 0x82170B28 = { name = "bdFindEntityByHandle", size = 0x64 }

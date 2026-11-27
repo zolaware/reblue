@@ -11,7 +11,8 @@
 #include <rex/logging/log_category.h>
 
 REXLOG_CATEGORY(bd, "reblue title code")
-REXLOG_TABLE(kReblueLog, bd)
+REXLOG_CATEGORY(engine, "engine output")
+REXLOG_TABLE(kReblueLog, bd, engine)
 
 #define REXBD_TRACE(fmt, ...) REXLOG_CAT_TRACE(::rex::log::bd, fmt __VA_OPT__(, ) __VA_ARGS__)
 #define REXBD_DEV(fmt, ...) REXLOG_CAT_DEV(::rex::log::bd, fmt __VA_OPT__(, ) __VA_ARGS__)

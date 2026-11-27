@@ -258,6 +258,7 @@ rex::Result<void> ReblueApp::OnConfigure(rex::SettingsRegistry &settings) {
   // The F3 slot is reblue's own frame time overlay.
   title("ui.bind.debug", "");
   title("log.folder_budget", std::to_string(kLogDirBudget));
+  title("kernel.debug_text_encoding", "shift_jis");
 
   // The audio output guard and the pacing queue sit where the stock values left
   // an audible gap or overrun.
@@ -684,6 +685,7 @@ rex::Result<void> ReblueApp::OnTitleLaunch(rex::kernel::TitleRuntime &title) {
   bd::platform::SetTitle(&title);
   bd::audio::Playback::Get().Bind(&title);
   bd::mem::Bind(&title);
+  title.GetDebugOutput().SetCategory(rex::log::engine);
 
   {
     const u32 lang = static_cast<u32>(bd::CvarInt("kernel.user_language", 1));

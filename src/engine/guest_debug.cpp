@@ -20,16 +20,32 @@
 #include <atomic>
 #include <charconv>
 #include <cstddef>
-#include <mutex>
 #include <string>
 #include <string_view>
 
+#include <rex/kernel/thread_state.h>
+#include <rex/kernel/title_debug_output.h>
 #include <rex/ppc/hook.h>
 #include <rex/logging/log_category.h>
 #include <rex/ppc/midasm.h>
 #include <rex/types.h>
 
 namespace bd::engine {
+
+namespace addr {
+
+// Return addresses of callers that use the compiled-out printf as a plain
+// return-1 function, the last being the error task's own call.
+constexpr u32 kPlainReturnCallers[] = {
+    0x82497C68, 0x82497C70, 0x824D5C68, 0x824D5C70, 0x826726E0, 0x8216FD00,
+};
+
+constexpr u32 kRDataBegin = 0x82000400;
+constexpr u32 kRDataEnd = 0x8209F458;
+constexpr u32 kStackWindow = 0x10000;
+
+} // namespace addr
+
 namespace {
 
 // The Alt+key chars bdPadLogDebugHandler acts on.
@@ -74,35 +90,21 @@ void ApplyDebugConfig() {
 
 constexpr i32 kStdout = 1;
 constexpr i32 kStderr = 2;
-constexpr size_t kMaxConsoleLine = 1024;
 
-struct ConsoleLine {
-  std::mutex mutex;
-  std::string text;
-};
-
-ConsoleLine g_consoleLines[2];
-
-void EmitConsoleLine(i32 fd, std::string_view line) {
-  if (!line.empty() && line.back() == '\r')
-    line.remove_suffix(1);
-  if (fd == kStdout)
-    REXBD_INFO("{}", line);
-  else
-    REXBD_WARN("{}", line);
+bool IsPlainReturnCaller(u64 lr) {
+  for (const u32 caller : addr::kPlainReturnCallers) {
+    if (lr == caller)
+      return true;
+  }
+  return false;
 }
 
-void AppendConsole(i32 fd, std::string_view bytes) {
-  ConsoleLine &out = g_consoleLines[fd - kStdout];
-  std::lock_guard lock(out.mutex);
-  for (const char c : bytes) {
-    if (c != '\n')
-      out.text.push_back(c);
-    if (c == '\n' || out.text.size() >= kMaxConsoleLine) {
-      EmitConsoleLine(fd, out.text);
-      out.text.clear();
-    }
-  }
+// 329 call sites share the folded return-1 body, many passing an object
+// pointer in r3, so only a literal or a stack-built buffer is a real format.
+bool IsFormatAddress(u32 fmt, u32 sp) {
+  if (fmt >= addr::kRDataBegin && fmt < addr::kRDataEnd)
+    return true;
+  return fmt >= sp && fmt - sp < addr::kStackWindow;
 }
 
 } // namespace
@@ -196,8 +198,43 @@ REX_DETOUR(crt_write, i32, (i32 fd, u32 buffer, u32 count)) {
   const u8 *last = bd::mem::try_at<const u8>(buffer + count - 1);
   if (!first || !last || last - first != static_cast<std::ptrdiff_t>(count - 1))
     return -1;
-  AppendConsole(fd, {reinterpret_cast<const char *>(first), count});
+  if (bd::cvars::Get().devmode.Get()) {
+    auto &out = rex::kernel::GetCurrent().GetDebugOutput();
+    if (out.IsEnabled()) {
+      out.Write({reinterpret_cast<const char *>(first), count},
+                rex::kernel::TextEncoding::kShiftJIS);
+    }
+  }
   return static_cast<i32>(count);
+}
+
+REX_EXTERN(__imp__rex_DebugPrint);
+
+REX_HOOK_RAW(rex_DebugPrint) {
+  if (bd::cvars::Get().devmode.Get() && !bd::engine::IsPlainReturnCaller(ctx.lr) &&
+      bd::engine::IsFormatAddress(ctx.r3.u32, ctx.r1.u32)) {
+    auto &out = rex::kernel::GetCurrent().GetDebugOutput();
+    if (out.IsEnabled()) {
+      if (auto text = rex::kernel::PrintfCall::FromVarArgs(ctx, 0).Format())
+        out.Write(*text, out.GetEncoding());
+    }
+  }
+  __imp__rex_DebugPrint(ctx, base);
+}
+
+REX_EXTERN(__imp__bdErrorPrintf);
+
+REX_HOOK_RAW(bdErrorPrintf) {
+  if (bd::cvars::Get().devmode.Get()) {
+    auto &out = rex::kernel::GetCurrent().GetDebugOutput();
+    if (out.IsEnabled()) {
+      if (auto text = rex::kernel::PrintfCall::FromVarArgs(ctx, 1).Format()) {
+        out.Write(*text, out.GetEncoding());
+        out.Flush();
+      }
+    }
+  }
+  __imp__bdErrorPrintf(ctx, base);
 }
 
 // The engine runs this only while debugMindows is set, which devmode does.
