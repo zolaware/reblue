@@ -242,7 +242,8 @@ public:
               rex::Range{0, static_cast<f64>(bd::engine::HudMode::Hidden)});
   REX_SETTING(f64, hud_fade_delay, 5.0,
               "Seconds of no button before the idle field HUD starts fading.",
-              rex::Range{0.0, 600.0});
+              rex::Range{bd::engine::kHudFadeDelayMin,
+                         bd::engine::kHudFadeDelayMax});
   REX_SETTING(bool, mouse_input, true,
               "Mouse input: raw mouse look in the field with the pointer "
               "locked, and the drawn cursor in menus.");

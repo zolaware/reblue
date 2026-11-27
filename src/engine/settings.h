@@ -20,6 +20,9 @@ inline constexpr i32 kMouseCursorOpacityMax = 100;
 inline constexpr f64 kCameraSpeedMin = 0.5;
 inline constexpr f64 kCameraSpeedMax = 5.0;
 
+inline constexpr f64 kHudFadeDelayMin = 1.0;
+inline constexpr f64 kHudFadeDelayMax = 30.0;
+
 HudMode GetHudMode();
 
 i32 GetFPSLimit();

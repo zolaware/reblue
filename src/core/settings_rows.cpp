@@ -412,8 +412,8 @@ constexpr SettingRow kGameplaySettings[] = {
                        return bd::cvars::Get().hud_fade_delay.Set(v).has_value();
                      }},
      .kind = SettingKind::Slider,
-     .smin = 1.0,
-     .smax = 30.0,
+     .smin = engine::kHudFadeDelayMin,
+     .smax = engine::kHudFadeDelayMax,
      .sstep = 1.0,
      .sfmt = "%.0f"},
     {.label = "settings.gameplay.glyph_set.label",
