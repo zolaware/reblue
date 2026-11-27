@@ -28,14 +28,13 @@ u32 CurrentLocale();
 void SyncLocale();
 
 // Text for a dotted key ("settings.display.vsync.label"). An unknown key reads
-// "#key", which a screenshot shows and a blank row does not. The reference
-// stays valid until the next SetLocale.
-const std::string &Text(std::string_view key);
+// "#key", which a screenshot shows and a blank row does not.
+std::string Text(std::string_view key);
 
 // A translated format string is data, so a bad one degrades to the unformatted
 // text rather than throwing out of a draw call.
 template <typename... A> std::string Fmt(std::string_view key, A &&...args) {
-  const std::string &pattern = Text(key);
+  const std::string pattern = Text(key);
   try {
     return std::vformat(pattern, std::make_format_args(args...));
   } catch (const std::format_error &) {

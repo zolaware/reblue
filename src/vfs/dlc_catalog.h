@@ -55,7 +55,7 @@ public:
   void Reload();
 
   size_t Count() const;
-  const DLCPackage &At(size_t i) const;
+  DLCPackage At(size_t i) const;
 
   bool IsEnabled(size_t i) const;
   // Returns whether the flag actually changed, so a caller latching a

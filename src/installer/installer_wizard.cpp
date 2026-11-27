@@ -44,8 +44,6 @@ void Join(std::string &list, const char *item) {
   list += item;
 }
 
-const char *T(const char *key) { return i18n::Text(key).c_str(); }
-
 constexpr const char *kRequiredLang = "us";
 
 bool HasCode(const std::vector<std::string> &list, const std::string &code) {
@@ -484,7 +482,7 @@ void Light(bool on) {
 
 void FilenameCell(const std::filesystem::path &path) {
   if (path.empty()) {
-    ImGui::TextDisabled("%s", T("installer.status.not_selected"));
+    ImGui::TextDisabled("%s", i18n::Text("installer.status.not_selected").c_str());
     return;
   }
   ImGui::TextUnformatted(path.filename().string().c_str());
@@ -505,7 +503,7 @@ void DirectoryRow(const char *heading, const char *sublabel,
   ImGui::TextUnformatted(sublabel);
   ImGui::PopStyleColor();
   ImGui::SameLine();
-  if (ImGui::Button(T("installer.button.change")))
+  if (ImGui::Button(i18n::Text("installer.button.change").c_str()))
     on_change();
 
   if (g_path_font)
@@ -543,7 +541,7 @@ constexpr float kValueWidth = 200.0f;
 // config model drives the row or the wizard holds the value itself is the
 // caller's business, so both line up.
 void OptionRow(const char *label, int count, int selected,
-               const std::function<const char *(int)> &text,
+               const std::function<std::string(int)> &text,
                const std::function<bool(int)> &disabled,
                const std::function<void(int)> &pick) {
   if (count <= 0)
@@ -557,13 +555,14 @@ void OptionRow(const char *label, int count, int selected,
   ImGui::TextUnformatted(label);
   ImGui::TableSetColumnIndex(1);
 
-  const char *current = selected >= 0 && selected < count ? text(selected) : "";
+  const std::string current =
+      selected >= 0 && selected < count ? text(selected) : std::string();
   ImGui::SetNextItemWidth(kValueWidth);
-  if (ImGui::BeginCombo("##value", current)) {
+  if (ImGui::BeginCombo("##value", current.c_str())) {
     for (int i = 0; i < count; ++i) {
       ImGui::PushID(i);
       ImGui::BeginDisabled(disabled && disabled(i));
-      if (ImGui::Selectable(text(i), i == selected))
+      if (ImGui::Selectable(text(i).c_str(), i == selected))
         pick(i);
       ImGui::EndDisabled();
       if (i == selected)
@@ -577,11 +576,13 @@ void OptionRow(const char *label, int count, int selected,
 } // namespace
 
 void InstallerWizard::DrawContent() {
-  DrawTitle(T(repair_ ? "installer.title.repair" : "installer.title.main"));
+  DrawTitle(
+      i18n::Text(repair_ ? "installer.title.repair" : "installer.title.main")
+          .c_str());
   ImGui::Spacing();
 
   if (repair_) {
-    ImGui::TextWrapped("%s", T("installer.repair_notice"));
+    ImGui::TextWrapped("%s", i18n::Text("installer.repair_notice").c_str());
     ImGui::Spacing();
   }
 
@@ -593,16 +594,18 @@ void InstallerWizard::DrawContent() {
   }
 
   ImGui::Dummy(ImVec2(0, 10));
-  SectionHeader(T("installer.section.install_dir"));
+  SectionHeader(i18n::Text("installer.section.install_dir").c_str());
   if (!repair_)
     DrawInstallMode();
   if (connector_ == InstallConnector::kPortableFile) {
     ImGui::AlignTextToFramePadding();
-    ImGui::TextUnformatted(T("installer.install_location"));
+    ImGui::TextUnformatted(i18n::Text("installer.install_location").c_str());
     ImGui::SameLine();
     ImGui::PushStyleColor(ImGuiCol_Text, rex::ui::ToImVec4(rex::ui::colors::kWhite.WithAlpha(0.55f)));
     ImGui::TextUnformatted(
-        T(repair_ ? "installer.hint.existing" : "installer.hint.portable"));
+        i18n::Text(repair_ ? "installer.hint.existing"
+                           : "installer.hint.portable")
+            .c_str());
     ImGui::PopStyleColor();
     if (g_path_font)
       ImGui::PushFont(g_path_font);
@@ -613,8 +616,9 @@ void InstallerWizard::DrawContent() {
       ImGui::PopFont();
   } else {
     DirectoryRow(
-        T("installer.install_location"),
-        T(repair_ ? "installer.hint.existing" : "installer.hint.space"),
+        i18n::Text("installer.install_location").c_str(),
+        i18n::Text(repair_ ? "installer.hint.existing" : "installer.hint.space")
+            .c_str(),
         install_dir_, "install_dir", [this]() { PickInstallDir(); });
   }
 
@@ -624,10 +628,10 @@ void InstallerWizard::DrawContent() {
 }
 
 void InstallerWizard::DrawDiscs() {
-  SectionHeader(T("installer.section.sources"));
+  SectionHeader(i18n::Text("installer.section.sources").c_str());
 
-  const char *remove_label = T("installer.dlc.remove");
-  const float remove_width = ImGui::CalcTextSize(remove_label).x +
+  const std::string remove_label = i18n::Text("installer.dlc.remove");
+  const float remove_width = ImGui::CalcTextSize(remove_label.c_str()).x +
                              ImGui::GetStyle().FramePadding.x * 2.0f + 16.0f;
 
   const ImGuiTableFlags flags =
@@ -657,7 +661,7 @@ void InstallerWizard::DrawDiscs() {
 
       ImGui::TableSetColumnIndex(3);
       if (discs_[i].Filled() &&
-          ImGui::Button(remove_label, ImVec2(remove_width, 0)))
+          ImGui::Button(remove_label.c_str(), ImVec2(remove_width, 0)))
         RemoveSource(i);
 
       ImGui::PopID();
@@ -667,7 +671,7 @@ void InstallerWizard::DrawDiscs() {
 
   ImGui::Spacing();
   ImGui::BeginDisabled(AllDiscsFilled());
-  if (ImGui::Button(T("installer.button.add_source"), ImVec2(0, 0)))
+  if (ImGui::Button(i18n::Text("installer.button.add_source").c_str(), ImVec2(0, 0)))
     PickSource();
   ImGui::EndDisabled();
   if (!sources_status_.empty()) {
@@ -678,21 +682,21 @@ void InstallerWizard::DrawDiscs() {
 }
 
 void InstallerWizard::DrawLanguages() {
-  SectionHeader(T("installer.section.languages"));
+  SectionHeader(i18n::Text("installer.section.languages").c_str());
 
   if (lang_picks_.empty()) {
-    ImGui::TextDisabled("%s", T("installer.language.none"));
+    ImGui::TextDisabled("%s", i18n::Text("installer.language.none").c_str());
     return;
   }
 
-  const char *text_label = T("installer.language.text");
+  const std::string text_label = i18n::Text("installer.language.text");
   const float text_width = ImGui::GetFrameHeight() +
                            ImGui::GetStyle().ItemInnerSpacing.x +
-                           ImGui::CalcTextSize(text_label).x + 16.0f;
-  const char *voice_label = T("installer.language.voice");
+                           ImGui::CalcTextSize(text_label.c_str()).x + 16.0f;
+  const std::string voice_label = i18n::Text("installer.language.voice");
   const float voice_width = ImGui::GetFrameHeight() +
                             ImGui::GetStyle().ItemInnerSpacing.x +
-                            ImGui::CalcTextSize(voice_label).x + 16.0f;
+                            ImGui::CalcTextSize(voice_label.c_str()).x + 16.0f;
 
   ImGui::PushStyleVar(ImGuiStyleVar_CellPadding, ImVec2(0, 5));
   if (ImGui::BeginTable("##languages", 3,
@@ -717,11 +721,11 @@ void InstallerWizard::DrawLanguages() {
       ImGui::BeginDisabled(locked);
       ImGui::TableSetColumnIndex(1);
       if (HasCode(disc_langs_.Text(), pick.code))
-        ImGui::Checkbox(text_label, &pick.text);
+        ImGui::Checkbox(text_label.c_str(),&pick.text);
 
       ImGui::TableSetColumnIndex(2);
       if (HasCode(disc_langs_.Voice(), pick.code))
-        ImGui::Checkbox(voice_label, &pick.voice);
+        ImGui::Checkbox(voice_label.c_str(),&pick.voice);
       ImGui::EndDisabled();
 
       ImGui::PopID();
@@ -740,28 +744,29 @@ void InstallerWizard::DrawLanguages() {
 
 void InstallerWizard::DrawInstallMode() {
   const bool portable = connector_ == InstallConnector::kPortableFile;
-  if (ImGui::RadioButton(T("installer.mode.installed"), !portable))
+  if (ImGui::RadioButton(i18n::Text("installer.mode.installed").c_str(), !portable))
     SetPortable(false);
   ImGui::SameLine(0, 24);
   ImGui::BeginDisabled(!portable_allowed_);
-  if (ImGui::RadioButton(T("installer.mode.portable"), portable))
+  if (ImGui::RadioButton(i18n::Text("installer.mode.portable").c_str(), portable))
     SetPortable(true);
   ImGui::EndDisabled();
   if (!portable_allowed_) {
     ImGui::SameLine();
     ImGui::PushStyleColor(ImGuiCol_Text, rex::ui::ToImVec4(rex::ui::colors::kWhite.WithAlpha(0.55f)));
-    ImGui::TextUnformatted(T(rex::platform::IsPackagedApp()
-                                 ? "installer.hint.portable_packaged"
-                                 : "installer.hint.portable_readonly"));
+    ImGui::TextUnformatted(i18n::Text(rex::platform::IsPackagedApp()
+                                          ? "installer.hint.portable_packaged"
+                                          : "installer.hint.portable_readonly")
+                               .c_str());
     ImGui::PopStyleColor();
   }
 }
 
 void InstallerWizard::DrawOptions() {
-  DrawTitle(T("installer.title.options"));
+  DrawTitle(i18n::Text("installer.title.options").c_str());
   ImGui::Spacing();
 
-  SectionHeader(T("installer.section.display"));
+  SectionHeader(i18n::Text("installer.section.display").c_str());
   if (BeginRows("##display_rows")) {
     DrawSettingRow(SettingsPage::Display,
                    "settings.display.display_mode.label");
@@ -773,7 +778,7 @@ void InstallerWizard::DrawOptions() {
   }
 
   ImGui::Dummy(ImVec2(0, 6));
-  SectionHeader(T("installer.section.graphics"));
+  SectionHeader(i18n::Text("installer.section.graphics").c_str());
   if (BeginRows("##graphics_rows")) {
     DrawSettingRow(SettingsPage::Graphics,
                    "settings.graphics.quality_preset.label");
@@ -793,7 +798,7 @@ void InstallerWizard::DrawSettingRow(SettingsPage page, const char *label) {
   if (row < 0)
     return;
   OptionRow(
-      bd::SettingsLabel(page, row), bd::SettingsOptionCount(page, row),
+      bd::SettingsLabel(page, row).c_str(), bd::SettingsOptionCount(page, row),
       bd::SettingsSelectedOption(page, row),
       [page, row](int i) { return bd::SettingsOptionText(page, row, i); },
       [page, row](int i) { return bd::SettingsOptionDisabled(page, row, i); },
@@ -833,17 +838,17 @@ void InstallerWizard::DrawFooter() {
   // The first page has nothing to go back to, so its left edge is the way out
   // of the wizard instead.
   if (page_ == Page::Content) {
-    if (ImGui::Button(T("installer.button.exit"), kButton))
+    if (ImGui::Button(i18n::Text("installer.button.exit").c_str(), kButton))
       Finish(false);
     ImGui::SameLine();
     ImGui::SetCursorPosX(ImGui::GetCursorPosX() +
                          ImGui::GetContentRegionAvail().x - kButtonWidth);
-    if (ImGui::Button(T("installer.button.next"), kButton))
+    if (ImGui::Button(i18n::Text("installer.button.next").c_str(), kButton))
       page_ = Page::Options;
     return;
   }
 
-  if (ImGui::Button(T("installer.button.back"), kButton))
+  if (ImGui::Button(i18n::Text("installer.button.back").c_str(), kButton))
     page_ = Page::Content;
 
   // Repair mode offers one more way on: an install whose discs still check out
@@ -855,28 +860,29 @@ void InstallerWizard::DrawFooter() {
                        forward * kButtonWidth - (forward - 1) * kGap);
 
   if (repair_) {
-    if (ImGui::Button(T("installer.button.done"), kButton))
+    if (ImGui::Button(i18n::Text("installer.button.done").c_str(), kButton))
       StartIndexRebuild();
     ImGui::SameLine(0, kGap);
   }
   ImGui::BeginDisabled(!InputsReady());
-  if (ImGui::Button(T(repair_ ? "installer.button.repair"
-                              : "installer.button.install"),
+  if (ImGui::Button(i18n::Text(repair_ ? "installer.button.repair"
+                                       : "installer.button.install")
+                        .c_str(),
                     kButton))
     StartInstall();
   ImGui::EndDisabled();
 }
 
 void InstallerWizard::DrawDLCSection() {
-  SectionHeader(T("installer.section.dlc"));
+  SectionHeader(i18n::Text("installer.section.dlc").c_str());
 
   auto &dlc = bd::vfs::VFS::Get().DLC();
   const size_t count = dlc.Count();
   if (count == 0) {
-    ImGui::TextDisabled("%s", T("installer.dlc.none"));
+    ImGui::TextDisabled("%s", i18n::Text("installer.dlc.none").c_str());
   } else {
-    const char *remove_label = T("installer.dlc.remove");
-    const float remove_width = ImGui::CalcTextSize(remove_label).x +
+    const std::string remove_label = i18n::Text("installer.dlc.remove");
+    const float remove_width = ImGui::CalcTextSize(remove_label.c_str()).x +
                                ImGui::GetStyle().FramePadding.x * 2.0f + 16.0f;
 
     // A checkbox against a name says what the column headings used to, so the
@@ -905,7 +911,7 @@ void InstallerWizard::DrawDLCSection() {
         ImGui::TextUnformatted(dlc.At(i).display_name.c_str());
 
         ImGui::TableSetColumnIndex(2);
-        if (ImGui::Button(remove_label, ImVec2(remove_width, 0))) {
+        if (ImGui::Button(remove_label.c_str(), ImVec2(remove_width, 0))) {
           const std::string name = dlc.At(i).display_name;
           dlc.Remove(i);
           dlc.Reload();
@@ -923,7 +929,7 @@ void InstallerWizard::DrawDLCSection() {
   }
 
   ImGui::Spacing();
-  if (ImGui::Button(T("installer.dlc.add_file"), ImVec2(UIStyle().metrics.value_width, 0)))
+  if (ImGui::Button(i18n::Text("installer.dlc.add_file").c_str(), ImVec2(UIStyle().metrics.value_width, 0)))
     PickAndInstallDLC();
 
   if (!dlc_results_.empty()) {
@@ -939,9 +945,9 @@ void InstallerWizard::DrawDLCSection() {
 // The URL sits under the checkbox so a person turning this on can see where
 // the build is about to call.
 void InstallerWizard::DrawPreferences() {
-  SectionHeader(T("installer.section.preferences"));
+  SectionHeader(i18n::Text("installer.section.preferences").c_str());
 
-  if (ImGui::Checkbox(T("installer.update_check"), &update_check_)) {
+  if (ImGui::Checkbox(i18n::Text("installer.update_check").c_str(), &update_check_)) {
     choices_.update_check = update_check_;
     bd::cvars::Get().update_check.Set(update_check_).has_value();
   }
@@ -959,18 +965,19 @@ void InstallerWizard::DrawPreferences() {
   }
 
 #if defined(_WIN32)
-  if (ImGui::Checkbox(T("installer.option.shortcut"), &create_shortcut_))
+  if (ImGui::Checkbox(i18n::Text("installer.option.shortcut").c_str(), &create_shortcut_))
     choices_.create_shortcut = create_shortcut_;
 #endif
   if (repair_) {
-    if (ImGui::Checkbox(T("installer.option.reset_config"), &reset_config_))
+    if (ImGui::Checkbox(i18n::Text("installer.option.reset_config").c_str(), &reset_config_))
       choices_.reset_config = reset_config_;
   }
 }
 
 void InstallerWizard::DrawInstalling() {
-  DrawTitle(T(repair_ ? "installer.progress.repairing"
-                      : "installer.progress.installing"));
+  DrawTitle(i18n::Text(repair_ ? "installer.progress.repairing"
+                               : "installer.progress.installing")
+                .c_str());
   ImGui::Spacing();
 
   size_t total_bytes = progress_.bytes_total.load();
@@ -1000,7 +1007,7 @@ void InstallerWizard::DrawInstalling() {
     ImGui::Text("%s", i18n::Fmt("installer.progress.current", current).c_str());
 
   ImGui::Spacing();
-  if (ImGui::Button(T("installer.button.cancel"), ImVec2(UIStyle().metrics.button_width, 0))) {
+  if (ImGui::Button(i18n::Text("installer.button.cancel").c_str(), ImVec2(UIStyle().metrics.button_width, 0))) {
     progress_.canceled.store(true);
   }
 
@@ -1025,7 +1032,7 @@ void InstallerWizard::DrawInstalling() {
 }
 
 void InstallerWizard::DrawRebuildingIndex() {
-  DrawTitle(T("installer.progress.rebuilding_index"));
+  DrawTitle(i18n::Text("installer.progress.rebuilding_index").c_str());
   ImGui::Spacing();
   DrawSpinner();
 
@@ -1037,16 +1044,17 @@ void InstallerWizard::DrawRebuildingIndex() {
 }
 
 void InstallerWizard::DrawDone() {
-  DrawTitle(
-      T(done_success_ ? "installer.done.title" : "installer.done.stopped"));
+  DrawTitle(i18n::Text(done_success_ ? "installer.done.title"
+                                     : "installer.done.stopped")
+                .c_str());
   ImGui::Spacing();
   ImGui::TextWrapped("%s", done_message_.c_str());
   ImGui::Spacing();
   if (done_success_) {
-    if (ImGui::Button(T("installer.button.continue"), ImVec2(UIStyle().metrics.button_width, 0)))
+    if (ImGui::Button(i18n::Text("installer.button.continue").c_str(), ImVec2(UIStyle().metrics.button_width, 0)))
       Finish(true);
   } else {
-    if (ImGui::Button(T("installer.button.quit"), ImVec2(UIStyle().metrics.button_width, 0)))
+    if (ImGui::Button(i18n::Text("installer.button.quit").c_str(), ImVec2(UIStyle().metrics.button_width, 0)))
       Finish(false);
   }
 }

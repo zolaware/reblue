@@ -42,15 +42,15 @@ enum class RowUi : int {
 
 enum class SettingAction { None, Keybinds };
 
-const char *SettingsPageLabel(SettingsPage page);
+std::string SettingsPageLabel(SettingsPage page);
 
 // Rows this disc actually has. A row the locale drops (Text Size outside
 // JP/KR/TW/CN, Ruby outside JP) is absent from the count and from every index
 // below, so an index is a position among the visible rows and never needs
 // filtering by the caller.
 size_t SettingsCount(SettingsPage page);
-const char *SettingsLabel(SettingsPage page, int index);
-const char *SettingsDescription(SettingsPage page, int index);
+std::string SettingsLabel(SettingsPage page, int index);
+std::string SettingsDescription(SettingsPage page, int index);
 
 // The visible index of the row carrying this label key, or -1 when the page
 // does not have it or the locale dropped it. Lets a surface outside the config
@@ -60,7 +60,7 @@ int SettingsFindRow(SettingsPage page, const char *label);
 size_t SettingsSlotCount(SettingsPage page);
 
 // Section title at a slot, empty for a slot carrying a row.
-const char *SettingsSlotHeader(SettingsPage page, int slot);
+std::string SettingsSlotHeader(SettingsPage page, int slot);
 
 // The row a slot carries, or -1 for a section title.
 int SettingsSlotToRow(SettingsPage page, int slot);
@@ -88,7 +88,7 @@ bool SettingsDisabled(SettingsPage page, int index);
 
 // Discrete rows (Buttons / SliderSteps): option list and selected index.
 int SettingsOptionCount(SettingsPage page, int index);
-const char *SettingsOptionText(SettingsPage page, int index, int option);
+std::string SettingsOptionText(SettingsPage page, int index, int option);
 int SettingsSelectedOption(SettingsPage page, int index);
 
 bool SettingsOptionDisabled(SettingsPage page, int index, int option);
@@ -137,7 +137,7 @@ int BindGridRows();
 std::string BindPageLabel(int page);
 BindEntry BindGridEntry(int page, int slot);
 std::string BindEntryLabel(const BindEntry &entry);
-const char *BindRowLabel(engine::Action action);
+std::string BindRowLabel(engine::Action action);
 
 std::string BindChipToken(const BindEntry &entry, int chip);
 std::string BindChipLegend(const BindEntry &entry, int chip);

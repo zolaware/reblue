@@ -20,12 +20,6 @@
 
 namespace bd::installer {
 
-namespace {
-
-const char *T(const char *key) { return i18n::Text(key).c_str(); }
-
-} // namespace
-
 UpgradePrompt::UpgradePrompt(std::filesystem::path install_root,
                              std::string installed, DoneCallback on_done)
     : install_root_(std::move(install_root)), installed_(std::move(installed)),
@@ -49,7 +43,7 @@ bool UpgradePrompt::Draw(ImGuiIO &) {
   ImGui::SetNextWindowPos(vp->GetCenter(), ImGuiCond_Always,
                           ImVec2(0.5f, 0.5f));
   ImGui::SetNextWindowSizeConstraints(ImVec2(620, 0), ImVec2(620, FLT_MAX));
-  if (!ImGui::Begin(T("upgrade.title"), nullptr,
+  if (!ImGui::Begin(i18n::Text("upgrade.title").c_str(), nullptr,
                     ImGuiWindowFlags_NoCollapse |
                         ImGuiWindowFlags_AlwaysAutoResize)) {
     ImGui::End();
@@ -65,7 +59,7 @@ bool UpgradePrompt::Draw(ImGuiIO &) {
                       REBLUE_VERSION_STRING);
   ImGui::TextWrapped("%s", body.c_str());
   ImGui::Spacing();
-  ImGui::TextWrapped("%s", T("upgrade.notice"));
+  ImGui::TextWrapped("%s", i18n::Text("upgrade.notice").c_str());
   ImGui::Spacing();
   ImGui::Separator();
   ImGui::Spacing();
@@ -73,10 +67,10 @@ bool UpgradePrompt::Draw(ImGuiIO &) {
   const float button_width =
       bd::platform::UI()->GetStyle().metrics.value_width;
   ImGui::BeginDisabled(answered_);
-  if (ImGui::Button(T("upgrade.accept"), ImVec2(button_width, 0)))
+  if (ImGui::Button(i18n::Text("upgrade.accept").c_str(), ImVec2(button_width, 0)))
     Answer(true);
   ImGui::SameLine();
-  if (ImGui::Button(T("upgrade.decline"), ImVec2(button_width, 0)))
+  if (ImGui::Button(i18n::Text("upgrade.decline").c_str(), ImVec2(button_width, 0)))
     Answer(false);
   ImGui::EndDisabled();
   ImGui::End();

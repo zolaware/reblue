@@ -350,7 +350,7 @@ size_t DLCCatalog::Count() const {
   return packages_.size();
 }
 
-const DLCPackage &DLCCatalog::At(size_t i) const {
+DLCPackage DLCCatalog::At(size_t i) const {
   std::lock_guard lock(mutex_);
   if (i >= packages_.size())
     return kEmptyPackage;

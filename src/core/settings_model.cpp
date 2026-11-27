@@ -34,12 +34,14 @@ namespace bd {
 namespace {
 
 // An empty key stays empty: that is how a row with no hint is spelled.
-const char *Localized(const char *key) {
-  return (key && *key) ? i18n::Text(key).c_str() : "";
+std::string Localized(const char *key) {
+  return (key && *key) ? i18n::Text(key) : std::string();
 }
 
-const char *OptionLabel(const SettingOption &o) {
-  return o.key ? i18n::Text(o.key).c_str() : o.text;
+std::string OptionLabel(const SettingOption &o) {
+  if (o.key)
+    return i18n::Text(o.key);
+  return o.text ? o.text : "";
 }
 
 const SettingsPageTable &Table(SettingsPage page) { return SettingsRowTable(page); }
@@ -355,7 +357,7 @@ void RemoveSource(engine::Action owner, const engine::Source &taken) {
   REXBD_DEBUG("config {} lost {}", engine::ToString(owner), SourceText(&taken));
 }
 
-void NoteRemoved(std::string *notice, const char *label) {
+void NoteRemoved(std::string *notice, std::string_view label) {
   if (!notice)
     return;
   if (!notice->empty())
@@ -726,7 +728,7 @@ bool ClearOverlayBind(const BindEntry &entry) {
 
 } // namespace
 
-const char *SettingsPageLabel(SettingsPage page) {
+std::string SettingsPageLabel(SettingsPage page) {
   return Localized(Table(page).label);
 }
 
@@ -755,7 +757,7 @@ size_t SettingsSlotCount(SettingsPage page) {
   return static_cast<size_t>(Slots(page).count);
 }
 
-const char *SettingsSlotHeader(SettingsPage page, int slot) {
+std::string SettingsSlotHeader(SettingsPage page, int slot) {
   const PageSlots &p = Slots(page);
   if (slot < 0 || slot >= p.count || !p.header[slot])
     return "";
@@ -772,13 +774,13 @@ int SettingsRowToSlot(SettingsPage page, int row) {
   return (row < 0 || row >= p.rows) ? -1 : p.slot[row];
 }
 
-const char *SettingsLabel(SettingsPage page, int index) {
+std::string SettingsLabel(SettingsPage page, int index) {
   if (!InRange(page, index))
     return "";
   return Localized(At(page, index).label);
 }
 
-const char *SettingsDescription(SettingsPage page, int index) {
+std::string SettingsDescription(SettingsPage page, int index) {
   if (!InRange(page, index))
     return "";
   return Localized(At(page, index).desc);
@@ -843,7 +845,7 @@ std::string BindEntryLabel(const BindEntry &entry) {
   }
 }
 
-const char *BindRowLabel(engine::Action action) {
+std::string BindRowLabel(engine::Action action) {
   return Localized(engine::Describe(action).labelKey);
 }
 
@@ -935,7 +937,7 @@ int SettingsOptionCount(SettingsPage page, int index) {
   return InRange(page, index) ? OptsOf(At(page, index)).count : 0;
 }
 
-const char *SettingsOptionText(SettingsPage page, int index, int option) {
+std::string SettingsOptionText(SettingsPage page, int index, int option) {
   if (!InRange(page, index))
     return "";
   const RowOpts o = OptsOf(At(page, index));

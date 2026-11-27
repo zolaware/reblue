@@ -214,7 +214,7 @@ std::string Bytes(u64 bytes) {
   return std::format("{:.1f} MiB", b / kMiB);
 }
 
-const std::string &Text(std::string_view key) {
+std::string Text(std::string_view key) {
   std::lock_guard lock(g_mutex);
   if (!g_loaded)
     Reload();

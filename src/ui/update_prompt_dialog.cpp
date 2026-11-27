@@ -22,8 +22,6 @@ namespace {
 
 using Updates = bd::platform::Updates;
 
-const char *T(const char *key) { return i18n::Text(key).c_str(); }
-
 const char *ErrorKey(Updates::ApplyResult result) {
   switch (result) {
   case Updates::ApplyResult::kDownloadFailed:
@@ -47,7 +45,7 @@ bool UpdatePromptDialog::Draw(ImGuiIO &) {
   // Auto height, pinned width: the download view is taller than the offer, and
   // a height fixed on the first frame gets a scrollbar instead of growing.
   ImGui::SetNextWindowSizeConstraints(ImVec2(520, 0), ImVec2(520, FLT_MAX));
-  if (!ImGui::Begin(T("update.title"), nullptr,
+  if (!ImGui::Begin(i18n::Text("update.title").c_str(), nullptr,
                     ImGuiWindowFlags_NoCollapse |
                         ImGuiWindowFlags_AlwaysAutoResize)) {
     ImGui::End();
@@ -60,7 +58,7 @@ bool UpdatePromptDialog::Draw(ImGuiIO &) {
       accepted_ ? updates.ApplyState() : Updates::ApplyStage::kIdle;
 
   if (stage == Updates::ApplyStage::kWorking) {
-    ImGui::TextUnformatted(T("update.downloading"));
+    ImGui::TextUnformatted(i18n::Text("update.downloading").c_str());
     ImGui::Spacing();
     const u64 total = updates.ApplyBytesTotal();
     const u64 done = updates.ApplyBytesDone();
@@ -85,12 +83,12 @@ bool UpdatePromptDialog::Draw(ImGuiIO &) {
       return true;
     }
     ImGui::PushStyleColor(ImGuiCol_Text, rex::ui::ToImVec4(Theme::kError));
-    ImGui::TextWrapped("%s", T(ErrorKey(result)));
+    ImGui::TextWrapped("%s", i18n::Text(ErrorKey(result)).c_str());
     ImGui::PopStyleColor();
     ImGui::Spacing();
     ImGui::Separator();
     ImGui::Spacing();
-    if (ImGui::Button(T("update.close"),
+    if (ImGui::Button(i18n::Text("update.close").c_str(),
                       ImVec2(bd::platform::UI()->GetStyle().metrics.button_width,
                              0))) {
       ImGui::End();
@@ -106,12 +104,12 @@ bool UpdatePromptDialog::Draw(ImGuiIO &) {
   ImGui::Spacing();
   ImGui::Separator();
   ImGui::Spacing();
-  if (ImGui::Button(T("update.accept"), ImVec2(140, 0))) {
+  if (ImGui::Button(i18n::Text("update.accept").c_str(), ImVec2(140, 0))) {
     accepted_ = true;
     updates.BeginApply();
   }
   ImGui::SameLine();
-  if (ImGui::Button(T("update.decline"), ImVec2(140, 0))) {
+  if (ImGui::Button(i18n::Text("update.decline").c_str(), ImVec2(140, 0))) {
     ImGui::End();
     return false;
   }
