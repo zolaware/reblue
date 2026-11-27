@@ -13,10 +13,12 @@
 #include <algorithm>
 #include <array>
 #include <cctype>
-#include <fstream>
+#include <cstring>
 #include <system_error>
+#include <vector>
 
 #include <rex/filesystem/file_system.h>
+#include <rex/platform/file.h>
 #include <rex/filesystem/file_system_factory.h>
 #include <rex/filesystem/stfs.h>
 #include <rex/module.h>
@@ -95,15 +97,13 @@ bool WriteHeaderSidecar(const std::filesystem::path &sidecar_dir,
       license_mask |= lic.license_bits;
   }
 
-  std::error_code ec;
-  std::filesystem::create_directories(sidecar_dir, ec);
-  std::ofstream out(sidecar_dir / (folder + ".header"), std::ios::binary);
-  if (!out)
-    return false;
-  out.write(reinterpret_cast<const char *>(&data), sizeof(data));
-  out.write(reinterpret_cast<const char *>(&license_mask),
-            sizeof(license_mask));
-  return out.good();
+  std::vector<u8> bytes(sizeof(data) + sizeof(license_mask));
+  std::memcpy(bytes.data(), &data, sizeof(data));
+  std::memcpy(bytes.data() + sizeof(data), &license_mask,
+              sizeof(license_mask));
+  return rex::platform::WriteHostFile(sidecar_dir / (folder + ".header"),
+                                      bytes)
+      .has_value();
 }
 
 } // namespace

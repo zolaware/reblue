@@ -11,7 +11,7 @@
 #include "core/settings_migration.h"
 
 #include <filesystem>
-#include <fstream>
+#include <sstream>
 #include <string>
 #include <string_view>
 #include <system_error>
@@ -20,6 +20,7 @@
 
 #include <toml++/toml.hpp>
 
+#include <rex/platform/file.h>
 #include <rex/settings_registry.h>
 #include <rex/types.h>
 
@@ -237,10 +238,12 @@ void SettingsMigration::RewriteFile(const std::filesystem::path &file) {
   std::filesystem::copy_file(
       file, std::filesystem::path(file).concat(".pre-scoped"),
       std::filesystem::copy_options::skip_existing, ec);
-  std::ofstream os(file, std::ios::binary | std::ios::trunc);
-  os << out;
-  if (!os) {
-    REXBD_WARN("config {} could not be rewritten", file.string());
+  std::ostringstream text;
+  text << out;
+  if (auto written = rex::platform::WriteHostFile(file, text.str());
+      !written) {
+    REXBD_WARN("config {} could not be rewritten: {}", file.string(),
+               written.error().message);
     return;
   }
   REXBD_INFO("config {} rewritten with scoped keys", file.string());

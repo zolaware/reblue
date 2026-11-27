@@ -14,7 +14,6 @@
 #include <algorithm>
 #include <array>
 #include <cctype>
-#include <fstream>
 #include <iterator>
 
 #include "core/xcontent.h"
@@ -302,11 +301,7 @@ bool BootLanguages::Flush(const fs::path &file) const {
     }
   }
 
-  std::ofstream os(file, std::ios::binary | std::ios::trunc);
-  if (!os)
-    return false;
-  os.write(out.data(), static_cast<std::streamsize>(out.size()));
-  return static_cast<bool>(os);
+  return rex::platform::WriteHostFile(file, out).has_value();
 }
 
 } // namespace bd::installer

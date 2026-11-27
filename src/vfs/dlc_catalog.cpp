@@ -272,14 +272,12 @@ void DLCCatalog::SaveMetadataLocked() {
   toml::table root;
   root.insert("dlc", std::move(arr));
 
-  std::ofstream ofs(toml_path);
-  if (!ofs) {
-    REXBD_ERROR("dlc cannot open dlc.toml for write: {}", toml_path.string());
-    return;
-  }
-  ofs << root;
-  if (!ofs) {
-    REXBD_ERROR("dlc failed writing dlc.toml: {}", toml_path.string());
+  std::ostringstream text;
+  text << root;
+  if (auto written = rex::platform::WriteHostFile(toml_path, text.str());
+      !written) {
+    REXBD_ERROR("dlc failed writing dlc.toml: {}: {}", toml_path.string(),
+                written.error().message);
     return;
   }
 
@@ -297,8 +295,6 @@ bool DLCCatalog::SaveEnabledState(
     const std::map<std::string, bool> &state) const {
   if (profile_.empty())
     return false;
-  std::error_code ec;
-  std::filesystem::create_directories(profile_, ec);
   toml::array arr;
   for (const auto &[name, en] : state) {
     toml::table t;
@@ -308,13 +304,16 @@ bool DLCCatalog::SaveEnabledState(
   }
   toml::table root;
   root.insert("dlc", std::move(arr));
-  std::ofstream ofs(profile_ / "dlc_state.toml");
-  if (!ofs) {
-    REXBD_ERROR("dlc cannot write dlc_state.toml in {}", profile_.string());
+  std::ostringstream text;
+  text << root;
+  auto written =
+      rex::platform::WriteHostFile(profile_ / "dlc_state.toml", text.str());
+  if (!written) {
+    REXBD_ERROR("dlc cannot write dlc_state.toml in {}: {}", profile_.string(),
+                written.error().message);
     return false;
   }
-  ofs << root;
-  return static_cast<bool>(ofs);
+  return true;
 }
 
 void DLCCatalog::ReloadLocked() {

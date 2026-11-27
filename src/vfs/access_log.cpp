@@ -15,6 +15,7 @@
 
 #include <rex/filesystem/file_system.h>
 #include <rex/logging/log_category.h>
+#include <rex/platform/file.h>
 
 #include "core/app_root.h"
 #include "core/logging.h"
@@ -285,23 +286,25 @@ void AccessLog::Flush() {
   // Summary CSV: truncate + rewrite with cumulative totals.
   if (!summary.empty()) {
     auto summary_path = log_dir_ / "file_access_summary.csv";
-    std::ofstream ofs(summary_path, std::ios::trunc);
-    if (!ofs) {
-      REXBD_ERROR("mods failed to write summary to {}", summary_path.string());
+    std::ostringstream text;
+    text << "pack,inner_path,total_accesses,total_overrides,total_misses\n";
+
+    std::sort(summary.begin(), summary.end(), [](const auto &a, const auto &b) {
+      if (a.pack != b.pack)
+        return a.pack < b.pack;
+      return a.inner_path < b.inner_path;
+    });
+
+    for (const auto &e : summary) {
+      text << e.pack << "," << e.inner_path << "," << e.access_count << ","
+           << e.override_count << "," << e.miss_count << "\n";
+    }
+
+    if (auto written = rex::platform::WriteHostFile(summary_path, text.str());
+        !written) {
+      REXBD_ERROR("mods failed to write summary to {}: {}",
+                  summary_path.string(), written.error().message);
     } else {
-      ofs << "pack,inner_path,total_accesses,total_overrides,total_misses\n";
-
-      std::sort(summary.begin(), summary.end(), [](const auto &a, const auto &b) {
-        if (a.pack != b.pack)
-          return a.pack < b.pack;
-        return a.inner_path < b.inner_path;
-      });
-
-      for (const auto &e : summary) {
-        ofs << e.pack << "," << e.inner_path << "," << e.access_count << ","
-            << e.override_count << "," << e.miss_count << "\n";
-      }
-
       REXBD_TRACE("mods wrote summary ({} entries) to {}", summary.size(),
                summary_path.string());
     }

@@ -304,11 +304,11 @@ Updates::ApplyResult Updates::Apply() {
   }
 #endif
 
-  std::ofstream ready(staging / kReadyMarker, std::ios::binary);
-  ready << manifest->app_version;
-  ready.close();
-  if (!ready) {
-    REXBD_ERROR("Could not mark the staged update ready");
+  if (auto written = rex::platform::WriteHostFile(staging / kReadyMarker,
+                                                  manifest->app_version);
+      !written) {
+    REXBD_ERROR("Could not mark the staged update ready: {}",
+                written.error().message);
     fs::remove_all(staging, ec);
     return ApplyResult::kUnpackFailed;
   }
@@ -376,9 +376,13 @@ void WriteReplacedList(const fs::path &path,
     fs::remove(path, ec);
     return;
   }
-  std::ofstream list(path, std::ios::binary);
+  std::string text;
   for (const auto &rel : entries)
-    list << rel << "\n";
+    text += rel + "\n";
+  if (auto written = rex::platform::WriteHostFile(path, text); !written) {
+    REXBD_WARN("Could not write {}: {}", path.string(),
+               written.error().message);
+  }
 }
 
 void RetireFiles(const fs::path &install_root,
@@ -542,9 +546,13 @@ void WriteReplacedList(const fs::path &path,
     fs::remove(path, ec);
     return;
   }
-  std::ofstream list(path, std::ios::binary);
+  std::string text;
   for (const auto &entry : entries)
-    list << entry << "\n";
+    text += entry + "\n";
+  if (auto written = rex::platform::WriteHostFile(path, text); !written) {
+    REXBD_WARN("Could not write {}: {}", path.string(),
+               written.error().message);
+  }
 }
 
 // The staging tree and the bundle can be on different volumes, since the

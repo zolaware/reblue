@@ -14,8 +14,11 @@
 #include <algorithm>
 #include <format>
 #include <fstream>
+#include <sstream>
 
 #include <toml++/toml.h>
+
+#include <rex/platform/file.h>
 
 namespace bd::vfs {
 
@@ -219,19 +222,19 @@ void ModCatalog::Reload() {
 
 void ModCatalog::Flush() {
   auto order_path = OrderFilePath();
-  std::error_code ec;
-  std::filesystem::create_directories(order_path.parent_path(), ec);
-  std::ofstream ofs(order_path, std::ios::trunc);
-  if (!ofs) {
-    REXBD_ERROR("mods failed to write {}", order_path.string());
-    return;
-  }
+  std::ostringstream text;
   size_t count = 0;
   for (const auto &pkg : packages_) {
     if (!pkg.enabled)
       continue;
-    ofs << pkg.folder << "\n";
+    text << pkg.folder << "\n";
     ++count;
+  }
+  if (auto written = rex::platform::WriteHostFile(order_path, text.str());
+      !written) {
+    REXBD_ERROR("mods failed to write {}: {}", order_path.string(),
+                written.error().message);
+    return;
   }
   REXBD_INFO("mods saved mod_order.txt ({} entries)", count);
 }

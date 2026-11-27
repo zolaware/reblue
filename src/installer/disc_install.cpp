@@ -11,6 +11,7 @@
 #include <rex/filesystem/file_system_factory.h>
 #include <rex/filesystem/stfs.h>
 #include <rex/module.h>
+#include <rex/platform/file.h>
 #include <rex/kernel/types/content.h>
 
 #include <array>
@@ -553,10 +554,10 @@ Installer::RunAsync(const std::array<fs::path, kDiscCount> &sources,
     }
 
     const auto marker_path = game_data_dest / "reblue_install.marker";
-    std::ofstream marker(marker_path, std::ios::trunc);
-    marker << "installed";
-    if (!marker) {
-      REXBD_ERROR("Failed to write install marker at '{}'", marker_path.string());
+    if (auto written = rex::platform::WriteHostFile(marker_path, "installed");
+        !written) {
+      REXBD_ERROR("Failed to write install marker at '{}': {}",
+                  marker_path.string(), written.error().message);
       progress.SetError(i18n::Fmt("installer.error.finish_failed",
                                   game_data_dest.string()));
       progress.failed.store(true);
