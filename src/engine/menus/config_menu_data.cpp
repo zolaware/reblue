@@ -21,6 +21,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <map>
@@ -252,7 +253,7 @@ bool InstallModFromZip(const std::filesystem::path &zip_path,
       char fname[512];
       const mz_uint n =
           mz_zip_reader_get_filename(&zip, i, fname, sizeof(fname));
-      if (n == 0 || n >= sizeof(fname)) {
+      if (n == 0 || n >= sizeof(fname) || std::memchr(fname, '\0', n - 1)) {
         REXBD_ERROR("config unreadable entry name in zip {}",
                     zip_path.string());
         mz_zip_reader_end(&zip);
@@ -309,7 +310,7 @@ bool InstallModFromZip(const std::filesystem::path &zip_path,
 
     char fname[512];
     const mz_uint n = mz_zip_reader_get_filename(&zip, i, fname, sizeof(fname));
-    if (n == 0 || n >= sizeof(fname)) {
+    if (n == 0 || n >= sizeof(fname) || std::memchr(fname, '\0', n - 1)) {
       REXBD_ERROR("config unreadable entry name in zip {}", zip_path.string());
       extract_ok = false;
       break;
