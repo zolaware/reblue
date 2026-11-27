@@ -297,14 +297,23 @@ bool ModCatalog::Remove(size_t i) {
 
   auto mod_dir = mods_root_ / packages_[i].folder;
 
+  const std::string name = "mod:" + packages_[i].folder;
+  const std::string patch_name = name + ":db";
+  files_->Remove(name);
+  files_->Remove(patch_name);
+  std::erase_if(mount_names_, [&](const std::string &mounted) {
+    return mounted == name || mounted == patch_name;
+  });
+
   std::error_code ec;
   std::filesystem::remove_all(mod_dir, ec);
   if (ec) {
     REXBD_ERROR("mods failed to delete mod folder '{}': {}", mod_dir.string(),
              ec.message());
-  } else {
-    REXBD_INFO("mods deleted mod folder '{}'", mod_dir.string());
+    MountMods();
+    return false;
   }
+  REXBD_INFO("mods deleted mod folder '{}'", mod_dir.string());
 
   packages_.erase(packages_.begin() + static_cast<ptrdiff_t>(i));
 

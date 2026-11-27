@@ -81,6 +81,9 @@ constexpr u32 kEntryCompressed = 1u << 0;
 constexpr u32 kEntryAlias = 1u << 1; // a second name for a record listed by its
                                      // own name elsewhere in the index
 
+// Deflate's worst-case expansion bound, so no record can claim a size past it.
+constexpr u64 kMaxDeflateRatio = 1032;
+
 // A record's bytes, given what the archive holds for it.
 std::vector<u8> Inflate(std::vector<u8> packed, u32 size, bool compressed) {
   if (!compressed) {
@@ -88,12 +91,18 @@ std::vector<u8> Inflate(std::vector<u8> packed, u32 size, bool compressed) {
     return packed;
   }
 
+  if (size > packed.size() * kMaxDeflateRatio) {
+    REXBD_WARN("vfs record claims {} bytes from {} packed, refusing it", size,
+               packed.size());
+    return {};
+  }
+
   std::vector<u8> out(size);
   mz_ulong out_len = size;
   if (mz_uncompress(out.data(), &out_len, packed.data(),
-                    static_cast<mz_ulong>(packed.size())) != MZ_OK)
+                    static_cast<mz_ulong>(packed.size())) != MZ_OK ||
+      out_len != size)
     return {};
-  out.resize(out_len);
   return out;
 }
 
@@ -311,17 +320,18 @@ std::optional<std::vector<u8>> IPKMount::Read(const Key &key) const {
     return std::nullopt;
   const Record &r = *found;
 
-  std::vector<u8> packed(r.zsize);
+  if (r.zsize == 0)
+    return std::vector<u8>{};
+
+  std::vector<u8> packed;
   if (mapped_ && size_t{r.offset} + r.zsize <= mapped_->GetSize()) {
+    packed.resize(r.zsize);
     std::memcpy(packed.data(), mapped_->GetData() + r.offset, r.zsize);
   } else {
-    std::ifstream f(path_, std::ios::binary);
-    if (!f)
+    auto bytes = rex::platform::ReadHostFile(path_, r.offset, r.zsize);
+    if (!bytes || bytes->size() != r.zsize)
       return std::vector<u8>{};
-    f.seekg(r.offset);
-    f.read(reinterpret_cast<char *>(packed.data()), r.zsize);
-    if (static_cast<u32>(f.gcount()) != r.zsize)
-      return std::vector<u8>{};
+    packed = std::move(*bytes);
   }
 
   return Inflate(std::move(packed), r.size, r.compressed);
@@ -579,16 +589,15 @@ std::optional<std::vector<u8>> ShippedPackMount::Read(const Key &key) const {
   if (!entry)
     return std::nullopt;
 
-  std::ifstream f(archives_[entry->archive], std::ios::binary);
-  if (!f)
-    return std::vector<u8>{};
-  f.seekg(entry->offset);
-  std::vector<u8> packed(entry->zsize);
-  f.read(reinterpret_cast<char *>(packed.data()), entry->zsize);
-  if (static_cast<u32>(f.gcount()) != entry->zsize)
+  if (entry->zsize == 0)
     return std::vector<u8>{};
 
-  return Inflate(std::move(packed), entry->size,
+  auto packed = rex::platform::ReadHostFile(archives_[entry->archive],
+                                            entry->offset, entry->zsize);
+  if (!packed || packed->size() != entry->zsize)
+    return std::vector<u8>{};
+
+  return Inflate(std::move(*packed), entry->size,
                  (entry->flags & kEntryCompressed) != 0);
 }
 
