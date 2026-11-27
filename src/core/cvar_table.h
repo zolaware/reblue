@@ -44,9 +44,6 @@ void CvarUnwatchAll();
 
 bool CvarReset(std::string_view name);
 
-// app.cache_root, empty when the OS cache folder applies.
-std::filesystem::path CacheRoot();
-
 rex::Result<void> SaveConfig(const std::filesystem::path &file);
 
 } // namespace bd

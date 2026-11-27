@@ -43,6 +43,7 @@
 #include "core/app_root.h"
 #include "core/build_info.h"
 #include "core/cvar_table.h"
+#include "core/i18n.h"
 #include "core/logging.h"
 #include "core/settings.h"
 #include "core/settings_migration.h"
@@ -298,14 +299,11 @@ rex::Result<void> ReblueApp::OnConfigure(rex::SettingsRegistry &settings) {
 
   title("app.log_root", (bd::AppRootFolder() / "logs").string());
 
-  // A package is not a data directory. Before an install exists, anchor its
-  // transient config and the installer's default destination in writable user
-  // storage, a completed install replaces this with the selected profile path.
-  std::filesystem::path config_file;
-  if (rex::platform::IsPackagedApp()) {
-    config_file = bd::AppRootFolder() / "reblue.toml";
-    title("app.config_file", config_file.string());
-  }
+  // Before an install exists the config lives in the app root, which is writable
+  // user storage for a package. A completed install replaces this with the
+  // selected profile path.
+  const std::filesystem::path config_file = bd::AppRootFolder() / "reblue.toml";
+  title("app.config_file", config_file.string());
   bd::SettingsMigration::RewriteFile(config_file);
 
   const std::filesystem::path game_root_arg(
@@ -330,7 +328,7 @@ rex::Result<void> ReblueApp::OnConfigure(rex::SettingsRegistry &settings) {
       REXBD_WARN("default title.game_root not applied: {}", set.error().message);
   }
   bd::SettingsMigration::RewriteFile(profile_cfg);
-  bd::platform::SetProfileContext(active_profile_, profile_cfg);
+  bd::platform::SetProfileContext(active_profile_);
 
 #if defined(_WIN32)
   const auto program_dir = rex::platform::GetExecutableFolder();
@@ -383,23 +381,31 @@ void ReblueApp::RestampInstall(const bd::installer::InstallConfig &cfg) {
 
 #if defined(_WIN32) && defined(REBLUE_BUILD_INSTALLER)
 void ReblueApp::BeginUpgrade(const bd::installer::InstallConfig &cfg) {
-  upgrade_prompt_ = std::make_unique<bd::installer::UpgradePrompt>(
-      cfg.install_root, cfg.app_version,
-      [this, cfg](bool accepted) { FinishUpgrade(accepted, cfg); });
-  upgrade_prompt_guard_ = GetUI().AddDialog(*upgrade_prompt_);
+  constexpr u32 kAcceptButton = 0;
+  bd::i18n::SyncLocale();
+  const std::string body =
+      cfg.app_version.empty()
+          ? bd::i18n::Fmt("upgrade.body_unknown", cfg.install_root.string(),
+                      REBLUE_VERSION_STRING)
+          : bd::i18n::Fmt("upgrade.body", cfg.install_root.string(),
+                      cfg.app_version, REBLUE_VERSION_STRING);
+  upgrade_prompt_pending_ = true;
+  GetUI().ShowPrompt(
+      {.title = bd::i18n::Text("upgrade.title"),
+       .body = body + "\n\n" + bd::i18n::Text("upgrade.notice"),
+       .buttons = {bd::i18n::Text("upgrade.accept"),
+                   bd::i18n::Text("upgrade.decline")}},
+      [this, cfg](rex::ui::PromptResult result) {
+        upgrade_prompt_pending_ = false;
+        if (result.canceled || result.button != kAcceptButton) {
+          REXBD_INFO("Upgrade declined, booting the install as it stands");
+          return;
+        }
+        GetUI().PostTask([this, cfg] { FinishUpgrade(cfg); });
+      });
 }
 
-void ReblueApp::FinishUpgrade(bool accepted,
-                              const bd::installer::InstallConfig &cfg) {
-  if (!accepted) {
-    REXBD_INFO("Upgrade declined, booting the install as it stands");
-    upgrade_prompt_guard_.Reset();
-    upgrade_prompt_.reset();
-    return;
-  }
-  upgrade_prompt_guard_.Reset();
-    upgrade_prompt_.reset();
-
+void ReblueApp::FinishUpgrade(const bd::installer::InstallConfig &cfg) {
   std::string copy_error;
   if (!bd::installer::CopyProgramTo(cfg.install_root, copy_error)) {
     bd::platform::ShowFatal(
@@ -525,7 +531,7 @@ bool ReblueApp::PrepareSetup() {
 
 bool ReblueApp::SetupActive() const {
 #if defined(_WIN32) && defined(REBLUE_BUILD_INSTALLER)
-  return installer_wizard_ != nullptr || upgrade_prompt_ != nullptr;
+  return installer_wizard_ != nullptr || upgrade_prompt_pending_;
 #elif defined(REBLUE_BUILD_INSTALLER)
   return installer_wizard_ != nullptr;
 #else
@@ -603,15 +609,14 @@ void ReblueApp::FinishInstaller(bool completed,
   profile_root_ = install_root_ / "profiles" / active_profile_;
   std::error_code ec;
   std::filesystem::create_directories(profile_root_, ec);
-  bd::platform::SetProfileContext(active_profile_,
-                                  profile_root_ / "reblue.toml");
+  bd::platform::SetProfileContext(active_profile_);
 
   // Nothing else writes this file before the guest boots. A profile config that
   // was not the one loaded this session is read back first, so saving keeps the
   // settings it already held.
   if (choices.reset_config || !choices.settings.empty() ||
       choices.update_check.has_value()) {
-    const auto profile_cfg = bd::platform::ConfigFilePath();
+    const auto profile_cfg = profile_root_ / "reblue.toml";
     if (choices.reset_config) {
       for (rex::SettingBase *setting : rex::GetSettingsRegistry().Enumerate()) {
         const std::string &name = setting->GetName();
@@ -664,8 +669,6 @@ void ReblueApp::FinishInstaller(bool completed,
 #endif // REBLUE_BUILD_INSTALLER
 
 rex::Result<void> ReblueApp::OnTitleLaunch(rex::kernel::TitleRuntime &title) {
-  bd::platform::SetTitle(&title);
-  bd::audio::Playback::Get().Bind(&title);
   bd::mem::Bind(&title);
   title.GetDebugOutput().SetCategory(rex::log::engine);
 
@@ -685,7 +688,7 @@ rex::Result<void> ReblueApp::OnTitleLaunch(rex::kernel::TitleRuntime &title) {
           profile_root.string());
 
   bd::vfs::VFS::Get().Init(title.GetTitlePaths().game_root.Get(),
-                           bd::CacheRoot());
+                           REX_PATHS().cache_root.Get());
   bd::vfs::VFS::Get().SetProfile(profile_root);
 
   // Arms the channel watch. The check itself runs at the title, ahead of
@@ -834,10 +837,6 @@ void ReblueApp::OnUIEvent(const rex::ui::UIEvent &event) {
     update_prompt_.reset();
     update_status_guard_.Reset();
     update_status_.reset();
-#if defined(_WIN32) && defined(REBLUE_BUILD_INSTALLER)
-    upgrade_prompt_guard_.Reset();
-    upgrade_prompt_.reset();
-#endif
 #ifdef REBLUE_BUILD_INSTALLER
     installer_wizard_guard_.Reset();
   installer_wizard_.reset();
@@ -887,8 +886,6 @@ void ReblueApp::OnShutdown() {
   bd::platform::ContentSync::Get().Shutdown();
   bd::CvarUnwatchAll();
   bd::gpu::UnwatchSettings();
-  bd::audio::Playback::Get().Bind(nullptr);
-  bd::platform::SetTitle(nullptr);
   bd::mem::Bind(nullptr);
   ui_listener_guard_.Reset();
   bd::platform::ShutdownKeyCapture();

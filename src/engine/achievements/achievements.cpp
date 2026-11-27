@@ -100,7 +100,7 @@ void Unlock(u32 id) {
   if (!a || !a->registered || a->done)
     return;
   a->done = true;
-  if (auto *rt = bd::platform::Title())
+  if (auto *rt = REX_RUNTIME())
     (void)rt->GetAchievementManager().UnlockAchievement(
         a->info.id, rex::xam::AchievementNotification::kShow);
 }
@@ -139,7 +139,7 @@ void EvaluateStageTriggered() {
 void Achievements::Register() {
   for (const EmbeddedAsset &icon : EmbeddedGroup("achievements"))
     rex::ppc::RegisterEmbeddedMetadataAsset(icon.name, icon.data, icon.size);
-  rex::kernel::TitleRuntime *runtime = bd::platform::Title();
+  rex::kernel::TitleRuntime *runtime = REX_RUNTIME();
   if (!runtime) {
     REXBD_WARN("achv runtime not ready, catalog registration deferred");
     return;

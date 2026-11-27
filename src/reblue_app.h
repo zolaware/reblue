@@ -77,14 +77,13 @@ private:
   void RestampInstall(const bd::installer::InstallConfig &cfg);
 
 #if defined(_WIN32) && defined(REBLUE_BUILD_INSTALLER)
-  // Raises the prompt over the setup frames and hands the answer to
-  // FinishUpgrade.
+  // Raises the prompt over the setup frames. Accepting runs FinishUpgrade,
+  // anything else boots the install as it stands, leaving the record alone so
+  // the offer comes back next launch.
   void BeginUpgrade(const bd::installer::InstallConfig &cfg);
 
-  // Accepted: copies this build in, restamps, and hands off to the install.
-  // Declined: boots the install as it stands, leaving the record alone so the
-  // offer comes back next launch.
-  void FinishUpgrade(bool accepted, const bd::installer::InstallConfig &cfg);
+  // Copies this build in, restamps, and hands off to the install.
+  void FinishUpgrade(const bd::installer::InstallConfig &cfg);
 #endif
 
 #ifdef REBLUE_BUILD_INSTALLER
@@ -127,8 +126,7 @@ private:
   rex::ScopeGuard update_prompt_guard_;
 
 #if defined(_WIN32) && defined(REBLUE_BUILD_INSTALLER)
-  std::unique_ptr<bd::installer::UpgradePrompt> upgrade_prompt_;
-  rex::ScopeGuard upgrade_prompt_guard_;
+  bool upgrade_prompt_pending_ = false;
 #endif
 
   // Active profile, resolved once in OnConfigure from --bd.profile.

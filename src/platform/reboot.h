@@ -16,14 +16,12 @@
 
 namespace bd::platform {
 
-// The active profile's reblue.toml once SetProfileContext has run, else
-// <exe_dir>/reblue.toml.
+// The config file the SDK loaded, app.config_file.
 std::filesystem::path ConfigFilePath();
 
-// So warm reboot persists to the profile's config and re-passes --bd.profile
-// to the fresh instance. Call once during path setup.
-void SetProfileContext(std::string profile_name,
-                       std::filesystem::path config_path);
+// So warm reboot re-passes --bd.profile to the fresh instance. Call once
+// during path setup.
+void SetProfileContext(std::string profile_name);
 
 // Saves the config and requests a restart with the active profile. Callable
 // from any thread.

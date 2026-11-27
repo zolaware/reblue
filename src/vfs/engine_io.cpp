@@ -139,7 +139,7 @@ void EnqueueDeferredCompletion(u32 request, u32 cb, u32 cbctx) {
 void DrainDeferredCompletions() {
   if (g_draining || g_pendingCount.load(std::memory_order_acquire) == 0)
     return;
-  if (!bd::platform::Title())
+  if (!REX_RUNTIME())
     return;
   g_draining = true;
   const u32 tid = rex::kernel::ThreadState::GetBoundThreadID();

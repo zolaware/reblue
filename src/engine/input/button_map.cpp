@@ -180,7 +180,7 @@ void BuildRows(const int (&id)[kActionCount], u32 (&general)[kGeneralSlots],
 }
 
 bool TitleLaunched() {
-  const rex::kernel::TitleRuntime *title = bd::platform::Title();
+  const rex::kernel::TitleRuntime *title = REX_RUNTIME();
   return title && title->IsRunning();
 }
 

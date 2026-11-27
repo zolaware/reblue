@@ -20,6 +20,7 @@
 #include <vector>
 
 #include <plume_render_interface.h>
+#include <rex/path_settings.h>
 #include <rex/platform/file.h>
 #include <rex/kernel/title_runtime.h>
 #include <rex/types.h>
@@ -40,7 +41,7 @@ size_t g_savedSize = 0;
 std::jthread *g_saver = nullptr;
 
 std::filesystem::path CacheFilePath() {
-  std::filesystem::path root = bd::CacheRoot();
+  std::filesystem::path root = REX_PATHS().cache_root.Get();
   if (root.empty())
     root = rex::platform::GetUserFolder();
   return root / "vulkan_pipeline_cache.bin";

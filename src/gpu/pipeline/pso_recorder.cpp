@@ -31,6 +31,7 @@
 #include <thread>
 #include <unordered_map>
 
+#include <rex/path_settings.h>
 #include <rex/platform/file.h>
 #include <rex/platform/thread.h>
 #include <rex/kernel/title_runtime.h>
@@ -272,7 +273,7 @@ std::string CsvRow(const Entry &e) {
 // versions cannot pollute the dump. The aggregation tool accepts multiple CSVs.
 std::filesystem::path CsvFilePath() {
   static const std::filesystem::path path = [] {
-    std::filesystem::path root = bd::CacheRoot();
+    std::filesystem::path root = REX_PATHS().cache_root.Get();
     if (root.empty())
       root = rex::platform::GetUserFolder();
     const auto now = std::chrono::floor<std::chrono::seconds>(

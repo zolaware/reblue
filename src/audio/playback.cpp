@@ -21,8 +21,8 @@ void Playback::SetPaused(bool paused) {
   rex::ui::IUISystem *ui = bd::platform::UI();
   if (!ui)
     return;
-  ui->PostTask([this, paused] {
-    if (rex::kernel::TitleRuntime *title = title_.load())
+  ui->PostTask([paused] {
+    if (rex::kernel::TitleRuntime *title = REX_RUNTIME())
       title->SetAudioPaused(paused);
   });
 }

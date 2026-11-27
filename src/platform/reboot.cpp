@@ -17,25 +17,21 @@
 #include <rex/app/app.h>
 #include <rex/filesystem/file_system.h>
 #include <rex/logging/log_category.h>
+#include <rex/path_settings.h>
 
 namespace bd::platform {
 namespace {
 
 std::string g_active_profile;
-std::filesystem::path g_config_path;
 
 } // namespace
 
 std::filesystem::path ConfigFilePath() {
-  if (!g_config_path.empty())
-    return g_config_path;
-  return AppRootFolder() / "reblue.toml";
+  return REX_PATHS().config_file.Get();
 }
 
-void SetProfileContext(std::string profile_name,
-                       std::filesystem::path config_path) {
+void SetProfileContext(std::string profile_name) {
   g_active_profile = std::move(profile_name);
-  g_config_path = std::move(config_path);
 }
 
 void RequestWarmReboot() {

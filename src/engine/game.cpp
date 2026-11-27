@@ -44,7 +44,7 @@ const char *ToString(EngineMode mode) {
 }
 
 bool Game::IsReady() const {
-  const rex::kernel::TitleRuntime *title = bd::platform::Title();
+  const rex::kernel::TitleRuntime *title = REX_RUNTIME();
   return title && title->IsRunning();
 }
 

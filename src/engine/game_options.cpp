@@ -180,7 +180,7 @@ constexpr const char *kOptionCvars[] = {
 } // namespace
 
 bool GameOptionsResolved() {
-  const rex::kernel::TitleRuntime *title = bd::platform::Title();
+  const rex::kernel::TitleRuntime *title = REX_RUNTIME();
   return title && title->IsRunning();
 }
 

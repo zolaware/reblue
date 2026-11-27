@@ -458,7 +458,7 @@ bool Video::CreateHostDevice(const rex::NativeWindow &window, u32 window_w,
     }
   }
 
-  if (!bd::platform::Title()) {
+  if (!REX_RUNTIME()) {
     return true; // guest tail waits for the post-Runtime call
   }
 

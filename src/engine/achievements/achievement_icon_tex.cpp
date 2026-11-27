@@ -62,7 +62,7 @@ std::vector<u8> LoadIconPng(const rex::Achievement &info) {
       return {asset->bytes.begin(), asset->bytes.end()};
   }
   if (info.image_id) {
-    auto *rt = bd::platform::Title();
+    auto *rt = REX_RUNTIME();
     const std::unique_ptr<rex::filesystem::IXDBFTitleData> xdbf =
         rt ? rt->GetTitleXDBF() : nullptr;
     if (xdbf && xdbf->IsValid()) {
@@ -101,7 +101,7 @@ void BlitCell(std::vector<u8> &rgba, u32 atlasHeight, u32 cell,
 }
 
 void BuildAtlas() {
-  auto *rt = bd::platform::Title();
+  auto *rt = REX_RUNTIME();
   // Registration order, not the viewer's display order: this is cached for the
   // life of the process, and the viewer re-sorts its rows on every visit.
   const auto catalog = rt ? rt->GetAchievementManager().ListAchievements()
@@ -164,7 +164,7 @@ const std::vector<u8> *GetAchievementIconAtlas() {
 }
 
 void SyncAchievementIconAtlas() {
-  auto *rt = bd::platform::Title();
+  auto *rt = REX_RUNTIME();
   const size_t count = rt ? rt->GetAchievementManager().ListAchievements().size() : 0;
 
   std::lock_guard lock(s_mutex);

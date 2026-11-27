@@ -29,7 +29,7 @@ const std::vector<AchievementRow> &RefreshAchievementList() {
   Achievements::Register();
   s_rows.clear();
 
-  auto *rt = bd::platform::Title();
+  auto *rt = REX_RUNTIME();
   if (!rt) {
     REXBD_WARN("achv no runtime, achievement list is empty");
     return s_rows;

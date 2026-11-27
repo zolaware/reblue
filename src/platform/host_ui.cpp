@@ -18,7 +18,6 @@ namespace {
 std::atomic<rex::ui::IUISystem *> g_ui{nullptr};
 
 std::atomic<rex::gpu::IGraphicsSystem *> g_graphics{nullptr};
-std::atomic<rex::kernel::TitleRuntime *> g_title{nullptr};
 
 } // namespace
 
@@ -28,14 +27,8 @@ void SetUI(rex::ui::IUISystem *ui) {
   g_ui.store(ui, std::memory_order_release);
 }
 
-rex::kernel::TitleRuntime *Title() { return g_title.load(std::memory_order_acquire); }
-
-void SetTitle(rex::kernel::TitleRuntime *title) {
-  g_title.store(title, std::memory_order_release);
-}
-
 PPCFunc *FindTitleFunction(u32 address) {
-  rex::kernel::TitleRuntime *title = Title();
+  rex::kernel::TitleRuntime *title = REX_RUNTIME();
   if (!title)
     return nullptr;
   auto found = title->FindFunction(address);

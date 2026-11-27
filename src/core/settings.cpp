@@ -96,10 +96,6 @@ void CvarWatch(SettingWatches &handles, std::string_view name,
   }
 }
 
-std::filesystem::path CacheRoot() {
-  return REX_PATHS().cache_root.Get();
-}
-
 bool CvarReset(std::string_view name) {
   return rex::GetSettingsRegistry().Reset(name).has_value();
 }
