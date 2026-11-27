@@ -145,14 +145,6 @@ void RecreateSurface(GuestTexture *surface, float scale_x, float scale_y) {
                  HostResourceHeap::ToGuest(surface));
     return;
   }
-  if (IsDepthFormat(surface->format))
-    return;
-  plume::RenderTextureViewDesc view_desc;
-  view_desc.format = surface->format;
-  view_desc.dimension = plume::RenderTextureViewDimension::TEXTURE_2D;
-  view_desc.mipLevels = 1;
-  surface->textureView = surface->texture->createTextureView(view_desc);
-  Video::BindTextureSRV(surface);
 }
 
 Key KeyOf(const GuestTexture *surface) {
