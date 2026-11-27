@@ -513,12 +513,12 @@ void ConfigMenu::HandleKeybinds() {
 }
 
 void ConfigMenu::HandleModlist() {
-  if (CheckAction(Action::Confirm)) {
+  if (CheckAction(Action::Confirm) && ModCount() > 0) {
     Transition(State::REORDER);
     return;
   }
 
-  if (CheckAction(Action::ToggleContent)) {
+  if (CheckAction(Action::ToggleContent) && ModCount() > 0) {
     const int cursor = modlist_menu_.CursorIndex();
     FlipMod(cursor);
     dirty_ = true;
