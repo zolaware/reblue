@@ -87,6 +87,11 @@ constexpr u64 kMaxDeflateRatio = 1032;
 // A record's bytes, given what the archive holds for it.
 std::vector<u8> Inflate(std::vector<u8> packed, u32 size, bool compressed) {
   if (!compressed) {
+    if (size > packed.size()) {
+      REXBD_WARN("vfs record claims {} bytes from {} stored, refusing it", size,
+                 packed.size());
+      return {};
+    }
     packed.resize(size);
     return packed;
   }
