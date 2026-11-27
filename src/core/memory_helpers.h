@@ -99,20 +99,17 @@ template <typename T> inline T *try_at(u32 va) {
   return v ? v->template TryTranslateVirtual<T *>(va) : nullptr;
 }
 
+// The SDK accepts any alignment, and a misaligned guest pointer is a stale one.
 template <typename T> inline T try_load(u32 va, T fallback = T{}) {
-  auto *p = try_at<const be<T>>(va);
-  return p ? static_cast<T>(*p) : fallback;
+  const std::optional<rex::kernel::MemoryView> v = view();
+  if (!v || va % alignof(be<T>) != 0)
+    return fallback;
+  return v->template TryLoad<T>(va).value_or(fallback);
 }
 
-// Validates readability, not writability, matching the accessor this replaced:
-// the heaps it writes into are committed read-write, so a write-protect check
-// would reject nothing it accepts today.
 template <typename T> inline bool try_store(u32 va, T value) {
-  auto *p = try_at<be<T>>(va);
-  if (!p)
-    return false;
-  *p = value;
-  return true;
+  const std::optional<rex::kernel::MemoryView> v = view();
+  return v && va % alignof(be<T>) == 0 && v->template TryStore<T>(va, value);
 }
 
 // Separate from try_load(base + off) for the null base guard: a null base would

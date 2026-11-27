@@ -68,13 +68,19 @@ bool CopyEntry(const rex::filesystem::IContainerImage &container,
 
 std::string ReadEntry(const rex::filesystem::IContainerImage &container,
                       const rex::filesystem::ContainerNode &node) {
-  std::string text;
-  text.reserve(node.info.size);
-  const bool ok = ReadChunks(container, node, [&](const u8 *data, size_t size) {
-    text.append(reinterpret_cast<const char *>(data), size);
-    return true;
-  });
-  return ok ? text : std::string();
+  if (const auto view = container.View(node); !view.empty())
+    return std::string(reinterpret_cast<const char *>(view.data()), view.size());
+  if (node.info.size == 0)
+    return {};
+  std::string text(static_cast<size_t>(node.info.size), '\0');
+  const auto read = container.Read(
+      node, 0,
+      std::span<u8>(reinterpret_cast<u8 *>(text.data()), text.size()));
+  if (!read || *read != text.size()) {
+    REXBD_ERROR("xcontent cannot read entry: {}", container.GetNodePath(node));
+    return {};
+  }
+  return text;
 }
 
 const rex::filesystem::ContainerNode *

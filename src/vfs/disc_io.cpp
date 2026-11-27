@@ -181,10 +181,9 @@ REX_DETOUR(bdIOThreadReadFile, u32, (u32 channel, u32 op)) {
 REX_MIDASM_BRANCH(bdZeroLengthReadGuard, (PPCRegister &r5, PPCRegister &r31)) {
   if (r5.u32 != 0)
     return false;
-  static std::atomic<bool> logged{false};
-  if (!logged.exchange(true))
-    REXBD_WARN("disc zero-length read guarded (recovering): '{}'",
-            OpPath(r31.u32));
+  static rex::log::OncePerKey<1> logged;
+  REXBD_WARN_ONCE(logged, 0, "disc zero-length read guarded (recovering): '{}'",
+                  OpPath(r31.u32));
   return true;
 }
 REX_MIDASM_AT(bdZeroLengthReadGuard, 0x82271AE0, before, 0x82271AEC, r5, r31);

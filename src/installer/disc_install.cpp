@@ -15,7 +15,6 @@
 #include <rex/kernel/types/content.h>
 
 #include <array>
-#include <fstream>
 #include <map>
 #include <set>
 #include <string_view>
@@ -181,11 +180,10 @@ constexpr std::string_view kIPKMagic = "IPK1";
 bool IsDamagedIPK(const std::string &relative_path, const fs::path &file) {
   if (!relative_path.ends_with(kIPKExt))
     return false;
-  char magic[kIPKMagic.size()] = {};
-  std::ifstream in(file, std::ios::binary);
-  in.read(magic, sizeof(magic));
-  return in.gcount() != static_cast<std::streamsize>(sizeof(magic)) ||
-         std::string_view(magic, sizeof(magic)) != kIPKMagic;
+  const auto magic = rex::platform::ReadHostFile(file, 0, kIPKMagic.size());
+  return !magic || magic->size() != kIPKMagic.size() ||
+         std::string_view(reinterpret_cast<const char *>(magic->data()),
+                          magic->size()) != kIPKMagic;
 }
 
 using DiscRoots = std::array<DiscEntry, kDiscCount>;

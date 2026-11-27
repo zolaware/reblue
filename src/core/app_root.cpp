@@ -17,17 +17,6 @@ namespace bd {
 
 namespace {
 
-#if defined(__APPLE__)
-bool IsMacAppBundle() {
-  const auto executable_dir = rex::platform::GetExecutableFolder();
-  if (executable_dir.filename() != "MacOS")
-    return false;
-  const auto contents_dir = executable_dir.parent_path();
-  return contents_dir.filename() == "Contents" &&
-         contents_dir.parent_path().extension() == ".app";
-}
-#endif
-
 std::filesystem::path g_app_root_override;
 
 } // namespace
@@ -57,21 +46,11 @@ std::filesystem::path CacheRootFor(const std::filesystem::path &root) {
 std::filesystem::path AppRootFolder() {
   if (!g_app_root_override.empty())
     return g_app_root_override;
-#if !defined(_WIN32)
-  // An AppImage mount is a read-only FUSE, so nothing can be written beside the
-  // executable. Everything else keeps the exe dir layout.
-  if (rex::platform::GetEnvironmentValue("APPIMAGE")) {
-    if (auto config = UserConfigFolder(); !config.empty())
+  if (rex::platform::IsPackagedApp()) {
+    if (auto config = rex::platform::GetUserConfigFolder("reblue");
+        !config.empty())
       return config;
   }
-#if defined(__APPLE__)
-  if (IsMacAppBundle()) {
-    if (auto home = rex::platform::GetEnvironmentValue("HOME"); home && !home->empty())
-      return std::filesystem::path(*home) / "Library" / "Application Support" /
-             "reblue";
-  }
-#endif
-#endif
   return rex::platform::GetExecutableFolder();
 }
 

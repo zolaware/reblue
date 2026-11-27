@@ -36,6 +36,7 @@
 #include <rex/kernel/title_runtime.h>
 #include <rex/ui/ui_system.h>
 #include <rex/version.h>
+#include <rex/xam/language.h>
 
 #include <rex/string/text.h>
 
@@ -678,8 +679,12 @@ rex::Result<void> ReblueApp::OnTitleLaunch(rex::kernel::TitleRuntime &title) {
       REXBD_WARN("Unknown bd.language '{}', using English. Valid: auto, us, jp, "
               "de, fr, es, it, kr, tw, cn, po",
               unknown_language_code_);
+    constexpr u32 kEngineSChinese = 10;
+    const auto sdkLanguage = lang == kEngineSChinese
+                                 ? rex::kernel::XLanguage::kSChinese
+                                 : rex::kernel::ToXLanguage(lang);
     REXBD_INFO("UI language: {} (XLanguage {}, {})",
-            bd::platform::XLanguageName(lang), lang,
+            rex::xam::GetLanguageName(sdkLanguage), lang,
             language_autodetected_ ? "auto-detected" : "config override");
   }
 

@@ -17,6 +17,7 @@
 #include <plume_render_interface_builders.h>
 #include <rex/platform/perf.h>
 #include <rex/kernel/title_runtime.h>
+#include <rex/memory/endian.h>
 #include <rex/types.h>
 
 #include "core/logging.h"
@@ -170,7 +171,7 @@ ConstantAllocation Allocate(UploadState &s, u32 size, u32 alignment) {
   return a;
 }
 
-// kFlushNaN=true also flushes NaN -> +0 in the same pass. Xenos float ALU obeys
+// Also flushes NaN -> +0 in the byte swap pass. Xenos float ALU obeys
 // the X360/D3D9 "multiply by zero yields zero" rule (0*NaN=0), so BD's
 // degenerate constants (e.g. the bloom/glare 0/0 weight normalization when
 // intensity is zero) are harmless on hardware. Our recompiled D3D12 shaders use
@@ -178,8 +179,7 @@ ConstantAllocation Allocate(UploadState &s, u32 size, u32 alignment) {
 // post-fx composite. No BD shader reinterprets a float constant register as
 // int, so the flush cannot corrupt int-encoded data. Branchless (cmov) and
 // fused into the byte swap so it adds no extra memory pass.
-template <bool kFlushNaN>
-void CopyByteSwap32Impl(u8 *dst, u32 guest_va, u32 size) {
+void CopyByteSwap32FlushNaN(u8 *dst, u32 guest_va, u32 size) {
   const auto *src = bd::mem::at<const u32>(guest_va);
   if (!src) {
     std::memset(dst, 0, size);
@@ -196,31 +196,17 @@ void CopyByteSwap32Impl(u8 *dst, u32 guest_va, u32 size) {
     v = _mm_or_si128(_mm_slli_epi16(v, 8), _mm_srli_epi16(v, 8));
     v = _mm_shufflelo_epi16(v, _MM_SHUFFLE(2, 3, 0, 1));
     v = _mm_shufflehi_epi16(v, _MM_SHUFFLE(2, 3, 0, 1));
-    if constexpr (kFlushNaN) {
-      const __m128i is_nan =
-          _mm_cmpgt_epi32(_mm_and_si128(v, abs_mask), inf_bits);
-      v = _mm_andnot_si128(is_nan, v);
-    }
+    const __m128i is_nan =
+        _mm_cmpgt_epi32(_mm_and_si128(v, abs_mask), inf_bits);
+    v = _mm_andnot_si128(is_nan, v);
     _mm_storeu_si128(reinterpret_cast<__m128i *>(out + i), v);
   }
 #endif
   for (; i < count; ++i) {
     const u32 v = rex::byte_swap(src[i]);
-    if constexpr (kFlushNaN) {
-      // NaN iff exponent all-1 and mantissa != 0, i.e. |bits| > +Inf bits.
-      out[i] = (v & 0x7FFFFFFFu) > 0x7F800000u ? 0u : v;
-    } else {
-      out[i] = v;
-    }
+    // NaN iff exponent all-1 and mantissa != 0, i.e. |bits| > +Inf bits.
+    out[i] = (v & 0x7FFFFFFFu) > 0x7F800000u ? 0u : v;
   }
-}
-
-void CopyByteSwap32(u8 *dst, u32 guest_va, u32 size) {
-  CopyByteSwap32Impl<false>(dst, guest_va, size);
-}
-
-void CopyByteSwap32FlushNaN(u8 *dst, u32 guest_va, u32 size) {
-  CopyByteSwap32Impl<true>(dst, guest_va, size);
 }
 
 } // namespace
@@ -494,7 +480,12 @@ ConstantAllocation UploadSharedConstants(u32 device_guest) {
 }
 
 void ByteSwap32ToHost(u8 *dst, u32 guest_va, u32 size) {
-  CopyByteSwap32(dst, guest_va, size);
+  const auto *src = bd::mem::at<const u32>(guest_va);
+  if (!src) {
+    std::memset(dst, 0, size);
+    return;
+  }
+  rex::memory::copy_and_swap_32_unaligned(dst, src, size / sizeof(u32));
 }
 
 ConstantAllocation UploadGuestBytes(u32 guest_va, u32 size, u32 alignment) {

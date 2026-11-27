@@ -8,7 +8,7 @@
 #include "core/logging.h"
 
 #include <algorithm>
-#include <fstream>
+#include <cstring>
 #include <optional>
 #include <sstream>
 #include <system_error>
@@ -72,13 +72,12 @@ ParseDLCStateTOML(const std::filesystem::path &path) {
 // A discovered pack with no dlc.toml entry would list as its content id hash.
 // The .header sidecar carries the STFS display name, so prefer that.
 std::string DisplayNameFromHeader(const std::filesystem::path &header_path) {
-  std::ifstream in(header_path, std::ios::binary);
-  if (!in)
+  const auto bytes = rex::platform::ReadHostFile(header_path, 0,
+                                                 sizeof(rex::kernel::XCONTENT_AGGREGATE_DATA));
+  if (!bytes || bytes->size() != sizeof(rex::kernel::XCONTENT_AGGREGATE_DATA))
     return {};
   rex::kernel::XCONTENT_AGGREGATE_DATA data{};
-  in.read(reinterpret_cast<char *>(&data), sizeof(data));
-  if (in.gcount() != static_cast<std::streamsize>(sizeof(data)))
-    return {};
+  std::memcpy(static_cast<void *>(&data), bytes->data(), sizeof(data));
   return rex::string::ToUTF8(data.GetDisplayName());
 }
 

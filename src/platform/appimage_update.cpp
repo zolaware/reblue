@@ -9,10 +9,11 @@
 
 #if !defined(_WIN32) && !defined(__APPLE__)
 
+#include <algorithm>
 #include <array>
-#include <fstream>
 #include <optional>
 
+#include <rex/platform/file.h>
 #include <rex/types.h>
 
 namespace bd::platform {
@@ -52,14 +53,13 @@ std::optional<AppImageHeader> ReadHeader(const fs::path &path,
     return std::nullopt;
   }
 
-  std::ifstream file(path, std::ios::binary);
-  std::array<u8, kELFHeaderBytes> bytes{};
-  file.read(reinterpret_cast<char *>(bytes.data()),
-            static_cast<std::streamsize>(bytes.size()));
-  if (file.gcount() != static_cast<std::streamsize>(bytes.size())) {
+  const auto header = rex::platform::ReadHostFile(path, 0, kELFHeaderBytes);
+  if (!header || header->size() != kELFHeaderBytes) {
     error = "cannot read the AppImage header from " + path.string();
     return std::nullopt;
   }
+  std::array<u8, kELFHeaderBytes> bytes{};
+  std::copy(header->begin(), header->end(), bytes.begin());
 
   if (bytes[0] != 0x7f || bytes[1] != 'E' || bytes[2] != 'L' ||
       bytes[3] != 'F' || bytes[kAppImageMagic] != 'A' ||

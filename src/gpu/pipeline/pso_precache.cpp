@@ -16,8 +16,9 @@
 #include <utility>
 #include <vector>
 
+#include <rex/platform/thread.h>
+
 #include "core/logging.h"
-#include "core/threading.h"
 #include "gpu/device.h"
 #include "gpu/pipeline/pipeline_cache.h"
 #include "gpu/settings.h"
@@ -76,7 +77,8 @@ std::vector<std::jthread> g_workers;
 void WorkerLoop(const std::stop_token &stop) {
   // A load hands every worker an 8ms link at once, and at normal priority that
   // convoy preempts the render thread and the frame stretches to 300ms.
-  DemoteThreadToBackground();
+  rex::platform::SetCurrentThreadPriority(
+      rex::platform::ThreadPriority::kLowest);
   while (!stop.stop_requested()) {
     WorkItem item;
     {

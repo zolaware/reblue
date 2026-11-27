@@ -15,8 +15,8 @@
 #include "platform/platform.h"
 
 #include <rex/ppc/context.h>
+#include <rex/input_keys.h>
 #include <rex/types.h>
-#include <rex/ui/ui_driver.h>
 #include <rex/ppc/midasm.h>
 
 namespace bd::engine {

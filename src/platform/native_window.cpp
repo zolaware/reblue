@@ -16,7 +16,7 @@
 #include <string>
 #endif
 
-#include <rex/ui/ui_driver.h>
+#include <rex/platform/native_window.h>
 
 #include "core/logging.h"
 #include <rex/platform/process.h>

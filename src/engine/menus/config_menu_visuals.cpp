@@ -398,13 +398,11 @@ void ConfigMenu::RefreshSettingsVisuals() {
     // The strip is as wide as the row, so anything past this would be lost
     // silently. Such a row belongs on a slider.
     if (optCount > SettingItemTemplate::kMaxOpts) {
-      static bool warned;
-      if (!warned) {
-        warned = true;
-        REXBD_WARN("config row '{}' has {} options, {} fit in a button strip",
-                SettingsLabel(page, i), optCount,
-                SettingItemTemplate::kMaxOpts);
-      }
+      static rex::log::OncePerKey<1> warned;
+      REXBD_WARN_ONCE(warned, 0,
+                      "config row '{}' has {} options, {} fit in a button strip",
+                      SettingsLabel(page, i), optCount,
+                      SettingItemTemplate::kMaxOpts);
     }
     const int sel = SettingsSelectedOption(page, i);
     for (int k = 0; k < SettingItemTemplate::kMaxOpts; ++k) {

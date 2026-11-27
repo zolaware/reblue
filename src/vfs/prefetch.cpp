@@ -10,10 +10,10 @@
 #include <fstream>
 #include <string_view>
 
+#include <rex/platform/thread.h>
 #include <rex/types.h>
 
 #include "core/logging.h"
-#include "core/threading.h"
 #include "core/cvar_table.h"
 
 namespace bd::vfs {
@@ -44,7 +44,8 @@ void Prefetch::Shutdown() {
 }
 
 void Prefetch::Walk(const std::filesystem::path &game_root) {
-  bd::DemoteThreadToBackground();
+  rex::platform::SetCurrentThreadPriority(
+      rex::platform::ThreadPriority::kLowest);
 
   const auto started = std::chrono::steady_clock::now();
   u64 warmed = 0;

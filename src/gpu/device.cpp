@@ -30,7 +30,7 @@
 #endif
 #include <rex/kernel/title_runtime.h>
 #include <rex/kernel/memory_view.h>
-#include <rex/ui/ui_driver.h>
+#include <rex/platform/native_window.h>
 
 #include "gpu/gpu_profiling.h"
 

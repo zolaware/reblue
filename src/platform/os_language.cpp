@@ -65,35 +65,4 @@ u32 XLanguageFromCode(std::string_view code) {
     return 10;
   return 0;
 }
-
-const char *XLanguageName(u32 id) {
-  switch (id) {
-  case 1:
-    return "English";
-  case 2:
-    return "Japanese";
-  case 3:
-    return "German";
-  case 4:
-    return "French";
-  case 5:
-    return "Spanish";
-  case 6:
-    return "Italian";
-  case 7:
-    return "Korean";
-  case 8:
-    return "Chinese (Traditional)";
-  case 9:
-    return "Portuguese";
-  case 10:
-    return "Chinese (Simplified)";
-  case 11:
-    return "Polish";
-  case 12:
-    return "Russian";
-  default:
-    return "Unknown";
-  }
-}
 } // namespace bd::platform

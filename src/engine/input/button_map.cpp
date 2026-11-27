@@ -61,9 +61,9 @@ using Clock = std::chrono::steady_clock;
 constexpr auto kInstallRetry = std::chrono::seconds(1);
 Clock::time_point g_nextInstall{};
 
-bool g_warnedNoMemory = false;
+rex::log::OncePerKey<1> g_warnedNoMemory;
 bool g_warnedReadOnly = false;
-bool g_warnedNoFreeId = false;
+rex::log::OncePerKey<1> g_warnedNoFreeId;
 bool g_imageWritable = false;
 
 u32 g_shippedMechat[kMechatSlots] = {};
@@ -147,10 +147,9 @@ void Assign(int (&id)[kActionCount]) {
         break;
       }
     }
-    if (id[i] < 0 && !g_warnedNoFreeId) {
-      g_warnedNoFreeId = true;
-      REXBD_WARN("input no free button id left for {}", ToString(action));
-    }
+    if (id[i] < 0)
+      REXBD_WARN_ONCE(g_warnedNoFreeId, 0,
+                      "input no free button id left for {}", ToString(action));
   }
 }
 
@@ -254,11 +253,9 @@ void ButtonMap::Install() {
   if (!rowVA_) {
     rowVA_ = gpu::HostHeap::Get().AllocGuest(kGeneralRowBytes, kRowAlign);
     if (!rowVA_) {
-      if (!g_warnedNoMemory) {
-        g_warnedNoMemory = true;
-        REXBD_WARN("input no engine memory for the button map, the shipped "
-                "rows stand");
-      }
+      REXBD_WARN_ONCE(g_warnedNoMemory, 0,
+                      "input no engine memory for the button map, the shipped "
+                      "rows stand");
       return;
     }
   }

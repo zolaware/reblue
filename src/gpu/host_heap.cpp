@@ -19,30 +19,6 @@
 #include "core/logging.h"
 #include "core/memory_helpers.h"
 
-// Tracy mem/plot macros. These compile to nothing without
-// REXGLUE_ENABLE_PROFILING.
-#if defined(REXGLUE_ENABLE_PROFILING)
-#define BD_MEM_ALLOC(ptr, size)                                                \
-  do {                                                                         \
-    if (TracyIsStarted)                                                        \
-      TracyAllocN((ptr), (size), "HostResourceHeap");                          \
-  } while (0)
-#define BD_MEM_FREE(ptr)                                                       \
-  do {                                                                         \
-    if (TracyIsStarted)                                                        \
-      TracyFreeN((ptr), "HostResourceHeap");                                   \
-  } while (0)
-#define BD_MEM_PLOT(name, val)                                                 \
-  do {                                                                         \
-    if (TracyIsStarted)                                                        \
-      TracyPlot((name), static_cast<double>(val));                             \
-  } while (0)
-#else
-#define BD_MEM_ALLOC(ptr, size) ((void)0)
-#define BD_MEM_FREE(ptr) ((void)0)
-#define BD_MEM_PLOT(name, val) ((void)0)
-#endif
-
 namespace bd::gpu {
 
 namespace {
@@ -68,10 +44,10 @@ HeapState &state() {
 // Caller holds state().mutex.
 void EmitPlotsLocked(const HeapState &s) {
   const auto d = s.allocator->GetStats();
-  BD_MEM_PLOT("HostHeap Live Bytes", d.allocated);
-  BD_MEM_PLOT("HostHeap Peak Bytes", d.peak_allocated);
-  BD_MEM_PLOT("HostHeap Live Allocs", s.live_count);
-  BD_MEM_PLOT("HostHeap OOM Count", d.oom_count);
+  REX_PROFILE_PLOT("HostHeap Live Bytes", d.allocated);
+  REX_PROFILE_PLOT("HostHeap Peak Bytes", d.peak_allocated);
+  REX_PROFILE_PLOT("HostHeap Live Allocs", s.live_count);
+  REX_PROFILE_PLOT("HostHeap OOM Count", d.oom_count);
 }
 #else
 void EmitPlotsLocked(const HeapState &) {}
@@ -174,7 +150,7 @@ void *HostHeap::Alloc(std::size_t size, std::size_t alignment) {
   }
 
   ++s.live_count;
-  BD_MEM_ALLOC(p, size);
+  REX_PROFILE_ALLOC_NAMED(p, size, "HostResourceHeap");
   EmitPlotsLocked(s);
   return p;
 }
@@ -187,7 +163,7 @@ void HostHeap::Free(void *host_ptr) {
   std::lock_guard<std::mutex> lock(s.mutex);
   if (!s.allocator)
     return;
-  BD_MEM_FREE(host_ptr);
+  REX_PROFILE_FREE_NAMED(host_ptr, "HostResourceHeap");
   s.allocator->Free(host_ptr);
   if (s.live_count)
     --s.live_count;

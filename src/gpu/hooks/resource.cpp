@@ -471,11 +471,10 @@ u32 D3DTexture_GetSurfaceLevel_hook(u32 texture_guest, u32 level) {
 void WarnIfScaled(const bd::gpu::GuestTexture *tex, const char *what) {
   if (tex->scaleX == 1.0f && tex->scaleY == 1.0f)
     return;
-  static std::atomic<bool> warned{false};
-  if (!warned.exchange(true, std::memory_order_relaxed)) {
-    REXBD_WARN("{} on a host-scaled texture {}x{} (host {}x{})", what,
-                tex->width, tex->height, tex->hostWidth, tex->hostHeight);
-  }
+  static rex::log::OncePerKey<1> warned;
+  REXBD_WARN_ONCE(warned, 0, "{} on a host-scaled texture {}x{} (host {}x{})",
+                  what, tex->width, tex->height, tex->hostWidth,
+                  tex->hostHeight);
 }
 
 u32 FillLockedRectScratch(bd::gpu::GuestTexture *tex,
