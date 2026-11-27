@@ -701,7 +701,8 @@ void ConfigMenu::Transition(State next) {
     switch (delete_kind_) {
     case DeleteKind::DLC: {
       auto &dlc = DLC();
-      if (delete_index_ < static_cast<int>(dlc.Count()))
+      if (delete_index_ >= 0 &&
+          delete_index_ < static_cast<int>(dlc.Count()))
         name = dlc.At(static_cast<size_t>(delete_index_)).display_name;
       break;
     }

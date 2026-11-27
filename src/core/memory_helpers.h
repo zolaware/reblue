@@ -47,6 +47,13 @@ template <typename T> inline T *at(u32 va) {
   return v->template TranslateVirtual<T *>(va);
 }
 
+// The address of a host pointer inside the address space. Zero when host is
+// null or the kernel is down.
+inline u32 va_of(const void *host) {
+  const std::optional<rex::kernel::MemoryView> v = view();
+  return v && host ? v->HostToGuestVirtual(host) : 0;
+}
+
 // Scalar read through be<T>, so multi-byte types come back host-order.
 template <typename T> inline T load(u32 va, T fallback = T{}) {
   auto *p = at<be<T>>(va);

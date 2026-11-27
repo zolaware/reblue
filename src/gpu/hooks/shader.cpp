@@ -94,6 +94,11 @@ GetOrCreateBlitShader(bd::gpu::ResourceType type, const void *blob,
     return nullptr;
   }
   auto *shader = bd::gpu::HostResourceHeap::Alloc<bd::gpu::GuestShader>(type);
+  if (!shader) {
+    REXBD_ERROR("hcg*ShaderCreateByHlsl_hook: shader allocation failed (type={})",
+             static_cast<u32>(type));
+    return nullptr;
+  }
   shader->shader =
       device->createShader(blob, blob_size, "main", bd::gpu::kHostShaderFormat);
   if (!shader->shader) {

@@ -198,13 +198,18 @@ u32 HostHeap::AllocGuest(std::size_t size, std::size_t alignment) {
   void *host = Alloc(size, alignment);
   if (!host)
     return 0;
-  return bd::mem::view()->HostToGuestVirtual(host);
+  const u32 guest_va = bd::mem::va_of(host);
+  if (!guest_va)
+    Free(host);
+  return guest_va;
 }
 
 void HostHeap::FreeGuest(u32 guest_va) {
   if (!guest_va)
     return;
-  void *host = bd::mem::view()->TranslateVirtual<void *>(guest_va);
+  void *host = bd::mem::at<void>(guest_va);
+  if (!host)
+    return;
   Free(host);
 }
 

@@ -23,7 +23,6 @@
 #include <type_traits>
 #include <utility>
 
-#include <rex/kernel/title_runtime.h>
 #include "core/memory_helpers.h"
 
 #include "gpu/host_heap.h"
@@ -35,12 +34,15 @@ class HostResourceHeap {
 public:
   template <typename T, typename... Args> static T *Alloc(Args &&...args) {
     static_assert(std::is_destructible_v<T>);
-    const auto memory = bd::mem::view();
     constexpr u32 kAlignment = 16;
     void *host = HostHeap::Get().Alloc(sizeof(T), kAlignment);
     if (!host)
       return nullptr; // HostHeap logs OOM once
-    const u32 guest = memory->HostToGuestVirtual(host);
+    const u32 guest = bd::mem::va_of(host);
+    if (!guest) {
+      HostHeap::Get().Free(host);
+      return nullptr;
+    }
     // Zero so the X360 header bytes the engine reads are defined before the
     // create path sets the real type bits.
     std::memset(host, 0, sizeof(T));
@@ -56,8 +58,9 @@ public:
   template <typename T> static void Free(T *host_ptr) {
     if (!host_ptr)
       return;
-    const auto memory = bd::mem::view();
-    const u32 guest = memory->HostToGuestVirtual(host_ptr);
+    const u32 guest = bd::mem::va_of(host_ptr);
+    if (!guest)
+      return;
     Unregister(guest);
     host_ptr->~T();
     HostHeap::Get().Free(host_ptr);
@@ -68,15 +71,13 @@ public:
   template <typename T> static T *FromGuest(u32 guest_va) {
     if (!guest_va || !IsRegistered(guest_va))
       return nullptr;
-    const auto memory = bd::mem::view();
-    return static_cast<T *>(memory->TranslateVirtual<void *>(guest_va));
+    return bd::mem::at<T>(guest_va);
   }
 
   template <typename T> static u32 ToGuest(T *host_ptr) {
     if (!host_ptr)
       return 0;
-    const auto memory = bd::mem::view();
-    return memory->HostToGuestVirtual(host_ptr);
+    return bd::mem::va_of(host_ptr);
   }
 
 private:
