@@ -455,12 +455,17 @@ bool InstallStagedUpdate(const fs::path &install_root) {
   // Phase two swaps. A failure part way through rolls back rather than leave a
   // mixed install, and drops the marker so the next launch boots the version it
   // already had instead of retrying a swap that will fail again.
-  std::vector<fs::path> swapped;
+  struct SwappedFile {
+    fs::path rel;
+    bool had_old = false;
+  };
+  std::vector<SwappedFile> swapped;
   auto roll_back = [&] {
     for (auto it = swapped.rbegin(); it != swapped.rend(); ++it) {
-      const auto dst = install_root / *it;
+      const auto dst = install_root / it->rel;
       fs::remove(dst, ec);
-      fs::rename(dst.native() + kReplacedSuffix, dst, ec);
+      if (it->had_old)
+        fs::rename(dst.native() + kReplacedSuffix, dst, ec);
     }
     RemoveIncoming(install_root, files);
     fs::remove(staging / kReadyMarker, ec);
@@ -493,8 +498,8 @@ bool InstallStagedUpdate(const fs::path &install_root) {
       roll_back();
       return false;
     }
+    swapped.push_back({rel, had_old});
     if (had_old) {
-      swapped.push_back(rel);
       auto name = rel.generic_string();
       if (std::find(replaced.begin(), replaced.end(), name) == replaced.end())
         replaced.push_back(std::move(name));
