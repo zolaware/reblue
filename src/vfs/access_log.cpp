@@ -12,6 +12,8 @@
 #include <format>
 #include <fstream>
 #include <sstream>
+#include <string_view>
+#include <vector>
 
 #include <rex/filesystem/file_system.h>
 #include <rex/logging/log_category.h>
@@ -51,6 +53,49 @@ const char *FileSourceStr(FileSource s) {
     return "missing";
   }
   return "unknown";
+}
+
+std::string QuoteCSV(std::string_view field) {
+  std::string out;
+  out.reserve(field.size() + 2);
+  out += '"';
+  for (const char c : field) {
+    if (c == '"')
+      out += '"';
+    out += c;
+  }
+  out += '"';
+  return out;
+}
+
+// Reads quoted and bare fields alike, so summaries written before the path
+// fields were quoted still load.
+std::vector<std::string> SplitCSVLine(std::string_view line) {
+  std::vector<std::string> fields;
+  std::string field;
+  bool quoted = false;
+  for (size_t i = 0; i < line.size(); ++i) {
+    const char c = line[i];
+    if (quoted) {
+      if (c != '"') {
+        field += c;
+      } else if (i + 1 < line.size() && line[i + 1] == '"') {
+        field += '"';
+        ++i;
+      } else {
+        quoted = false;
+      }
+    } else if (c == '"') {
+      quoted = true;
+    } else if (c == ',') {
+      fields.push_back(std::move(field));
+      field.clear();
+    } else {
+      field += c;
+    }
+  }
+  fields.push_back(std::move(field));
+  return fields;
 }
 
 constexpr auto kFlushInterval = std::chrono::seconds(10);
@@ -128,26 +173,18 @@ void AccessLog::LoadSummaryLocked() {
       continue;
 
     // pack,inner_path,total_accesses,total_overrides[,total_misses]
-    std::istringstream ss(line);
-    std::string pack, inner, accesses_str, overrides_str, misses_str;
-    if (!std::getline(ss, pack, ','))
+    auto fields = SplitCSVLine(line);
+    if (fields.size() < 4)
       continue;
-    if (!std::getline(ss, inner, ','))
-      continue;
-    if (!std::getline(ss, accesses_str, ','))
-      continue;
-    if (!std::getline(ss, overrides_str, ','))
-      continue;
-    std::getline(ss, misses_str, ','); // optional, absent in old summaries
 
-    auto key = pack + "\\" + inner;
+    auto key = fields[0] + "\\" + fields[1];
     auto &entry = entries_[key];
-    entry.pack = std::move(pack);
-    entry.inner_path = std::move(inner);
-    entry.access_count = std::strtoull(accesses_str.c_str(), nullptr, 10);
-    entry.override_count = std::strtoull(overrides_str.c_str(), nullptr, 10);
+    entry.pack = std::move(fields[0]);
+    entry.inner_path = std::move(fields[1]);
+    entry.access_count = std::strtoull(fields[2].c_str(), nullptr, 10);
+    entry.override_count = std::strtoull(fields[3].c_str(), nullptr, 10);
     entry.miss_count =
-        misses_str.empty() ? 0 : std::strtoull(misses_str.c_str(), nullptr, 10);
+        fields.size() < 5 ? 0 : std::strtoull(fields[4].c_str(), nullptr, 10);
   }
 
   if (!entries_.empty())
@@ -296,7 +333,8 @@ void AccessLog::Flush() {
     });
 
     for (const auto &e : summary) {
-      text << e.pack << "," << e.inner_path << "," << e.access_count << ","
+      text << QuoteCSV(e.pack) << "," << QuoteCSV(e.inner_path) << ","
+           << e.access_count << ","
            << e.override_count << "," << e.miss_count << "\n";
     }
 
@@ -304,6 +342,8 @@ void AccessLog::Flush() {
         !written) {
       REXBD_ERROR("mods failed to write summary to {}: {}",
                   summary_path.string(), written.error().message);
+      std::lock_guard lock(mutex_);
+      summary_dirty_ = true;
     } else {
       REXBD_TRACE("mods wrote summary ({} entries) to {}", summary.size(),
                summary_path.string());
@@ -348,7 +388,8 @@ void AccessLog::Flush() {
   if (needs_header)
     ofs << "datetime,pack,inner_path,source\n";
   for (const auto &d : detail) {
-    ofs << d.datetime << "," << d.pack << "," << d.inner_path << ","
+    ofs << d.datetime << "," << QuoteCSV(d.pack) << ","
+        << QuoteCSV(d.inner_path) << ","
         << FileSourceStr(d.source) << "\n";
   }
 
