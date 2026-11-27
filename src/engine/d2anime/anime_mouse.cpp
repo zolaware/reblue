@@ -524,6 +524,22 @@ REX_DETOUR(AnimeMenu_Update, void, (u32 menu)) {
   bd::engine::MenuMouse::Get().Observe(menu);
 }
 
+// A vertical-only menu's host walks its columns and pages itself, so the engine
+// is handed Up and Down alone. The bits go back afterward for Observe, which
+// reads them to tell a pad press from the pointer.
+REX_DETOUR(AnimeMenu_CursorMoveUpdate, void, (u32 menu)) {
+  using bd::engine::MenuInput;
+  bd::engine::AnimeMenu m(menu);
+  if (!m.IsVerticalOnly()) {
+    original(menu);
+    return;
+  }
+  const u8 bits = m.InputBits();
+  m.SetInputBits(bits & u8(u8(MenuInput::Up) | u8(MenuInput::Down)));
+  original(menu);
+  m.SetInputBits(bits);
+}
+
 REX_DETOUR(CommandSelectTask__Update, void, (u32 task)) {
   original(task);
   bd::engine::MenuMouse::Get().ObserveCommandSelect(task);

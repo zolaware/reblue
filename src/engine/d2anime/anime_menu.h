@@ -144,6 +144,12 @@ public:
   // Gates the LT/RT/LB/RB page inputs.
   u32 ShoulderPageJump() const;
 
+  // The engine moves this menu's cursor up and down only, and every other
+  // input is the host's. Kept host-side and cleared when the engine destroys
+  // the menu, so an address reused by a later menu starts clear.
+  bool IsVerticalOnly() const;
+  void SetVerticalOnly(bool on);
+
   void SetActive(bool active);
 
   // Adds/removes templates from the scene tree, and hides overlapping menus

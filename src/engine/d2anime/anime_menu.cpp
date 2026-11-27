@@ -7,6 +7,7 @@
 #include "engine/d2anime/anime_menu.h"
 
 #include <cstddef>
+#include <unordered_set>
 
 #include <rex/ppc/hook.h>
 #include <rex/types.h>
@@ -120,6 +121,8 @@ static_assert(offsetof(AnimeMenu_t, enableColor) == 0x164);
 static_assert(offsetof(AnimeMenu_t, disableColor) == 0x168);
 static_assert(offsetof(AnimeMenu_t, needsRebuild) == 0x16C);
 static_assert(offsetof(AnimeMenu_t, shoulderPageJump) == 0x170);
+
+std::unordered_set<u32> g_verticalOnlyMenus;
 
 } // namespace
 
@@ -322,6 +325,20 @@ u32 AnimeMenu::ShoulderPageJump() const {
   return self ? static_cast<u32>(self->shoulderPageJump) : 0;
 }
 
+bool AnimeMenu::IsVerticalOnly() const {
+  return Address() && g_verticalOnlyMenus.contains(Address());
+}
+
+void AnimeMenu::SetVerticalOnly(bool on) {
+  const u32 addr = Address();
+  if (!addr)
+    return;
+  if (on)
+    g_verticalOnlyMenus.insert(addr);
+  else
+    g_verticalOnlyMenus.erase(addr);
+}
+
 void AnimeMenu::SetActive(bool active) {
   auto *self = Self<AnimeMenu_t>();
   if (!self)
@@ -475,3 +492,8 @@ void D2AnimeCursor::Poll(const AnimeMenu &menu, size_t count,
 }
 
 } // namespace bd::engine
+
+REX_DETOUR(AnimeMenu_dtor, u32, (u32 menu, u32 flags)) {
+  bd::engine::AnimeMenu(menu).SetVerticalOnly(false);
+  return original(menu, flags);
+}

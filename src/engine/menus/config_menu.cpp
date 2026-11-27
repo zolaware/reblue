@@ -77,6 +77,7 @@ void ConfigMenu::ResetInteraction() {
 }
 
 void ConfigMenu::ResetMenus() {
+  bind_menu_.SetVerticalOnly(false);
   for (auto *m : Menus())
     *m = AnimeMenu();
 }
@@ -408,6 +409,7 @@ bool ConfigMenu::DiscoverMenus() {
     return false;
   }
 
+  bind_menu_.SetVerticalOnly(true);
   modlist_menu_.SeedEntries(ModCount());
   dlclist_menu_.SeedEntries(DlcCount());
   langlist_menu_.SeedEntries(LanguageCount());

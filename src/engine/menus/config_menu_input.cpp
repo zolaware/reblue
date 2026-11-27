@@ -437,27 +437,31 @@ void ConfigMenu::HandleKeybinds() {
   const bool pointer = MenuMouse::Get().MouseHasCursor();
 
   int cursor = list.CursorIndex();
-  const BindEntry was = BindAt(last_bind_slot_);
-  if (step != 0 && !pointer && was.Bindable()) {
-    const int chip = SelectableChip(was, bind_chip_ + step, step);
+  if (const BindEntry at = BindAt(cursor); at.Bindable()) {
+    last_bind_slot_ = cursor;
+    bind_chip_ = SettleChip(at, bind_chip_);
+  } else if (!pointer && SkipBindSpacer()) {
+    return;
+  }
+
+  if (const BindEntry at = BindAt(cursor); step != 0 && at.Bindable()) {
+    constexpr int kCols = 2;
+    const int chip = SelectableChip(at, bind_chip_ + step, step);
+    const int target = cursor + step;
     if (chip >= 0) {
       bind_chip_ = chip;
-      if (cursor != last_bind_slot_) {
-        list.SetCursorIndex(last_bind_slot_);
-        cursor = last_bind_slot_;
-      }
-    } else if (cursor != last_bind_slot_) {
-      bind_chip_ = step > 0 ? 0 : kBindPadChip;
+      sfx::Play(sfx::kCursor);
+    } else if ((cursor % kCols == 0) == (step > 0) &&
+               BindAt(target).Bindable()) {
+      list.SetCursorIndex(target);
+      cursor = target;
+      last_bind_slot_ = target;
+      bind_chip_ = SettleChip(BindAt(target), step > 0 ? 0 : kBindPadChip);
+      sfx::Play(sfx::kCursor);
     }
   }
 
   const BindEntry current = BindAt(cursor);
-  if (current.Bindable()) {
-    last_bind_slot_ = cursor;
-    bind_chip_ = SettleChip(current, bind_chip_);
-  } else if (!pointer && SkipBindSpacer()) {
-    return;
-  }
 
   int hoverRow = -1, hoverChip = -1;
   f32 hoverX = 0.0f;
