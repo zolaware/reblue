@@ -49,7 +49,7 @@ constexpr u32 kGoldForCashman = 666;
 // Poo Snake is em001, and enemy type ids < 10000 map 1:1 to the em number
 // (bdEnemyResourceInit formats em%03d from the id below 10000, bs%02d from
 // id - 10000 above it).
-constexpr u32 kPooSnakeTypeId = 1;
+constexpr i32 kPooSnakeTypeId = 1;
 
 struct CustomAchievement {
   rex::Achievement info;
@@ -193,7 +193,7 @@ void Achievements::Init() {
   });
 
   Events::Subscribe<EnemyKilled>([](const EnemyKilled &e) {
-    if (e.enemy.Chara().TypeId() == kPooSnakeTypeId)
+    if (e.enemy.TypeId() == kPooSnakeTypeId)
       Unlock(kCloacaMaxima);
   });
 

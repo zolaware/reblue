@@ -55,7 +55,7 @@ struct EnemySpawned {
   explicit EnemySpawned(u32 taskAddress) : enemy(taskAddress) {}
   engine::EneTask enemy;
   std::array<u32, 2> Trace() const {
-    return {enemy.Chara().TypeId(), enemy.Address()};
+    return {static_cast<u32>(enemy.TypeId()), enemy.Address()};
   }
 };
 
@@ -64,7 +64,7 @@ struct EnemyKilled {
   explicit EnemyKilled(u32 taskAddress) : enemy(taskAddress) {}
   engine::EneTask enemy;
   std::array<u32, 2> Trace() const {
-    return {enemy.Chara().TypeId(), enemy.Address()};
+    return {static_cast<u32>(enemy.TypeId()), enemy.Address()};
   }
 };
 

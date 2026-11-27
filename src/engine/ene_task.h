@@ -27,6 +27,10 @@ public:
   static List<EneTask> GroupFrom(u32 head);
 
   Enemy Chara() const;
+
+  // The em number, or 10000 + the bs number for a boss.
+  i32 TypeId() const;
+  u32 NextInGroup() const;
 };
 
 } // namespace bd::engine

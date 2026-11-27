@@ -356,8 +356,9 @@ void bd::commands::GameBattle(std::string_view) {
       battle.ResourcesLoaded(), battle.CombinedNum(),
       battle.CurrentActor().Address());
   for (size_t i = 0; i < battle.EnemyCount(); ++i) {
-    const auto e = battle.EnemyAt(i).Chara();
-    REXBD_INFO("game  enemy type {} HP {}/{}{}", e.TypeId(), e.HP(),
+    const auto task = battle.EnemyAt(i);
+    const auto e = task.Chara();
+    REXBD_INFO("game  enemy type {} HP {}/{}{}", task.TypeId(), e.HP(),
             e.MaxHP(), e.IsAlive() ? "" : " [dead]");
   }
 }

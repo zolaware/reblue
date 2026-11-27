@@ -233,28 +233,6 @@ static_assert(offsetof(PlayerChara_t, activeClass) == 0x1B40);
 static_assert(offsetof(PlayerChara_t, classes) == 0x1B58);
 static_assert(offsetof(PlayerChara_t, permanentBonus) == 0x2800);
 
-// Chara extended for a battle enemy. typeId takes the word a party member
-// spends on equipCount and nextInGroup on the one that gates its class
-// recompute, making these two bodies alternatives over the same bytes rather
-// than one struct.
-//
-// An enemy carries two chain links, and they thread two different lists off the
-// same EnePtyTask. The one in _pad1B38 belongs to the spawn list at group+0xF8,
-// which the field build and teardown own. nextInGroup belongs to the list at
-// group+0xFC, which is the one the engine's own battle walks read, so anything
-// reachable from the battle manager takes nextInGroup.
-struct EnemyChara_t {
-  /* 0x0000 */ Chara_t base;
-  /* 0x1AF0 */ u8 _pad1AF0[0x44];
-  /* 0x1B34 */ be_u32 typeId; // em number, or 10000 + bs number for a boss
-  /* 0x1B38 */ u8 _pad1B38[0x04];
-  /* 0x1B3C */ be_u32 nextInGroup;
-};
-static_assert(offsetof(EnemyChara_t, typeId) == 0x1B34);
-static_assert(offsetof(EnemyChara_t, nextInGroup) == 0x1B3C);
-static_assert(offsetof(EnemyChara_t, typeId) ==
-              offsetof(PlayerChara_t, equipCount));
-
 // One skill a class grants. Chara_FindClassSkill finds a class entry by
 // classId then scans its skills for a skillId.
 struct CharaSkillDef_t {
@@ -665,20 +643,6 @@ u32 Player::PermanentBonus(engine::PermanentBonus which) const {
 }
 
 bool Player::CanLead() const { return !HasStatus(CharaStatus::kPetrify); }
-
-u32 Enemy::TypeId() const {
-  const auto *self = Self<EnemyChara_t>();
-  return self ? static_cast<u32>(self->typeId) : 0;
-}
-
-u32 Enemy::NextInGroup() const {
-  const auto *self = Self<EnemyChara_t>();
-  return self ? static_cast<u32>(self->nextInGroup) : 0;
-}
-
-u32 Enemy::NextInGroupOffset() {
-  return static_cast<u32>(offsetof(EnemyChara_t, nextInGroup));
-}
 
 } // namespace bd::engine
 

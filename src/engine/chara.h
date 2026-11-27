@@ -330,11 +330,6 @@ class Enemy : public Chara {
 public:
   Enemy() = default;
   explicit Enemy(u32 address) : Chara(address) {}
-
-  // The em number, or 10000 + the bs number for a boss.
-  u32 TypeId() const;
-  u32 NextInGroup() const;
-  static u32 NextInGroupOffset();
 };
 
 } // namespace bd::engine
