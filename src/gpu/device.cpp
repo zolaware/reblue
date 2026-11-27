@@ -650,6 +650,19 @@ void Video::PromoteForGPUWrite(GuestTexture *tex) {
                tex->hostHeight);
 }
 
+void Video::DemoteForCPUWrite(GuestTexture *tex) {
+  if (!tex || !tex->texture)
+    return;
+  if (tex->scaleX == 1.0f && tex->scaleY == 1.0f)
+    return;
+  tex->scaleX = 1.0f;
+  tex->scaleY = 1.0f;
+  ForgetPromoted(tex);
+  RecreateTexture(tex);
+  REXBD_DEBUG("host scale dropped for cpu write {}x{} fmt {}", tex->width,
+               tex->height, static_cast<int>(tex->format));
+}
+
 void Video::RecreateTexture(GuestTexture *tex) {
   const u32 width = tex->width;
   const u32 height = tex->height;

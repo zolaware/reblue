@@ -9,7 +9,6 @@
  */
 #include "gpu/frame.h"
 
-#include <atomic>
 #include <memory>
 #include <mutex>
 #include <vector>
@@ -270,14 +269,9 @@ void UploadTextureFromMapped(GuestTexture *tex) {
   if (!tex || !tex->texture || !tex->mappedMemory)
     return;
   tex->cpuWritten = true;
-  if (tex->scaleX != 1.0f || tex->scaleY != 1.0f) {
-    static std::atomic<bool> warned{false};
-    if (!warned.exchange(true, std::memory_order_relaxed)) {
-      REXBD_WARN("UploadTextureFromMapped on a host-scaled texture "
-                      "{}x{} (host {}x{})",
-                  tex->width, tex->height, tex->hostWidth, tex->hostHeight);
-    }
-  }
+  Video::DemoteForCPUWrite(tex);
+  if (!tex->texture)
+    return;
   auto &s = state();
   std::lock_guard lock(s.mutex);
   if (!s.ready)

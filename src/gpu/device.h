@@ -86,6 +86,9 @@ public:
   // once if it is a plain render-capable 2D texture nothing has written yet.
   static void PromoteForGPUWrite(GuestTexture *tex);
 
+  // Puts a host scaled texture back to scale 1 before its first CPU write.
+  static void DemoteForCPUWrite(GuestTexture *tex);
+
   // Drops a texture from the promoted set. Call before it is freed.
   static void ForgetPromoted(GuestTexture *tex);
 
