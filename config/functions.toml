@@ -294,7 +294,7 @@
 0x82142D30 = { name = "bdCameraRender", size = 0xCD4 }
 0x82143A08 = { name = "bdVisualObjectCopyShadowBones", size = 0x6C }
 0x82143A78 = { name = "bdVisualObjectGetBoneMatrix", size = 0x68 }
-0x82143AE0 = { name = "bdVisualObjectSetCollisionData", size = 0xB0 }
+0x82143AE0 = { name = "bdVisualObjectSetWindParams", size = 0xB0 }
 0x82143B90 = { name = "bdVisualObjectCollisionTestNearby", size = 0x1A0 }
 0x82143D30 = { name = "bdVisualObjectCollisionTestNodes", size = 0x23C }
 0x82143F70 = { name = "bdVisualObjectSetShaderConstants", size = 0x1D4 }
@@ -324,7 +324,7 @@
 0x82146C78 = { name = "bdDrawPrimitive", size = 0x108 }
 0x82146D88 = { name = "bdSetViewportConstants", size = 0xDC }
 0x82146E68 = { name = "bdRenderSubmitList", size = 0x634 }
-0x82147E60 = { name = "Visual__method_7E60", size = 0xF8 }
+0x82147E60 = { name = "bdPushTextPrim", size = 0xF8 }
 0x82149F28 = { name = "bdIsDownloadPackageInstalled", size = 0xEC }
 0x8214A018 = { name = "bdCheckDownloadContentAvailable", size = 0x104 }
 0x8214A120 = { name = "bdResolveDownloadPath", size = 0xCC }

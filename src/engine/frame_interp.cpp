@@ -2518,7 +2518,7 @@ REX_MIDASM_HOOK(bdFaceFrostCaptureHook, (PPCRegister &f1, PPCRegister &f2, PPCRe
 }
 REX_MIDASM_AT(bdFaceFrostCaptureHook, 0x821AAD20, before, f1, f2, f4, f5, r8, r30);
 
-REX_IMPORT(__imp__Visual__method_7E60, ItemDropPushText,
+REX_IMPORT(__imp__bdPushTextPrim, ItemDropPushText,
            void(f64, f64, f64, f64, f64, u32, u32, u32, u32));
 
 namespace {

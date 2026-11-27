@@ -55,7 +55,7 @@ REX_IMPORT(__imp__bdTextCalcWidth, TextCalcWidth, f64(f64, u32, u32, u32));
 REX_IMPORT(__imp__bdSelectDiscSettings, SelectDiscSettings, u32(u32));
 REX_IMPORT(__imp__SequenceHolder_FindSequenceByName, FindSequenceByName,
            u32(u32, u32));
-REX_IMPORT(__imp__Visual__method_7E60, PushText,
+REX_IMPORT(__imp__bdPushTextPrim, PushText,
            void(f64, f64, f64, f64, f64, u32, u32, u32, u32));
 REX_IMPORT(__imp__TitleTask_Update, TitleTaskUpdate, void(u32));
 REX_IMPORT(__imp__TitleTask_OnChildComplete, TitleTaskOnChildComplete,
