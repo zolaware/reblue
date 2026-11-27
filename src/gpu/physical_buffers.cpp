@@ -142,10 +142,8 @@ bd::gpu::GuestBuffer *RegisterPhysicalBufferOnce(u32 base_va, u32 size,
   std::lock_guard lock(g_physicalBuffersMutex);
   auto *device = bd::gpu::Video::HostDevice();
   if (!device) {
-    static u32 s_warned = 0; // guarded by g_physicalBuffersMutex
-    if (s_warned++ < 8)
-      REXBD_ERROR("RegisterPhysicalBufferOnce: HostDevice null (base_va {:#010x})",
-               base_va);
+    REXBD_ERROR_FIRST(8, "RegisterPhysicalBufferOnce: HostDevice null (base_va {:#010x})",
+                      base_va);
     return nullptr;
   }
   const bool is_index = (rtype == bd::gpu::ResourceType::IndexBuffer);

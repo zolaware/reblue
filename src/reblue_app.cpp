@@ -258,6 +258,7 @@ rex::Result<void> ReblueApp::OnConfigure(rex::SettingsRegistry &settings) {
   settings.AddAlias("profile", "bd.profile");
   settings.AddAlias("bind.leave_area_map", "");
   settings.AddAlias("bd.opt_ctl_mechatt_type", "");
+  settings.AddAlias("bd.cursor_hide_seconds", "ui.cursor_timeout");
 
   // The SDK's bind defaults are arbitrary. These are the PC convention layout
   // for this game. A default moves under a value the user set, so a rebound
@@ -292,12 +293,11 @@ rex::Result<void> ReblueApp::OnConfigure(rex::SettingsRegistry &settings) {
   // The profile comes from the command line, before any config file is read,
   // so a stale key in a profile toml can never override the launcher's choice.
   std::string requested = "default";
-  if (args_) {
-    if (auto profile = args_->Get("bd.profile"))
-      requested = std::string(*profile);
-    else if (auto legacy = args_->Get("profile"))
-      requested = std::string(*legacy);
-  }
+  const rex::CLIArgList &args = GetCommandLine();
+  if (auto profile = args.Get("bd.profile"))
+    requested = std::string(*profile);
+  else if (auto legacy = args.Get("profile"))
+    requested = std::string(*legacy);
   active_profile_ = rex::platform::SanitizeFolderName(requested);
 
   title("app.log_root", (bd::AppRootFolder() / "logs").string());
@@ -310,7 +310,7 @@ rex::Result<void> ReblueApp::OnConfigure(rex::SettingsRegistry &settings) {
   bd::SettingsMigration::RewriteFile(config_file);
 
   const std::filesystem::path game_root_arg(
-      args_ ? args_->Get("game_data_root").value_or("") : "");
+      args.Get("game_data_root").value_or(""));
   const auto install = EarlyInstall(game_root_arg);
   if (!install)
     return rex::Ok(); // fresh install: the installer restarts into the profile
@@ -425,7 +425,7 @@ void ReblueApp::FinishUpgrade(const bd::installer::InstallConfig &cfg) {
 #endif
 
 bool ReblueApp::PrepareSetup() {
-  const bool user_supplied_path = args_ && args_->Has("game_data_root");
+  const bool user_supplied_path = GetCommandLine().Has("game_data_root");
 
   if (user_supplied_path) {
     const std::filesystem::path game_root =
@@ -639,9 +639,8 @@ void ReblueApp::FinishInstaller(bool completed,
         bd::SetSelectedOption(pick.page, row, pick.option);
     }
     if (choices.update_check.has_value())
-      (void)bd::cvars::Get().update_check.SetText(
-          rex::SettingLayer::kRuntime,
-          *choices.update_check ? "true" : "false");
+      (void)bd::cvars::Get().update_check.Set(rex::SettingLayer::kRuntime,
+                                              *choices.update_check);
     if (auto written = bd::SaveConfig(profile_cfg); !written)
       REXBD_WARN("config save failed: {}", written.error().message);
   }

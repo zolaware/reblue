@@ -28,7 +28,10 @@ i32 GetFPSLimit() {
 }
 
 bool SetFPSLimit(i32 limit) {
-  return bd::CvarSet("gpu.frame_limit", std::to_string(limit));
+  rex::gpu::IGraphicsSystem *graphics = platform::Graphics();
+  return graphics && graphics->GetSettings()
+                         .frame_limit.Set(rex::SettingLayer::kRuntime, static_cast<f64>(limit))
+                         .has_value();
 }
 
 bool IsVibrationEnabled() {
@@ -36,7 +39,10 @@ bool IsVibrationEnabled() {
 }
 
 bool SetVibration(bool on) {
-  return bd::CvarSet("hid.vibration", on ? "true" : "false");
+  return platform::HID()
+      .GetSettings()
+      .vibration.Set(rex::SettingLayer::kRuntime, on)
+      .has_value();
 }
 
 void ApplyCameraSpeed() {

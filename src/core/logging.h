@@ -22,6 +22,10 @@ REXLOG_TABLE(kReblueLog, bd, engine)
 #define REXBD_WARN_ONCE(once, key, fmt, ...)                           \
   REXLOG_CAT_ONCE(::rex::log::bd, ::rex::log::Level::kWarn, once, key, \
                   fmt __VA_OPT__(, ) __VA_ARGS__)
+#define REXBD_WARN_FIRST(n, fmt, ...) \
+  REXLOG_CAT_FIRST(::rex::log::bd, ::rex::log::Level::kWarn, n, fmt __VA_OPT__(, ) __VA_ARGS__)
 #define REXBD_ERROR(fmt, ...) REXLOG_CAT_ERROR(::rex::log::bd, fmt __VA_OPT__(, ) __VA_ARGS__)
+#define REXBD_ERROR_FIRST(n, fmt, ...) \
+  REXLOG_CAT_FIRST(::rex::log::bd, ::rex::log::Level::kError, n, fmt __VA_OPT__(, ) __VA_ARGS__)
 #define REXBD_CRITICAL(fmt, ...) \
   REXLOG_CAT_CRITICAL(::rex::log::bd, fmt __VA_OPT__(, ) __VA_ARGS__)

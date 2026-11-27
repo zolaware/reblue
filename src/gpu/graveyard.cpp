@@ -11,7 +11,6 @@
  */
 #include "gpu/device.h"
 
-#include <atomic>
 #include <memory>
 #include <mutex>
 
@@ -61,13 +60,9 @@ bool DrainResolveLinksLocked(VideoState &s, GuestTexture *tex,
   for (GuestTexture *dst : tex->destinationTextures) {
     if (dst && dst->sourceSurface == tex) {
       if (!dst->pendingDestroy) {
-        static std::atomic<u32> s_lost{0};
-        const u32 n = s_lost.fetch_add(1, std::memory_order_relaxed);
-        if (n < 8) {
-          REXBD_WARN("#{} unmaterialized resolve link into {}x{} fmt={} dropped "
-                  "(content lost)",
-                  n, dst->width, dst->height, u32(dst->format));
-        }
+        REXBD_WARN_FIRST(8, "unmaterialized resolve link into {}x{} fmt={} dropped "
+                            "(content lost)",
+                         dst->width, dst->height, u32(dst->format));
       }
       dst->sourceSurface = nullptr;
     }

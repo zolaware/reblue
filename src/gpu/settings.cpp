@@ -29,7 +29,12 @@ bool IsVsyncEnabled() {
   return !graphics || graphics->GetSettings().vsync.Get();
 }
 
-bool SetVsync(bool on) { return bd::CvarSet("gpu.vsync", on ? "true" : "false"); }
+bool SetVsync(bool on) {
+  rex::gpu::IGraphicsSystem *graphics = platform::Graphics();
+  return graphics && graphics->GetSettings()
+                         .vsync.Set(rex::SettingLayer::kRuntime, on)
+                         .has_value();
+}
 
 f64 GetFOVTanScale() {
   const i32 offset = bd::cvars::Get().fov_offset.Get();

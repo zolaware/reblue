@@ -9,7 +9,6 @@
  *            See LICENSE file in the project root for full license text.
  */
 #include <algorithm>
-#include <atomic>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -72,12 +71,9 @@ plume::RenderPrimitiveTopology MapPrimitiveType(u32 prim) {
     // Unmapped X360 primitive type (e.g. kRectangleList). Drawing as a
     // triangle list is almost certainly wrong, so warn rather than fail
     // silently.
-    static std::atomic<u32> s_warn{0};
-    if (s_warn.fetch_add(1, std::memory_order_relaxed) < 4) {
-      REXBD_WARN("MapPrimitiveType: unmapped X360 primitive type {} drawn as "
-              "TRIANGLE_LIST - rect/unknown topology not implemented",
-              prim);
-    }
+    REXBD_WARN_FIRST(4, "MapPrimitiveType: unmapped X360 primitive type {} drawn as "
+                        "TRIANGLE_LIST - rect/unknown topology not implemented",
+                     prim);
     return plume::RenderPrimitiveTopology::TRIANGLE_LIST;
   }
   }
@@ -144,14 +140,10 @@ void DispatchDraw(u32 device_guest, u32 primitive_type, const char *name,
     // and D3D12 fires EXECUTION WARNING #211, every index reads as 0,
     // geometry collapses, scene goes black.
     if (s.index_view.buffer.ref == nullptr) {
-      static std::atomic<u32> s_no_ib{0};
-      const u32 k = s_no_ib.fetch_add(1, std::memory_order_relaxed);
-      if (k < 16) {
-        REXBD_WARN("draw indexed draw with no IB bound: #{} {} count={} "
-                "startI={} baseV={}",
-                k, name, args.vertexOrIndexCount, args.startIndex,
-                args.baseVertexIndex);
-      }
+      REXBD_WARN_FIRST(16, "draw indexed draw with no IB bound: {} count={} "
+                           "startI={} baseV={}",
+                       name, args.vertexOrIndexCount, args.startIndex,
+                       args.baseVertexIndex);
     }
     cmd_list->drawIndexedInstanced(args.vertexOrIndexCount, 1, args.startIndex,
                                    args.baseVertexIndex, 0);
@@ -569,13 +561,9 @@ u32 D3DDevice_Resolve_hook(u32 /*device_guest*/, u32 Flags, u32 /*pSourceRect*/,
   auto *dst =
       bd::gpu::HostResourceHeap::FromGuest<bd::gpu::GuestTexture>(pDestTexture);
   if (!dst) {
-    static std::atomic<u32> s_miss{0};
-    const u32 n = s_miss.fetch_add(1, std::memory_order_relaxed);
-    if (n < 8) {
-      REXBD_WARN("D3DDevice_Resolve: destination guest VA 0x{:08X} not a "
-              "host texture",
-              pDestTexture);
-    }
+    REXBD_WARN_FIRST(8, "D3DDevice_Resolve: destination guest VA 0x{:08X} not a "
+                        "host texture",
+                     pDestTexture);
     return 0;
   }
   if (DestLevel == 0)
@@ -612,13 +600,9 @@ u32 D3DDevice_EndTiling_hook(u32 /*device_guest*/, u32 ResolveFlags,
   auto *dst =
       bd::gpu::HostResourceHeap::FromGuest<bd::gpu::GuestTexture>(pDestTexture);
   if (!dst) {
-    static std::atomic<u32> s_miss{0};
-    const u32 n = s_miss.fetch_add(1, std::memory_order_relaxed);
-    if (n < 8) {
-      REXBD_WARN("D3DDevice_EndTiling: destination guest VA 0x{:08X} not a "
-              "host texture",
-              pDestTexture);
-    }
+    REXBD_WARN_FIRST(8, "D3DDevice_EndTiling: destination guest VA 0x{:08X} not a "
+                        "host texture",
+                     pDestTexture);
     return 0;
   }
   bd::gpu::Video::PromoteForGPUWrite(dst);

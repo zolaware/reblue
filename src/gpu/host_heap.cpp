@@ -83,18 +83,10 @@ bool HostHeap::Init() {
   }
   s.allocator = std::move(*allocator);
 
-#if defined(REXGLUE_ENABLE_PROFILING)
-  if (TracyIsStarted) {
-    TracyPlotConfig("HostHeap Live Bytes", tracy::PlotFormatType::Memory, true,
-                    true, 0);
-    TracyPlotConfig("HostHeap Peak Bytes", tracy::PlotFormatType::Memory, true,
-                    true, 0);
-    TracyPlotConfig("HostHeap Live Allocs", tracy::PlotFormatType::Number, true,
-                    true, 0);
-    TracyPlotConfig("HostHeap OOM Count", tracy::PlotFormatType::Number, true,
-                    true, 0);
-  }
-#endif
+  REX_PROFILE_PLOT_CONFIG("HostHeap Live Bytes", kMemory);
+  REX_PROFILE_PLOT_CONFIG("HostHeap Peak Bytes", kMemory);
+  REX_PROFILE_PLOT_CONFIG("HostHeap Live Allocs", kNumber);
+  REX_PROFILE_PLOT_CONFIG("HostHeap OOM Count", kNumber);
   return true;
 }
 

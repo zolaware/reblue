@@ -7,8 +7,6 @@
  */
 #include "gpu/format.h"
 
-#include <atomic>
-
 #include "core/logging.h"
 #include "gpu/device.h"
 
@@ -17,11 +15,8 @@ namespace {
 namespace xe = rex::xenos;
 
 void WarnUnmapped(const char *what, u32 value) {
-  static std::atomic<u32> logged{0};
-  if (logged.fetch_add(1, std::memory_order_relaxed) < 8) {
-    REXBD_WARN("{}: no plume mapping for value {}, using the neutral default",
-            what, value);
-  }
+  REXBD_WARN_FIRST(8, "{}: no plume mapping for value {}, using the neutral default",
+                   what, value);
 }
 
 } // namespace

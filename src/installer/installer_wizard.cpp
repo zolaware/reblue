@@ -949,8 +949,8 @@ void InstallerWizard::DrawPreferences() {
 
   if (ImGui::Checkbox(i18n::Text("installer.update_check").c_str(), &update_check_)) {
     choices_.update_check = update_check_;
-    if (auto set = bd::cvars::Get().update_check.SetText(
-            rex::SettingLayer::kRuntime, update_check_ ? "true" : "false");
+    if (auto set = bd::cvars::Get().update_check.Set(rex::SettingLayer::kRuntime,
+                                                     update_check_);
         !set)
       REXBD_WARN("update check choice not applied: {}", set.error().message);
   }

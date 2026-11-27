@@ -62,7 +62,8 @@ void SplitWindowSizeFromResolution() {
   const i32 h = settings.window_height.Get();
   if (w <= 0 || h <= 0)
     return;
-  CvarSet("ui.resolution", std::to_string(w) + "x" + std::to_string(h));
+  (void)settings.resolution.Set(rex::SettingLayer::kRuntime,
+                                std::to_string(w) + "x" + std::to_string(h));
 }
 
 void PreserveUngatedPostAndReflections() {
@@ -80,53 +81,6 @@ constexpr Step kSteps[] = {
     {2, "post and reflection cost held at what it was",
      PreserveUngatedPostAndReflections}};
 
-// Flat names the SDK has no alias for and the scoped name each became. An empty
-// new name is a setting no build reads any more. The SDK alias table covers the
-// rest, so a flat key it knows stays flat for the loader to resolve.
-constexpr std::pair<std::string_view, std::string_view> kSdkRenames[] = {
-    {"max_file_size_bytes", ""},
-    {"progress_log_frequency", ""},
-    {"max_discovery_iterations", ""},
-    {"max_vtable_iterations", ""},
-    {"max_resolve_iterations", ""},
-    {"max_eh_states", ""},
-    {"max_eh_try_blocks", ""},
-    {"max_eh_ip_map_entries", ""},
-    {"max_seh_scope_entries", ""},
-    {"backward_scan_limit", ""},
-    {"max_jump_table_entries", ""},
-    {"max_blocks_per_function", ""},
-    {"clock_source_raw", ""},
-    {"log_verbose", ""},
-    {"log_noisy", ""},
-    {"perf_log_csv", ""},
-    {"dump_source", ""},
-    {"dump_path", ""},
-    {"allow_game_relative_writes", ""},
-    {"input_backend", ""},
-    {"hid_mappings_file", ""},
-    {"rexcrt_heap_enable", ""},
-    {"rexcrt_heap_size_mb", ""},
-    {"license_mask", ""},
-    {"user_country", ""},
-    {"headless", ""},
-    {"user_language", ""},
-    {"kernel_pix", ""},
-    {"log_high_frequency_kernel_calls", ""},
-    {"cl", ""},
-    {"kernel_debug_monitor", ""},
-    {"kernel_cert_monitor", ""},
-    {"game_data_root", ""},
-    {"user_data_root", ""},
-    {"update_data_root", ""},
-    {"cache_root", ""},
-    {"metadata_root", ""},
-    {"echo", "console.echo"},
-    {"find", "console.find"},
-    {"video_driver", ""},
-    {"bd_cursor_hide_seconds", "ui.cursor_timeout"},
-};
-
 constexpr std::string_view kReblueBareKeys[] = {"profile", "config_version",
                                                 "no_installer"};
 
@@ -138,10 +92,6 @@ constexpr std::string_view kBackBindHeirs[] = {"quit_menu", "reset_defaults",
 std::string ScopedName(std::string_view key) {
   if (key.find('.') != std::string_view::npos)
     return std::string(key);
-  for (const auto &[old_name, new_name] : kSdkRenames) {
-    if (old_name == key)
-      return std::string(new_name);
-  }
   if (key.starts_with("bd_"))
     return "bd." + std::string(key.substr(3));
   if (key.starts_with("bind_"))
@@ -175,19 +125,6 @@ void SettingsMigration::RewriteFile(const std::filesystem::path &file) {
   for (auto &&[key, node] : parsed) {
     if (const toml::table *table = node.as_table()) {
       toml::table copy = *table;
-      if (key.str() == "bd") {
-        if (const toml::node *hide = copy.get("cursor_hide_seconds")) {
-          toml::table *ui = out["ui"].as_table();
-          if (!ui) {
-            out.insert("ui", toml::table{});
-            ui = out["ui"].as_table();
-          }
-          hide->visit(
-              [&](auto &value) { ui->insert_or_assign("cursor_timeout", value); });
-          copy.erase("cursor_hide_seconds");
-          moved = true;
-        }
-      }
       if (toml::table *existing = out[key.str()].as_table()) {
         for (auto &&[leaf, value] : copy)
           existing->insert_or_assign(leaf, value);

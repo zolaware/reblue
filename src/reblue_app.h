@@ -36,10 +36,6 @@ public:
   // Raises the installer or the upgrade prompt when the install needs one.
   // True while that setup UI owns the boot, false when the title can launch or
   // shutdown was requested.
-  // The raw arguments, read in OnConfigure ahead of the command line layer so
-  // the profile and the install can pick the config file.
-  void SetCommandLine(const rex::CLIArgList &args) { args_ = &args; }
-
   bool PrepareSetup();
   bool SetupActive() const;
   void PresentSetupFrame();
@@ -140,7 +136,6 @@ private:
   std::string unknown_language_code_;
   std::string location_warning_;
 
-  const rex::CLIArgList *args_ = nullptr;
   std::unique_ptr<bd::gpu::ImGuiOverlayDrawer> overlay_drawer_;
   bd::SettingWatches watches_;
   std::optional<std::filesystem::path> handoff_exe_;

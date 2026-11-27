@@ -15,7 +15,6 @@
 namespace {
 
 rex::i32 ReblueMain(ReblueApp &app, const rex::CLIArgList &args) {
-  app.SetCommandLine(args);
   if (app.Init(args) && !rex::app::IsShutdownRequested()) {
     if (app.PrepareSetup()) {
       while (app.SetupActive() && app.RunFrame()) {

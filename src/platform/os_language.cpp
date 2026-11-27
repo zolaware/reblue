@@ -10,33 +10,30 @@
 #include <rex/string/text.h>
 #include <rex/xam/language.h>
 
-#include "platform/host_ui.h"
-
 namespace bd::platform {
 namespace {
 
-// The engine's language set is the twelve ids BD ships, with Simplified Chinese
-// at 10 where the SDK uses 17. A locale mapping to any later language names
-// nothing the engine has, so the next preferred locale gets its turn.
-u32 EngineLanguageFor(const rex::ui::HostLocale &locale) {
-  const auto language = rex::xam::GetLanguageForLocale(locale);
-  if (language == rex::kernel::XLanguage::kSChinese)
-    return 10;
-  const u32 id = static_cast<u32>(language);
-  return id <= 12 ? id : 0;
-}
+using rex::kernel::XLanguage;
+
+// The twelve languages BD ships, English first as the fallback. BD's id 10 is
+// Simplified Chinese, which the SDK numbers 17.
+constexpr XLanguage kEngineLanguages[] = {
+    XLanguage::kEnglish,    XLanguage::kJapanese, XLanguage::kGerman,
+    XLanguage::kFrench,     XLanguage::kSpanish,  XLanguage::kItalian,
+    XLanguage::kKorean,     XLanguage::kTChinese, XLanguage::kPortuguese,
+    XLanguage::kSChinese,   XLanguage::kPolish,   XLanguage::kRussian,
+};
+
+constexpr u32 kEngineSChinese = 10;
 
 } // namespace
 
 u32 DetectOsXLanguage() {
-  rex::ui::IUISystem *ui = UI();
-  if (!ui)
-    return 1;
-  for (const rex::ui::HostLocale &locale : ui->GetPreferredLocales()) {
-    if (const u32 xlang = EngineLanguageFor(locale))
-      return xlang;
-  }
-  return 1;
+  const XLanguage language = rex::xam::GetLanguageForLocales(
+      rex::platform::GetPreferredLocales(), kEngineLanguages);
+  if (language == XLanguage::kSChinese)
+    return kEngineSChinese;
+  return static_cast<u32>(language);
 }
 
 u32 XLanguageFromCode(std::string_view code) {

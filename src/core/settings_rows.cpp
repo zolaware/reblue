@@ -65,7 +65,10 @@ bool SetRenderResolution(const char *preset) {
   if (!preset || !*preset) {
     (void)CvarReset("ui.resolution");
   } else {
-    ok = CvarSet("ui.resolution", preset);
+    rex::ui::IUISystem *ui = platform::UI();
+    ok = ui && ui->GetSettings()
+                   .resolution.Set(rex::SettingLayer::kRuntime, preset)
+                   .has_value();
   }
   gpu::Output::Recompute();
   return ok;
@@ -525,8 +528,12 @@ constexpr SettingRow kDisplaySettings[] = {
                      },
                  .set =
                      [](double v) {
-                       return CvarSet("ui.cursor_timeout",
-                                      std::to_string(static_cast<i32>(v)));
+                       rex::ui::IUISystem *ui = platform::UI();
+                       return ui && ui->GetSettings()
+                                        .cursor_timeout
+                                        .Set(rex::SettingLayer::kRuntime,
+                                             static_cast<f64>(static_cast<i32>(v)))
+                                        .has_value();
                      }},
      .kind = SettingKind::Slider,
      .smin = 0.0,

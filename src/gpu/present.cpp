@@ -251,11 +251,7 @@ void Video::Present(GuestTexture *frontBuffer) {
       rt && rt->texture && rt->descriptorIndex != kInvalidDescriptorIndex &&
       rt->sampleCount == plume::RenderSampleCount::COUNT_1;
   if (!have_rt_blit) {
-    static std::atomic<u32> s_log{0};
-    const u32 n = s_log.fetch_add(1, std::memory_order_relaxed);
-    if (n < 5) {
-      REXBD_ERROR("Present #{} skipped: no drawable RT", n);
-    }
+    REXBD_ERROR_FIRST(5, "Present skipped: no drawable RT");
     AbandonFrame(s, lock);
     return;
   }

@@ -152,11 +152,8 @@ void DrainTextureBacklog(VideoState &s) {
     if (!pending)
       return;
     if (pending > kTextureBacklogFlushAll) {
-      static std::atomic<u32> s_logged{0};
-      if (s_logged.fetch_add(1, std::memory_order_relaxed) < 8) {
-        REXBD_WARN("texture free backlog reached {}, flushing it in one drain",
-                pending);
-      }
+      REXBD_WARN_FIRST(8, "texture free backlog reached {}, flushing it in one drain",
+                       pending);
     }
     const size_t take =
         pending > kTextureBacklogFlushAll

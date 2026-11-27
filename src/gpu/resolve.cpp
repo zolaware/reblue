@@ -10,7 +10,6 @@
  */
 #include "gpu/frame.h"
 
-#include <atomic>
 #include <cmath>
 #include <memory>
 #include <mutex>
@@ -76,12 +75,9 @@ bool CopySurfaceToTextureLocked(VideoState &s, GuestTexture *src,
   if (!s.ready)
     return false;
   if (dst->sampleCount != plume::RenderSampleCount::COUNT_1) {
-    static std::atomic<u32> s_warn{0};
-    if (s_warn.fetch_add(1, std::memory_order_relaxed) < 8) {
-      REXBD_WARN("{}: MSAA destination {}x{} rejected (resolve targets must be "
-              "single-sample)",
-              reason, dst->width, dst->height);
-    }
+    REXBD_WARN_FIRST(8, "{}: MSAA destination {}x{} rejected (resolve targets must be "
+                        "single-sample)",
+                     reason, dst->width, dst->height);
     return false;
   }
 
@@ -125,38 +121,29 @@ bool CopySurfaceToTextureLocked(VideoState &s, GuestTexture *src,
       s.command_list->copyTexture(dst->texture, src->texture);
     }
   } else if (dst_is_cube) {
-    static std::atomic<u32> s_warn{0};
-    if (s_warn.fetch_add(1, std::memory_order_relaxed) < 8) {
-      REXBD_WARN("{}: cube resolve dst needs convert/scale (src={}x{} fmt={} "
-              "dst fmt={} scale={}), no per-face RTV, skipping",
-              reason, src->width, src->height, static_cast<int>(src->format),
-              static_cast<int>(dst->format), resolve_scale);
-    }
+    REXBD_WARN_FIRST(8, "{}: cube resolve dst needs convert/scale (src={}x{} fmt={} "
+                        "dst fmt={} scale={}), no per-face RTV, skipping",
+                     reason, src->width, src->height, static_cast<int>(src->format),
+                     static_cast<int>(dst->format), resolve_scale);
     return false;
   } else {
     if (src->descriptorIndex == kInvalidDescriptorIndex) {
       BindTextureSRVLocked(s, src);
     }
     if (src->descriptorIndex == kInvalidDescriptorIndex) {
-      static std::atomic<u32> s_warn{0};
-      if (s_warn.fetch_add(1, std::memory_order_relaxed) < 8) {
-        REXBD_ERROR("{}: source RT 0x{:x} not in bindless heap, can't "
-                 "shader-resolve",
-                 reason, reinterpret_cast<uintptr_t>(src));
-      }
+      REXBD_ERROR_FIRST(8, "{}: source RT 0x{:x} not in bindless heap, can't "
+                           "shader-resolve",
+                        reason, reinterpret_cast<uintptr_t>(src));
       return false;
     }
 
     const bool depth_dst = IsDepthFormat(dst->format);
     if (!depth_dst && !IsRenderTargetCapable(dst->format)) {
-      static std::atomic<u32> s_warn{0};
-      if (s_warn.fetch_add(1, std::memory_order_relaxed) < 8) {
-        REXBD_ERROR("{}: dst format {} is not RT-capable, skipping shader "
-                 "resolve (src={}x{} fmt={} dst={}x{} fmt={})",
-                 reason, static_cast<int>(dst->format), src->width, src->height,
-                 static_cast<int>(src->format), dst->width, dst->height,
-                 static_cast<int>(dst->format));
-      }
+      REXBD_ERROR_FIRST(8, "{}: dst format {} is not RT-capable, skipping shader "
+                           "resolve (src={}x{} fmt={} dst={}x{} fmt={})",
+                        reason, static_cast<int>(dst->format), src->width, src->height,
+                        static_cast<int>(src->format), dst->width, dst->height,
+                        static_cast<int>(dst->format));
       return false;
     }
 
@@ -179,13 +166,10 @@ bool CopySurfaceToTextureLocked(VideoState &s, GuestTexture *src,
         fb = s.device->createFramebuffer(desc);
       }
       if (!fb) {
-        static std::atomic<u32> s_warn{0};
-        if (s_warn.fetch_add(1, std::memory_order_relaxed) < 8) {
-          REXBD_ERROR("{}: createFramebuffer failed (depth_dst={}), skipping "
-                   "shader resolve (src={}x{} dst={}x{})",
-                   reason, depth_dst ? 1 : 0, src->width, src->height,
-                   dst->width, dst->height);
-        }
+        REXBD_ERROR_FIRST(8, "{}: createFramebuffer failed (depth_dst={}), skipping "
+                             "shader resolve (src={}x{} dst={}x{})",
+                          reason, depth_dst ? 1 : 0, src->width, src->height,
+                          dst->width, dst->height);
         return false;
       }
       dst_fb = fb.get();
@@ -223,11 +207,8 @@ bool CopySurfaceToTextureLocked(VideoState &s, GuestTexture *src,
       pipeline = GetOrCreateResolvePipeline(s, dst->format);
     }
     if (!pipeline) {
-      static std::atomic<u32> s_warn{0};
-      if (s_warn.fetch_add(1, std::memory_order_relaxed) < 8) {
-        REXBD_ERROR("{}: createGraphicsPipeline failed for dst format {}", reason,
-                 static_cast<int>(dst->format));
-      }
+      REXBD_ERROR_FIRST(8, "{}: createGraphicsPipeline failed for dst format {}", reason,
+                        static_cast<int>(dst->format));
       return false;
     }
     s.command_list->setPipeline(pipeline);

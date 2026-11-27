@@ -7,7 +7,6 @@
  */
 #include "gpu/sampler_cache.h"
 
-#include <atomic>
 #include <cstring>
 #include <functional>
 #include <memory>
@@ -167,11 +166,8 @@ u32 ResolveSlotLocked(const plume::RenderSamplerDesc &desc) {
   // Heap slot alloc relies on the state().mutex the caller already holds.
   const u32 slot = BindlessAllocateSlot(s.sampler_descriptor_used, 1, 0);
   if (slot == 0) {
-    static std::atomic<u32> warned{0};
-    if (warned.fetch_add(1, std::memory_order_relaxed) < 4) {
-      REXBD_WARN(
-          "sampler-cache bindless sampler heap full, falling back to slot 0");
-    }
+    REXBD_WARN_FIRST(
+        4, "sampler-cache bindless sampler heap full, falling back to slot 0");
     return 0;
   }
 
