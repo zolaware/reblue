@@ -250,8 +250,15 @@ bool InstallModFromZip(const std::filesystem::path &zip_path,
     bool multiple_dirs = false;
     for (int i = 0; i < num_files; i++) {
       char fname[512];
-      mz_zip_reader_get_filename(&zip, i, fname, sizeof(fname));
-      std::string name(fname);
+      const mz_uint n =
+          mz_zip_reader_get_filename(&zip, i, fname, sizeof(fname));
+      if (n == 0 || n >= sizeof(fname)) {
+        REXBD_ERROR("config unreadable entry name in zip {}",
+                    zip_path.string());
+        mz_zip_reader_end(&zip);
+        return false;
+      }
+      std::string name(fname, n - 1);
       auto slash = name.find('/');
       if (slash == std::string::npos)
         slash = name.find('\\');
@@ -301,8 +308,13 @@ bool InstallModFromZip(const std::filesystem::path &zip_path,
       continue;
 
     char fname[512];
-    mz_zip_reader_get_filename(&zip, i, fname, sizeof(fname));
-    std::string name(fname);
+    const mz_uint n = mz_zip_reader_get_filename(&zip, i, fname, sizeof(fname));
+    if (n == 0 || n >= sizeof(fname)) {
+      REXBD_ERROR("config unreadable entry name in zip {}", zip_path.string());
+      extract_ok = false;
+      break;
+    }
+    std::string name(fname, n - 1);
 
     std::string relative = name;
     if (!prefix.empty() && name.starts_with(prefix))
