@@ -139,7 +139,8 @@ public:
               "slash. Empty disables the check.");
   REX_SETTING(std::string, update_channel, REBLUE_UPDATE_CHANNEL,
               "Which builds the check offers: stable or nightly. Names the "
-              "manifest read under bd.update_base.");
+              "manifest read under bd.update_base.",
+              rex::Allowed("stable", "nightly"));
   REX_SETTING(std::string, saves_path, "",
               "Save-game directory. Empty = the active profile's saves "
               "folder.");
