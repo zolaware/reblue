@@ -443,9 +443,10 @@ void ToggleDLC(int index) {
   if (index < 0 || index >= static_cast<int>(dlc.Count()))
     return;
   if (dlc.SetEnabled(static_cast<size_t>(index),
-                     !dlc.IsEnabled(static_cast<size_t>(index))))
+                     !dlc.IsEnabled(static_cast<size_t>(index)))) {
     s_dlc_changed = true;
     sfx::Play(sfx::kToggle);
+  }
 }
 
 bool IsDLCEnabled(int index) {
