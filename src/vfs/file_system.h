@@ -127,8 +127,9 @@ private:
 
   // Mounts are walked outside the lock so a slow inflate does not serialize
   // every other IO thread. The shared_ptr copies keep a mount alive through a
-  // concurrent Remove.
-  std::vector<Entry> Snapshot(Tier tier) const;
+  // concurrent Remove. The revision, when asked for, is the one the copy was
+  // taken at.
+  std::vector<Entry> Snapshot(Tier tier, u64 *revision = nullptr) const;
 
   std::optional<ReadResult> ReadUnpatched(const Key &key, Tier tier) const;
   std::optional<ReadResult> ReadDisc(const Key &key) const;

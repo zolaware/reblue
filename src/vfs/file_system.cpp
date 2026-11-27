@@ -162,9 +162,8 @@ void FileSystem::AddPatch(std::string name, int priority, DbRows rows) {
 }
 
 void FileSystem::Insert(Entry entry) {
-  revision_.fetch_add(1, std::memory_order_release);
-
   std::lock_guard lock(mutex_);
+  revision_.fetch_add(1, std::memory_order_release);
   std::erase_if(mounts_, [&](const Entry &e) { return e.name == entry.name; });
   entry.seq = next_seq_++;
   mounts_.push_back(std::move(entry));
@@ -182,15 +181,17 @@ void FileSystem::SetDiscRoot(std::filesystem::path root) {
 }
 
 void FileSystem::Remove(std::string_view name) {
-  revision_.fetch_add(1, std::memory_order_release);
-
   std::lock_guard lock(mutex_);
+  revision_.fetch_add(1, std::memory_order_release);
   if (std::erase_if(mounts_, [&](const Entry &e) { return e.name == name; }))
     REXBD_INFO("vfs unmount '{}'", name);
 }
 
-std::vector<FileSystem::Entry> FileSystem::Snapshot(Tier tier) const {
+std::vector<FileSystem::Entry> FileSystem::Snapshot(Tier tier,
+                                                    u64 *revision) const {
   std::lock_guard lock(mutex_);
+  if (revision)
+    *revision = revision_.load(std::memory_order_acquire);
   std::vector<Entry> entries;
   std::copy_if(mounts_.begin(), mounts_.end(), std::back_inserter(entries),
                [tier](const Entry &e) {
@@ -264,7 +265,8 @@ std::optional<ReadResult> FileSystem::ReadDisc(const Key &key) const {
 std::optional<ReadResult> FileSystem::Read(const Key &key, Tier tier) const {
   // Only the patches above the first mount holding the key apply, outermost
   // first.
-  const std::vector<Entry> snapshot = Snapshot(tier);
+  u64 revision = 0;
+  const std::vector<Entry> snapshot = Snapshot(tier, &revision);
   std::vector<const std::vector<std::string> *> patches;
   for (const auto &e : snapshot) {
     if (e.mount) {
@@ -278,7 +280,6 @@ std::optional<ReadResult> FileSystem::Read(const Key &key, Tier tier) const {
   if (patches.empty())
     return ReadUnpatched(key, tier);
 
-  const u64 revision = revision_.load(std::memory_order_acquire);
   {
     std::lock_guard lock(composed_mutex_);
     const auto it = composed_.find(key);
@@ -315,8 +316,10 @@ void FileSystem::RebuildIndex() const {
     return;
 
   index_.clear();
+  u64 snapshotRevision = 0;
   for (const auto tier : {Tier::Overlay, Tier::Fallback}) {
-    for (const auto &entry : Snapshot(tier)) {
+    for (const auto &entry : Snapshot(
+             tier, tier == Tier::Overlay ? &snapshotRevision : nullptr)) {
       if (!entry.mount)
         continue;
       for (const auto &key : entry.mount->Keys()) {
@@ -341,7 +344,7 @@ void FileSystem::RebuildIndex() const {
       }
     }
   }
-  indexed_revision_ = revision;
+  indexed_revision_ = snapshotRevision;
   REXBD_INFO("vfs directory index: {} directories", index_.size());
 }
 
