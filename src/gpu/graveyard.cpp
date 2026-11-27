@@ -213,6 +213,9 @@ void Video::RetireTextureBindings(GuestTexture *tex) {
   auto &s = state();
   std::lock_guard lock(s.mutex);
   RetireTextureBindingsLocked(s, tex);
+  tex->pendingGPURead =
+      DrainResolveLinksLocked(s, tex, /*aliasable_only=*/true);
+  s.draw_framebuffer_bound = false;
 }
 
 void Video::NotifyTextureDestroyed(GuestTexture *dead) {

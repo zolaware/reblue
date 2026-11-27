@@ -657,7 +657,7 @@ void Video::RecreateTexture(GuestTexture *tex) {
   if (!device)
     return;
 
-  NotifyTextureDestroyed(tex);
+  RetireTextureBindings(tex);
   ParkTextureGPUObjects(tex);
 
   const bool is_depth = IsDepthFormat(tex->format);

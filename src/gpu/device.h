@@ -97,6 +97,7 @@ public:
 
   static void ReissueSurface(GuestTexture *surface);
 
+  // The recreate path: keeps the texture's bound targets, slots and CPU memory.
   static void RetireTextureBindings(GuestTexture *tex);
 
   static void QueueResourceDestroy(u32 guest_va, ResourceType type);
