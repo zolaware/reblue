@@ -42,8 +42,15 @@ void ApplyAudioDebugPokes() {
   auto *g = view ? kSoundDebugGlobals.TryGetHost(*view) : nullptr;
   if (!g)
     return;
-  const i32 peak = bd::cvars::Get().audio_peak.Get();
-  g->cue_monitor_mode = static_cast<u32>(bd::cvars::Get().audio_debug.Get());
+  const auto &cvars = bd::cvars::Get();
+  if (!cvars.devmode.Get()) {
+    g->cue_monitor_mode = 0;
+    g->peak_meter = 0;
+    g->peak_meter_db = 0;
+    return;
+  }
+  const i32 peak = cvars.audio_peak.Get();
+  g->cue_monitor_mode = static_cast<u32>(cvars.audio_debug.Get());
   g->peak_meter = peak >= 1 ? 1u : 0u;
   g->peak_meter_db = peak >= 2 ? 1u : 0u;
 }
