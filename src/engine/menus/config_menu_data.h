@@ -24,6 +24,7 @@ class ConfigLayout;
 // filter are baked into them, so this runs before the menu task loads.
 void RegisterVFS(ConfigMenu::Surface surface = ConfigMenu::Surface::Title);
 void UnregisterVFS();
+std::string ConfigLayoutPath();
 void SaveAndReload();
 void FlipMod(int index);
 void ReorderMod(int a, int b);
