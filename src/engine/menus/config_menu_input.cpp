@@ -263,9 +263,8 @@ void ConfigMenu::HandleSettings() {
     dir = repeat;
 
   if (dir != 0) {
-    if (SettingsDisabled(page, cursor)) {
-        sfx::Play(sfx::kDisabled);
-    }
+    if (SettingsDisabled(page, cursor) && repeat == 0)
+      sfx::Play(sfx::kDisabled);
 
     if (CycleSetting(page, cursor, dir)) {
       sfx::Play(sfx::kCursor);
