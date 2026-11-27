@@ -10,6 +10,7 @@
 
 #include "core/cvar_table.h"
 #include "core/logging.h"
+#include "gpu/hooks/tweaks.h"
 #include "gpu/output.h"
 #include "gpu/pipeline/pso_predictor.h"
 #include "platform/platform.h"
@@ -100,6 +101,7 @@ void WatchSettings() {
   if (rex::ui::IUISystem *ui = platform::UI())
     g_callbacks.push_back(
         ui->GetSettings().resolution.OnChange([](const std::string &) { Output::Recompute(); }));
+  WatchStageChanges();
 }
 
 void UnwatchSettings() { g_callbacks.clear(); }

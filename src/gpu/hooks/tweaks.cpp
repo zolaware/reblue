@@ -12,6 +12,7 @@
 #include "gpu/hooks/tweaks.h"
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <unordered_map>
 
@@ -40,8 +41,24 @@ constexpr u32 kSsScatterBlurEA = 0x82DF4344;
 
 constexpr u32 kBloomPoolSlotDims[] = {0x30A8, 0x30F4};
 
+// Bumped on the engine thread when a stage loads or unloads. A return to title
+// destroys Scripts without an unload, so the next load is what catches it. The
+// size caches below are read and cleared only on the render thread, by the hook
+// that owns each one.
+std::atomic<u32> g_stageEpoch{0};
+
+template <class Map> void ClearOnStageChange(Map &cache, u32 &seen) {
+  const u32 epoch = g_stageEpoch.load(std::memory_order_relaxed);
+  if (seen == epoch)
+    return;
+  seen = epoch;
+  cache.clear();
+}
+
 bool BloomQualityChanged(u32 owner) {
   static std::unordered_map<u32, bd::gpu::BloomQuality> applied;
+  static u32 seen = 0;
+  ClearOnStageChange(applied, seen);
   const bd::gpu::BloomQuality quality = bd::gpu::GetBloomQuality();
   auto &entry = applied.try_emplace(owner, quality).first->second;
   if (entry == quality)
@@ -107,6 +124,17 @@ f32 SceneRenderScale() {
   return rate > 0.0f ? rate : 1.0f;
 }
 
+void WatchStageChanges() {
+  bd::engine::Events::Subscribe<bd::engine::StageLoaded>(
+      [](const bd::engine::StageLoaded &) {
+        g_stageEpoch.fetch_add(1, std::memory_order_relaxed);
+      });
+  bd::engine::Events::Subscribe<bd::engine::StageUnloading>(
+      [](const bd::engine::StageUnloading &) {
+        g_stageEpoch.fetch_add(1, std::memory_order_relaxed);
+      });
+}
+
 } // namespace bd::gpu
 
 REX_MIDASM_BRANCH(bdSceneTilingSuppressHook, ()) { return true; }
@@ -158,6 +186,8 @@ REX_MIDASM_HOOK(bdReflectionResolutionScaleHook,
   info->width = width;
 
   static std::unordered_map<u32, u32> forced;
+  static u32 seen = 0;
+  ClearOnStageChange(forced, seen);
   u32 &last = forced[info.GetGuestAddress()];
   if (last != width) {
     last = width;

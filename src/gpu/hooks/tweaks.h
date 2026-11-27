@@ -45,4 +45,8 @@ f64 ShadowCoverageScale();
 
 f32 SceneRenderScale();
 
+// Clears the bloom and reflection size caches after each stage load and
+// unload, since a new stage rebuilds those engine objects at their stock sizes.
+void WatchStageChanges();
+
 } // namespace bd::gpu
