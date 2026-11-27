@@ -17,9 +17,11 @@
 #include <dlfcn.h>
 #endif
 
+#include <atomic>
 #include <fstream>
 #include <functional>
 #include <mutex>
+#include <set>
 #include <string>
 #include <system_error>
 
@@ -35,7 +37,14 @@ constexpr size_t kReadChunk = 64 * 1024;
 
 using BodySink = std::function<void(const char *, size_t)>;
 
+std::atomic<bool> g_stopped{false};
+
+constexpr const char *kCanceled = "canceled";
+
 #if defined(_WIN32)
+
+std::mutex g_requestMutex;
+std::set<HINTERNET> g_requests;
 
 struct Handle {
   HINTERNET h = nullptr;
@@ -45,9 +54,33 @@ struct Handle {
   }
 };
 
+struct RequestHandle {
+  HINTERNET h = nullptr;
+  bool registered = false;
+  ~RequestHandle() {
+    if (!h)
+      return;
+    std::lock_guard lock(g_requestMutex);
+    if (!registered || g_requests.erase(h) != 0)
+      WinHttpCloseHandle(h);
+  }
+  bool Register() {
+    std::lock_guard lock(g_requestMutex);
+    if (g_stopped.load())
+      return false;
+    g_requests.insert(h);
+    registered = true;
+    return true;
+  }
+};
+
 HTTPResult Perform(const std::string &url, const BodySink &sink,
                    const DownloadProgress &progress) {
   HTTPResult out;
+  if (g_stopped.load()) {
+    out.error = kCanceled;
+    return out;
+  }
   const std::wstring wide = rex::string::ToWideString(url);
 
   URL_COMPONENTS parts{};
@@ -90,18 +123,23 @@ HTTPResult Perform(const std::string &url, const BodySink &sink,
 
   const DWORD flags =
       parts.nScheme == INTERNET_SCHEME_HTTPS ? WINHTTP_FLAG_SECURE : 0;
-  Handle request{WinHttpOpenRequest(connection.h, L"GET", path.c_str(), nullptr,
-                                    WINHTTP_NO_REFERER,
-                                    WINHTTP_DEFAULT_ACCEPT_TYPES, flags)};
+  RequestHandle request{WinHttpOpenRequest(connection.h, L"GET", path.c_str(),
+                                           nullptr, WINHTTP_NO_REFERER,
+                                           WINHTTP_DEFAULT_ACCEPT_TYPES, flags)};
   if (!request.h) {
     out.error = "WinHttpOpenRequest failed";
+    return out;
+  }
+  if (!request.Register()) {
+    out.error = kCanceled;
     return out;
   }
 
   if (!WinHttpSendRequest(request.h, WINHTTP_NO_ADDITIONAL_HEADERS, 0,
                           WINHTTP_NO_REQUEST_DATA, 0, 0, 0) ||
       !WinHttpReceiveResponse(request.h, nullptr)) {
-    out.error = "no reply from " + rex::string::ToUTF8(host);
+    out.error = g_stopped.load() ? kCanceled
+                                 : "no reply from " + rex::string::ToUTF8(host);
     return out;
   }
 
@@ -111,7 +149,7 @@ HTTPResult Perform(const std::string &url, const BodySink &sink,
           request.h, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER,
           WINHTTP_HEADER_NAME_BY_INDEX, &status, &size,
           WINHTTP_NO_HEADER_INDEX)) {
-    out.error = "reply carried no status";
+    out.error = g_stopped.load() ? kCanceled : "reply carried no status";
     return out;
   }
   out.status = static_cast<int>(status);
@@ -131,10 +169,13 @@ HTTPResult Perform(const std::string &url, const BodySink &sink,
   u64 done = 0;
   for (;;) {
     DWORD read = 0;
-    if (!WinHttpReadData(request.h, chunk.data(),
+    if (g_stopped.load() ||
+        !WinHttpReadData(request.h, chunk.data(),
                          static_cast<DWORD>(chunk.size()), &read)) {
       out.ok = false;
-      out.error = "read failed after " + std::to_string(done) + " bytes";
+      out.error = g_stopped.load()
+                      ? kCanceled
+                      : "read failed after " + std::to_string(done) + " bytes";
       return out;
     }
     if (read == 0)
@@ -231,17 +272,27 @@ size_t WriteThunk(char *data, size_t size, size_t count, void *user) {
   return size * count;
 }
 
+struct TransferState {
+  const DownloadProgress *progress;
+};
+
 int ProgressThunk(void *user, curl_off_t total, curl_off_t done, curl_off_t,
                   curl_off_t) {
-  const auto *progress = static_cast<const DownloadProgress *>(user);
-  if (*progress)
-    (*progress)(static_cast<u64>(done), static_cast<u64>(total));
+  if (g_stopped.load())
+    return 1;
+  const auto *state = static_cast<const TransferState *>(user);
+  if (*state->progress)
+    (*state->progress)(static_cast<u64>(done), static_cast<u64>(total));
   return 0;
 }
 
 HTTPResult Perform(const std::string &url, const BodySink &sink,
                    const DownloadProgress &progress) {
   HTTPResult out;
+  if (g_stopped.load()) {
+    out.error = kCanceled;
+    return out;
+  }
   const Curl *api = LoadCurl(out.error);
   if (api == nullptr)
     return out;
@@ -264,16 +315,17 @@ HTTPResult Perform(const std::string &url, const BodySink &sink,
   api->easy_setopt(curl, CURLOPT_WRITEFUNCTION, WriteThunk);
   api->easy_setopt(curl, CURLOPT_WRITEDATA,
                    const_cast<void *>(static_cast<const void *>(&sink)));
-  if (progress) {
-    api->easy_setopt(curl, CURLOPT_NOPROGRESS, 0L);
-    api->easy_setopt(curl, CURLOPT_XFERINFOFUNCTION, ProgressThunk);
-    api->easy_setopt(curl, CURLOPT_XFERINFODATA,
-                     const_cast<void *>(static_cast<const void *>(&progress)));
-  }
+  TransferState state{&progress};
+  api->easy_setopt(curl, CURLOPT_NOPROGRESS, 0L);
+  api->easy_setopt(curl, CURLOPT_XFERINFOFUNCTION, ProgressThunk);
+  api->easy_setopt(curl, CURLOPT_XFERINFODATA, &state);
 
   const CURLcode result = api->easy_perform(curl);
   if (result != CURLE_OK) {
-    out.error = message[0] != '\0' ? message : api->easy_strerror(result);
+    if (g_stopped.load())
+      out.error = kCanceled;
+    else
+      out.error = message[0] != '\0' ? message : api->easy_strerror(result);
     api->easy_cleanup(curl);
     return out;
   }
@@ -299,6 +351,16 @@ HTTPResult Perform(const std::string &, const BodySink &,
 #endif
 
 } // namespace
+
+void HTTP::Shutdown() {
+  g_stopped.store(true);
+#if defined(_WIN32)
+  std::lock_guard lock(g_requestMutex);
+  for (HINTERNET request : g_requests)
+    WinHttpCloseHandle(request);
+  g_requests.clear();
+#endif
+}
 
 HTTPResult HTTP::Get(const std::string &url, std::string &body) {
   std::string buffer;

@@ -31,6 +31,8 @@ using DownloadProgress = std::function<void(u64 done, u64 total)>;
 // Both follow redirects.
 class HTTP {
 public:
+  // Ends every in-flight request with an error and fails new ones at once.
+  static void Shutdown();
   static HTTPResult Get(const std::string &url, std::string &body);
   static HTTPResult Download(const std::string &url,
                              const std::filesystem::path &dest,

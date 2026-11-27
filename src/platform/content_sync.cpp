@@ -13,6 +13,8 @@
 #include <thread>
 #include <vector>
 
+#include <rex/platform/thread.h>
+
 #include "core/build_info.h"
 #include "core/logging.h"
 #include "platform/manifest.h"
@@ -80,16 +82,33 @@ void ContentSync::Start(const std::string &url) {
   // instant that turns, and kIdle there would pass for serving no content.
   stage_.store(Stage::kChecking);
 
-  // Detached: the ordered exit kills the process outright, so a check still
-  // waiting on the network never holds shutdown up.
-  std::thread([this, url] { Check(url); }).detach();
+  std::lock_guard lock(thread_mutex_);
+  check_thread_ =
+      rex::platform::Spawn("content check", [this, url](std::stop_token) { Check(url); });
 }
 
 void ContentSync::BeginFetch() {
   if (fetching_.exchange(true))
     return;
   stage_.store(Stage::kFetching);
-  std::thread([this] { Fetch(); }).detach();
+  std::lock_guard lock(thread_mutex_);
+  fetch_thread_ = rex::platform::Spawn("content fetch", [this](std::stop_token) { Fetch(); });
+}
+
+void ContentSync::Shutdown() {
+  started_.store(true);
+  fetching_.store(true);
+  std::jthread check;
+  std::jthread fetch;
+  {
+    std::lock_guard lock(thread_mutex_);
+    check = std::move(check_thread_);
+    fetch = std::move(fetch_thread_);
+  }
+  if (check.joinable())
+    check.join();
+  if (fetch.joinable())
+    fetch.join();
 }
 
 void ContentSync::Decline() {

@@ -13,6 +13,7 @@
 #include <atomic>
 #include <mutex>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include <rex/types.h>
@@ -58,6 +59,10 @@ public:
   // The next launch offers it again.
   void Decline();
 
+  // Refuses new work and joins both threads. A running download ends through
+  // HTTP::Shutdown, so call that first.
+  void Shutdown();
+
   // The pack being fetched, and how far through the fetch list this is. Done
   // counts the packs already attempted, so it never reaches Total while a pack
   // is still on screen.
@@ -82,6 +87,10 @@ private:
   std::atomic<u64> pending_bytes_{0};
   std::atomic<bool> started_{false};
   std::atomic<bool> fetching_{false};
+
+  std::mutex thread_mutex_;
+  std::jthread check_thread_;
+  std::jthread fetch_thread_;
 };
 
 } // namespace bd::platform

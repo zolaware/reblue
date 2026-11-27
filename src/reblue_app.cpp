@@ -898,6 +898,10 @@ void ReblueApp::OnTitleExit(rex::kernel::TitleExitReason reason) {
 }
 
 void ReblueApp::OnShutdown() {
+  // The HTTP shutdown comes first so the joins do not wait on the network.
+  bd::platform::HTTP::Shutdown();
+  bd::platform::Updates::Get().Shutdown();
+  bd::platform::ContentSync::Get().Shutdown();
   bd::CvarUnwatchAll();
   bd::audio::Playback::Get().Bind(nullptr);
   bd::platform::SetTitle(nullptr);

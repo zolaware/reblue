@@ -22,6 +22,7 @@
 #ifdef REBLUE_PSO_CAP
 #include <algorithm>
 #include <chrono>
+#include <condition_variable>
 #include <filesystem>
 #include <format>
 #include <fstream>
@@ -31,6 +32,7 @@
 #include <unordered_map>
 
 #include <rex/platform/file.h>
+#include <rex/platform/thread.h>
 #include <rex/kernel/title_runtime.h>
 #endif
 
@@ -167,6 +169,7 @@ std::mutex g_capMutex;
 std::unordered_map<u64, Entry> g_entries; // keyed by StableKey
 bool g_dirty = false;
 std::once_flag g_writerOnce;
+std::jthread g_writer;
 
 // Cross-session identity: sanitized POD + content hashes in the pointer slots
 // (live pointers differ per run). Same key the CSV row de-dups on.
@@ -307,40 +310,30 @@ void WriteCSVIfDirty() {
   }
 
   const auto path = CsvFilePath();
-  auto tmp = path;
-  tmp += ".tmp";
-  {
-    std::ofstream f(tmp, std::ios::binary | std::ios::trunc);
-    if (!f) {
-      REXBD_WARN("pso_recorder: cannot open {}", tmp.string());
-      return;
-    }
-    f.write(out.data(), static_cast<std::streamsize>(out.size()));
-    if (!f) {
-      REXBD_WARN("pso_recorder: csv write failed: {}", tmp.string());
-      return;
-    }
-  }
-  std::error_code ec;
-  std::filesystem::rename(tmp, path, ec); // atomic replace
-  if (ec) {
-    REXBD_WARN("pso_recorder: csv rename failed: {}", ec.message());
-    std::filesystem::remove(tmp, ec);
+  if (auto written = rex::platform::WriteHostFile(path, out); !written) {
+    REXBD_WARN("pso_recorder: csv write failed: {}: {}", path.string(),
+               written.error().message);
   }
 }
 
 // Periodic flush. The shutdown sequence writes a final one, so the last 10
 // seconds of a session survive a normal quit too.
-void WriterLoop() {
-  for (;;) {
-    std::this_thread::sleep_for(std::chrono::seconds(10));
+void WriterLoop(std::stop_token stop) {
+  std::mutex wait;
+  std::condition_variable_any wake;
+  while (!stop.stop_requested()) {
+    std::unique_lock lock(wait);
+    wake.wait_for(lock, stop, std::chrono::seconds(10), [] { return false; });
+    lock.unlock();
+    if (stop.stop_requested())
+      break;
     WriteCSVIfDirty();
   }
 }
 
 void StartWriterThread() {
   std::call_once(g_writerOnce, [] {
-    std::thread(WriterLoop).detach(); // process exit is a hard kill, never join
+    g_writer = rex::platform::Spawn("pso capture", WriterLoop);
     REXBD_DEBUG("pso_recorder: capturing predictor misses to {}",
              CsvFilePath().string());
   });
@@ -458,6 +451,10 @@ void ReplayBootCache() {
 
 void FlushPSOCapture() {
 #ifdef REBLUE_PSO_CAP
+  if (g_writer.joinable()) {
+    g_writer.request_stop();
+    g_writer.join();
+  }
   WriteCSVIfDirty();
 #endif
 }

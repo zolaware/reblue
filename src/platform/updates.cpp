@@ -15,6 +15,7 @@
 
 #include <rex/platform/file.h>
 #include <rex/platform/process.h>
+#include <rex/platform/thread.h>
 #include <rex/types.h>
 
 #include "core/app_root.h"
@@ -115,12 +116,27 @@ void Updates::BeginCheck() {
   has_newer_.store(false);
   stage_.store(Stage::kChecking);
 
-  // Detached: the ordered exit kills the process outright, so a check still
-  // waiting on the network never holds shutdown up.
-  std::thread([this, url] {
+  std::lock_guard lock(thread_mutex_);
+  check_thread_ = rex::platform::Spawn("update check", [this, url](std::stop_token) {
     Check(url);
     checking_.store(false);
-  }).detach();
+  });
+}
+
+void Updates::Shutdown() {
+  checking_.store(true);
+  apply_started_.store(true);
+  std::jthread check;
+  std::jthread apply;
+  {
+    std::lock_guard lock(thread_mutex_);
+    check = std::move(check_thread_);
+    apply = std::move(apply_thread_);
+  }
+  if (check.joinable())
+    check.join();
+  if (apply.joinable())
+    apply.join();
 }
 
 u32 Updates::Generation() const { return generation_.load(); }
@@ -196,13 +212,11 @@ void Updates::BeginApply() {
   apply_total_.store(0);
   apply_stage_.store(ApplyStage::kWorking);
 
-  // Detached, and this singleton outlives the process: nothing that raised the
-  // offer has to stay alive for the download, and quitting mid-download never
-  // waits on it.
-  std::thread([this] {
+  std::lock_guard lock(thread_mutex_);
+  apply_thread_ = rex::platform::Spawn("update apply", [this](std::stop_token) {
     apply_result_.store(Apply());
     apply_stage_.store(ApplyStage::kDone);
-  }).detach();
+  });
 }
 
 Updates::ApplyResult Updates::Apply() {
