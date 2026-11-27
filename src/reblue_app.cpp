@@ -810,9 +810,10 @@ void ReblueApp::UpdateCheckStatus() {
 }
 
 void ReblueApp::MaybeShowUpdatePrompt() {
-  if (update_prompt_ && update_prompt_->IsClosed())
+  if (update_prompt_ && update_prompt_->IsClosed()) {
     update_prompt_guard_.Reset();
     update_prompt_.reset();
+  }
   if (!bd::platform::Updates::Get().CanApply())
     return;
   const u32 generation = bd::platform::Updates::Get().Generation();
