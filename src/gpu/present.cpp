@@ -245,6 +245,27 @@ void Video::Present(GuestTexture *frontBuffer) {
     return;
   }
 
+  GuestTexture *rt = SelectPresentSource(s, frontBuffer);
+
+  const bool have_rt_blit =
+      rt && rt->texture && rt->descriptorIndex != kInvalidDescriptorIndex &&
+      rt->sampleCount == plume::RenderSampleCount::COUNT_1;
+  if (!have_rt_blit) {
+    static std::atomic<u32> s_log{0};
+    const u32 n = s_log.fetch_add(1, std::memory_order_relaxed);
+    if (n < 5) {
+      REXBD_ERROR("Present #{} skipped: no drawable RT", n);
+    }
+    AbandonFrame(s, lock);
+    return;
+  }
+
+  BeginCommandList(s);
+  if (!s.command_list_open) {
+    AbandonFrame(s, lock);
+    return;
+  }
+
   u32 texture_index = 0;
   {
     REX_PROFILE_SCOPE("AcquireTexture");
@@ -266,21 +287,6 @@ void Video::Present(GuestTexture *frontBuffer) {
 
   plume::RenderTexture *back = s.swap_chain->getTexture(texture_index);
   plume::RenderFramebuffer *back_fb = s.framebuffers[texture_index].get();
-
-  GuestTexture *rt = SelectPresentSource(s, frontBuffer);
-
-  const bool have_rt_blit =
-      rt && rt->texture && rt->descriptorIndex != kInvalidDescriptorIndex &&
-      rt->sampleCount == plume::RenderSampleCount::COUNT_1;
-  if (!have_rt_blit) {
-    static std::atomic<u32> s_log{0};
-    const u32 n = s_log.fetch_add(1, std::memory_order_relaxed);
-    if (n < 5) {
-      REXBD_ERROR("Present #{} skipped: no drawable RT", n);
-    }
-    AbandonFrame(s, lock);
-    return;
-  }
 
   BeginCommandList(s);
   RecordPresentPass(s, rt, back, back_fb);
@@ -365,6 +371,10 @@ void Video::PresentOverlayFrame() {
   if (s.framebuffers.empty())
     return;
 
+  BeginCommandList(s);
+  if (!s.command_list_open)
+    return;
+
   const u32 cur = s.frame.load(std::memory_order_relaxed);
   u32 texture_index = 0;
   if (!s.swap_chain->acquireTexture(s.acquire_semaphores[cur].get(),
@@ -376,10 +386,6 @@ void Video::PresentOverlayFrame() {
   plume::RenderFramebuffer *back_fb = s.framebuffers[texture_index].get();
   const u32 swap_w = s.swap_chain->getWidth();
   const u32 swap_h = s.swap_chain->getHeight();
-
-  BeginCommandList(s);
-  if (!s.command_list_open)
-    return;
 
   s.command_list->barriers(plume::RenderBarrierStage::GRAPHICS,
                            plume::RenderTextureBarrier(
