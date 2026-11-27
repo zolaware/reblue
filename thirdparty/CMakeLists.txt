@@ -31,7 +31,7 @@ if(REBLUE_VULKAN_TARGETS)
         XenosRecomp/thirdparty/smol-v/source/smolv.cpp)
 endif()
 
-target_include_directories(reblue_thirdparty PUBLIC
+target_include_directories(reblue_thirdparty SYSTEM PUBLIC
     miniz
     picosha2
     stb

@@ -762,7 +762,8 @@ void ReblueApp::InstallOverlayDrawHook() {
     // Split so a capture prices the marshal (this zone minus the inner one)
     // apart from the ImGui work itself.
     REX_PROFILE_SCOPE("OverlayMarshal");
-    GetUI().RunSynchronous(draw);
+    if (!GetUI().RunSynchronous(draw))
+      REXBD_DEBUG("overlay draw skipped, the ui system stopped");
   });
 }
 
