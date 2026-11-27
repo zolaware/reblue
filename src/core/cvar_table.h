@@ -105,6 +105,9 @@ Command(void (*fn)(std::string_view)) {
   };
 }
 
+inline rex::MoveOnlyFunction<rex::Result<void>(std::string_view)>
+DevCommand(void (*fn)(std::string_view));
+
 class Table : public rex::SettingOwner {
 public:
   Table() : SettingOwner("bd") {}
@@ -348,16 +351,20 @@ public:
               "phase",
               Command(bd::commands::GameBattle));
   REX_COMMAND(game_set_hp,
-              "Set an active character's current HP (clamped to maxHP)",
-              Command(bd::commands::GameSetHP));
+              "Set an active character's current HP (clamped to maxHP). Needs "
+              "bd.devmode.",
+              DevCommand(bd::commands::GameSetHP));
   REX_COMMAND(game_set_mp,
-              "Set an active character's current MP (clamped to maxMP)",
-              Command(bd::commands::GameSetMP));
-  REX_COMMAND(game_set_gold, "Set gold (clamped 0..99999999)",
-              Command(bd::commands::GameSetGold));
+              "Set an active character's current MP (clamped to maxMP). Needs "
+              "bd.devmode.",
+              DevCommand(bd::commands::GameSetMP));
+  REX_COMMAND(game_set_gold,
+              "Set gold (clamped 0..99999999). Needs bd.devmode.",
+              DevCommand(bd::commands::GameSetGold));
   REX_COMMAND(game_set_item,
-              "Set an inventory slot's itemId/qty (qty clamped to 99)",
-              Command(bd::commands::GameSetItem));
+              "Set an inventory slot's itemId/qty (qty clamped to 99). Needs "
+              "bd.devmode.",
+              DevCommand(bd::commands::GameSetItem));
   REX_COMMAND(game_options, "Dump the stock game options",
               Command(bd::commands::GameOptionsDump));
   REX_COMMAND(game_gimmicks,
@@ -398,5 +405,15 @@ public:
 };
 
 inline Table &Get() { return Table::Get(); }
+
+inline rex::MoveOnlyFunction<rex::Result<void>(std::string_view)>
+DevCommand(void (*fn)(std::string_view)) {
+  return [fn](std::string_view args) -> rex::Result<void> {
+    if (!Get().devmode.Get())
+      return rex::Err(rex::ErrorCategory::kValidation, "Needs bd.devmode.");
+    fn(args);
+    return rex::Ok();
+  };
+}
 
 } // namespace bd::cvars

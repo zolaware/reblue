@@ -6,11 +6,13 @@
  *            All rights reserved.
  * @license   BSD 3-Clause License
  */
-#include <cctype>
 #include <charconv>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
+
+#include <rex/string/text.h>
 
 #include "core/cvar_table.h"
 
@@ -25,21 +27,16 @@ using bd::engine::Game;
 
 namespace {
 
-std::vector<long> ParseInts(std::string_view a) {
+std::optional<std::vector<long>> ParseInts(std::string_view args) {
   std::vector<long> out;
-  size_t i = 0;
-  while (i < a.size()) {
-    while (i < a.size() && std::isspace(static_cast<unsigned char>(a[i])))
-      ++i;
-    size_t j = i;
-    while (j < a.size() && !std::isspace(static_cast<unsigned char>(a[j])))
-      ++j;
-    if (j > i) {
-      long v = 0;
-      if (std::from_chars(a.data() + i, a.data() + j, v).ec == std::errc())
-        out.push_back(v);
-    }
-    i = j;
+  for (const std::string_view token :
+       rex::string::utf8_split(args, " \t", true)) {
+    long v = 0;
+    const char *end = token.data() + token.size();
+    const auto parsed = std::from_chars(token.data(), end, v);
+    if (parsed.ec != std::errc() || parsed.ptr != end)
+      return std::nullopt;
+    out.push_back(v);
   }
   return out;
 }
@@ -182,7 +179,11 @@ void bd::commands::GameEffects(std::string_view args) {
     return;
   }
   const auto idx = ParseInts(args);
-  const size_t want = idx.empty() ? 0 : static_cast<size_t>(idx[0]);
+  if (!idx) {
+    REXBD_WARN("effects usage: game_effects [activeIndex]");
+    return;
+  }
+  const size_t want = idx->empty() ? 0 : static_cast<size_t>((*idx)[0]);
   if (want >= party.Size()) {
     REXBD_WARN("effects no party member at index {}", want);
     return;
@@ -207,11 +208,11 @@ void bd::commands::GameEffects(std::string_view args) {
 
 void bd::commands::GameTableName(std::string_view args) {
   const auto idx = ParseInts(args);
-  if (idx.empty()) {
+  if (!idx || idx->empty()) {
     REXBD_WARN("tables usage: game_tablename <id>");
     return;
   }
-  const u32 id = static_cast<u32>(idx[0]);
+  const u32 id = static_cast<u32>((*idx)[0]);
   const auto &t = bd::engine::GameTables::Get();
   REXBD_INFO("tables id {} phenome rec=0x{:X} name=\"{}\"", id,
           t.PhenomeRecord(id), t.PhenomeName(id));
@@ -227,7 +228,11 @@ void bd::commands::GameStats(std::string_view args) {
     return;
   }
   const auto idx = ParseInts(args);
-  const size_t want = idx.empty() ? 0 : static_cast<size_t>(idx[0]);
+  if (!idx) {
+    REXBD_WARN("stats usage: game_stats [activeIndex]");
+    return;
+  }
+  const size_t want = idx->empty() ? 0 : static_cast<size_t>((*idx)[0]);
   if (want >= party.Size()) {
     REXBD_WARN("stats no party member at index {}", want);
     return;
@@ -268,11 +273,12 @@ void bd::commands::GameStats(std::string_view args) {
 
 
 void bd::commands::GameCharacter(std::string_view args) {
-  const auto ints = ParseInts(args);
-  if (ints.empty()) {
+  const auto parsed = ParseInts(args);
+  if (!parsed || parsed->empty()) {
     REXBD_WARN("game usage: game_character <activeIndex>");
     return;
   }
+  const auto &ints = *parsed;
   // Clamping a negative index to 0 would answer with the leader under the
   // wrong label, so reject it the way the index walk used to.
   if (ints[0] < 0) {
@@ -367,11 +373,12 @@ void bd::commands::GameBattle(std::string_view) {
 // ---- setters (verified-safe writes) ----
 
 void bd::commands::GameSetHP(std::string_view args) {
-  const auto v = ParseInts(args);
-  if (v.size() < 2 || v[0] < 0 || v[1] < 0) {
+  const auto parsed = ParseInts(args);
+  if (!parsed || parsed->size() < 2 || (*parsed)[0] < 0 || (*parsed)[1] < 0) {
     REXBD_WARN("game usage: game_set_hp <activeIndex> <value>");
     return;
   }
+  const auto &v = *parsed;
   const auto party = Game::Get().FieldPlayerEntity().Party();
   auto c = party.At(static_cast<size_t>(v[0])).Chara();
   if (!c) {
@@ -389,11 +396,12 @@ void bd::commands::GameSetHP(std::string_view args) {
 
 
 void bd::commands::GameSetMP(std::string_view args) {
-  const auto v = ParseInts(args);
-  if (v.size() < 2 || v[0] < 0 || v[1] < 0) {
+  const auto parsed = ParseInts(args);
+  if (!parsed || parsed->size() < 2 || (*parsed)[0] < 0 || (*parsed)[1] < 0) {
     REXBD_WARN("game usage: game_set_mp <activeIndex> <value>");
     return;
   }
+  const auto &v = *parsed;
   const auto party = Game::Get().FieldPlayerEntity().Party();
   auto c = party.At(static_cast<size_t>(v[0])).Chara();
   if (!c) {
@@ -411,11 +419,12 @@ void bd::commands::GameSetMP(std::string_view args) {
 
 
 void bd::commands::GameSetGold(std::string_view args) {
-  const auto v = ParseInts(args);
-  if (v.empty() || v[0] < 0) {
+  const auto parsed = ParseInts(args);
+  if (!parsed || parsed->empty() || (*parsed)[0] < 0) {
     REXBD_WARN("game usage: game_set_gold <value>");
     return;
   }
+  const auto &v = *parsed;
   auto items = Game::Get().ItemSaveData();
   const u32 before = items.Gold();
   if (!items.SetGold(static_cast<u32>(v[0]))) {
@@ -427,11 +436,13 @@ void bd::commands::GameSetGold(std::string_view args) {
 
 
 void bd::commands::GameSetItem(std::string_view args) {
-  const auto v = ParseInts(args);
-  if (v.size() < 3 || v[0] < 0 || v[1] < 0 || v[2] < 0) {
+  const auto parsed = ParseInts(args);
+  if (!parsed || parsed->size() < 3 || (*parsed)[0] < 0 || (*parsed)[1] < 0 ||
+      (*parsed)[2] < 0) {
     REXBD_WARN("game usage: game_set_item <slot> <itemId> <qty>");
     return;
   }
+  const auto &v = *parsed;
   auto items = Game::Get().ItemSaveData();
   if (!items.SetAt(static_cast<size_t>(v[0]), static_cast<u32>(v[1]),
                    static_cast<u32>(v[2]))) {
