@@ -79,7 +79,10 @@ bool UpdatePromptDialog::Draw(ImGuiIO &) {
                          i18n::Fmt("update.staged", ctx_.version).c_str());
       ImGui::End();
       // The swap runs at startup, so the restart is what applies it.
-      bd::platform::RequestWarmReboot();
+      if (!reboot_requested_) {
+        reboot_requested_ = true;
+        bd::platform::RequestWarmReboot();
+      }
       return true;
     }
     ImGui::PushStyleColor(ImGuiCol_Text, rex::ui::ToImVec4(Theme::kError));

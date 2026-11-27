@@ -42,6 +42,7 @@ private:
   engine::HostPointerClaim pointer_;
   UpdatePromptContext ctx_;
   bool accepted_ = false;
+  bool reboot_requested_ = false;
   std::atomic<bool> closed_{false};
 };
 
