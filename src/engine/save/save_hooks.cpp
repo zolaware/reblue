@@ -19,6 +19,7 @@
 #include <rex/ppc/midasm.h>
 
 #include <cstring>
+#include <iterator>
 #include <string>
 #include <vector>
 
@@ -52,8 +53,6 @@ enum class ContentCreateDisposition : u32 {
   kTruncateExisting = 5,
 };
 constexpr u32 kContentDispositionMask = 0xF;
-
-constexpr u32 kContentTaskMaxSlots = 30;
 
 } // namespace
 
@@ -144,9 +143,10 @@ u32 ContentTask__OnDeviceSelected_hook(u32 task) {
 
   const u32 device_id = ct->DeviceId;
   const std::vector<std::string> slots = bd::engine::ListSaveSlots();
+  const u32 capacity = static_cast<u32>(std::size(ct->entries));
   u32 count = 0;
   for (const std::string &slot : slots) {
-    if (count >= kContentTaskMaxSlots)
+    if (count >= capacity)
       break;
     rex::kernel::XCONTENT_DATA &entry = ct->entries[count];
     std::memset(&entry, 0, sizeof(entry));
@@ -155,6 +155,9 @@ u32 ContentTask__OnDeviceSelected_hook(u32 task) {
     entry.SetFileName(slot);
     ++count;
   }
+  if (slots.size() > capacity)
+    REXBD_WARN("{} save slots found, the load screen shows {}", slots.size(),
+               capacity);
   ct->Count = count;
   return 0;
 }
