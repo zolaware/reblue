@@ -256,6 +256,8 @@ rex::Result<void> ReblueApp::OnConfigure(rex::SettingsRegistry &settings) {
   settings.AddAlias("bd.fps_limit", "gpu.frame_limit");
   settings.AddAlias("bd.profiler", "perf.profiler");
   settings.AddAlias("profile", "bd.profile");
+  settings.AddAlias("bind.leave_area_map", "");
+  settings.AddAlias("bd.opt_ctl_mechatt_type", "");
 
   // The SDK's bind defaults are arbitrary. These are the PC convention layout
   // for this game. A default moves under a value the user set, so a rebound

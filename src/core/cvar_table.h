@@ -290,9 +290,6 @@ public:
               "right.");
   REX_SETTING(i32, opt_ctl_normal_type, 0,
               "Field controller layout: 0 through 3 for types A to D.");
-  REX_SETTING(i32, opt_ctl_mechatt_type, 0,
-              "Mechat shooting controller layout: 0 through 3 for types A to "
-              "D.");
   REX_SETTING(f64, opt_music_volume, 1.0,
               "Music volume, -1 silent through 1 full.");
   REX_SETTING(f64, opt_se_volume, 1.0,
