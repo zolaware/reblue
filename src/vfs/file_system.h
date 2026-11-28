@@ -16,6 +16,7 @@
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -24,6 +25,31 @@
 #include "vfs/key.h"
 
 namespace bd::vfs {
+
+// A shipped table as UTF-8, remembering its own encoding: UTF-16 behind a byte
+// order mark, Shift-JIS otherwise. The SDK converts between encodings but has
+// no table decode that reads the mark and writes it back.
+class TableText {
+public:
+  static TableText Decode(std::span<const u8> bytes);
+
+  std::string_view Text() const { return text_; }
+
+  // Each line without its line break. A final break opens no empty row.
+  std::vector<std::string_view> Rows() const;
+
+  // Cells may be quoted, and the message tables carry commas inside them.
+  static std::vector<std::string> Cells(std::string_view row);
+
+  // UTF-8 text in this table's encoding, byte order mark included.
+  std::vector<u8> Encode(std::string_view text) const;
+
+private:
+  enum class Encoding : u8 { ShiftJIS, UTF16BE, UTF16LE };
+
+  std::string text_;
+  Encoding encoding_ = Encoding::ShiftJIS;
+};
 
 // Rows appended to shipped database tables, keyed by the table's path.
 using DbRows = std::unordered_map<Key, std::vector<std::string>>;

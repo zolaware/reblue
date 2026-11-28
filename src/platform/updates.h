@@ -122,7 +122,7 @@ private:
   std::optional<Release> newer_;
   std::optional<AppManifest> manifest_;
   std::atomic<bool> started_{false};
-  std::vector<rex::ScopeGuard> channelWatch_;
+  rex::ScopeGuard channelWatch_;
   std::atomic<bool> checking_{false};
   std::atomic<Stage> stage_{Stage::kIdle};
   std::atomic<bool> has_newer_{false};

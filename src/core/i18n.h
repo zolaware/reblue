@@ -10,14 +10,49 @@
  */
 #pragma once
 
+#include <array>
 #include <format>
 #include <functional>
 #include <string>
 #include <string_view>
 
+#include <rex/kernel/types/content.h>
 #include <rex/types.h>
 
 namespace bd::i18n {
+
+struct LocaleInfo {
+  std::string_view code;  // bd_boot.ini's spelling
+  std::string_view lower; // as the game spells it on disk
+  u32 xLanguage;          // what g_xLangToBdLocaleJumpOffsets maps here
+  std::string_view nameKey;
+};
+
+// Indexed by BD locale id, the order bdParseLanguageCode fixes.
+inline constexpr std::array<LocaleInfo, 10> kLocales = {{
+    {"JP", "jp", 2, "locale.jp"},
+    {"US", "us", 1, "locale.us"},
+    {"DE", "de", 3, "locale.de"},
+    {"FR", "fr", 4, "locale.fr"},
+    {"ES", "es", 5, "locale.es"},
+    {"IT", "it", 6, "locale.it"},
+    {"KR", "kr", 7, "locale.kr"},
+    {"TW", "tw", 8, "locale.tw"},
+    {"CN", "cn", 10, "locale.cn"},
+    {"PO", "po", 9, "locale.po"},
+}};
+
+// The engine predates kSChinese and numbers Simplified Chinese with the id the
+// SDK keeps as kSChineseDeprecated.
+constexpr rex::kernel::XLanguage KernelLanguage(u32 xLanguage) {
+  using rex::kernel::XLanguage;
+  const XLanguage language = rex::kernel::ToXLanguage(xLanguage);
+  return language == XLanguage::kSChineseDeprecated ? XLanguage::kSChinese
+                                                    : language;
+}
+
+// The catalog name of a lowercase language code, else the code in uppercase.
+std::string LanguageName(std::string_view code);
 
 // BD locale ids, as bd::engine::Locale::Code spells them.
 void SetLocale(u32 locale);

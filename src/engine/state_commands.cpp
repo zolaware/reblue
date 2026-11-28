@@ -24,6 +24,7 @@
 #include "engine/stat_breakdown.h"
 
 using bd::engine::Game;
+using bd::engine::StepPhase;
 
 namespace {
 
@@ -376,20 +377,25 @@ void bd::commands::GameSetHP(std::string_view args) {
     REXBD_WARN("game usage: game_set_hp <activeIndex> <value>");
     return;
   }
-  const auto &v = *parsed;
-  const auto party = Game::Get().FieldPlayerEntity().Party();
-  auto c = party.At(static_cast<size_t>(v[0])).Chara();
-  if (!c) {
-    REXBD_WARN("game no active member at index {}", v[0]);
-    return;
-  }
-  const u32 before = c.HP();
-  if (!c.SetHP(static_cast<u32>(v[1]))) {
-    REXBD_WARN("game write failed");
-    return;
-  }
-  REXBD_INFO("game character[{}] HP {} -> {} (max {})", v[0], before, c.HP(),
-          c.MaxHP());
+  const long index = (*parsed)[0];
+  const u32 value = static_cast<u32>((*parsed)[1]);
+  Game::Get().PostTask(
+      [index, value] {
+        const auto party = Game::Get().FieldPlayerEntity().Party();
+        auto c = party.At(static_cast<size_t>(index)).Chara();
+        if (!c) {
+          REXBD_WARN("game no active member at index {}", index);
+          return;
+        }
+        const u32 before = c.HP();
+        if (!c.SetHP(value)) {
+          REXBD_WARN("game write failed");
+          return;
+        }
+        REXBD_INFO("game character[{}] HP {} -> {} (max {})", index, before,
+                   c.HP(), c.MaxHP());
+      },
+      StepPhase::Before);
 }
 
 
@@ -399,20 +405,25 @@ void bd::commands::GameSetMP(std::string_view args) {
     REXBD_WARN("game usage: game_set_mp <activeIndex> <value>");
     return;
   }
-  const auto &v = *parsed;
-  const auto party = Game::Get().FieldPlayerEntity().Party();
-  auto c = party.At(static_cast<size_t>(v[0])).Chara();
-  if (!c) {
-    REXBD_WARN("game no active member at index {}", v[0]);
-    return;
-  }
-  const u32 before = c.MP();
-  if (!c.SetMP(static_cast<u32>(v[1]))) {
-    REXBD_WARN("game write failed");
-    return;
-  }
-  REXBD_INFO("game character[{}] MP {} -> {} (max {})", v[0], before, c.MP(),
-          c.MaxMP());
+  const long index = (*parsed)[0];
+  const u32 value = static_cast<u32>((*parsed)[1]);
+  Game::Get().PostTask(
+      [index, value] {
+        const auto party = Game::Get().FieldPlayerEntity().Party();
+        auto c = party.At(static_cast<size_t>(index)).Chara();
+        if (!c) {
+          REXBD_WARN("game no active member at index {}", index);
+          return;
+        }
+        const u32 before = c.MP();
+        if (!c.SetMP(value)) {
+          REXBD_WARN("game write failed");
+          return;
+        }
+        REXBD_INFO("game character[{}] MP {} -> {} (max {})", index, before,
+                   c.MP(), c.MaxMP());
+      },
+      StepPhase::Before);
 }
 
 
@@ -422,14 +433,18 @@ void bd::commands::GameSetGold(std::string_view args) {
     REXBD_WARN("game usage: game_set_gold <value>");
     return;
   }
-  const auto &v = *parsed;
-  auto items = Game::Get().ItemSaveData();
-  const u32 before = items.Gold();
-  if (!items.SetGold(static_cast<u32>(v[0]))) {
-    REXBD_WARN("game no item save data");
-    return;
-  }
-  REXBD_INFO("game gold {} -> {}", before, items.Gold());
+  const u32 value = static_cast<u32>((*parsed)[0]);
+  Game::Get().PostTask(
+      [value] {
+        auto items = Game::Get().ItemSaveData();
+        const u32 before = items.Gold();
+        if (!items.SetGold(value)) {
+          REXBD_WARN("game no item save data");
+          return;
+        }
+        REXBD_INFO("game gold {} -> {}", before, items.Gold());
+      },
+      StepPhase::Before);
 }
 
 
@@ -440,14 +455,19 @@ void bd::commands::GameSetItem(std::string_view args) {
     REXBD_WARN("game usage: game_set_item <slot> <itemId> <qty>");
     return;
   }
-  const auto &v = *parsed;
-  auto items = Game::Get().ItemSaveData();
-  if (!items.SetAt(static_cast<size_t>(v[0]), static_cast<u32>(v[1]),
-                   static_cast<u32>(v[2]))) {
-    REXBD_WARN("game write failed (bad slot or no item save data)");
-    return;
-  }
-  REXBD_INFO("game slot {} = item {} x{}", v[0], v[1], v[2]);
+  const long slot = (*parsed)[0];
+  const u32 itemId = static_cast<u32>((*parsed)[1]);
+  const u32 qty = static_cast<u32>((*parsed)[2]);
+  Game::Get().PostTask(
+      [slot, itemId, qty] {
+        auto items = Game::Get().ItemSaveData();
+        if (!items.SetAt(static_cast<size_t>(slot), itemId, qty)) {
+          REXBD_WARN("game write failed (bad slot or no item save data)");
+          return;
+        }
+        REXBD_INFO("game slot {} = item {} x{}", slot, itemId, qty);
+      },
+      StepPhase::Before);
 }
 
 
@@ -456,18 +476,22 @@ void bd::commands::GameOptionsDump(std::string_view) {
     REXBD_WARN("game config globals unavailable");
     return;
   }
+  using bd::engine::Option;
   const auto &o = bd::engine::GameOptions::Get();
   REXBD_INFO("game msg_speed={} msg_size={} voice_type={} ruby={} "
           "subtitles={}",
-          o.MsgSpeed(), o.MsgSize(), o.VoiceType(), o.Ruby(),
-          o.Subtitles());
+          o.Value<Option::MsgSpeed>(), o.Value<Option::MsgSize>(),
+          o.Value<Option::VoiceType>(), o.Value<Option::Ruby>(),
+          o.Value<Option::Subtitles>());
   REXBD_INFO("game audio_hints={} battle_hints={} skip_events={} camera={} "
           "target_first={}",
-          o.AudioHints(), o.BattleHints(), o.SkipEvents(), o.Camera(),
-          o.TargetFirst());
+          o.Value<Option::AudioHints>(), o.Value<Option::BattleHints>(),
+          o.Value<Option::SkipEvents>(), o.Value<Option::Camera>(),
+          o.Value<Option::TargetFirst>());
   REXBD_INFO("game music={:.2f} se={:.2f} brightness={:.2f} pos_x={:.2f} "
           "pos_y={:.2f}",
-          o.MusicVolume(), o.SeVolume(), o.Brightness(), o.ScreenPosX(),
-          o.ScreenPosY());
+          o.Value<Option::MusicVolume>(), o.Value<Option::SeVolume>(),
+          o.Value<Option::Brightness>(), o.Value<Option::ScreenPosX>(),
+          o.Value<Option::ScreenPosY>());
 }
 

@@ -1,11 +1,11 @@
 /**
- * @file    installer/boot_languages.cpp
+ * @file    vfs/boot_languages.cpp
  * @copyright Copyright (c) 2026 Tom Clay <tomc@tctechstuff.com>
  *            All rights reserved.
  * @license   BSD 3-Clause License
  *            See LICENSE file in the project root for full license text.
  */
-#include "installer/boot_languages.h"
+#include "vfs/boot_languages.h"
 
 #include <rex/filesystem/stfs.h>
 #include <rex/platform/file.h>
@@ -15,9 +15,10 @@
 #include <array>
 #include <iterator>
 
+#include "core/i18n.h"
 #include "core/xcontent.h"
 
-namespace bd::installer {
+namespace bd::vfs {
 
 namespace fs = std::filesystem;
 
@@ -30,17 +31,10 @@ constexpr std::string_view kMovieTag = "[MovieVoice]";
 constexpr std::array<std::string_view, 3> kSingleCodeTags = {
     "[DefaultLanguage]", "[BGM]", "[Lip]"};
 
-constexpr std::string_view kFallbackLang = "us";
-
-constexpr std::array<std::string_view, 10> kKnownLangCodes = {
-    "us", "jp", "de", "fr", "es", "it", "kr", "tw", "cn", "po"};
-
 bool IsKnownLang(std::string_view code) {
-  for (auto known : kKnownLangCodes) {
-    if (known == code)
-      return true;
-  }
-  return false;
+  return std::any_of(
+      i18n::kLocales.begin(), i18n::kLocales.end(),
+      [code](const i18n::LocaleInfo &locale) { return locale.lower == code; });
 }
 
 std::vector<std::string> SplitLangCodes(std::string_view rest) {
@@ -106,7 +100,18 @@ std::vector<std::string> SplitLines(const std::string &text) {
   return lines;
 }
 
+bool Carries(const std::vector<std::string> &line, std::string_view code) {
+  return std::find(line.begin(), line.end(), code) != line.end();
+}
+
 } // namespace
+
+BootLanguages::LanguageFiles BootLanguages::Files(std::string_view code) {
+  const std::string lang(code);
+  return {.pack = fs::path("pack") / ("packmem_" + lang + ".ipk"),
+          .memory = "snd_memory_" + lang,
+          .stream = "snd_stream_" + lang};
+}
 
 BootLanguages BootLanguages::FromIni(std::string_view text) {
   BootLanguages out;
@@ -169,14 +174,29 @@ BootLanguages::FromDisc(const rex::filesystem::IContainerImage &container,
   return FromIni(bd::ReadEntry(container, *entry));
 }
 
+BootLanguages BootLanguages::Union(std::span<const BootLanguages> parts) {
+  BootLanguages out;
+  for (const BootLanguages &part : parts)
+    out.Add(part, part.All());
+  return out;
+}
+
 std::set<std::string> BootLanguages::All() const {
   std::set<std::string> out(text_.begin(), text_.end());
   out.insert(voice_.begin(), voice_.end());
   return out;
 }
 
+bool BootLanguages::HasText(std::string_view code) const {
+  return Carries(text_, code);
+}
+
+bool BootLanguages::HasVoice(std::string_view code) const {
+  return Carries(voice_, code);
+}
+
 bool BootLanguages::Removable(const std::string &code) const {
-  return code != kFallbackLang && required_.count(code) == 0;
+  return code != kRequired && required_.count(code) == 0;
 }
 
 std::set<std::string> BootLanguages::Missing(const BootLanguages &disc) const {
@@ -293,4 +313,4 @@ bool BootLanguages::Flush(const fs::path &file) const {
   return rex::platform::WriteHostFile(file, out).has_value();
 }
 
-} // namespace bd::installer
+} // namespace bd::vfs

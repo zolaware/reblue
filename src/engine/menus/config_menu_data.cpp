@@ -56,7 +56,7 @@ u32 s_layout_generation = 0;
 bool s_dlc_changed = false;
 bool s_languages_changed = false;
 
-installer::BootLanguages s_boot_languages;
+vfs::BootLanguages s_boot_languages;
 std::vector<std::string> s_language_codes;
 std::map<std::string, u64> s_language_bytes;
 
@@ -64,17 +64,17 @@ u64 LanguageBytesOnDisk(const std::filesystem::path &game,
                         const std::string &code) {
   namespace fs = std::filesystem;
 
+  const auto files = vfs::BootLanguages::Files(code);
   u64 total = 0;
   std::error_code ec;
-  const u64 packmem =
-      fs::file_size(game / "pack" / ("packmem_" + code + ".ipk"), ec);
+  const u64 packmem = fs::file_size(game / files.pack, ec);
   if (!ec)
     total += packmem;
 
-  for (const char *prefix : {"snd_memory_", "snd_stream_"}) {
+  for (const fs::path &dir : {files.memory, files.stream}) {
     std::error_code walk_ec;
     for (const auto &entry :
-         fs::recursive_directory_iterator(game / (prefix + code), walk_ec)) {
+         fs::recursive_directory_iterator(game / dir, walk_ec)) {
       std::error_code file_ec;
       if (!entry.is_regular_file(file_ec) || file_ec)
         continue;
@@ -93,31 +93,8 @@ std::thread s_lang_thread;
 std::string s_lang_names;
 bool s_lang_removing = false;
 
-struct LanguageOffer {
-  std::string code;
-  bool text = false;
-  bool voice = false;
-};
-
-std::vector<LanguageOffer> s_lang_offer;
+std::vector<installer::LanguageChoice> s_lang_offer;
 std::vector<std::string> s_lang_movie_codes;
-
-bool LineCarries(const std::vector<std::string> &line,
-                 const std::string &code) {
-  return std::find(line.begin(), line.end(), code) != line.end();
-}
-
-void ResetLanguageProgress() {
-  s_lang_progress.files_done.store(0);
-  s_lang_progress.files_total.store(0);
-  s_lang_progress.bytes_done.store(0);
-  s_lang_progress.bytes_total.store(0);
-  s_lang_progress.complete.store(false);
-  s_lang_progress.failed.store(false);
-  s_lang_progress.canceled.store(false);
-  s_lang_progress.SetCurrentFile("");
-  s_lang_progress.SetError("");
-}
 #endif
 
 constexpr const char *kMenuMount = "ui:config-menu";
@@ -458,7 +435,7 @@ bool IsDLCEnabled(int index) {
 
 void RefreshLanguages() {
   const auto game = vfs::VFS::Get().Paths().Game();
-  s_boot_languages = installer::BootLanguages::FromFile(game / "bd_boot.ini");
+  s_boot_languages = vfs::BootLanguages::FromFile(game / "bd_boot.ini");
   s_language_codes = s_boot_languages.Text();
   for (const auto &code : s_boot_languages.Voice()) {
     if (std::find(s_language_codes.begin(), s_language_codes.end(), code) ==
@@ -481,14 +458,10 @@ std::string LanguageKinds(int index) {
   if (index < 0 || index >= static_cast<int>(s_language_codes.size()))
     return {};
   const std::string &code = s_language_codes[static_cast<size_t>(index)];
-  const auto carries = [&code](const std::vector<std::string> &line) {
-    return std::find(line.begin(), line.end(), code) != line.end();
-  };
-
   std::string kinds;
-  if (carries(s_boot_languages.Text()))
+  if (s_boot_languages.HasText(code))
     kinds = i18n::Text("menu.language.text");
-  if (carries(s_boot_languages.Voice())) {
+  if (s_boot_languages.HasVoice(code)) {
     if (!kinds.empty())
       kinds += ", ";
     kinds += i18n::Text("menu.language.voice");
@@ -576,7 +549,7 @@ LanguageAddResult AddLanguageSources(std::string &detail) {
   }
 
   std::vector<std::unique_ptr<installer::DiscImage>> images;
-  installer::BootLanguages disc;
+  std::vector<vfs::BootLanguages> parts;
   for (int n = 0; n < installer::kDiscCount; ++n) {
     auto image =
         installer::DiscImage::Open(s_lang_sources[static_cast<size_t>(n)]);
@@ -587,28 +560,23 @@ LanguageAddResult AddLanguageSources(std::string &detail) {
       ClearLanguageSources();
       return LanguageAddResult::Failed;
     }
-    installer::BootLanguages one =
-        installer::BootLanguages::FromDisc(image->container(), *root);
-    if (n == 0)
-      disc = one;
-    else
-      disc.Add(one, one.All());
+    parts.push_back(
+        vfs::BootLanguages::FromDisc(image->container(), *root));
     images.push_back(std::move(image));
   }
+  const vfs::BootLanguages disc = vfs::BootLanguages::Union(parts);
 
   const auto game = vfs::VFS::Get().Paths().Game();
-  const installer::BootLanguages installed =
-      installer::BootLanguages::FromFile(game / "bd_boot.ini");
+  const vfs::BootLanguages installed =
+      vfs::BootLanguages::FromFile(game / "bd_boot.ini");
 
   s_lang_offer.clear();
   s_lang_movie_codes = disc.Voice();
   for (const auto &code : disc.All()) {
-    LanguageOffer offer;
+    installer::LanguageChoice offer;
     offer.code = code;
-    offer.text =
-        LineCarries(disc.Text(), code) && !LineCarries(installed.Text(), code);
-    offer.voice = LineCarries(disc.Voice(), code) &&
-                  !LineCarries(installed.Voice(), code);
+    offer.text = disc.HasText(code) && !installed.HasText(code);
+    offer.voice = disc.HasVoice(code) && !installed.HasVoice(code);
     if (offer.text || offer.voice)
       s_lang_offer.push_back(offer);
   }
@@ -633,7 +601,8 @@ std::string LanguageOfferName(int index) {
 std::string LanguageOfferKinds(int index) {
   if (index < 0 || index >= static_cast<int>(s_lang_offer.size()))
     return {};
-  const LanguageOffer &offer = s_lang_offer[static_cast<size_t>(index)];
+  const installer::LanguageChoice &offer =
+      s_lang_offer[static_cast<size_t>(index)];
   if (offer.text && offer.voice)
     return i18n::Text("menu.language.text_and_voice");
   return i18n::Text(offer.text ? "menu.language.text" : "menu.language.voice");
@@ -660,8 +629,8 @@ bool StartLanguageJob(const std::vector<bool> &accepted, bool movies,
   for (size_t i = 0; i < s_lang_offer.size(); ++i) {
     if (i >= accepted.size() || !accepted[i])
       continue;
-    const LanguageOffer &offer = s_lang_offer[i];
-    selection.languages.push_back({offer.code, offer.text, offer.voice});
+    const installer::LanguageChoice &offer = s_lang_offer[i];
+    selection.languages.push_back(offer);
     if (!s_lang_names.empty())
       s_lang_names += ", ";
     s_lang_names += i18n::Text("locale." + offer.code);
@@ -670,7 +639,7 @@ bool StartLanguageJob(const std::vector<bool> &accepted, bool movies,
   if (s_lang_names.empty())
     s_lang_names = i18n::Text("menu.language.movies");
 
-  ResetLanguageProgress();
+  s_lang_progress.Reset();
   s_lang_removing = false;
 
   const auto game = vfs::VFS::Get().Paths().Game();
@@ -697,7 +666,7 @@ bool RemoveLanguage(int index) {
   const std::string name = LanguageName(index);
   const auto game = vfs::VFS::Get().Paths().Game();
 
-  ResetLanguageProgress();
+  s_lang_progress.Reset();
   s_lang_removing = true;
   s_lang_names = name;
 

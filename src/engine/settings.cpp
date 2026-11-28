@@ -8,15 +8,9 @@
 #include <string_view>
 
 #include "core/cvar_table.h"
-#include "engine/config.h"
 #include "platform/platform.h"
 
 namespace bd::engine {
-namespace {
-
-bd::SettingWatches g_callbacks;
-
-} // namespace
 
 HudMode GetHudMode() {
   return static_cast<HudMode>(bd::cvars::Get().hud_mode.Get());
@@ -43,17 +37,6 @@ bool SetVibration(bool on) {
       .GetSettings()
       .vibration.Set(rex::SettingLayer::kRuntime, on)
       .has_value();
-}
-
-void ApplyCameraSpeed() {
-  Config::Get().SetCamRollSpd(
-      static_cast<f32>(bd::cvars::Get().camera_speed.Get()));
-}
-
-void WatchSettings() {
-  g_callbacks.push_back(bd::cvars::Get().camera_speed.OnChange(
-      [](const f64 &) { ApplyCameraSpeed(); }));
-  ApplyCameraSpeed();
 }
 
 } // namespace bd::engine

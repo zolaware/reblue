@@ -26,7 +26,6 @@
 #include "core/settings.h"
 #include "core/settings_model.h"
 #include "embedded.h"
-#include "installer/boot_languages.h"
 #include "platform/platform.h"
 #include "ui/ui.h"
 #include "vfs/vfs.h"
@@ -44,12 +43,6 @@ void Join(std::string &list, const char *item) {
   list += item;
 }
 
-constexpr const char *kRequiredLang = "us";
-
-bool HasCode(const std::vector<std::string> &list, const std::string &code) {
-  return std::find(list.begin(), list.end(), code) != list.end();
-}
-
 std::string UpperJoin(const std::vector<std::string> &codes) {
   std::string out;
   for (const auto &code : codes) {
@@ -58,13 +51,6 @@ std::string UpperJoin(const std::vector<std::string> &codes) {
     out += rex::string::utf8_upper_ascii(code);
   }
   return out;
-}
-
-std::string LanguageName(const std::string &code) {
-  const std::string &name = i18n::Text("locale." + code);
-  if (!name.empty() && name.front() != '#')
-    return name;
-  return rex::string::utf8_upper_ascii(code);
 }
 
 // Pushed only while the wizard draws, so other overlays keep the default font.
@@ -170,7 +156,7 @@ void InstallerWizard::AddSource(const std::filesystem::path &file) {
     discs_[i].source = file;
     discs_[i].fingerprint = DiscFingerprint(
         image->ContentSize(), image->container(), *root, i + 1);
-    discs_[i].languages = BootLanguages::FromDisc(image->container(), *root);
+    discs_[i].languages = vfs::BootLanguages::FromDisc(image->container(), *root);
     Join(added, kDiscLabels[i]);
   }
   RefreshLanguageChoices();
@@ -194,17 +180,17 @@ void InstallerWizard::RemoveSource(int index) {
 }
 
 void InstallerWizard::RefreshLanguageChoices() {
-  BootLanguages merged;
+  std::vector<vfs::BootLanguages> filled;
   for (const auto &slot : discs_) {
     if (slot.Filled())
-      merged.Add(slot.languages, slot.languages.All());
+      filled.push_back(slot.languages);
   }
-  disc_langs_ = merged;
+  disc_langs_ = vfs::BootLanguages::Union(filled);
 
   std::vector<LanguageChoice> rebuilt;
   for (const auto &code : disc_langs_.All()) {
-    const bool on_text = HasCode(disc_langs_.Text(), code);
-    const bool on_voice = HasCode(disc_langs_.Voice(), code);
+    const bool on_text = disc_langs_.HasText(code);
+    const bool on_voice = disc_langs_.HasVoice(code);
     LanguageChoice choice{code, on_text, on_voice};
     for (const auto &old : lang_picks_) {
       if (old.code != code)
@@ -213,7 +199,7 @@ void InstallerWizard::RefreshLanguageChoices() {
       choice.voice = on_voice && old.voice;
       break;
     }
-    if (code == kRequiredLang) {
+    if (code == vfs::BootLanguages::kRequired) {
       choice.text = on_text;
       choice.voice = on_voice;
     }
@@ -221,7 +207,9 @@ void InstallerWizard::RefreshLanguageChoices() {
   }
   std::stable_partition(
       rebuilt.begin(), rebuilt.end(),
-      [](const LanguageChoice &choice) { return choice.code == kRequiredLang; });
+      [](const LanguageChoice &choice) {
+        return choice.code == vfs::BootLanguages::kRequired;
+      });
   lang_picks_ = std::move(rebuilt);
 }
 
@@ -234,10 +222,10 @@ InstallSelection InstallerWizard::BuildSelection() const {
   }
 
   const auto game = std::filesystem::absolute(install_dir_) / "game";
-  const BootLanguages installed = BootLanguages::FromFile(game / "bd_boot.ini");
+  const vfs::BootLanguages installed = vfs::BootLanguages::FromFile(game / "bd_boot.ini");
   for (const auto &code : installed.All()) {
-    selection.languages.push_back({code, HasCode(installed.Text(), code),
-                                   HasCode(installed.Voice(), code)});
+    selection.languages.push_back(
+        {code, installed.HasText(code), installed.HasVoice(code)});
   }
   std::error_code ec;
   selection.movies = std::filesystem::is_directory(game / "movie", ec);
@@ -293,15 +281,7 @@ void InstallerWizard::SetPortable(bool portable) {
 }
 
 void InstallerWizard::StartInstall() {
-  progress_.files_done.store(0);
-  progress_.files_total.store(0);
-  progress_.bytes_done.store(0);
-  progress_.bytes_total.store(0);
-  progress_.complete.store(false);
-  progress_.failed.store(false);
-  progress_.canceled.store(false);
-  progress_.SetCurrentFile("");
-  progress_.SetError("");
+  progress_.Reset();
   done_message_.clear();
   done_success_ = false;
   install_status_.clear();
@@ -706,21 +686,21 @@ void InstallerWizard::DrawLanguages() {
 
     for (size_t i = 0; i < lang_picks_.size(); ++i) {
       LanguageChoice &pick = lang_picks_[i];
-      const bool locked = pick.code == kRequiredLang;
+      const bool locked = pick.code == vfs::BootLanguages::kRequired;
       ImGui::PushID(static_cast<int>(i));
       ImGui::TableNextRow();
 
       ImGui::TableSetColumnIndex(0);
       ImGui::AlignTextToFramePadding();
-      ImGui::TextUnformatted(LanguageName(pick.code).c_str());
+      ImGui::TextUnformatted(i18n::LanguageName(pick.code).c_str());
 
       ImGui::BeginDisabled(locked);
       ImGui::TableSetColumnIndex(1);
-      if (HasCode(disc_langs_.Text(), pick.code))
+      if (disc_langs_.HasText(pick.code))
         ImGui::Checkbox(text_label.c_str(),&pick.text);
 
       ImGui::TableSetColumnIndex(2);
-      if (HasCode(disc_langs_.Voice(), pick.code))
+      if (disc_langs_.HasVoice(pick.code))
         ImGui::Checkbox(voice_label.c_str(),&pick.voice);
       ImGui::EndDisabled();
 

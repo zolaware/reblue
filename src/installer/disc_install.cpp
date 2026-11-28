@@ -13,6 +13,7 @@
 #include <rex/module.h>
 #include <rex/platform/file.h>
 #include <rex/kernel/types/content.h>
+#include <rex/string/text.h>
 
 #include <array>
 #include <map>
@@ -26,7 +27,6 @@
 #include "core/logging.h"
 #include "core/xcontent.h"
 #include "embedded.h"
-#include "installer/boot_languages.h"
 #include "vfs/vfs.h"
 
 namespace bd::installer {
@@ -107,20 +107,8 @@ namespace {
 std::vector<std::string> LoadManifest() {
   const std::string_view blob = bd::Embedded("installer/manifest.txt").text();
   std::vector<std::string> out;
-  out.reserve(8192);
-  size_t start = 0;
-  for (size_t i = 0; i <= blob.size(); ++i) {
-    const bool eol = (i == blob.size() || blob[i] == '\n');
-    if (!eol)
-      continue;
-    size_t end = i;
-    if (end > start && blob[end - 1] == '\r')
-      --end;
-    if (end > start) {
-      out.emplace_back(blob.substr(start, end - start));
-    }
-    start = i + 1;
-  }
+  for (const std::string_view line : rex::string::utf8_split(blob, "\r\n", true))
+    out.emplace_back(line);
   return out;
 }
 
@@ -241,8 +229,6 @@ std::string ForwardSlashes(const std::string &path) {
 }
 
 constexpr std::string_view kMovieDirs[] = {"movie/", "map/movie/"};
-constexpr std::string_view kPackPrefix = "pack/packmem_";
-constexpr std::string_view kVoiceDirs[] = {"snd_memory_", "snd_stream_"};
 
 bool IsMovieRow(const std::string &path) {
   const std::string norm = ForwardSlashes(path);
@@ -261,16 +247,15 @@ bool Wanted(const std::string &path, const Selected &selection) {
       return selection.movies;
   }
 
-  if (norm.rfind(kPackPrefix, 0) == 0 && norm.ends_with(kIPKExt)) {
-    const size_t start = kPackPrefix.size();
-    const size_t len = norm.size() - start - kIPKExt.size();
-    return selection.text.count(norm.substr(start, len)) != 0;
-  }
-
   const std::string head = norm.substr(0, norm.find('/'));
-  for (auto dir : kVoiceDirs) {
-    if (head.rfind(dir, 0) == 0)
-      return selection.voice.count(head.substr(dir.size())) != 0;
+  for (const i18n::LocaleInfo &locale : i18n::kLocales) {
+    const std::string code(locale.lower);
+    const auto files = vfs::BootLanguages::Files(code);
+    if (norm == files.pack.generic_string())
+      return selection.text.count(code) != 0;
+    if (head == files.memory.generic_string() ||
+        head == files.stream.generic_string())
+      return selection.voice.count(code) != 0;
   }
 
   return true;
@@ -334,9 +319,10 @@ struct InstallPlan {
 
   void AddLanguage(const DiscRoots &roots, const std::string &lang, bool text,
                    bool voice) {
-    const std::string packmem = "pack/packmem_" + lang + ".ipk";
-    const std::string lang_dirs[] = {"snd_memory_" + lang,
-                                     "snd_stream_" + lang};
+    const auto files = vfs::BootLanguages::Files(lang);
+    const std::string packmem = files.pack.generic_string();
+    const std::string lang_dirs[] = {files.memory.generic_string(),
+                                     files.stream.generic_string()};
     for (int di = 0; di < kDiscCount; ++di) {
       const auto &root = roots[di];
 
@@ -401,18 +387,14 @@ bool RunCopyLoop(const InstallPlan &plan, const fs::path &game_data_dest,
   return !progress.failed.load() && !progress.canceled.load();
 }
 
-BootLanguages DiscUnion(const DiscRoots &roots) {
-  BootLanguages out =
-      BootLanguages::FromDisc(*roots[0].container, *roots[0].node);
-  for (int i = 1; i < kDiscCount; ++i) {
-    const BootLanguages other =
-        BootLanguages::FromDisc(*roots[i].container, *roots[i].node);
-    out.Add(other, other.All());
-  }
+std::array<vfs::BootLanguages, kDiscCount> DiscLanguages(const DiscRoots &roots) {
+  std::array<vfs::BootLanguages, kDiscCount> out;
+  for (int i = 0; i < kDiscCount; ++i)
+    out[i] = vfs::BootLanguages::FromDisc(*roots[i].container, *roots[i].node);
   return out;
 }
 
-bool FlushBootIni(const BootLanguages &langs, const fs::path &game_data_dest,
+bool FlushBootIni(const vfs::BootLanguages &langs, const fs::path &game_data_dest,
                   InstallProgress &progress) {
   const auto ini_path = game_data_dest / "bd_boot.ini";
   if (langs.Flush(ini_path))
@@ -445,14 +427,10 @@ Installer::RunAsync(const std::array<fs::path, kDiscCount> &sources,
       return;
     }
 
-    std::set<std::string> available;
-    for (const auto &root : roots) {
-      const std::set<std::string> langs =
-          BootLanguages::FromDisc(*root.container, *root.node).All();
-      available.insert(langs.begin(), langs.end());
-    }
+    const vfs::BootLanguages disc = vfs::BootLanguages::Union(DiscLanguages(roots));
+    std::set<std::string> available = disc.All();
     if (available.empty())
-      available.insert("us");
+      available.emplace(vfs::BootLanguages::kRequired);
     {
       std::string joined;
       for (const auto &l : available)
@@ -541,8 +519,7 @@ Installer::RunAsync(const std::array<fs::path, kDiscCount> &sources,
       return;
     }
 
-    const BootLanguages disc = DiscUnion(roots);
-    BootLanguages installed = disc;
+    vfs::BootLanguages installed = disc;
     installed.Keep(chosen.text, chosen.voice);
     installed.SetMovie(chosen.movies ? disc.Voice()
                                      : std::vector<std::string>());
@@ -636,10 +613,10 @@ std::thread Installer::AddLanguagesAsync(
       return;
     }
 
-    BootLanguages installed =
-        BootLanguages::FromFile(game_data_dest / "bd_boot.ini");
-    const BootLanguages disc = DiscUnion(roots);
-    BootLanguages picked = disc;
+    vfs::BootLanguages installed =
+        vfs::BootLanguages::FromFile(game_data_dest / "bd_boot.ini");
+    const vfs::BootLanguages disc = vfs::BootLanguages::Union(DiscLanguages(roots));
+    vfs::BootLanguages picked = disc;
     picked.Keep(chosen.text, chosen.voice);
     installed.Add(picked, chosen.Codes());
     if (chosen.movies)
@@ -660,10 +637,10 @@ std::thread Installer::RemoveLanguageAsync(const fs::path &game_data_dest,
                                            const std::string &lang,
                                            InstallProgress &progress) {
   return std::thread([game_data_dest, lang, &progress]() {
-    const std::array<fs::path, 3> targets = {
-        game_data_dest / "pack" / ("packmem_" + lang + ".ipk"),
-        game_data_dest / ("snd_memory_" + lang),
-        game_data_dest / ("snd_stream_" + lang)};
+    const auto files = vfs::BootLanguages::Files(lang);
+    const std::array<fs::path, 3> targets = {game_data_dest / files.pack,
+                                             game_data_dest / files.memory,
+                                             game_data_dest / files.stream};
 
     progress.files_total.store(targets.size());
 
@@ -687,8 +664,8 @@ std::thread Installer::RemoveLanguageAsync(const fs::path &game_data_dest,
       progress.files_done.fetch_add(1);
     }
 
-    BootLanguages installed =
-        BootLanguages::FromFile(game_data_dest / "bd_boot.ini");
+    vfs::BootLanguages installed =
+        vfs::BootLanguages::FromFile(game_data_dest / "bd_boot.ini");
     installed.Remove(lang);
     if (!FlushBootIni(installed, game_data_dest, progress)) {
       progress.complete.store(true);

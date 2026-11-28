@@ -9,7 +9,11 @@
  */
 #pragma once
 
+#include <string_view>
+
 #include <rex/types.h>
+
+#include "core/i18n.h"
 
 namespace bd::engine {
 
@@ -30,20 +34,25 @@ enum LocaleId : u32 {
 
 inline constexpr u32 kLocaleCount = kLocalePO + 1;
 
+static_assert(i18n::kLocales.size() == kLocaleCount);
+static_assert(i18n::kLocales[kLocaleUS].lower == "us");
+static_assert(i18n::kLocales[kLocaleCN].lower == "cn");
+
 class Locale {
 public:
   Locale() = default;
   explicit Locale(u32 id) : id_(id) {}
 
   // XLanguage id (1..10, host side) mapped through the engine's
-  // g_xLangToBdLocaleJumpOffsets. Out of range yields JP, as the engine does.
+  // g_xLangToBdLocaleJumpOffsets. Out of range gives US, the [DefaultLanguage]
+  // the shipped bd_boot.ini names.
   static Locale FromXLanguage(u32 xlang);
 
   u32 Id() const { return id_; }
 
   const char *Code() const;      // "US", empty out of range
   const char *CodeLower() const; // "us", as the game spells it on disk
-  const char *Name() const;      // "English", "Unknown" out of range
+  std::string_view Name() const; // "English", "Unknown" out of range
 
   bool operator==(const Locale &) const = default;
 

@@ -501,7 +501,8 @@ void TitleTaskUpdate_hook(u32 titleVA) {
       NavigateNoSaveMenu(title);
       HoverTitleRows(title);
       if (title.State() == TitleTaskState::VoicePick) {
-        const i32 voice = bd::engine::GameOptions::Get().VoiceType();
+        const i32 voice = bd::engine::GameOptions::Get()
+                              .Value<bd::engine::Option::VoiceType>();
         if (voice >= 1)
           title.SetVoicePick(static_cast<u32>(voice - 1));
       }

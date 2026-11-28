@@ -13,11 +13,16 @@
 #include <algorithm>
 #include <atomic>
 #include <cmath>
+#include <string>
+#include <vector>
 
+#include <rex/utility.h>
 
 #include "core/cvar_table.h"
 #include "core/logging.h"
 #include "gpu/device.h"
+#include "gpu/hooks/tweaks.h"
+#include "gpu/pipeline/pso_predictor.h"
 #include "gpu/settings.h"
 #include "platform/platform.h"
 
@@ -27,6 +32,22 @@ namespace {
 
 std::atomic<u64> g_render_size{0};
 std::atomic<u32> g_generation{0};
+std::vector<rex::ScopeGuard> g_watches;
+bool g_watching = false;
+
+void Watch() {
+  auto &c = bd::cvars::Get();
+  g_watches.push_back(
+      c.aspect_ratio.OnChange([](const i32 &) { Output::Recompute(); }));
+  g_watches.push_back(c.msaa.OnChange([](const i32 &now) {
+    if (now != 0)
+      ReemitPredictions();
+  }));
+  if (rex::ui::IUISystem *ui = platform::UI())
+    g_watches.push_back(ui->GetSettings().resolution.OnChange(
+        [](const std::string &) { Output::Recompute(); }));
+  WatchStageChanges();
+}
 
 bool ClampedConfiguredResolution(u32 &w, u32 &h) {
   i32 cfg_w = 0;
@@ -70,6 +91,10 @@ bool Output::ConfiguredResolution(i32 &w, i32 &h) {
 }
 
 void Output::Init(u32 window_w, u32 window_h) {
+  if (!g_watching) {
+    g_watching = true;
+    Watch();
+  }
   u32 sw = 0;
   u32 sh = 0;
   if (!ClampedConfiguredResolution(sw, sh)) {
@@ -78,6 +103,8 @@ void Output::Init(u32 window_w, u32 window_h) {
   }
   g_render_size.store(FitInside(sw, sh), std::memory_order_relaxed);
 }
+
+void Output::Shutdown() { g_watches.clear(); }
 
 bool Output::Recompute() {
   const u64 current = g_render_size.load(std::memory_order_relaxed);

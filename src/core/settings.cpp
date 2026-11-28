@@ -8,12 +8,8 @@
 
 #include "core/build_info.h"
 
-#include <algorithm>
-
 #include <filesystem>
-#include <functional>
-#include <memory>
-#include <vector>
+#include <string>
 
 #include <rex/path_settings.h>
 #include <rex/settings_registry.h>
@@ -21,18 +17,6 @@
 
 namespace bd {
 namespace {
-
-std::vector<SettingWatches *> g_watch_lists;
-
-template <typename T>
-void WatchAs(SettingWatches &handles, rex::SettingBase &base,
-             std::shared_ptr<std::function<void(std::string_view,
-                                                std::string_view)>> fn) {
-  auto &typed = static_cast<rex::Setting<T> &>(base);
-  handles.push_back(typed.OnChange([fn, &base](const T &) {
-    (*fn)(base.GetName(), base.GetText());
-  }));
-}
 
 UpdateChannel ChannelOfName(const std::string &name) {
   return name == ToString(UpdateChannel::Nightly) ? UpdateChannel::Nightly
@@ -58,42 +42,6 @@ std::string CvarGet(std::string_view name) {
 bool CvarIsSet(std::string_view name) {
   const rex::SettingBase *setting = FindSetting(name);
   return setting && setting->GetLayer() > rex::SettingLayer::kTitle;
-}
-
-void CvarUnwatchAll() {
-  for (SettingWatches *handles : g_watch_lists)
-    handles->clear();
-  g_watch_lists.clear();
-}
-
-void CvarWatch(SettingWatches &handles, std::string_view name,
-               std::function<void(std::string_view, std::string_view)> fn) {
-  rex::SettingBase *base = FindSetting(name);
-  if (!base)
-    return;
-  if (std::find(g_watch_lists.begin(), g_watch_lists.end(), &handles) ==
-      g_watch_lists.end())
-    g_watch_lists.push_back(&handles);
-  auto shared = std::make_shared<
-      std::function<void(std::string_view, std::string_view)>>(std::move(fn));
-  switch (base->GetType()) {
-  case rex::SettingType::kBool:
-    return WatchAs<bool>(handles, *base, shared);
-  case rex::SettingType::kI32:
-    return WatchAs<i32>(handles, *base, shared);
-  case rex::SettingType::kI64:
-    return WatchAs<i64>(handles, *base, shared);
-  case rex::SettingType::kU32:
-    return WatchAs<u32>(handles, *base, shared);
-  case rex::SettingType::kU64:
-    return WatchAs<u64>(handles, *base, shared);
-  case rex::SettingType::kF64:
-    return WatchAs<f64>(handles, *base, shared);
-  case rex::SettingType::kString:
-    return WatchAs<std::string>(handles, *base, shared);
-  case rex::SettingType::kPath:
-    return WatchAs<std::filesystem::path>(handles, *base, shared);
-  }
 }
 
 bool CvarReset(std::string_view name) {

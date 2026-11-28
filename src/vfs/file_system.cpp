@@ -19,113 +19,108 @@ namespace bd::vfs {
 
 namespace {
 
-enum class ByteOrder { None, Big, Little };
-
-ByteOrder ByteOrderOf(const std::vector<u8> &bytes) {
-  if (bytes.size() < 2)
-    return ByteOrder::None;
-  if (bytes[0] == 0xFE && bytes[1] == 0xFF)
-    return ByteOrder::Big;
-  if (bytes[0] == 0xFF && bytes[1] == 0xFE)
-    return ByteOrder::Little;
-  return ByteOrder::None;
-}
-
 // A row already in the table is recognized the way ShadowForge recognizes it
 // when it bakes one: whole line, surrounding whitespace dropped, ASCII case
 // folded.
-template <class Str, class View> Str Fold(View s) {
-  Str out(rex::string::Trim(s));
-  for (auto &c : out)
-    if (c >= 'A' && c <= 'Z')
-      c = static_cast<typename Str::value_type>(c - 'A' + 'a');
-  return out;
-}
-
-template <class Str, class View> std::unordered_set<Str> Lines(View text) {
-  std::unordered_set<Str> lines;
-  for (size_t at = 0; at < text.size();) {
-    const size_t nl = text.find('\n', at);
-    lines.insert(Fold<Str>(
-        text.substr(at, nl == View::npos ? View::npos : nl - at)));
-    if (nl == View::npos)
-      break;
-    at = nl + 1;
-  }
-  return lines;
-}
-
-template <class Str, class View, class Encode>
-Str Extend(View text, const std::vector<std::string> &rows, Encode encode) {
-  std::unordered_set<Str> present = Lines<Str>(text);
-  Str out(text);
-  const typename Str::value_type crlf[] = {'\r', '\n', 0};
-  if (!out.empty() && out.back() != '\n')
-    out += crlf;
-  for (const std::string &row : rows) {
-    const Str line = encode(rex::string::Trim(std::string_view(row)));
-    if (!present.insert(Fold<Str>(View(line))).second)
-      continue;
-    out += line;
-    out += crlf;
-  }
-  return out;
-}
-
-std::vector<u8> ExtendU16(const std::vector<u8> &base,
-                          const std::vector<std::string> &rows,
-                          ByteOrder order) {
-  std::u16string text;
-  text.reserve(base.size() / 2);
-  for (size_t i = 2; i + 1 < base.size(); i += 2) {
-    const u16 unit = order == ByteOrder::Big
-                         ? static_cast<u16>((base[i] << 8) | base[i + 1])
-                         : static_cast<u16>((base[i + 1] << 8) | base[i]);
-    text.push_back(static_cast<char16_t>(unit));
-  }
-
-  const std::u16string out = Extend<std::u16string>(
-      std::u16string_view(text), rows,
-      [](std::string_view row) { return rex::string::ToUTF16(row); });
-
-  std::vector<u8> bytes;
-  bytes.reserve(2 + out.size() * 2);
-  bytes.push_back(base[0]);
-  bytes.push_back(base[1]);
-  for (const char16_t c : out) {
-    const u8 hi = static_cast<u8>(c >> 8);
-    const u8 lo = static_cast<u8>(c & 0xFF);
-    if (order == ByteOrder::Big) {
-      bytes.push_back(hi);
-      bytes.push_back(lo);
-    } else {
-      bytes.push_back(lo);
-      bytes.push_back(hi);
-    }
-  }
-  return bytes;
-}
-
-std::vector<u8> ExtendShiftJIS(const std::vector<u8> &base,
-                               const std::vector<std::string> &rows) {
-  const std::string_view text(reinterpret_cast<const char *>(base.data()),
-                              base.size());
-  const std::string out = Extend<std::string>(
-      text, rows, [](std::string_view row) { return rex::string::UTF8ToShiftJIS(row); });
-  return std::vector<u8>(out.begin(), out.end());
-}
-
-// In the table's own encoding: UTF-16 behind a byte order mark, Shift-JIS
-// otherwise.
-std::vector<u8> ExtendTable(const std::vector<u8> &base,
-                            const std::vector<std::string> &rows) {
-  const ByteOrder order = ByteOrderOf(base);
-  if (order != ByteOrder::None)
-    return ExtendU16(base, rows, order);
-  return ExtendShiftJIS(base, rows);
+std::string Fold(std::string_view row) {
+  return rex::string::utf8_lower_ascii(rex::string::Trim(row));
 }
 
 } // namespace
+
+TableText TableText::Decode(std::span<const u8> bytes) {
+  TableText out;
+  if (bytes.size() >= 2 && bytes[0] == 0xFE && bytes[1] == 0xFF)
+    out.encoding_ = Encoding::UTF16BE;
+  else if (bytes.size() >= 2 && bytes[0] == 0xFF && bytes[1] == 0xFE)
+    out.encoding_ = Encoding::UTF16LE;
+
+  if (out.encoding_ == Encoding::ShiftJIS) {
+    out.text_ = rex::string::ShiftJISToUTF8(std::string_view(
+        reinterpret_cast<const char *>(bytes.data()), bytes.size()));
+    return out;
+  }
+
+  const bool big = out.encoding_ == Encoding::UTF16BE;
+  std::u16string wide;
+  wide.reserve(bytes.size() / 2);
+  for (size_t i = 2; i + 1 < bytes.size(); i += 2) {
+    const u8 first = bytes[i];
+    const u8 second = bytes[i + 1];
+    wide.push_back(static_cast<char16_t>(big ? (first << 8) | second
+                                             : (second << 8) | first));
+  }
+  out.text_ = rex::string::ToUTF8(wide);
+  return out;
+}
+
+std::vector<std::string_view> TableText::Rows() const {
+  std::vector<std::string_view> rows;
+  const std::string_view text = text_;
+  for (size_t at = 0; at < text.size();) {
+    const size_t nl = text.find('\n', at);
+    std::string_view row =
+        text.substr(at, nl == std::string_view::npos ? std::string_view::npos
+                                                     : nl - at);
+    if (!row.empty() && row.back() == '\r')
+      row.remove_suffix(1);
+    rows.push_back(row);
+    if (nl == std::string_view::npos)
+      break;
+    at = nl + 1;
+  }
+  return rows;
+}
+
+std::vector<std::string> TableText::Cells(std::string_view row) {
+  std::vector<std::string> cells;
+  std::string cell;
+  bool quoted = false;
+  for (size_t i = 0; i < row.size(); ++i) {
+    const char c = row[i];
+    if (quoted) {
+      if (c != '"') {
+        cell.push_back(c);
+      } else if (i + 1 < row.size() && row[i + 1] == '"') {
+        cell.push_back('"');
+        ++i;
+      } else {
+        quoted = false;
+      }
+    } else if (c == '"') {
+      quoted = true;
+    } else if (c == ',') {
+      cells.push_back(std::move(cell));
+      cell.clear();
+    } else {
+      cell.push_back(c);
+    }
+  }
+  cells.push_back(std::move(cell));
+  return cells;
+}
+
+std::vector<u8> TableText::Encode(std::string_view text) const {
+  if (encoding_ == Encoding::ShiftJIS) {
+    const std::string narrow = rex::string::UTF8ToShiftJIS(text);
+    return std::vector<u8>(narrow.begin(), narrow.end());
+  }
+
+  const bool big = encoding_ == Encoding::UTF16BE;
+  const std::u16string wide = rex::string::ToUTF16(text);
+  std::vector<u8> bytes;
+  bytes.reserve(2 + wide.size() * 2);
+  const auto put = [&bytes, big](char16_t c) {
+    const u8 hi = static_cast<u8>(c >> 8);
+    const u8 lo = static_cast<u8>(c & 0xFF);
+    bytes.push_back(big ? hi : lo);
+    bytes.push_back(big ? lo : hi);
+  };
+  put(u'﻿');
+  for (const char16_t c : wide)
+    put(c);
+  return bytes;
+}
 
 const char *ToString(MountKind kind) {
   switch (kind) {
@@ -297,11 +292,26 @@ std::optional<ReadResult> FileSystem::Read(const Key &key, Tier tier) const {
     return std::nullopt;
   }
 
+  const TableText table = TableText::Decode(base->bytes);
+  std::unordered_set<std::string> present;
+  for (const std::string_view row : table.Rows())
+    present.insert(Fold(row));
+  std::string text(table.Text());
+  if (!text.empty() && text.back() != '\n')
+    text += "\r\n";
+
   size_t offered = 0;
   for (auto it = patches.rbegin(); it != patches.rend(); ++it) {
-    base->bytes = ExtendTable(base->bytes, **it);
+    for (const std::string &row : **it) {
+      const std::string_view line = rex::string::Trim(std::string_view(row));
+      if (!present.insert(Fold(line)).second)
+        continue;
+      text += line;
+      text += "\r\n";
+    }
     offered += (*it)->size();
   }
+  base->bytes = table.Encode(text);
   REXBD_INFO("vfs '{}' from '{}' extended by {} patch(es), {} row(s)",
           key.str(), base->mount, patches.size(), offered);
 

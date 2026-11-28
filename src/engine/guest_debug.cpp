@@ -18,10 +18,11 @@
 #include "platform/keyboard_bridge.h"
 #include "platform/platform.h"
 
-#include <atomic>
 #include <cstddef>
+#include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 
 #include <rex/kernel/thread_state.h>
 #include <rex/kernel/title_debug_output.h>
@@ -29,6 +30,7 @@
 #include <rex/logging/log_category.h>
 #include <rex/ppc/midasm.h>
 #include <rex/types.h>
+#include <rex/utility.h>
 
 namespace bd::engine {
 
@@ -120,10 +122,14 @@ void Game::ToggleMindows() {
 
 namespace {
 
-// A console command queues its key here and the handler presses it on the
-// engine thread. The low half is the key, the high half is the slot plus one,
-// or zero to keep the current slot.
-std::atomic<u32> g_padLogRequest{0};
+// A console command posts its key here and the handler presses it. An empty
+// slot keeps the current one.
+struct PadLogPress {
+  u16 key;
+  std::optional<u32> slot;
+};
+
+std::optional<PadLogPress> g_padLogPress;
 
 void RequestPadLog(u16 key, std::string_view args = {}) {
   if (!bd::cvars::Get().devmode.Get()) {
@@ -134,32 +140,35 @@ void RequestPadLog(u16 key, std::string_view args = {}) {
   args = first == std::string_view::npos
              ? std::string_view{}
              : args.substr(first, args.find_last_not_of(" \t") - first + 1);
-  u32 slotField = 0;
+  PadLogPress press{key, std::nullopt};
   if (!args.empty()) {
     const auto slot = ParseNumber<u32>(args);
     if (!slot || *slot > kPadLogMaxSlot) {
       REXBD_WARN("pad log slot must be 0 to {}", kPadLogMaxSlot);
       return;
     }
-    slotField = *slot + 1;
+    press.slot = *slot;
   }
-  g_padLogRequest.store(slotField << 16 | key);
+  Game::Get().PostTask([press] { g_padLogPress = press; }, StepPhase::Before);
 }
 
 void PressRequestedPadLogKey() {
-  const u32 request = g_padLogRequest.exchange(0);
-  if (!request)
+  const std::optional<PadLogPress> press =
+      std::exchange(g_padLogPress, std::nullopt);
+  if (!press)
     return;
-  if (const u32 slotField = request >> 16)
-    Config::Get().SetPadLogSlot(slotField - 1);
+  if (press->slot)
+    Config::Get().SetPadLogSlot(*press->slot);
   auto *entry = bd::mem::try_at<bd::platform::GuestKeyEntry>(
       bd::platform::kGuestKeyBuffer.GetAddress());
   if (!entry)
     return;
-  entry->charCode = static_cast<u16>(request);
+  entry->charCode = press->key;
   entry->vkCode = 0;
   entry->modifiers = kPadLogModifiers;
 }
+
+rex::ScopeGuard g_devmodeWatch;
 
 } // namespace
 
@@ -240,15 +249,11 @@ REX_DETOUR(bdPadLogDebugHandler, void, ()) {
   original();
 }
 
-static bd::SettingWatches g_devmodeWatch;
-
 // Fires after bdGameSettingsInit writes defaults.
 REX_MIDASM_HOOK(bdPostConfigInitHook, ()) {
-  g_devmodeWatch.clear();
-  g_devmodeWatch.push_back(bd::cvars::Get().devmode.OnChange(
-      [](const bool &) { bd::engine::ApplyDebugConfig(); }));
-  bd::engine::ApplyDebugConfig();
-  bd::engine::ApplyCameraSpeed();
+  bd::engine::g_devmodeWatch = bd::cvars::Get().devmode.Bind(
+      [](const bool &) { bd::engine::ApplyDebugConfig(); });
+  bd::engine::GameOptions::Get().ApplyCameraSpeed();
   REXBD_INFO("engine debug config applied (devmode={})",
           bd::cvars::Get().devmode.Get());
 }

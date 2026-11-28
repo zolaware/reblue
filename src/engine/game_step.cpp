@@ -15,6 +15,7 @@
 #include "engine/cutscene_pause.h"
 #include "engine/frame_clock.h"
 #include "engine/frame_interp.h"
+#include "engine/game.h"
 #include "engine/hud_fade.h"
 #include "engine/input/dispatch.h"
 
@@ -23,8 +24,10 @@ REX_DETOUR(bdMainGameStep, void, (u32 step)) {
   bd::engine::BattleTask::OnBattleGameStep();
   bd::engine::HudFade::Get().Poll();
   bd::engine::CutscenePause::Get().Poll();
+  bd::engine::Game::Get().RunTasks(bd::engine::StepPhase::Before);
   if (bd::engine::TickDue())
     bd::FrameMeterTickBegin();
   original(step);
+  bd::engine::Game::Get().RunTasks(bd::engine::StepPhase::After);
   bd::engine::RunDispatch();
 }

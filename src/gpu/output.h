@@ -28,7 +28,11 @@ constexpr double kDesignCanvasAspectEpsilon = 0.01;
 
 class Output {
 public:
+  // Also registers the gpu setting watches, once however often it runs.
   static void Init(u32 window_w, u32 window_h);
+
+  // Drops the setting watches, ahead of the SDK systems that own the settings.
+  static void Shutdown();
 
   static bool Recompute();
 

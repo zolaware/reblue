@@ -9,6 +9,11 @@
  */
 #pragma once
 
+#include <mutex>
+#include <vector>
+
+#include <rex/utility.h>
+
 #include "engine/battle_camera_task.h"
 #include "engine/battle_task.h"
 #include "engine/field_player_entity.h"
@@ -36,6 +41,10 @@ enum class EngineMode : u8 {
 };
 
 const char *ToString(EngineMode mode);
+
+// Where in bdMainGameStep a posted task runs: before the engine step or right
+// after it.
+enum class StepPhase : u8 { Before, After };
 
 class Game {
 public:
@@ -75,8 +84,25 @@ public:
   engine::SofdecPlayer SofdecPlayer() const;
   engine::Language Language() const { return {}; }
 
+  // Queues a task for the engine thread, which runs it in the next
+  // bdMainGameStep at the given phase. Callable from any thread.
+  void PostTask(rex::MoveOnlyFunction<void()> task,
+                StepPhase phase = StepPhase::After);
+
+  // Runs the tasks posted for one phase, in posting order. Engine thread only.
+  void RunTasks(StepPhase phase);
+
+  // Drops every queued task without running it.
+  void ClearTasks();
+
 private:
   Game() = default;
+
+  std::vector<rex::MoveOnlyFunction<void()>> &Tasks(StepPhase phase);
+
+  std::mutex tasks_mutex_;
+  std::vector<rex::MoveOnlyFunction<void()>> before_tasks_;
+  std::vector<rex::MoveOnlyFunction<void()>> after_tasks_;
 };
 
 } // namespace bd::engine

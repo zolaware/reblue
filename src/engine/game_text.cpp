@@ -14,11 +14,9 @@
 #include <map>
 #include <mutex>
 #include <string>
+#include <string_view>
 #include <unordered_map>
 #include <vector>
-
-#include <rex/memory/endian.h>
-#include <rex/string/text.h>
 
 namespace bd::engine {
 namespace {
@@ -60,57 +58,14 @@ const Source *FindSource(std::string_view alias) {
   return nullptr;
 }
 
-// Fields may be quoted, and the message tables carry commas inside them.
-std::vector<std::string> SplitRow(std::string_view line) {
-  std::vector<std::string> fields;
-  std::string field;
-  bool quoted = false;
-  for (size_t i = 0; i < line.size(); ++i) {
-    const char c = line[i];
-    if (quoted) {
-      if (c != '"') {
-        field.push_back(c);
-      } else if (i + 1 < line.size() && line[i + 1] == '"') {
-        field.push_back('"');
-        ++i;
-      } else {
-        quoted = false;
-      }
-    } else if (c == '"') {
-      quoted = true;
-    } else if (c == ',') {
-      fields.push_back(std::move(field));
-      field.clear();
-    } else {
-      field.push_back(c);
-    }
-  }
-  fields.push_back(std::move(field));
-  return fields;
-}
-
 Table Parse(const std::vector<u8> &bytes, bool flat) {
-  std::u16string wide(bytes.size() / 2, u'\0');
-  rex::memory::copy_and_swap(wide.data(), reinterpret_cast<const char16_t *>(bytes.data()),
-                             wide.size());
-  if (!wide.empty() && wide.front() == 0xFEFF)
-    wide.erase(0, 1);
-
+  const vfs::TableText text = vfs::TableText::Decode(bytes);
   Table table;
-  const std::string text = rex::string::ToUTF8(wide);
-  size_t pos = 0;
-  while (pos <= text.size()) {
-    size_t end = text.find('\n', pos);
-    if (end == std::string::npos)
-      end = text.size();
-    std::string_view line(text.data() + pos, end - pos);
-    pos = end + 1;
-    if (!line.empty() && line.back() == '\r')
-      line.remove_suffix(1);
+  for (const std::string_view line : text.Rows()) {
     if (line.empty() || line.front() == '#')
       continue;
 
-    auto fields = SplitRow(line);
+    auto fields = vfs::TableText::Cells(line);
     if (flat) {
       if (fields.size() >= 2 && !fields[0].empty() && !fields[1].empty())
         table.emplace(fields[0], fields[1]);

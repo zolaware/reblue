@@ -10,6 +10,7 @@
 #include <atomic>
 #include <string_view>
 
+#include <rex/apu/audio_system.h>
 #include <rex/gpu/graphics_system.h>
 #include <rex/hid/input_system.h>
 #include <rex/ppc/recompiled_code.h>
@@ -18,8 +19,8 @@
 
 namespace bd::platform {
 
-// The SDK UI, graphics and input systems, each looked up once by Init, since
-// REX_INTERFACE searches the modules on every call.
+// The SDK UI, graphics, input and audio systems, each looked up once by Init,
+// since REX_INTERFACE searches the modules on every call.
 class Systems {
 public:
   static Systems &Get();
@@ -34,11 +35,15 @@ public:
   rex::hid::IInputSystem *Input() const {
     return input_.load(std::memory_order_acquire);
   }
+  rex::apu::IAudioSystem *Audio() const {
+    return audio_.load(std::memory_order_acquire);
+  }
 
 private:
   std::atomic<rex::ui::IUISystem *> ui_{nullptr};
   std::atomic<rex::gpu::IGraphicsSystem *> graphics_{nullptr};
   std::atomic<rex::hid::IInputSystem *> input_{nullptr};
+  std::atomic<rex::apu::IAudioSystem *> audio_{nullptr};
 };
 
 rex::ui::IUISystem *UI();

@@ -63,6 +63,18 @@ struct InstallProgress {
     std::lock_guard lock(error_mutex);
     error_message = e;
   }
+
+  void Reset() {
+    files_done.store(0);
+    files_total.store(0);
+    bytes_done.store(0);
+    bytes_total.store(0);
+    complete.store(false);
+    failed.store(false);
+    canceled.store(false);
+    SetCurrentFile("");
+    SetError("");
+  }
 };
 
 bool ValidateDisc(const rex::filesystem::IContainerImage &container,

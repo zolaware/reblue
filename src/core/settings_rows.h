@@ -24,31 +24,24 @@ struct SettingOption {
   const char *text; // notation ("1280x720", "4x"), used when key is null
   double num;       // numeric form: matches the current value, and is what a
                     // Settings binding writes
-  const char *value = nullptr;  // exact string passed to SetFlagByName, so a
-                                // table backing Settings-bound rows leaves it
-                                // unset rather than carrying a dead string
-  const char *value2 = nullptr; // paired second-cvar value, name path only
-  const char *key = nullptr;    // catalog key, wins over text
-  double num2 = 0;              // paired second value for a Settings binding
+  const char *value = nullptr; // the text a setText binding writes
+  const char *key = nullptr;   // catalog key, wins over text
+  double num2 = 0;             // paired second value for a setPair binding
 };
 
 // Language rows match by code, not by number, so num carries the BD locale id.
 
-// A row reads and writes through one binding. A reblue-owned value binds to a
-// Settings accessor pair, because the module that owns it owns what the setting
-// means. An SDK-owned value binds to a cvar name, because rexglue owns it.
+// A row reads and writes through one binding, for reblue's settings and the
+// SDK's alike.
 //
-// A row reads through get, or through cvar when it has no get. It writes
-// through exactly one of four forms, which WriteValue resolves in this order:
-// setPair, setText, set, cvar. SettingRow two is not a merge, it is the earlier
-// one winning and the later one never firing.
+// A row reads through get. It writes through exactly one of three forms, which
+// WriteValue resolves in this order: setPair, setText, set. SettingRow two is
+// not a merge, it is the earlier one winning and the later one never firing.
 struct SettingBinding {
   double (*get)() = nullptr;
   bool (*set)(double) = nullptr;
   bool (*setPair)(double, double) = nullptr; // two values, one row
   bool (*setText)(const char *) = nullptr;   // string-valued rows (Language)
-  const char *cvar = "";       // set instead of get/set for SDK-owned values
-  const char *cvar2 = nullptr; // paired SDK cvar (window_width + window_height)
 };
 
 struct SettingRow {

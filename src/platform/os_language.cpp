@@ -4,62 +4,54 @@
  */
 #include "platform/os_language.h"
 
+#include <array>
 #include <string>
 #include <string_view>
+#include <utility>
 
 #include <rex/string/text.h>
 #include <rex/xam/language.h>
+
+#include "core/i18n.h"
 
 namespace bd::platform {
 namespace {
 
 using rex::kernel::XLanguage;
 
-// The ten languages the engine maps, English first as the fallback. BD's id 10
-// is Simplified Chinese, which the SDK numbers 17.
-constexpr XLanguage kEngineLanguages[] = {
-    XLanguage::kEnglish, XLanguage::kJapanese, XLanguage::kGerman,
-    XLanguage::kFrench,  XLanguage::kSpanish,  XLanguage::kItalian,
-    XLanguage::kKorean,  XLanguage::kTChinese, XLanguage::kPortuguese,
-    XLanguage::kSChinese,
-};
+// The languages the engine maps, English first as the fallback.
+constexpr auto kEngineLanguages = [] {
+  std::array<XLanguage, i18n::kLocales.size()> out{};
+  size_t n = 0;
+  out[n++] = XLanguage::kEnglish;
+  for (const i18n::LocaleInfo &locale : i18n::kLocales)
+    if (i18n::KernelLanguage(locale.xLanguage) != XLanguage::kEnglish)
+      out[n++] = i18n::KernelLanguage(locale.xLanguage);
+  return out;
+}();
 
-constexpr u32 kEngineSChinese = 10;
+constexpr std::pair<std::string_view, std::string_view> kISOAliases[] = {
+    {"en", "us"}, {"ja", "jp"}, {"ko", "kr"}, {"pt", "po"}};
 
 } // namespace
 
 u32 DetectOsXLanguage() {
   const XLanguage language = rex::xam::GetLanguageForLocales(
       rex::platform::GetPreferredLocales(), kEngineLanguages);
-  if (language == XLanguage::kSChinese)
-    return kEngineSChinese;
-  return static_cast<u32>(language);
+  for (const i18n::LocaleInfo &locale : i18n::kLocales)
+    if (i18n::KernelLanguage(locale.xLanguage) == language)
+      return locale.xLanguage;
+  return static_cast<u32>(XLanguage::kEnglish);
 }
 
 u32 XLanguageFromCode(std::string_view code) {
-  // Codes follow BD's Language Set (bd_boot.ini): US JP DE FR ES IT KR TW CN
-  // PO, with common ISO aliases also accepted. Values are XLanguage ids.
-  const std::string s = rex::string::utf8_lower_ascii(code.substr(0, 7));
-  if (s == "us" || s == "en")
-    return 1;
-  if (s == "jp" || s == "ja")
-    return 2;
-  if (s == "de")
-    return 3;
-  if (s == "fr")
-    return 4;
-  if (s == "es")
-    return 5;
-  if (s == "it")
-    return 6;
-  if (s == "kr" || s == "ko")
-    return 7;
-  if (s == "tw")
-    return 8;
-  if (s == "po" || s == "pt")
-    return 9;
-  if (s == "cn")
-    return 10;
+  std::string s = rex::string::utf8_lower_ascii(code.substr(0, 7));
+  for (const auto &[alias, lower] : kISOAliases)
+    if (s == alias)
+      s = lower;
+  for (const i18n::LocaleInfo &locale : i18n::kLocales)
+    if (locale.lower == s)
+      return locale.xLanguage;
   return 0;
 }
 } // namespace bd::platform

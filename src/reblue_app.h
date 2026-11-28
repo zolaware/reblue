@@ -138,6 +138,5 @@ private:
   std::string location_warning_;
 
   std::unique_ptr<bd::gpu::ImGuiOverlayDrawer> overlay_drawer_;
-  bd::SettingWatches watches_;
   std::optional<std::filesystem::path> handoff_exe_;
 };

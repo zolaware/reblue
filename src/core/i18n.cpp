@@ -17,6 +17,7 @@
 #include <unordered_map>
 #include <vector>
 
+#include <rex/string/text.h>
 #include <toml++/toml.h>
 
 #include "engine/engine.h"
@@ -199,6 +200,18 @@ void SetGameTermResolver(GameTermResolver resolver) {
   g_resolver = std::move(resolver);
   if (g_loaded)
     Reload();
+}
+
+std::string LanguageName(std::string_view code) {
+  for (const LocaleInfo &locale : kLocales) {
+    if (locale.lower != code)
+      continue;
+    std::string name = Text(locale.nameKey);
+    if (!name.empty() && name.front() != '#')
+      return name;
+    break;
+  }
+  return rex::string::utf8_upper_ascii(code);
 }
 
 std::string Bytes(u64 bytes) {

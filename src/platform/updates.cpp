@@ -132,10 +132,10 @@ void Updates::Init(std::filesystem::path install_root) {
   if (!can_apply_)
     REXBD_INFO("Updates cannot be applied here, none will be offered");
 
-  // Settings registered its own callback at OnInit and callbacks
-  // run in registration order, so the URL below is already the new channel's.
-  bd::CvarWatch(channelWatch_, "bd.update_channel",
-                [this](std::string_view, std::string_view) { BeginCheck(); });
+  // This is the only watch on the channel, and a change function runs after
+  // the store, so the URL BeginCheck reads back is already the new channel's.
+  channelWatch_ = bd::cvars::Get().update_channel.OnChange(
+      [this](const std::string &) { BeginCheck(); });
 }
 
 bool Updates::CanApply() const { return can_apply_; }
@@ -169,6 +169,7 @@ void Updates::BeginCheck() {
 }
 
 void Updates::Shutdown() {
+  channelWatch_.Reset();
   checking_.store(true);
   apply_started_.store(true);
   std::jthread check;

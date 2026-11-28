@@ -12,7 +12,6 @@
 
 #include <algorithm>
 #include <array>
-#include <cctype>
 #include <cstring>
 #include <system_error>
 #include <vector>
@@ -62,19 +61,6 @@ bool IsSupportedContent(const u8 *content_id) {
                        return std::equal(known.begin(), known.end(),
                                          content_id);
                      });
-}
-
-std::string SanitizeFolderName(const std::string &name) {
-  std::string out;
-  for (char c : name) {
-    if (std::isalnum(static_cast<unsigned char>(c)) || c == ' ' || c == '-' ||
-        c == '_' || c == '.')
-      out += c;
-  }
-  while (!out.empty() && (out.back() == ' ' || out.back() == '.'))
-    out.pop_back();
-  auto b = out.find_first_not_of(' ');
-  return b == std::string::npos ? std::string() : out.substr(b);
 }
 
 // Publish restores <pack>.header (XCONTENT_AGGREGATE_DATA + license mask)
@@ -169,9 +155,8 @@ bool DLCCatalog::Install(const std::filesystem::path &package) {
       rex::string::ToUTF8(header->metadata.GetDescription(XLanguage::kEnglish));
   std::string publisher = rex::string::ToUTF8(header->metadata.GetPublisher());
 
-  std::string folder = SanitizeFolderName(display_name);
-  if (folder.empty())
-    folder = package.filename().string();
+  std::string folder = rex::platform::SanitizeFolderName(
+      display_name, package.filename().string());
   // XCONTENT_DATA file_name is 42 chars. The .header must match the folder.
   if (folder.size() > 42)
     folder.resize(42);

@@ -10,15 +10,10 @@
 
 #include "core/cvar_table.h"
 #include "core/logging.h"
-#include "gpu/hooks/tweaks.h"
-#include "gpu/output.h"
-#include "gpu/pipeline/pso_predictor.h"
 #include "platform/platform.h"
 
 namespace bd::gpu {
 namespace {
-
-bd::SettingWatches g_callbacks;
 
 constexpr f64 kShadowDistanceEpsilon = 0.01;
 
@@ -95,20 +90,5 @@ bool SetPreset(QualityPreset preset) {
   REXBD_DEBUG("config quality preset = {}", ToString(preset));
   return ok;
 }
-
-void WatchSettings() {
-  auto &c = bd::cvars::Get();
-  g_callbacks.push_back(c.aspect_ratio.OnChange([](const i32 &) { Output::Recompute(); }));
-  g_callbacks.push_back(c.msaa.OnChange([](const i32 &now) {
-    if (now != 0)
-      ReemitPredictions();
-  }));
-  if (rex::ui::IUISystem *ui = platform::UI())
-    g_callbacks.push_back(
-        ui->GetSettings().resolution.OnChange([](const std::string &) { Output::Recompute(); }));
-  WatchStageChanges();
-}
-
-void UnwatchSettings() { g_callbacks.clear(); }
 
 } // namespace bd::gpu

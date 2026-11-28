@@ -31,8 +31,4 @@ bool SetFPSLimit(i32 limit);
 bool IsVibrationEnabled();
 bool SetVibration(bool on);
 
-void ApplyCameraSpeed();
-
-void WatchSettings();
-
 } // namespace bd::engine

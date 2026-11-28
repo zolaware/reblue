@@ -5,13 +5,14 @@
 #include "engine/game_options.h"
 
 #include <cstddef>
+#include <iterator>
 #include <string>
-
 #include <vector>
 
 #include <rex/ppc/hook.h>
 #include <rex/kernel/memory_view.h>
 #include <rex/kernel/title_runtime.h>
+#include <rex/setting.h>
 
 #include "core/logging.h"
 #include "core/guest_global.h"
@@ -20,6 +21,7 @@
 #include "core/shared_globals.h"
 #include "core/settings.h"
 #include "engine/config.h"
+#include "engine/game.h"
 #include "engine/save/save_types.h"
 #include "engine/visual_render.h"
 #include "platform/platform.h"
@@ -57,8 +59,6 @@ REX_GUEST_GLOBAL(be_f32, kSeMixLevel, 0x827744DC);
 
 namespace {
 
-bd::SettingWatches g_callbacks;
-
 constexpr i32 kCtlTypeA = 0;
 
 // A level runs -1 to 1 and reaches the mixer as (level + 1) scaled per bus.
@@ -68,25 +68,20 @@ constexpr f64 kVoiceBusScale = 0.65;
 constexpr f64 kScreenPosXScale = 100.0;
 constexpr f64 kScreenPosYScale = -100.0;
 
-template <u32 Address> i32 LoadInt(rex::kernel::GuestGlobal<be_i32, Address> global) {
-  return bd::mem::global_load(global);
+template <auto Global> i32 LoadInt() { return bd::mem::global_load(Global); }
+
+template <auto Global> bool StoreInt(i32 value) {
+  return LoadInt<Global>() != value && bd::mem::global_store(Global, value);
 }
 
-template <u32 Address>
-bool StoreInt(rex::kernel::GuestGlobal<be_i32, Address> global, i32 value) {
-  return LoadInt(global) != value && bd::mem::global_store(global, value);
+template <auto Global> f64 LoadFloat() {
+  return static_cast<f64>(bd::mem::global_load(Global));
 }
 
-template <u32 Address>
-f64 LoadFloat(rex::kernel::GuestGlobal<be_f32, Address> global) {
-  return static_cast<f64>(bd::mem::global_load(global));
-}
-
-template <u32 Address>
-bool StoreFloat(rex::kernel::GuestGlobal<be_f32, Address> global, f64 value) {
+template <auto Global> bool StoreFloat(f64 value) {
   const auto next = static_cast<f32>(value);
-  return bd::mem::global_load(global) != next &&
-         bd::mem::global_store(global, next);
+  return bd::mem::global_load(Global) != next &&
+         bd::mem::global_store(Global, next);
 }
 
 // Set while a setter writes its own cvar, so the change callback does not push
@@ -145,37 +140,102 @@ void ApplyMirrors() {
       static_cast<f32>(bd::cvars::Get().opt_screen_pos_y.Get() * kScreenPosYScale));
 }
 
+// field is null for an option the config range of the save block does not
+// hold, and apply is null for one the engine reads straight from its global.
+template <typename T, typename Field> struct OptionRow {
+  Option option;
+  rex::Setting<T> bd::cvars::Table::*setting;
+  T (*load)();
+  bool (*store)(T);
+  Field SaveConfigBlock_t::*field;
+  void (*apply)();
+};
+
+using IntRow = OptionRow<i32, be_i32>;
+using FloatRow = OptionRow<f64, be_f32>;
+
+using bd::cvars::Table;
+
+// opt_ctl_normal_type stays out: binding_registry reads it, and the engine's
+// two controller types are forced to type A.
+constexpr IntRow kIntRows[] = {
+    {Option::MsgSpeed, &Table::opt_msg_speed, &LoadInt<addr::kMsgSpeed>,
+     &StoreInt<addr::kMsgSpeed>, &SaveConfigBlock_t::msgSpeed, nullptr},
+    {Option::MsgSize, &Table::opt_msg_size, &LoadInt<addr::kMsgSize>,
+     &StoreInt<addr::kMsgSize>, &SaveConfigBlock_t::msgSize, nullptr},
+    {Option::VoiceType, &Table::opt_voice_type, &LoadInt<globals::kVoiceType>,
+     &StoreInt<globals::kVoiceType>, nullptr, nullptr},
+    {Option::Ruby, &Table::opt_ruby, &LoadInt<addr::kRuby>,
+     &StoreInt<addr::kRuby>, &SaveConfigBlock_t::ruby, nullptr},
+    {Option::Subtitles, &Table::opt_subtitles, &LoadInt<addr::kSubtitles>,
+     &StoreInt<addr::kSubtitles>, &SaveConfigBlock_t::subtitles, nullptr},
+    // The save block carries this one as fltVoice, outside the config range.
+    {Option::AudioHints, &Table::opt_audio_hints, &LoadInt<addr::kAudioHints>,
+     &StoreInt<addr::kAudioHints>, nullptr, nullptr},
+    {Option::BattleHints, &Table::opt_battle_hints,
+     &LoadInt<addr::kBattleHints>, &StoreInt<addr::kBattleHints>,
+     &SaveConfigBlock_t::battleHints, nullptr},
+    {Option::SkipEvents, &Table::opt_skip_events, &LoadInt<addr::kSkipEvents>,
+     &StoreInt<addr::kSkipEvents>, &SaveConfigBlock_t::skipEvents, nullptr},
+    {Option::Camera, &Table::opt_camera, &LoadInt<addr::kCamera>,
+     &StoreInt<addr::kCamera>, &SaveConfigBlock_t::camera, &ApplyMirrors},
+    {Option::TargetFirst, &Table::opt_target_first,
+     &LoadInt<addr::kTargetFirst>, &StoreInt<addr::kTargetFirst>,
+     &SaveConfigBlock_t::targetFirst, nullptr},
+};
+
+// The Voice volume global and save field follow SeVolume, outside the table.
+constexpr FloatRow kFloatRows[] = {
+    {Option::MusicVolume, &Table::opt_music_volume,
+     &LoadFloat<addr::kMusicVolume>, &StoreFloat<addr::kMusicVolume>,
+     &SaveConfigBlock_t::musicVolume, &ApplyMixer},
+    {Option::SeVolume, &Table::opt_se_volume, &LoadFloat<addr::kSeVolume>,
+     &StoreFloat<addr::kSeVolume>, &SaveConfigBlock_t::seVolume, &ApplyMixer},
+    {Option::Brightness, &Table::opt_brightness, &LoadFloat<addr::kBrightness>,
+     &StoreFloat<addr::kBrightness>, &SaveConfigBlock_t::brightness,
+     &ApplyMirrors},
+    {Option::ScreenPosX, &Table::opt_screen_pos_x,
+     &LoadFloat<addr::kScreenPosX>, &StoreFloat<addr::kScreenPosX>,
+     &SaveConfigBlock_t::screenPosX, &ApplyMirrors},
+    {Option::ScreenPosY, &Table::opt_screen_pos_y,
+     &LoadFloat<addr::kScreenPosY>, &StoreFloat<addr::kScreenPosY>,
+     &SaveConfigBlock_t::screenPosY, &ApplyMirrors},
+};
+
+constexpr u32 kFirstFloat = static_cast<u32>(Option::MusicVolume);
+
+constexpr bool RowsInOrder() {
+  for (u32 i = 0; i < std::size(kIntRows); ++i)
+    if (kIntRows[i].option != static_cast<Option>(i))
+      return false;
+  for (u32 i = 0; i < std::size(kFloatRows); ++i)
+    if (kFloatRows[i].option != static_cast<Option>(kFirstFloat + i))
+      return false;
+  return std::size(kIntRows) == kFirstFloat;
+}
+static_assert(RowsInOrder());
+
+const IntRow &IntRowOf(Option o) { return kIntRows[static_cast<u32>(o)]; }
+
+const FloatRow &FloatRowOf(Option o) {
+  return kFloatRows[static_cast<u32>(o) - kFirstFloat];
+}
+
+constexpr u32 OptionBit(Option o) { return 1u << static_cast<u32>(o); }
+
 // Pushes the global set into the engine globals. A no-op before the address
 // space exists.
 void PushToEngine() {
-  StoreInt(addr::kMsgSpeed, bd::cvars::Get().opt_msg_speed.Get());
-  StoreInt(addr::kMsgSize, bd::cvars::Get().opt_msg_size.Get());
-  StoreInt(globals::kVoiceType, bd::cvars::Get().opt_voice_type.Get());
-  StoreInt(addr::kRuby, bd::cvars::Get().opt_ruby.Get());
-  StoreInt(addr::kSubtitles, bd::cvars::Get().opt_subtitles.Get());
-  StoreInt(addr::kAudioHints, bd::cvars::Get().opt_audio_hints.Get());
-  StoreInt(addr::kBattleHints, bd::cvars::Get().opt_battle_hints.Get());
-  StoreInt(addr::kSkipEvents, bd::cvars::Get().opt_skip_events.Get());
-  StoreInt(addr::kCamera, bd::cvars::Get().opt_camera.Get());
-  StoreInt(addr::kTargetFirst, bd::cvars::Get().opt_target_first.Get());
-  StoreInt(addr::kCtlNormalType, kCtlTypeA);
-  StoreInt(addr::kCtlMechattType, kCtlTypeA);
+  auto &cvars = bd::cvars::Get();
+  for (const IntRow &row : kIntRows)
+    row.store((cvars.*row.setting).Get());
+  StoreInt<addr::kCtlNormalType>(kCtlTypeA);
+  StoreInt<addr::kCtlMechattType>(kCtlTypeA);
 
-  const f64 se = bd::cvars::Get().opt_se_volume.Get();
-  StoreFloat(addr::kMusicVolume, bd::cvars::Get().opt_music_volume.Get());
-  StoreFloat(addr::kSeVolume, se);
-  StoreFloat(addr::kVoiceVolume, se);
-  StoreFloat(addr::kBrightness, bd::cvars::Get().opt_brightness.Get());
-  StoreFloat(addr::kScreenPosX, bd::cvars::Get().opt_screen_pos_x.Get());
-  StoreFloat(addr::kScreenPosY, bd::cvars::Get().opt_screen_pos_y.Get());
+  for (const FloatRow &row : kFloatRows)
+    row.store((cvars.*row.setting).Get());
+  StoreFloat<addr::kVoiceVolume>(cvars.opt_se_volume.Get());
 }
-
-constexpr const char *kOptionCvars[] = {
-    "bd.opt_msg_speed",    "bd.opt_msg_size",     "bd.opt_voice_type",
-    "bd.opt_ruby",         "bd.opt_subtitles",    "bd.opt_audio_hints",
-    "bd.opt_battle_hints", "bd.opt_skip_events",  "bd.opt_camera",
-    "bd.opt_target_first", "bd.opt_music_volume", "bd.opt_se_volume",
-    "bd.opt_brightness",   "bd.opt_screen_pos_x", "bd.opt_screen_pos_y"};
 
 } // namespace
 
@@ -201,51 +261,72 @@ void GameOptions::WriteBlock() {
   if (!block)
     return;
   SaveConfigBlock_t *cfg = &block->config;
+  auto &cvars = bd::cvars::Get();
 
-  cfg->msgSpeed = bd::cvars::Get().opt_msg_speed.Get();
-  cfg->msgSize = bd::cvars::Get().opt_msg_size.Get();
-  cfg->ruby = bd::cvars::Get().opt_ruby.Get();
-  cfg->subtitles = bd::cvars::Get().opt_subtitles.Get();
-  cfg->battleHints = bd::cvars::Get().opt_battle_hints.Get();
-  cfg->skipEvents = bd::cvars::Get().opt_skip_events.Get();
-  cfg->targetFirst = bd::cvars::Get().opt_target_first.Get();
-  cfg->camera = bd::cvars::Get().opt_camera.Get();
-
-  const auto se = static_cast<f32>(bd::cvars::Get().opt_se_volume.Get());
-  cfg->musicVolume = static_cast<f32>(bd::cvars::Get().opt_music_volume.Get());
-  cfg->seVolume = se;
-  cfg->voiceVolume = se;
-  cfg->brightness = static_cast<f32>(bd::cvars::Get().opt_brightness.Get());
-  cfg->screenPosX = static_cast<f32>(bd::cvars::Get().opt_screen_pos_x.Get());
-  cfg->screenPosY = static_cast<f32>(bd::cvars::Get().opt_screen_pos_y.Get());
+  for (const IntRow &row : kIntRows)
+    if (row.field)
+      cfg->*row.field = (cvars.*row.setting).Get();
+  for (const FloatRow &row : kFloatRows)
+    cfg->*row.field = static_cast<f32>((cvars.*row.setting).Get());
+  cfg->voiceVolume = static_cast<f32>(cvars.opt_se_volume.Get());
 
   block->ctlNormalType = kCtlTypeA;
   block->ctlMechattType = kCtlTypeA;
-  block->fltVoice = bd::cvars::Get().opt_audio_hints.Get();
+  block->fltVoice = cvars.opt_audio_hints.Get();
 }
 
 void GameOptions::SyncVoiceType() {
-  const i32 voice = VoiceType();
+  const i32 voice = Value<Option::VoiceType>();
   if (voice != bd::cvars::Get().opt_voice_type.Get())
     dirty_ |= WriteCvar(bd::cvars::Get().opt_voice_type, voice);
+}
+
+void GameOptions::ApplyCameraSpeed() {
+  Config::Get().SetCamRollSpd(
+      static_cast<f32>(bd::cvars::Get().camera_speed.Get()));
 }
 
 void GameOptions::Init() {
   // The engine has not booted yet, so this pushes nothing. It is the change
   // callback that matters here: a console or config file write reaches the
   // engine globals the same way a menu edit does.
-  for (const char *name : kOptionCvars)
-    bd::CvarWatch(g_callbacks, name,
-                  [](std::string_view, std::string_view) {
-          if (!s_selfWrite)
-            PushToEngine();
-        });
+  auto &cvars = bd::cvars::Get();
+  for (const IntRow &row : kIntRows)
+    watches_.push_back((cvars.*row.setting).OnChange(
+        [this, o = row.option](const i32 &) { OnSettingChanged(o); }));
+  for (const FloatRow &row : kFloatRows)
+    watches_.push_back((cvars.*row.setting).OnChange(
+        [this, o = row.option](const f64 &) { OnSettingChanged(o); }));
+  watches_.push_back(
+      cvars.camera_speed.Bind([this](const f64 &) { ApplyCameraSpeed(); }));
+}
+
+void GameOptions::Shutdown() { watches_.clear(); }
+
+void GameOptions::OnSettingChanged(Option o) {
+  if (s_selfWrite)
+    return;
+  PushToEngine();
+  if (pending_.fetch_or(OptionBit(o)) == 0)
+    Game::Get().PostTask([this] { RunAppliers(); }, StepPhase::Before);
 }
 
 void GameOptions::Apply() {
   PushToEngine();
   ApplyMixer();
   ApplyMirrors();
+}
+
+void GameOptions::RunAppliers() {
+  const u32 pending = pending_.exchange(0);
+  if (!pending)
+    return;
+  for (const IntRow &row : kIntRows)
+    if (row.apply && (pending & OptionBit(row.option)))
+      row.apply();
+  for (const FloatRow &row : kFloatRows)
+    if (row.apply && (pending & OptionBit(row.option)))
+      row.apply();
 }
 
 void GameOptions::Flush() {
@@ -256,110 +337,32 @@ void GameOptions::Flush() {
   dirty_ = false;
 }
 
-i32 GameOptions::MsgSpeed() const { return LoadInt(addr::kMsgSpeed); }
-bool GameOptions::SetMsgSpeed(i32 v) {
-  dirty_ |= WriteCvar(bd::cvars::Get().opt_msg_speed, v);
-  return StoreInt(addr::kMsgSpeed, v);
+i32 GameOptions::IntValue(Option o) const { return IntRowOf(o).load(); }
+
+f64 GameOptions::FloatValue(Option o) const { return FloatRowOf(o).load(); }
+
+bool GameOptions::SetInt(Option o, i32 v) {
+  const IntRow &row = IntRowOf(o);
+  dirty_ |= WriteCvar(bd::cvars::Get().*row.setting, v);
+  const bool changed = row.store(v);
+  if (row.apply)
+    row.apply();
+  return changed;
 }
 
-i32 GameOptions::MsgSize() const { return LoadInt(addr::kMsgSize); }
-bool GameOptions::SetMsgSize(i32 v) {
-  dirty_ |= WriteCvar(bd::cvars::Get().opt_msg_size, v);
-  return StoreInt(addr::kMsgSize, v);
+bool GameOptions::SetFloat(Option o, f64 v) {
+  const FloatRow &row = FloatRowOf(o);
+  dirty_ |= WriteCvar(bd::cvars::Get().*row.setting, v);
+  bool changed = row.store(v);
+  if (o == Option::SeVolume)
+    changed = StoreFloat<addr::kVoiceVolume>(v) || changed;
+  if (row.apply)
+    row.apply();
+  return changed;
 }
 
-i32 GameOptions::VoiceType() const { return LoadInt(globals::kVoiceType); }
-bool GameOptions::SetVoiceType(i32 v) {
-  dirty_ |= WriteCvar(bd::cvars::Get().opt_voice_type, v);
-  return StoreInt(globals::kVoiceType, v);
-}
 bool GameOptions::SetEngineVoiceType(i32 v) {
-  return StoreInt(globals::kVoiceType, v);
-}
-
-i32 GameOptions::Ruby() const { return LoadInt(addr::kRuby); }
-bool GameOptions::SetRuby(i32 v) {
-  dirty_ |= WriteCvar(bd::cvars::Get().opt_ruby, v);
-  return StoreInt(addr::kRuby, v);
-}
-
-i32 GameOptions::Subtitles() const { return LoadInt(addr::kSubtitles); }
-bool GameOptions::SetSubtitles(i32 v) {
-  dirty_ |= WriteCvar(bd::cvars::Get().opt_subtitles, v);
-  return StoreInt(addr::kSubtitles, v);
-}
-
-i32 GameOptions::AudioHints() const { return LoadInt(addr::kAudioHints); }
-bool GameOptions::SetAudioHints(i32 v) {
-  dirty_ |= WriteCvar(bd::cvars::Get().opt_audio_hints, v);
-  return StoreInt(addr::kAudioHints, v);
-}
-
-i32 GameOptions::BattleHints() const { return LoadInt(addr::kBattleHints); }
-bool GameOptions::SetBattleHints(i32 v) {
-  dirty_ |= WriteCvar(bd::cvars::Get().opt_battle_hints, v);
-  return StoreInt(addr::kBattleHints, v);
-}
-
-i32 GameOptions::SkipEvents() const { return LoadInt(addr::kSkipEvents); }
-bool GameOptions::SetSkipEvents(i32 v) {
-  dirty_ |= WriteCvar(bd::cvars::Get().opt_skip_events, v);
-  return StoreInt(addr::kSkipEvents, v);
-}
-
-i32 GameOptions::Camera() const { return LoadInt(addr::kCamera); }
-bool GameOptions::SetCamera(i32 v) {
-  dirty_ |= WriteCvar(bd::cvars::Get().opt_camera, v);
-  const bool changed = StoreInt(addr::kCamera, v);
-  ApplyMirrors();
-  return changed;
-}
-
-i32 GameOptions::TargetFirst() const { return LoadInt(addr::kTargetFirst); }
-bool GameOptions::SetTargetFirst(i32 v) {
-  dirty_ |= WriteCvar(bd::cvars::Get().opt_target_first, v);
-  return StoreInt(addr::kTargetFirst, v);
-}
-
-f64 GameOptions::MusicVolume() const { return LoadFloat(addr::kMusicVolume); }
-bool GameOptions::SetMusicVolume(f64 v) {
-  dirty_ |= WriteCvar(bd::cvars::Get().opt_music_volume, v);
-  const bool changed = StoreFloat(addr::kMusicVolume, v);
-  ApplyMixer();
-  return changed;
-}
-
-f64 GameOptions::SeVolume() const { return LoadFloat(addr::kSeVolume); }
-bool GameOptions::SetSeVolume(f64 v) {
-  dirty_ |= WriteCvar(bd::cvars::Get().opt_se_volume, v);
-  const bool se = StoreFloat(addr::kSeVolume, v);
-  const bool voice = StoreFloat(addr::kVoiceVolume, v);
-  ApplyMixer();
-  return se || voice;
-}
-
-f64 GameOptions::Brightness() const { return LoadFloat(addr::kBrightness); }
-bool GameOptions::SetBrightness(f64 v) {
-  dirty_ |= WriteCvar(bd::cvars::Get().opt_brightness, v);
-  const bool changed = StoreFloat(addr::kBrightness, v);
-  ApplyMirrors();
-  return changed;
-}
-
-f64 GameOptions::ScreenPosX() const { return LoadFloat(addr::kScreenPosX); }
-bool GameOptions::SetScreenPosX(f64 v) {
-  dirty_ |= WriteCvar(bd::cvars::Get().opt_screen_pos_x, v);
-  const bool changed = StoreFloat(addr::kScreenPosX, v);
-  ApplyMirrors();
-  return changed;
-}
-
-f64 GameOptions::ScreenPosY() const { return LoadFloat(addr::kScreenPosY); }
-bool GameOptions::SetScreenPosY(f64 v) {
-  dirty_ |= WriteCvar(bd::cvars::Get().opt_screen_pos_y, v);
-  const bool changed = StoreFloat(addr::kScreenPosY, v);
-  ApplyMirrors();
-  return changed;
+  return StoreInt<globals::kVoiceType>(v);
 }
 
 } // namespace bd::engine

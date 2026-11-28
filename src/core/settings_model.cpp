@@ -433,16 +433,9 @@ struct LangList {
   u32 builtLocale = 0;
 };
 
-// The catalog key naming a locale, held once per locale so an option can point
-// its key at it and read the name the catalog already carries.
 const char *LocaleKey(u32 locale) {
-  if (locale >= engine::kLocaleCount)
-    return "";
-  static std::string keys[engine::kLocaleCount];
-  std::string &key = keys[locale];
-  if (key.empty())
-    key = std::string("locale.") + engine::Locale(locale).CodeLower();
-  return key.c_str();
+  return locale < engine::kLocaleCount ? i18n::kLocales[locale].nameKey.data()
+                                       : "";
 }
 
 const LangList &Langs() {
@@ -532,7 +525,6 @@ struct MonitorList {
   static constexpr int kMaxDisplays = 16;
   SettingOption opts[1 + kMaxDisplays] = {};
   std::string texts[1 + kMaxDisplays]; // stable storage for SettingOption::text
-  std::string values[1 + kMaxDisplays];
   int count = 0;
   int builtDisplays = -1;
 };
@@ -545,8 +537,7 @@ const MonitorList &Monitors() {
   if (list.builtDisplays == displays)
     return list;
 
-  list.values[0] = "0";
-  list.opts[0] = {.num = 0, .value = list.values[0].c_str(), .key = "opt.auto"};
+  list.opts[0] = {.num = 0, .key = "opt.auto"};
   list.count = 1;
 
   for (int i = 1; i <= displays; ++i) {
@@ -554,10 +545,8 @@ const MonitorList &Monitors() {
     list.texts[i] = name.empty()
                         ? std::to_string(i)
                         : std::to_string(i) + ": " + name;
-    list.values[i] = std::to_string(i);
     list.opts[i] = {.text = list.texts[i].c_str(),
-                    .num = static_cast<double>(i),
-                    .value = list.values[i].c_str()};
+                    .num = static_cast<double>(i)};
     ++list.count;
   }
 
@@ -593,14 +582,7 @@ RowOpts OptsOf(const SettingRow &s) {
 }
 
 double CurrentNum(const SettingRow &s) {
-  if (s.binding.get)
-    return s.binding.get();
-  std::string v = CvarGet(s.binding.cvar);
-  if (v == "true")
-    return 1.0;
-  if (v == "false")
-    return 0.0;
-  return std::strtod(v.c_str(), nullptr);
+  return s.binding.get ? s.binding.get() : 0.0;
 }
 
 int IndexForValue(const SettingRow &s, double cur) {
@@ -637,40 +619,23 @@ bool OptionDisabled(const SettingRow &s, const SettingOption &o) {
   return s.optionDisabled && s.optionDisabled(o);
 }
 
-// Continuous slider rows. The row's own format decides the precision on both
-// paths: the name path writes the formatted text, and the binding path hands
-// on what that text parses back to, so a setter that narrows to an integer
-// rounds the way the displayed value does instead of truncating.
+// Continuous slider rows. The row's own format decides the precision: the
+// binding is handed what the formatted text parses back to, so a setter that
+// narrows to an integer rounds the way the displayed value does instead of
+// truncating.
 bool WriteSlider(const SettingRow &s, double value) {
   char buf[32];
   std::snprintf(buf, sizeof(buf), s.sfmt, value);
-  if (s.binding.set)
-    return s.binding.set(std::strtod(buf, nullptr));
-  if (!CvarSet(s.binding.cvar, buf)) {
-    REXBD_WARN("config failed to set {} = {}", s.binding.cvar, buf);
-    return false;
-  }
-  REXBD_DEBUG("config {} = {}", s.binding.cvar, buf);
-  return true;
+  return s.binding.set && s.binding.set(std::strtod(buf, nullptr));
 }
 
-// Discrete rows: a reblue row hands the option's number to the module that
-// owns the value, an SDK row writes the option's text by name.
+// Discrete rows hand the option to the binding.
 bool WriteValue(const SettingRow &s, const SettingOption &o) {
   if (s.binding.setPair)
     return s.binding.setPair(o.num, o.num2);
   if (s.binding.setText)
     return s.binding.setText(o.value);
-  if (s.binding.set)
-    return s.binding.set(o.num);
-  if (!CvarSet(s.binding.cvar, o.value)) {
-    REXBD_WARN("config failed to set {} = {}", s.binding.cvar, o.value);
-    return false;
-  }
-  if (s.binding.cvar2 && o.value2)
-    CvarSet(s.binding.cvar2, o.value2);
-  REXBD_DEBUG("config {} = {}", s.binding.cvar, OptionLabel(o));
-  return true;
+  return s.binding.set && s.binding.set(o.num);
 }
 
 int NextEnabledOption(const SettingRow &s, int cur, int dir) {

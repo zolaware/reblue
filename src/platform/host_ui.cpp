@@ -24,12 +24,14 @@ void Systems::Init() {
   graphics_.store(REX_INTERFACE(rex::gpu::IGraphicsSystem),
                   std::memory_order_release);
   input_.store(REX_INTERFACE(rex::hid::IInputSystem), std::memory_order_release);
+  audio_.store(REX_INTERFACE(rex::apu::IAudioSystem), std::memory_order_release);
 }
 
 void Systems::Shutdown() {
   ui_.store(nullptr, std::memory_order_release);
   graphics_.store(nullptr, std::memory_order_release);
   input_.store(nullptr, std::memory_order_release);
+  audio_.store(nullptr, std::memory_order_release);
 }
 
 rex::ui::IUISystem *UI() { return Systems::Get().UI(); }

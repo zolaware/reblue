@@ -159,8 +159,6 @@ rex::Result<void> ReblueApp::OnInit() {
   bd::engine::Bindings::Get().Init(GetInput());
   bd::engine::Bindings::Get().Register();
   bd::SettingsMigration::Apply();
-  bd::gpu::WatchSettings();
-  bd::engine::WatchSettings();
   bd::engine::Bindings::Get().ReportParseErrors();
   bd::engine::GameOptions::Get().Init();
 
@@ -677,16 +675,15 @@ rex::Result<void> ReblueApp::OnTitleLaunch(rex::kernel::TitleRuntime &title) {
 
   {
     const u32 lang = title.GetKernelSettings().user_language.Get();
-    if (!unknown_language_code_.empty())
-      REXBD_WARN("Unknown bd.language '{}', using English. Valid: auto, us, jp, "
-              "de, fr, es, it, kr, tw, cn, po",
-              unknown_language_code_);
-    constexpr u32 kEngineSChinese = 10;
-    const auto sdkLanguage = lang == kEngineSChinese
-                                 ? rex::kernel::XLanguage::kSChinese
-                                 : rex::kernel::ToXLanguage(lang);
+    if (!unknown_language_code_.empty()) {
+      std::string valid = "auto";
+      for (const bd::i18n::LocaleInfo &locale : bd::i18n::kLocales)
+        valid.append(", ").append(locale.lower);
+      REXBD_WARN("Unknown bd.language '{}', using English. Valid: {}",
+              unknown_language_code_, valid);
+    }
     REXBD_INFO("UI language: {} (XLanguage {}, {})",
-            rex::xam::GetLanguageName(sdkLanguage), lang,
+            rex::xam::GetLanguageName(bd::i18n::KernelLanguage(lang)), lang,
             language_autodetected_ ? "auto-detected" : "config override");
   }
 
@@ -868,6 +865,7 @@ rex::Result<void> ReblueApp::OnAction(const rex::CLIActionHit &hit) {
 // the process.
 void ReblueApp::OnTitleExit(rex::kernel::TitleExitReason reason) {
   REXBD_INFO("title exited ({})", rex::kernel::GetTitleExitReasonName(reason));
+  bd::engine::Game::Get().ClearTasks();
   rex::app::RequestShutdown(0);
 }
 
@@ -881,8 +879,8 @@ void ReblueApp::OnShutdown() {
   bd::platform::HTTP::Shutdown();
   bd::platform::Updates::Get().Shutdown();
   bd::platform::ContentSync::Get().Shutdown();
-  bd::CvarUnwatchAll();
-  bd::gpu::UnwatchSettings();
+  bd::engine::GameOptions::Get().Shutdown();
+  bd::gpu::Output::Shutdown();
   ui_listener_guard_.Reset();
   bd::platform::ShutdownKeyCapture();
   bd::engine::Bindings::Get().Unregister();

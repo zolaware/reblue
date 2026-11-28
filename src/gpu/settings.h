@@ -138,7 +138,4 @@ bool SetPreset(QualityPreset preset);
 
 bool SetShadowQuality(f64 distance, i32 dimension);
 
-void WatchSettings();
-void UnwatchSettings();
-
 } // namespace bd::gpu

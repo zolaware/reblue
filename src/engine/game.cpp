@@ -5,6 +5,10 @@
  */
 #include "engine/game.h"
 
+#include <mutex>
+#include <utility>
+#include <vector>
+
 #include <rex/kernel/title_runtime.h>
 
 #include "core/guest_global.h"
@@ -23,6 +27,35 @@ constexpr u32 kShutdownFieldActive = 0;
 Game &Game::Get() {
   static Game instance;
   return instance;
+}
+
+std::vector<rex::MoveOnlyFunction<void()>> &Game::Tasks(StepPhase phase) {
+  return phase == StepPhase::Before ? before_tasks_ : after_tasks_;
+}
+
+void Game::PostTask(rex::MoveOnlyFunction<void()> task, StepPhase phase) {
+  std::lock_guard lock(tasks_mutex_);
+  Tasks(phase).push_back(std::move(task));
+}
+
+void Game::RunTasks(StepPhase phase) {
+  std::vector<rex::MoveOnlyFunction<void()>> tasks;
+  {
+    std::lock_guard lock(tasks_mutex_);
+    tasks.swap(Tasks(phase));
+  }
+  for (rex::MoveOnlyFunction<void()> &task : tasks)
+    task();
+}
+
+void Game::ClearTasks() {
+  std::vector<rex::MoveOnlyFunction<void()>> before;
+  std::vector<rex::MoveOnlyFunction<void()>> after;
+  {
+    std::lock_guard lock(tasks_mutex_);
+    before.swap(before_tasks_);
+    after.swap(after_tasks_);
+  }
 }
 
 const char *ToString(EngineMode mode) {

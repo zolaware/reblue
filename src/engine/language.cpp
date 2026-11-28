@@ -10,11 +10,11 @@
 #include "core/memory_helpers.h"
 #include "core/shared_globals.h"
 #include "engine/state_layout.h"
-#include "installer/installer.h"
 #include "vfs/vfs.h"
 
 #include <rex/ppc/context.h>
 #include <rex/ppc/midasm.h>
+#include <rex/xam/language.h>
 
 #include <algorithm>
 #include <string>
@@ -24,28 +24,9 @@ namespace bd::engine {
 
 namespace {
 
-// bdParseLanguageCode fixes this order.
-constexpr const char *kCodes[kLocaleCount] = {"JP", "US", "DE", "FR", "ES",
-                                              "IT", "KR", "TW", "CN", "PO"};
-
-constexpr const char *kCodesLower[kLocaleCount] = {
-    "jp", "us", "de", "fr", "es", "it", "kr", "tw", "cn", "po"};
-
-// Short enough for the settings menu's value column. The two Chinese entries
-// are abbreviated to fit.
-constexpr const char *kNames[kLocaleCount] = {
-    "Japanese", "English", "German",          "French",          "Spanish",
-    "Italian",  "Korean",  "Chinese (Trad.)", "Chinese (Simp.)", "Portuguese"};
-
-// g_xLangToBdLocaleJumpOffsets (0x820644C8), resolved through the jump targets
-// at 0x822709C8 in bdFileSystemInit. Indexed by xlang-1.
-constexpr u8 kXLangToLocale[10] = {1, 0, 2, 3, 4, 5, 6, 7, 9, 8};
-constexpr u32 kXLangMin = 1;
-constexpr u32 kXLangMax = 10;
-
 const std::vector<std::string> &MovieVoices() {
   static const std::vector<std::string> kMovieVoices =
-      bd::installer::BootLanguages::FromFile(
+      bd::vfs::BootLanguages::FromFile(
           bd::vfs::VFS::Get().Paths().Game() / "bd_boot.ini")
           .Movie();
   return kMovieVoices;
@@ -59,21 +40,24 @@ void RemapMovieVoice(PPCRegister &r4) {
 } // namespace
 
 Locale Locale::FromXLanguage(u32 xlang) {
-  if (xlang < kXLangMin || xlang > kXLangMax)
-    return Locale(0);
-  return Locale(kXLangToLocale[xlang - 1]);
+  for (u32 id = 0; id < kLocaleCount; ++id)
+    if (i18n::kLocales[id].xLanguage == xlang)
+      return Locale(id);
+  return Locale(kLocaleUS);
 }
 
 const char *Locale::Code() const {
-  return id_ < kLocaleCount ? kCodes[id_] : "";
+  return id_ < kLocaleCount ? i18n::kLocales[id_].code.data() : "";
 }
 
 const char *Locale::CodeLower() const {
-  return id_ < kLocaleCount ? kCodesLower[id_] : "";
+  return id_ < kLocaleCount ? i18n::kLocales[id_].lower.data() : "";
 }
 
-const char *Locale::Name() const {
-  return id_ < kLocaleCount ? kNames[id_] : "Unknown";
+std::string_view Locale::Name() const {
+  return rex::xam::GetLanguageName(
+      id_ < kLocaleCount ? i18n::KernelLanguage(i18n::kLocales[id_].xLanguage)
+                         : rex::kernel::XLanguage::kInvalid);
 }
 
 u32 Language::AvailableMask() const {

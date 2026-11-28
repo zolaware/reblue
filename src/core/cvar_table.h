@@ -25,8 +25,6 @@
 
 namespace bd {
 
-using SettingWatches = std::vector<rex::ScopeGuard>;
-
 rex::SettingBase *FindSetting(std::string_view name);
 
 bool CvarSet(std::string_view name, std::string_view value);
@@ -34,13 +32,6 @@ std::string CvarGet(std::string_view name);
 
 // True when the player or the command line gave the value, not a title default.
 bool CvarIsSet(std::string_view name);
-
-// Calls fn(name, new value as text) after every change of the named setting.
-void CvarWatch(SettingWatches &handles, std::string_view name,
-               std::function<void(std::string_view, std::string_view)> fn);
-
-// Drops every watch CvarWatch made, so no callback fires into a torn down title.
-void CvarUnwatchAll();
 
 bool CvarReset(std::string_view name);
 
