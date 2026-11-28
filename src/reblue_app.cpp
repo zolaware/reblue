@@ -120,7 +120,7 @@ u32 ResolveUserLanguage(std::string code, bool &autodetect,
     unknown_code = code;
     lang = 1;
   }
-  if (lang < 1 || lang > 12)
+  if (lang < 1 || lang > 10)
     lang = 1;
   return lang;
 }

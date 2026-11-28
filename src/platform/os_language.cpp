@@ -15,13 +15,13 @@ namespace {
 
 using rex::kernel::XLanguage;
 
-// The twelve languages BD ships, English first as the fallback. BD's id 10 is
-// Simplified Chinese, which the SDK numbers 17.
+// The ten languages the engine maps, English first as the fallback. BD's id 10
+// is Simplified Chinese, which the SDK numbers 17.
 constexpr XLanguage kEngineLanguages[] = {
-    XLanguage::kEnglish,    XLanguage::kJapanese, XLanguage::kGerman,
-    XLanguage::kFrench,     XLanguage::kSpanish,  XLanguage::kItalian,
-    XLanguage::kKorean,     XLanguage::kTChinese, XLanguage::kPortuguese,
-    XLanguage::kSChinese,   XLanguage::kPolish,   XLanguage::kRussian,
+    XLanguage::kEnglish, XLanguage::kJapanese, XLanguage::kGerman,
+    XLanguage::kFrench,  XLanguage::kSpanish,  XLanguage::kItalian,
+    XLanguage::kKorean,  XLanguage::kTChinese, XLanguage::kPortuguese,
+    XLanguage::kSChinese,
 };
 
 constexpr u32 kEngineSChinese = 10;

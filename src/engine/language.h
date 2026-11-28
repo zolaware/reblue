@@ -35,7 +35,7 @@ public:
   Locale() = default;
   explicit Locale(u32 id) : id_(id) {}
 
-  // XLanguage id (1..12, host side) mapped through the engine's
+  // XLanguage id (1..10, host side) mapped through the engine's
   // g_xLangToBdLocaleJumpOffsets. Out of range yields JP, as the engine does.
   static Locale FromXLanguage(u32 xlang);
 

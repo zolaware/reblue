@@ -9,8 +9,8 @@
 
 namespace bd::platform {
 
-// Best-effort host UI language as an XLanguage id (1..12, per
-// rex::kernel::XLanguage). Returns 1 (English) when the host language is
+// Best-effort host UI language as an engine XLanguage id (1..10, with 10 for
+// Simplified Chinese). Returns 1 (English) when the host language is
 // undetectable or not one the engine knows.
 u32 DetectOsXLanguage();
 
