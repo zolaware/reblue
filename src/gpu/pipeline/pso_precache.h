@@ -19,20 +19,14 @@
 
 namespace bd::gpu {
 
-// Outstanding compiles for one load batch. Decremented after every build
-// attempt, success OR failure, so a failed compile cannot gate a load forever.
+// Compiles enqueued for one load batch.
 class CompileToken {
 public:
   u32 Total() const { return total_.load(std::memory_order_acquire); }
 
-  void AddPending() {
-    pending_.fetch_add(1, std::memory_order_acq_rel);
-    total_.fetch_add(1, std::memory_order_acq_rel);
-  }
-  void ReleasePending() { pending_.fetch_sub(1, std::memory_order_acq_rel); }
+  void AddPending() { total_.fetch_add(1, std::memory_order_acq_rel); }
 
 private:
-  std::atomic<u32> pending_{0};
   std::atomic<u32> total_{0};
 };
 

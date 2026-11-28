@@ -35,9 +35,7 @@ struct Artifact {
 struct ContentEntry {
   std::string id;
   i64 version = 0;
-  std::string url;
-  std::string sha256;
-  u64 size = 0;
+  Artifact artifact;
   std::string min_app; // empty means no minimum
 };
 

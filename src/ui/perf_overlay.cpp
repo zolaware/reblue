@@ -77,7 +77,7 @@ bool PerfOverlay::Draw(ImGuiIO &io) {
   Line(kDim, s.gpuAvailable ? std::format("GPU {:.1f} ms", s.gpuMs)
                             : std::string("GPU n/a"));
   Line(BoundColor(s.bound),
-       std::format("bound by {}", bd::FrameBoundName(s.bound)));
+       std::format("bound by {}", bd::ToString(s.bound)));
 
   f32 peak = 1.0f;
   for (u32 i = 0; i < s.graphCount; ++i)

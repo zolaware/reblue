@@ -32,6 +32,7 @@
 #include <rex/platform/process.h>
 #include <rex/input_keys.h>
 #include <rex/kernel/kernel_settings.h>
+#include <rex/kernel/title_exit.h>
 #include <rex/kernel/title_paths.h>
 #include <rex/kernel/title_runtime.h>
 #include <rex/ui/ui_system.h>
@@ -72,6 +73,8 @@ ResolveSavesRoot(const std::filesystem::path &profile_root) {
 }
 
 constexpr u64 kLogDirBudget = u64(50) << 20;
+
+constexpr const char *kConfigFileName = "reblue.toml";
 
 constexpr bool kOfficialBuild = REBLUE_OFFICIAL_BUILD != 0;
 
@@ -137,7 +140,7 @@ constexpr rex::ui::OverlayConfig kReblueOverlays[] = {
 
 ReblueApp::ReblueApp() : rex::app::TitleApp("reblue", kPPCImageConfig) {}
 
-ReblueApp::~ReblueApp() { bd::mem::Bind(nullptr); }
+ReblueApp::~ReblueApp() = default;
 
 rex::AppSysRequirements ReblueApp::GetRequirements() const {
   // reblue renders natively, so it names no graphics family and no Xenos
@@ -152,9 +155,7 @@ rex::Result<void> ReblueApp::OnInit() {
   if (!location_warning_.empty())
     GetUI().ShowMessage(rex::MessageType::kWarning, "re:Blue",
                         location_warning_);
-  bd::platform::SetInput(&GetInput());
-  bd::platform::SetUI(&GetUI());
-  bd::platform::SetGraphics(&GetGraphics());
+  bd::platform::Systems::Get().Init();
   bd::engine::Bindings::Get().Init(GetInput());
   bd::engine::Bindings::Get().Register();
   bd::SettingsMigration::Apply();
@@ -305,7 +306,7 @@ rex::Result<void> ReblueApp::OnConfigure(rex::SettingsRegistry &settings) {
   // Before an install exists the config lives in the app root, which is writable
   // user storage for a package. A completed install replaces this with the
   // selected profile path.
-  const std::filesystem::path config_file = bd::AppRootFolder() / "reblue.toml";
+  const std::filesystem::path config_file = bd::AppRootFolder() / kConfigFileName;
   title("app.config_file", config_file.string());
   bd::SettingsMigration::RewriteFile(config_file);
 
@@ -322,7 +323,7 @@ rex::Result<void> ReblueApp::OnConfigure(rex::SettingsRegistry &settings) {
   std::error_code ec;
   std::filesystem::create_directories(profile_root_, ec);
 
-  const auto profile_cfg = profile_root_ / "reblue.toml";
+  const auto profile_cfg = profile_root_ / kConfigFileName;
   title("app.user_root", profile_root_.string());
   title("app.config_file", profile_cfg.string());
   title("app.cache_root", ResolveCacheRoot().string());
@@ -619,7 +620,7 @@ void ReblueApp::FinishInstaller(bool completed,
   // settings it already held.
   if (choices.reset_config || !choices.settings.empty() ||
       choices.update_check.has_value()) {
-    const auto profile_cfg = profile_root_ / "reblue.toml";
+    const auto profile_cfg = profile_root_ / kConfigFileName;
     if (choices.reset_config) {
       for (rex::SettingBase *setting : rex::GetSettingsRegistry().Enumerate()) {
         const std::string &name = setting->GetName();
@@ -671,7 +672,7 @@ void ReblueApp::FinishInstaller(bool completed,
 #endif // REBLUE_BUILD_INSTALLER
 
 rex::Result<void> ReblueApp::OnTitleLaunch(rex::kernel::TitleRuntime &title) {
-  bd::mem::Bind(&title);
+  bd::mem::Init();
   title.GetDebugOutput().SetCategory(rex::log::engine);
 
   {
@@ -866,23 +867,13 @@ rex::Result<void> ReblueApp::OnAction(const rex::CLIActionHit &hit) {
 // The renderer and host heap are bound to one title load, so a title exit ends
 // the process.
 void ReblueApp::OnTitleExit(rex::kernel::TitleExitReason reason) {
-  const char *name = "unknown";
-  switch (reason) {
-  case rex::kernel::TitleExitReason::kNormalExit:
-    name = "kNormalExit";
-    break;
-  case rex::kernel::TitleExitReason::kHardExit:
-    name = "kHardExit";
-    break;
-  case rex::kernel::TitleExitReason::kTitleDataError:
-    name = "kTitleDataError";
-    break;
-  case rex::kernel::TitleExitReason::kBugCheck:
-    name = "kBugCheck";
-    break;
-  }
-  REXBD_INFO("title exited ({})", name);
+  REXBD_INFO("title exited ({})", rex::kernel::GetTitleExitReasonName(reason));
   rex::app::RequestShutdown(0);
+}
+
+void ReblueApp::OnStop() {
+  rex::app::TitleApp::OnStop();
+  bd::mem::Shutdown();
 }
 
 void ReblueApp::OnShutdown() {
@@ -892,7 +883,6 @@ void ReblueApp::OnShutdown() {
   bd::platform::ContentSync::Get().Shutdown();
   bd::CvarUnwatchAll();
   bd::gpu::UnwatchSettings();
-  bd::mem::Bind(nullptr);
   ui_listener_guard_.Reset();
   bd::platform::ShutdownKeyCapture();
   bd::engine::Bindings::Get().Unregister();
@@ -902,8 +892,6 @@ void ReblueApp::OnShutdown() {
   bd::gpu::FlushPSOCapture();
   bd::gpu::StopPSOPrecache();
   bd::gpu::Video::Shutdown();
-  bd::platform::SetUI(nullptr);
-  bd::platform::SetGraphics(nullptr);
-  bd::platform::SetInput(nullptr);
+  bd::platform::Systems::Get().Shutdown();
   bd::gpu::HostHeap::Get().Shutdown();
 }

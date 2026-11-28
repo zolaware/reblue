@@ -67,7 +67,7 @@ bool MatchesFilter(const std::string &name, const std::string &filter) {
     const auto dot = text.rfind('.');
     return dot == std::string::npos ? text : text.substr(dot + 1);
   };
-  return rex::string::utf8_lower_ascii(extension(name)) == rex::string::utf8_lower_ascii(extension(filter));
+  return rex::string::utf8_equal_case(extension(name), extension(filter));
 }
 
 u32 EntryCount(u32 list_va) {
@@ -122,10 +122,9 @@ void PromoteToDirectory(u32 list_va, const std::string &text) {
   if (!entries)
     return;
 
-  const std::string wanted = rex::string::utf8_lower_ascii(text);
   const u32 count = list->count;
   for (u32 i = 0; i < count; ++i) {
-    if (rex::string::utf8_lower_ascii(bd::mem::cstr(entries[i].name)) == wanted)
+    if (rex::string::utf8_equal_case(bd::mem::cstr(entries[i].name), text))
       entries[i].type = kTypeDir;
   }
 }

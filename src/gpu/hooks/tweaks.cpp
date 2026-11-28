@@ -1,8 +1,6 @@
 /**
  * @file    gpu/hooks/tweaks.cpp
- * @brief   Bodies for the cvar-gated rendering tweaks declared in
- *          config/hooks/render_tweaks.toml, which names each hook site and the
- *          registers it receives.
+ * @brief   Bodies for the cvar-gated rendering tweaks.
  *
  * @copyright Copyright (c) 2026 Tom Clay <tomc@tctechstuff.com>
  *            All rights reserved.
@@ -163,7 +161,7 @@ REX_DETOUR(VisualRender__ctor, u32, (u32 self)) {
 }
 
 REX_MIDASM_HOOK(bdReflectionResolutionScaleHook,
-                (rex::memory::MappedPtr<bd::gpu::PlaneReflectInfo> info)) {
+                (rex::memory::MappedPtr<bd::engine::PlaneReflectInfo_t> info)) {
   if (!info)
     return;
 
@@ -183,7 +181,7 @@ REX_MIDASM_HOOK(bdReflectionResolutionScaleHook,
     if (scaled > stock)
       width = scaled;
   }
-  info->width = width;
+  info->width = static_cast<i32>(width);
 
   static std::unordered_map<u32, u32> forced;
   static u32 seen = 0;
@@ -236,7 +234,7 @@ REX_MIDASM_AT(bdShadowTargetExemptHook, 0x8218746C, before, r3, r4);
 REX_MIDASM_AT(bdShadowTargetExemptHook, 0x821751C4, before, r3, r4);
 
 REX_MIDASM_HOOK(bdShadowMapTextureResizeHook,
-                (bd::gpu::ShadowMapInfo * info)) {
+                (bd::engine::ShadowMapInfo_t * info)) {
   if (!info)
     return;
   auto *texture = bd::gpu::HostResourceHeap::FromGuest<bd::gpu::GuestTexture>(

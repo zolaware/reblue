@@ -7,11 +7,13 @@
  */
 #include "vfs/content_catalog.h"
 #include "core/logging.h"
+#include "core/toml_file.h"
 #include "vfs/file_system.h"
 #include "vfs/mounts.h"
 
 #include <algorithm>
 
+#include <rex/platform/file.h>
 #include <toml++/toml.h>
 
 namespace bd::vfs {
@@ -24,18 +26,10 @@ constexpr const char *kDownloadDir = ".download";
 constexpr const char *kReplacedPrefix = ".replaced-";
 
 i64 ReadVersion(const std::filesystem::path &dir) {
-  const auto path = dir / kPackFile;
-  std::error_code ec;
-  if (!std::filesystem::exists(path, ec))
+  const auto tbl = LoadTOML(dir / kPackFile);
+  if (!tbl)
     return 0;
-  try {
-    auto tbl = toml::parse_file(path.string());
-    if (auto v = tbl["content"]["version"].value<i64>())
-      return *v;
-  } catch (const toml::parse_error &e) {
-    REXBD_WARN("content {} parse error: {}", path.string(), e.description());
-  }
-  return 0;
+  return (*tbl)["content"]["version"].value_or(i64{0});
 }
 
 } // namespace
@@ -52,6 +46,13 @@ std::filesystem::path ContentCatalog::DirFor(std::string_view id) const {
 
 std::filesystem::path ContentCatalog::StagingDirFor(std::string_view id) const {
   return root_ / (kStagingPrefix + std::string(id));
+}
+
+bool ContentCatalog::Stamp(std::string_view id, i64 version) {
+  const std::string text = "[content]\nid = \"" + std::string(id) +
+                           "\"\nversion = " + std::to_string(version) + "\n";
+  return static_cast<bool>(
+      rex::platform::WriteHostFile(StagingDirFor(id) / kPackFile, text));
 }
 
 std::filesystem::path ContentCatalog::DownloadPathFor(std::string_view id,

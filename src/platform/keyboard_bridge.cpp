@@ -10,7 +10,6 @@
 #include <rex/input_keys.h>
 
 #include "core/memory_helpers.h"
-#include "engine/engine.h"
 #include "platform/hid.h"
 
 namespace bd::platform {
@@ -143,7 +142,7 @@ void ClearGuestEntry(GuestKeyEntry *entry) {
 
 // Write the next queued key press into the guest buffer. Edge-detected so
 // held keys don't repeat every frame.
-void PollKeyboardToGuest() {
+void PollKeyboardToGuest(bool publish) {
   if (!bd::mem::memory())
     return;
 
@@ -156,8 +155,7 @@ void PollKeyboardToGuest() {
   // whenever debugMindows is set, regardless of debugInputKey. Forward keys
   // only while the overlay is on-screen so gameplay keystrokes can't trip
   // debug toggles.
-  const auto &game = bd::engine::Game::Get();
-  const bool overlay_visible = game.IsReady() && !game.MindowsHidden();
+  const bool overlay_visible = g_mindowsVisible.load(std::memory_order_relaxed);
 
   auto &kb = HID();
   static bool prev_down[kPolledKeyCount] = {};
@@ -172,8 +170,6 @@ void PollKeyboardToGuest() {
   if (!overlay_visible)
     g_keyQueue.Clear();
 
-  const bool publish = bd::engine::TickDue() ||
-                       bd::engine::CutscenePause::Get().Frozen();
   if (publish && g_keyQueue.count != 0) {
     const QueuedKey key = g_keyQueue.Pop();
     entry->vkCode = static_cast<u16>(key.vk);

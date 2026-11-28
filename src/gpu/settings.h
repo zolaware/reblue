@@ -73,7 +73,7 @@ enum class QualityPreset : u32 {
 };
 inline constexpr u32 kQualityPresetCount = 4; // Custom is a state, not a target
 
-// The eight settings a preset spans, in cost order from Low. The AA path is
+// The seven settings a preset spans, in cost order from Low. The AA path is
 // the expensive one, so Low and Medium stay on multisampling and High and
 // Ultra step onto supersampling on top of it. The 8192 shadow map costs real
 // VRAM and fill, so it is Ultra only. Anisotropic filtering is near-free on

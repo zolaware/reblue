@@ -52,6 +52,7 @@
 #include "engine/menus/local_map.h"
 #include "engine/mouse_cursor.h"
 #include "engine/ply_task.h"
+#include "engine/script_window.h"
 #include "engine/settings.h"
 #include "engine/state_layout.h"
 #include "engine/virtual_buttons.h"
@@ -644,7 +645,8 @@ bool InShadowDepthPass() {
 }
 
 constexpr u32 kMaxBoneMatrices = 1024;
-constexpr u32 kParticleModelVOSize = 5052;
+// sizeof(mcl::effect_object), the particle model pool's element.
+constexpr u32 kEffectObjectSize = 0x13BC;
 constexpr double kBoneCopyFresh = kTickSeconds * 1.5;
 constexpr double kBoneArrayLinger = 2.0;
 
@@ -654,7 +656,7 @@ u32 BoneCount(u32 vo) {
 }
 
 constexpr u32 BoneHolder(u32 vo) {
-  return vo + offsetof(bd::engine::VisualObject_t, boneBuffer);
+  return vo + offsetof(bd::engine::VisualObject_t, boneStack);
 }
 
 struct BoneBlend {
@@ -720,7 +722,7 @@ bool ParticleModelPoolVO(u32 vo) {
       bd::mem::global_load_fast(bd::engine::addr::kParticleModelPool);
   const u32 count =
       bd::mem::global_load_fast(bd::engine::addr::kParticleModelPoolCount);
-  return base != 0 && vo - base < count * kParticleModelVOSize;
+  return base != 0 && vo - base < count * kEffectObjectSize;
 }
 
 bool BonePaletteResolves(u32 holder, u32 count) {
@@ -1017,9 +1019,6 @@ struct TickCounter {
 
 std::unordered_map<u32, TickCounter> g_tickCounters;
 
-constexpr u32 kUVAnimOffsetU = 0x1C;
-constexpr u32 kUVAnimOffsetV = 0x20;
-
 void LerpTickCounter(u32 key, PPCRegister &value) {
   if (!bd::engine::InterpolationActive())
     return;
@@ -1102,13 +1101,15 @@ REX_MIDASM_AT(bdTickCounterLerpHook, 0x8238108C, after, f0, r31);
 REX_MIDASM_AT(bdTickCounterLerpHook, 0x8238066C, after, f0, r31);
 
 REX_MIDASM_HOOK(bdUVAnimOffsetULerpHook, (PPCRegister &value, PPCRegister &entry)) {
-  LerpTickCounter(entry.u32 + kUVAnimOffsetU, value);
+  LerpTickCounter(
+      entry.u32 + offsetof(bd::engine::VisualUVAnimEntry_t, offsetU), value);
 }
 REX_MIDASM_AT(bdUVAnimOffsetULerpHook, 0x82281804, after, f0, r11);
 REX_MIDASM_AT(bdUVAnimOffsetULerpHook, 0x82281824, after, f0, r11);
 
 REX_MIDASM_HOOK(bdUVAnimOffsetVLerpHook, (PPCRegister &value, PPCRegister &entry)) {
-  LerpTickCounter(entry.u32 + kUVAnimOffsetV, value);
+  LerpTickCounter(
+      entry.u32 + offsetof(bd::engine::VisualUVAnimEntry_t, offsetV), value);
 }
 REX_MIDASM_AT(bdUVAnimOffsetVLerpHook, 0x82281810, after, f0, r11);
 REX_MIDASM_AT(bdUVAnimOffsetVLerpHook, 0x82281830, after, f0, r11);
@@ -1142,61 +1143,19 @@ REX_MIDASM_AT(bdPlayerAmbientRampGateHook, 0x823B4FB4, before, 0x823B4FDC, r31);
 
 namespace {
 
-constexpr u32 kEvtPlaying = 2;
 constexpr int kMaxEventTasks = 8;
 constexpr int kMaxEventChildren = 256;
 
-struct IssChild_t;
-
-struct IssEvent_t {
-  /* 0x000 */ u8 _pad000[0x68];
-  /* 0x068 */ be_f32 frame;
-  /* 0x06C */ u8 _pad06C[0x88 - 0x6C];
-  /* 0x088 */ be_u32 state;
-  /* 0x08C */ u8 _pad08C[0x3EC - 0x8C];
-  /* 0x3EC */ be_f32 speed;
-  /* 0x3F0 */ rex::kernel::be_ptr<IssChild_t> childList;
-  /* 0x3F4 */ be_u32 issFrame;
-};
-static_assert(offsetof(IssEvent_t, frame) == 0x68);
-static_assert(offsetof(IssEvent_t, state) == 0x88);
-static_assert(offsetof(IssEvent_t, speed) == 0x3EC);
-static_assert(offsetof(IssEvent_t, childList) == 0x3F0);
-static_assert(offsetof(IssEvent_t, issFrame) == 0x3F4);
-
-struct IssChild_t {
-  /* 0x00 */ be_u32 vtable;
-  /* 0x04 */ u8 _pad004[0x80 - 0x04];
-  /* 0x80 */ rex::kernel::be_ptr<IssEvent_t> parent;
-  /* 0x84 */ rex::kernel::be_ptr<IssChild_t> next;
-};
-static_assert(offsetof(IssChild_t, parent) == 0x80);
-static_assert(offsetof(IssChild_t, next) == 0x84);
+using bd::engine::IssActor_t;
+using bd::engine::IssCommonTask_t;
+using bd::engine::IssEvent_t;
+using bd::engine::IssEventState;
 
 struct IssVtable_t {
   /* 0x00 */ u8 _pad000[0x08];
   /* 0x08 */ be_u32 update;
 };
 static_assert(offsetof(IssVtable_t, update) == 0x08);
-
-struct IssActor_t {
-  /* 0x000 */ u8 _pad000[0x94];
-  /* 0x094 */ be_u32 visualObject;
-  /* 0x098 */ u8 _pad098[0x04];
-  /* 0x09C */ char modelName[0x150 - 0x9C];
-  /* 0x150 */ be_u32 hidePending;
-  /* 0x154 */ u8 _pad154[0x238 - 0x154];
-  /* 0x238 */ be_f32 motionCursor;
-  /* 0x23C */ be_f32 motionEnd;
-  /* 0x240 */ u8 _pad240[0x2CC - 0x240];
-  /* 0x2CC */ be_u32 guided;
-};
-static_assert(offsetof(IssActor_t, visualObject) == 0x94);
-static_assert(offsetof(IssActor_t, modelName) == 0x9C);
-static_assert(offsetof(IssActor_t, hidePending) == 0x150);
-static_assert(offsetof(IssActor_t, motionCursor) == 0x238);
-static_assert(offsetof(IssActor_t, motionEnd) == 0x23C);
-static_assert(offsetof(IssActor_t, guided) == 0x2CC);
 
 struct IssObject_t {
   /* 0x000 */ be_u32 vtable;
@@ -1353,16 +1312,19 @@ static_assert(offsetof(CharaAnim_t, anim) == 0x780);
 REX_GUEST_GLOBAL(be_f32, kSceneSpeedMul, 0x82DDA880);
 constexpr f32 kWindowClosingMargin = 1.5f;
 
-constexpr u32 kIssCameraUpdateEA = 0x824046C0;
-constexpr u32 kIssObjectUpdateEA = 0x82406688;
-constexpr u32 kIssMapUpdateEA = 0x823F4F40;
-constexpr u32 kIssSpriteVf02EA = 0x82412688;
+namespace addr {
+constexpr u32 kIssCameraUpdate = 0x824046C0;
+constexpr u32 kIssObjectUpdate = 0x82406688;
+constexpr u32 kIssMapUpdate = 0x823F4F40;
+constexpr u32 kIssSpriteVf02 = 0x82412688;
+constexpr u32 kIssActorApplySpecialModelFlags = 0x82410A18;
+} // namespace addr
 
 constexpr u32 kEvtMovementUpdates[] = {
-    kIssObjectUpdateEA,
-    kIssCameraUpdateEA,
-    kIssMapUpdateEA,
-    kIssSpriteVf02EA,
+    addr::kIssObjectUpdate,
+    addr::kIssCameraUpdate,
+    addr::kIssMapUpdate,
+    addr::kIssSpriteVf02,
 };
 
 struct EvtDriveState {
@@ -1405,13 +1367,13 @@ bool IsMovementUpdate(u32 fn) {
 }
 
 IssEvent_t *DrivenEvent(u32 childEA) {
-  auto *child = bd::mem::at<IssChild_t>(childEA);
+  auto *child = bd::mem::at<IssCommonTask_t>(childEA);
   if (!child)
     return nullptr;
-  if (!g_hostEvtDrive && g_evtTickAdvanced.find(child->parent.GetAddress()) ==
+  if (!g_hostEvtDrive && g_evtTickAdvanced.find(child->event.GetAddress()) ==
                              g_evtTickAdvanced.end())
     return nullptr;
-  return child->parent.GetHost();
+  return child->event.GetHost();
 }
 
 template <typename F> void ForEachEventChild(const IssEvent_t &evt, F &&visit) {
@@ -1520,13 +1482,13 @@ f32 DriveEventChildren(IssEvent_t &evt, f32 frac) {
   evt.speed = speed * frac;
   g_hostEvtDrive = true;
   g_evtWindowClosing = false;
-  ForEachEventChild(evt, [&](u32 childEA, const IssChild_t &child) {
+  ForEachEventChild(evt, [&](u32 childEA, const IssCommonTask_t &child) {
     const u32 vtableEA = child.vtable;
     const u32 fn =
         vtableEA ? u32(bd::mem::at<IssVtable_t>(vtableEA)->update) : 0;
     if (!IsMovementUpdate(fn))
       return;
-    if (fn == kIssCameraUpdateEA)
+    if (fn == addr::kIssCameraUpdate)
       g_evtCameras.insert(childEA);
     else if (auto *host = bd::platform::FindTitleFunction(fn))
       rex::ppc::HostToGuestCall<void>(host, childEA);
@@ -1573,7 +1535,7 @@ void StepEventScenes() {
   for (int i = 0; i < n; ++i) {
     const u32 evtEA = live[i];
     auto *evt = bd::mem::at<IssEvent_t>(evtEA);
-    if (!evt || u32(evt->state) != kEvtPlaying)
+    if (!evt || evt->state != IssEventState::Playing)
       continue;
     EvtDriveState &st = g_evtDrive[evtEA];
     if (tick) {
@@ -1604,13 +1566,13 @@ struct EvtSpeedRemainder {
   explicit EvtSpeedRemainder(u32 childEA) {
     if (g_evtTickAdvanced.empty() || g_hostEvtDrive)
       return;
-    auto *child = bd::mem::at<IssChild_t>(childEA);
+    auto *child = bd::mem::at<IssCommonTask_t>(childEA);
     if (!child)
       return;
-    const auto it = g_evtTickAdvanced.find(child->parent.GetAddress());
+    const auto it = g_evtTickAdvanced.find(child->event.GetAddress());
     if (it == g_evtTickAdvanced.end() || EvtClipRestarted(childEA))
       return;
-    evt = child->parent.GetHost();
+    evt = child->event.GetHost();
     if (!evt)
       return;
     if (!g_evtTickScaled.insert(childEA).second) {
@@ -1627,7 +1589,6 @@ struct EvtSpeedRemainder {
   }
 };
 
-constexpr u32 kIssActorApplySpecialModelFlagsEA = 0x82410A18;
 std::unordered_set<u32> g_evtObjectHides;
 std::unordered_set<u32> g_evtActorHides;
 
@@ -1639,7 +1600,7 @@ void FlushEvtHidePending() {
   const int n = LiveEventAddresses(evts);
   for (int i = 0; i < n; ++i)
     if (auto *evt = bd::mem::at<IssEvent_t>(evts[i]))
-      ForEachEventChild(*evt, [&](u32 childEA, const IssChild_t &) {
+      ForEachEventChild(*evt, [&](u32 childEA, const IssCommonTask_t &) {
         live.insert(childEA);
       });
   for (const u32 ea : g_evtObjectHides) {
@@ -1648,7 +1609,7 @@ void FlushEvtHidePending() {
       obj->visible = 0u;
   }
   auto *apply =
-      bd::platform::FindTitleFunction(kIssActorApplySpecialModelFlagsEA);
+      bd::platform::FindTitleFunction(addr::kIssActorApplySpecialModelFlags);
   for (const u32 ea : g_evtActorHides) {
     auto *actor = live.count(ea) ? bd::mem::try_at<IssActor_t>(ea) : nullptr;
     if (apply && actor && u32(actor->hidePending) != 0)
@@ -1789,7 +1750,7 @@ REX_DETOUR(LipPlayerSample, void, (LipPlayer_t *lip)) {
 
 REX_DETOUR(issEvent__Update, void, (IssEvent_t *evtTask)) {
   original(evtTask);
-  if (evtTask && u32(evtTask->state) == kEvtPlaying) {
+  if (evtTask && evtTask->state == IssEventState::Playing) {
     g_evtEngagedUntil.store(bd::engine::FrameTime() + kTickSeconds * 2.0,
                             std::memory_order_relaxed);
   }
@@ -2631,9 +2592,6 @@ REX_DETOUR(FreeDfsTask__Draw, void, (u32 task)) {
 
 namespace {
 
-constexpr u32 kLightEntriesEA = 0x82E18694;
-constexpr u32 kLightChangedListEA = 0x82E1DFA8;
-constexpr u32 kLightChangedCountEA = 0x82E1E458;
 constexpr u32 kLightChangedFlag = 0x40;
 constexpr u32 kLightMaxEntries = 300;
 
@@ -2680,15 +2638,19 @@ static_assert(offsetof(LightSystem_t, live) == 0x08);
 static_assert(offsetof(LightSystem_t, snapshot) == 0x5DD0);
 static_assert(offsetof(LightSystem_t, shadowIndex) == 0xBB9C);
 
-constexpr u32 kLightSystemEA = kLightEntriesEA - offsetof(LightSystem_t, live);
-static_assert(kLightSystemEA + offsetof(LightSystem_t, live) +
+namespace addr {
+REX_GUEST_GLOBAL(LightEntry_t[kLightMaxEntries], kLightEntries, 0x82E18694);
+REX_GUEST_GLOBAL(be_u32[kLightMaxEntries], kLightChangedList, 0x82E1DFA8);
+REX_GUEST_GLOBAL(be_u32, kLightChangedCount, 0x82E1E458);
+constexpr u32 kLightSystem =
+    kLightEntries.GetAddress() - offsetof(LightSystem_t, live);
+} // namespace addr
+static_assert(addr::kLightSystem + offsetof(LightSystem_t, live) +
                   offsetof(LightHalf_t, changed) ==
-              kLightChangedListEA);
-static_assert(kLightSystemEA + offsetof(LightSystem_t, live) +
+              addr::kLightChangedList.GetAddress());
+static_assert(addr::kLightSystem + offsetof(LightSystem_t, live) +
                   offsetof(LightHalf_t, changedCount) ==
-              kLightChangedCountEA);
-
-REX_GUEST_GLOBAL(be_u32, kLightChangedCount, kLightChangedCountEA);
+              addr::kLightChangedCount.GetAddress());
 
 constexpr u32 kEffLightFloats = 8;
 
@@ -2701,8 +2663,9 @@ struct EffLightHistory {
 std::unordered_map<u32, EffLightHistory> g_effLights;
 
 bool LightEntryInTable(u32 entry) {
-  return entry >= kLightEntriesEA &&
-         entry < kLightEntriesEA + kLightMaxEntries * sizeof(LightEntry_t);
+  return entry >= addr::kLightEntries.GetAddress() &&
+         entry < addr::kLightEntries.GetAddress() +
+                     kLightMaxEntries * sizeof(LightEntry_t);
 }
 
 void ReadEffLight(const LightEntry_t &e, float *out) {
@@ -2720,7 +2683,7 @@ void WriteEffLight(LightEntry_t &e, const float *in) {
 }
 
 void LerpEffLights(u32 lightSystem, std::vector<u32> &lerped) {
-  if (lightSystem != kLightSystemEA)
+  if (lightSystem != addr::kLightSystem)
     return;
   const u64 tick = bd::engine::TickCount();
   const auto *system = bd::mem::try_at<const LightSystem_t>(lightSystem);
@@ -2728,7 +2691,8 @@ void LerpEffLights(u32 lightSystem, std::vector<u32> &lerped) {
   const float alpha = CutThisTick() ? 1.0f : bd::engine::Alpha();
   for (const auto &[entry, h] : g_effLights) {
     if (h.tick != tick ||
-        i32((entry - kLightEntriesEA) / sizeof(LightEntry_t)) == shadowIndex)
+        i32((entry - addr::kLightEntries.GetAddress()) /
+            sizeof(LightEntry_t)) == shadowIndex)
       continue;
     auto *e = bd::mem::try_at<LightEntry_t>(entry);
     if (!e)
@@ -2760,13 +2724,14 @@ void PruneEffLights(u64 tick) {
 }
 
 void SetChangedFlags(u32 count, bool set) {
-  auto *list = bd::mem::at<be_u32>(kLightChangedListEA);
+  auto *list = bd::mem::at<be_u32>(addr::kLightChangedList.GetAddress());
   if (!list)
     return;
   for (u32 i = 0; i < count; ++i) {
     const u32 entry = static_cast<u32>(list[i]);
-    if (entry < kLightEntriesEA ||
-        entry >= kLightEntriesEA + kLightMaxEntries * sizeof(LightEntry_t))
+    if (entry < addr::kLightEntries.GetAddress() ||
+        entry >= addr::kLightEntries.GetAddress() +
+                     kLightMaxEntries * sizeof(LightEntry_t))
       continue;
     if (auto *e = bd::mem::at<LightEntry_t>(entry)) {
       const u32 v = e->flags;
@@ -2776,11 +2741,11 @@ void SetChangedFlags(u32 count, bool set) {
 }
 
 void ClearLightChangedList() {
-  u32 count = bd::mem::global_load_fast(kLightChangedCount);
+  u32 count = bd::mem::global_load_fast(addr::kLightChangedCount);
   if (count > kLightMaxEntries)
     count = kLightMaxEntries;
   SetChangedFlags(count, false);
-  bd::mem::global_store_fast(kLightChangedCount, 0u);
+  bd::mem::global_store_fast(addr::kLightChangedCount, 0u);
 }
 
 void MatrixTrack::DetectCut() {
@@ -3064,7 +3029,7 @@ REX_DETOUR(bdEffectLightStep, void, (u32 record, f32 step)) {
 
 REX_DETOUR(bdLightListUpdateSnapshot, void, (u32 list)) {
   const bool interp = bd::engine::InterpolationActive();
-  u32 held = interp ? bd::mem::global_load_fast(kLightChangedCount) : 0;
+  u32 held = interp ? bd::mem::global_load_fast(addr::kLightChangedCount) : 0;
   if (held > kLightMaxEntries)
     held = 0;
   std::vector<u32> lerped;
@@ -3077,7 +3042,7 @@ REX_DETOUR(bdLightListUpdateSnapshot, void, (u32 list)) {
   if (held == 0)
     return;
   SetChangedFlags(held, true);
-  bd::mem::global_store_fast(kLightChangedCount, held);
+  bd::mem::global_store_fast(addr::kLightChangedCount, held);
 }
 
 namespace bd::engine {
@@ -3173,13 +3138,14 @@ REX_DETOUR(bdBuildMirrorViewProjection, void,
 
 namespace {
 
+// The CameraViewParams pointer in the render view arguments.
 constexpr u32 kRenderViewObj = 0x08;
-constexpr u32 kViewObjEye = 0x120;
 
 void ServeShaderEye() {
   if (!bd::engine::InterpolationActive() || !t_renderViewObj)
     return;
-  const u32 eyeVa = t_renderViewObj + kViewObjEye;
+  const u32 eyeVa =
+      t_renderViewObj + offsetof(bd::engine::CameraViewParams_t, eye);
   auto *staged = bd::mem::try_at<be_f32>(bd::engine::addr::kShaderEye);
   auto *raw = bd::mem::try_at<be_f32>(eyeVa);
   if (!staged || !raw)
@@ -3445,32 +3411,38 @@ REX_MIDASM_AT(bdAnimeChildClockFloorHook, 0x821594FC, before, f1);
 
 namespace {
 
-constexpr u32 kScriptWndOpening = 1;
-constexpr u32 kScriptWndClosing = 2;
 constexpr float kScriptWndFadeStep = 0.1f;
 
-struct ScriptWindow_t {
-  /* 0x000 */ u8 _pad000[0x3EC];
-  /* 0x3EC */ be_u32 state;
-  /* 0x3F0 */ u8 _pad3F0[0x40C - 0x3F0];
-  /* 0x40C */ be_f32 fade;
+using bd::engine::ScriptWindow_t;
+using bd::engine::ScriptWindowState;
+
+struct PadVibrationCore_t {
+  /* 0x00 */ u8 _pad00[0x68];
+  /* 0x68 */ be_i32 padIndex;
+  /* 0x6C */ be_f32 leftMotor;
+  /* 0x70 */ be_f32 rightMotor;
+  /* 0x74 */ u8 _pad74[0x78 - 0x74];
 };
-static_assert(offsetof(ScriptWindow_t, state) == 0x3EC);
-static_assert(offsetof(ScriptWindow_t, fade) == 0x40C);
+static_assert(offsetof(PadVibrationCore_t, padIndex) == 0x68);
+static_assert(offsetof(PadVibrationCore_t, leftMotor) == 0x6C);
+static_assert(offsetof(PadVibrationCore_t, rightMotor) == 0x70);
+static_assert(sizeof(PadVibrationCore_t) == 0x78);
 
 } // namespace
 
 REX_DETOUR(ScriptWindow__Draw, void, (ScriptWindow_t *window)) {
   ScriptWindow_t *wnd = bd::engine::InterpolationActive() ? window : nullptr;
-  const u32 state = wnd ? u32(wnd->state) : 0;
-  if (state != kScriptWndOpening && state != kScriptWndClosing) {
+  const ScriptWindowState state =
+      wnd ? ScriptWindowState(wnd->state) : ScriptWindowState::Hidden;
+  if (state != ScriptWindowState::Opening &&
+      state != ScriptWindowState::Closing) {
     original(window);
     return;
   }
   const float held = wnd->fade;
   const float step = kScriptWndFadeStep * bd::engine::Alpha();
-  wnd->fade = state == kScriptWndOpening ? std::min(held + step, 1.0f)
-                                         : std::max(held - step, 0.0f);
+  wnd->fade = state == ScriptWindowState::Opening ? std::min(held + step, 1.0f)
+                                                  : std::max(held - step, 0.0f);
   original(window);
   wnd->fade = held;
 }
@@ -3493,9 +3465,9 @@ REX_MIDASM_RETURN_IF(PadVibrationCore__DrawSkip, (u32 core)) {
   if (!bd::engine::TickDue())
     return true;
   if (!bd::engine::IsVibrationEnabled()) {
-    if (auto *amp = bd::mem::at<be_f32>(core + 0x6C)) {
-      amp[0] = 0.0f;
-      amp[1] = 0.0f;
+    if (auto *pad = bd::mem::at<PadVibrationCore_t>(core)) {
+      pad->leftMotor = 0.0f;
+      pad->rightMotor = 0.0f;
     }
   }
   return false;

@@ -49,6 +49,7 @@ using bd::engine::Action;
 using bd::engine::ActionButton;
 using bd::engine::Button;
 using bd::engine::CheckButton;
+using bd::engine::TitleTaskState;
 
 REX_IMPORT(__imp__bdColor4fToARGB, Color4fToARGB, u32(u32));
 REX_IMPORT(__imp__bdTextCalcWidth, TextCalcWidth, f64(f64, u32, u32, u32));
@@ -70,12 +71,6 @@ inline constexpr u32 kDebugMenuName = 0x82065130; // "DebugMenu" string
 constexpr float kCursorBaseY = 528.0f;
 constexpr float kEntrySpacing = 32.0f;
 constexpr float kTextCursorOffset = 16.0f;
-
-// The title task's state.
-constexpr u32 kTitleStateMenu = 2; // navigable row list
-constexpr u32 kTitleStateChildRunning = 4;
-constexpr u32 kTitleStateDiscSettings = 6;
-constexpr u32 kTitleStateVoicePick = 7;
 
 constexpr int kDiscSettingRows = 3;
 
@@ -142,7 +137,7 @@ u32 ExitIndex(const bd::engine::TitleTask &title) {
 // Engine dpad handling in the menu state is gated on hasSaveData, so the
 // no-save menu drives the cursor here. Valid rows: 1 (New Game) .. ExitIndex.
 void NavigateNoSaveMenu(bd::engine::TitleTask title) {
-  if (title.State() != kTitleStateMenu)
+  if (title.State() != TitleTaskState::Menu)
     return;
   if (title.HasSaveData())
     return;
@@ -188,8 +183,8 @@ int PointerRow() {
 // The engine applies both picks only on frames without a confirm, so a hover
 // applies its row itself. Otherwise a click on the frame the pointer lands on
 // a row would confirm the one before it.
-bool HoverPick(bd::engine::TitleTask title, u32 state, int row) {
-  if (state == kTitleStateDiscSettings) {
+bool HoverPick(bd::engine::TitleTask title, TitleTaskState state, int row) {
+  if (state == TitleTaskState::DiscSettings) {
     if (row >= kDiscSettingRows ||
         static_cast<u32>(row) == title.DiscSetting())
       return false;
@@ -218,9 +213,9 @@ bool HoverMenuRow(bd::engine::TitleTask title, int row) {
 }
 
 void HoverTitleRows(bd::engine::TitleTask title) {
-  const u32 state = title.State();
-  if (state != kTitleStateMenu && state != kTitleStateDiscSettings &&
-      state != kTitleStateVoicePick)
+  const TitleTaskState state = title.State();
+  if (state != TitleTaskState::Menu && state != TitleTaskState::DiscSettings &&
+      state != TitleTaskState::VoicePick)
     return;
 
   // Above the pointer gates, the way the battle's target step does it: this
@@ -237,8 +232,9 @@ void HoverTitleRows(bd::engine::TitleTask title) {
   if (row == kNoRow)
     return;
 
-  const bool moved = state == kTitleStateMenu ? HoverMenuRow(title, row)
-                                              : HoverPick(title, state, row);
+  const bool moved = state == TitleTaskState::Menu
+                         ? HoverMenuRow(title, row)
+                         : HoverPick(title, state, row);
   if (moved && bd::cvars::Get().mouse_cursor_sfx.Get())
     sfx::Play(sfx::kCursor);
 }
@@ -305,7 +301,7 @@ REX_MIDASM_AT(bdTitleNavBoundsHook, 0x820CA654, before, r30, r31);
 // and hasSaveData stays 0 so the Load and New Game+ rows remain hidden and save
 // creation reverts the title on its own.
 REX_MIDASM_BRANCH(bdTitleNoSaveMenuHook, (PPCRegister &r11)) {
-  r11.u64 = kTitleStateMenu;
+  r11.u64 = static_cast<u32>(TitleTaskState::Menu);
   return true;
 }
 REX_MIDASM_AT(bdTitleNoSaveMenuHook, 0x820CA488, before, 0x820CA55C, r11);
@@ -315,7 +311,7 @@ REX_MIDASM_AT(bdTitleNoSaveMenuHook, 0x820CA488, before, 0x820CA55C, r11);
 namespace {
 void ForceMenuOnNoSaveBack(PPCRegister &r11, PPCRegister &r31) {
   if (!bd::engine::TitleTask(r31.u32).HasSaveData())
-    r11.u64 = kTitleStateMenu;
+    r11.u64 = static_cast<u32>(TitleTaskState::Menu);
 }
 } // namespace
 
@@ -334,7 +330,7 @@ REX_DETOUR(TitleTask_Draw, void, (u32 titleVA)) {
   const bd::engine::TitleTask title(titleVA);
   original(titleVA);
 
-  if (title.State() != kTitleStateMenu)
+  if (title.State() != TitleTaskState::Menu)
     return;
 
   // First place our text is drawn, and bd_boot.ini is parsed by now.
@@ -413,7 +409,7 @@ void TitleTaskUpdate_hook(u32 titleVA) {
   // The outgoing veil landed: only now does the title stop drawing its menu,
   // so the child state's bare backdrop is never visible.
   if (s_config_fade == ConfigFade::TitleOut && fade.IsOpaque()) {
-    title.SetState(kTitleStateChildRunning);
+    title.SetState(TitleTaskState::ChildRunning);
     s_create_config = true;
     s_config_fade = ConfigFade::Hold;
   }
@@ -428,7 +424,7 @@ void TitleTaskUpdate_hook(u32 titleVA) {
       s_config_menu.Destroy();
 
       title.ClearChild();
-      title.SetState(kTitleStateMenu);
+      title.SetState(TitleTaskState::Menu);
 
       bd::engine::UnregisterVFS();
 
@@ -452,12 +448,12 @@ void TitleTaskUpdate_hook(u32 titleVA) {
 
     if (!s_config_menu.IsActive()) {
       REXBD_ERROR("config Create failed, restoring the menu state");
-      title.SetState(kTitleStateMenu);
+      title.SetState(TitleTaskState::Menu);
       bd::engine::UnregisterVFS();
       fade.FadeTo(0.0f, kFadeInSeconds);
       s_config_fade = ConfigFade::Lift;
     } else {
-      title.SetState(kTitleStateChildRunning);
+      title.SetState(TitleTaskState::ChildRunning);
     }
   }
 
@@ -498,13 +494,13 @@ void TitleTaskUpdate_hook(u32 titleVA) {
       }
       // The last frame before the original asks the content task to load
       // downloadable content, which is the deadline for answering about it.
-      if (title.State() == kTitleStateChildRunning && !title.HasChild() &&
+      if (title.State() == TitleTaskState::ChildRunning && !title.HasChild() &&
           bd::engine::UpdatePrompt::Get().Hold(title))
         return;
 
       NavigateNoSaveMenu(title);
       HoverTitleRows(title);
-      if (title.State() == kTitleStateVoicePick) {
+      if (title.State() == TitleTaskState::VoicePick) {
         const i32 voice = bd::engine::GameOptions::Get().VoiceType();
         if (voice >= 1)
           title.SetVoicePick(static_cast<u32>(voice - 1));

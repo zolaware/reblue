@@ -44,8 +44,7 @@ struct D2AnimeTask_t {
   /* 0x068 */ be_u32 visible;
   /* 0x06C */ be_u32 autoPlay;  // init=1, propagated to child menu +0xD8
   /* 0x070 */ be_u32 loadState; // kLoadState*, 1..3 while still loading
-  /* 0x074 */ u8 animeData[0x184];
-  /* 0x1F8 */ u8 _pad1F8[0x238 - 0x1F8];
+  /* 0x074 */ AnimeData_t animeData;
   /* 0x238 */ be_u32 loopFlag; // zero = one-shot, then finished
   /* 0x23C */ u8 _pad23C[0x08];
   /* 0x244 */ rex::kernel::GuestVector<u32> menus; // vector<AnimeMenu*>

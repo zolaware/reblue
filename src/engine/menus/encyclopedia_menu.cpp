@@ -26,22 +26,13 @@
 // The engine spells this menu 'dia' / Diary throughout, so the engine symbol
 // names below keep that spelling. The English release calls it the
 // Encyclopedia, which is the name used for everything of ours.
+namespace bd::engine {
+
 namespace {
 
 // Entry id of the entry we append. The stock strip is 0..4 and the dispatch
 // chain already routes >= 5 to a dead branch, so 5 is ours by construction.
 constexpr u32 kAchievementsEntryId = 5;
-
-// The Encyclopedia screen's state. The stock entries map to 2, 3, 4, 7 and
-// 0xB. 0x14 is past the last case of all three switches that read this field,
-// so the engine leaves the frame to us while still running its own Exit(1) on
-// the way in and Enter(1) on the way out.
-constexpr u32 kStateTopMenu = 1;
-constexpr u32 kStateSpellRecord = 0xB;
-// Every stock screen change passes through this one in either direction, and
-// the state stays here until the transition anime reports itself finished.
-constexpr u32 kStateTransition = 0x13;
-constexpr u32 kStateAchievements = 0x14;
 
 constexpr u32 kTopScreenIndex = 0;
 constexpr u32 kSpellScreenIndex = 7;
@@ -115,18 +106,19 @@ void UpdateRowGate(TabGate gate, const bd::engine::D2AnimeTask &clock) {
 // The row belongs to whichever screen the Encyclopedia is showing, so the gate
 // follows the state machine, not the top screen's visibility, which lags a
 // frame behind every transition.
-void UpdateRowForState(const bd::engine::CampDiaryMainTask &diary, u32 state) {
+void UpdateRowForState(const bd::engine::CampDiaryMainTask &diary,
+                       CampDiaryState state) {
   TabGate gate = TabGate::Hidden;
   bd::engine::D2AnimeTask clock;
 
   switch (state) {
-  case kStateTopMenu: {
+  case CampDiaryState::Top: {
     bd::engine::D2AnimeTask top = diary.Screen(kTopScreenIndex);
     if (top && top.IsVisible())
       gate = TabGate::Top;
     break;
   }
-  case kStateTransition: {
+  case CampDiaryState::Transition: {
     const u32 index = diary.TransScreen();
     clock = diary.Screen(index);
     if (clock) {
@@ -136,7 +128,7 @@ void UpdateRowForState(const bd::engine::CampDiaryMainTask &diary, u32 state) {
     }
     break;
   }
-  case kStateSpellRecord: {
+  case CampDiaryState::Mgc: {
     bd::engine::D2AnimeTask mgc = diary.Screen(kSpellScreenIndex);
     if (mgc && mgc.IsVisible())
       gate = TabGate::Sub;
@@ -153,6 +145,10 @@ void UpdateRowForState(const bd::engine::CampDiaryMainTask &diary, u32 state) {
 
 } // namespace
 
+} // namespace bd::engine
+
+using namespace bd::engine;
+
 // r3 is the confirmed entry id. Returning true jumps the engine into the same
 // transition its own five entries take, with our state in r4.
 REX_MIDASM_BRANCH(bdEncyclopediaAchievementsDispatchHook, (PPCRegister &r3, PPCRegister &r4)) {
@@ -165,7 +161,7 @@ REX_MIDASM_BRANCH(bdEncyclopediaAchievementsDispatchHook, (PPCRegister &r3, PPCR
     UpdateRowGate(TabGate::Hidden, {});
   }
 
-  r4.u32 = kStateAchievements;
+  r4.u32 = static_cast<u32>(CampDiaryState::Achievements);
   return true;
 }
 REX_MIDASM_AT(bdEncyclopediaAchievementsDispatchHook, 0x822F76F4, before, 0x822F7720, r3, r4);
@@ -216,10 +212,10 @@ REX_MIDASM_BRANCH(bdEncyclopediaAchievementsUpdateHook, (PPCRegister &r31, PPCRe
     s_row_added = true;
   }
 
-  const u32 state = s_enc_task.State();
+  const CampDiaryState state = s_enc_task.State();
   UpdateRowForState(s_enc_task, state);
 
-  if (state != kStateAchievements) {
+  if (state != CampDiaryState::Achievements) {
     // Left by some other route, the camp teardown at 0x822F7744 say, so the
     // screen goes with it.
     if (s_ach_menu.IsActive())
@@ -234,7 +230,7 @@ REX_MIDASM_BRANCH(bdEncyclopediaAchievementsUpdateHook, (PPCRegister &r31, PPCRe
       // Enter(1) brings the top screen back before this call returns, so the
       // row has to be on the same frame or the strip comes up five rows deep.
       UpdateRowGate(TabGate::Top, {});
-      r4.u32 = kStateTopMenu;
+      r4.u32 = static_cast<u32>(CampDiaryState::Top);
       return true;
     }
   }
@@ -246,7 +242,7 @@ REX_MIDASM_BRANCH(bdEncyclopediaAchievementsUpdateHook, (PPCRegister &r31, PPCRe
   if (s_ach_menu.IsClosing()) {
     s_ach_menu.Close();
     UpdateRowGate(TabGate::Top, {});
-    r4.u32 = kStateTopMenu;
+    r4.u32 = static_cast<u32>(CampDiaryState::Top);
     return true;
   }
 

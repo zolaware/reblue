@@ -18,6 +18,7 @@
 
 #include "core/memory_helpers.h"
 #include "engine/chara.h"
+#include "engine/ene_pty_task.h"
 #include "engine/events.h"
 #include "engine/game.h"
 #include "engine/ply_task.h"
@@ -59,15 +60,6 @@ struct BattleShape_t {
 static_assert(offsetof(BattleShape_t, mode) == 0x20);
 static_assert(offsetof(BattleShape_t, enabled) == 0x28);
 
-struct EnemyGroup_t {
-  /* 0x00 */ u8 _pad00[0xF0];
-  /* 0xF0 */ be_u32 next;
-  /* 0xF4 */ u8 _padF4[0xFC - 0xF4];
-  /* 0xFC */ be_u32 enemyHead;
-};
-static_assert(offsetof(EnemyGroup_t, next) == 0xF0);
-static_assert(offsetof(EnemyGroup_t, enemyHead) == 0xFC);
-
 struct BattleTask_t {
   /* 0x000 */ u8 _pad000[0x074];
   /* 0x074 */ be_u32 combinedNum;
@@ -80,7 +72,7 @@ struct BattleTask_t {
   /* 0x09C */ u8 _pad09C[0x11C - 0x09C];
   /* 0x11C */ rex::kernel::GuestVector<BattleCommand_t> commands;
   /* 0x128 */ u8 _pad128[0x1C0 - 0x128];
-  /* 0x1C0 */ u8 selection[0x1C];
+  /* 0x1C0 */ BattleSelection_t selection;
   /* 0x1DC */ u8 _pad1DC[0x1F8 - 0x1DC];
   /* 0x1F8 */ be_u32 actionStep;
   /* 0x1FC */ u8 _pad1FC[0x230 - 0x1FC];
@@ -96,7 +88,6 @@ static_assert(offsetof(BattleTask_t, phase) == 0x094);
 static_assert(offsetof(BattleTask_t, subPhase) == 0x098);
 static_assert(offsetof(BattleTask_t, commands) == 0x11C);
 static_assert(offsetof(BattleTask_t, selection) == 0x1C0);
-static_assert(sizeof(BattleTask_t::selection) == 0x1C);
 static_assert(offsetof(BattleTask_t, actionStep) == 0x1F8);
 static_assert(offsetof(BattleTask_t, currentActor) == 0x230);
 static_assert(offsetof(BattleTask_t, targetShape) == 0x244);
@@ -265,11 +256,11 @@ Task BattleTask::CurrentActor() const {
 List<Task> BattleTask::EnemyGroups() const {
   const auto *self = Self<BattleTask_t>();
   return List<Task>(self ? static_cast<u32>(self->enemyGroups) : 0,
-                    offsetof(EnemyGroup_t, next));
+                    offsetof(EnePtyTask_t, next));
 }
 
 List<EneTask> BattleTask::EnemiesOf(const Task &group) {
-  const auto *self = mem::try_at<const EnemyGroup_t>(group.Address());
+  const auto *self = mem::try_at<const EnePtyTask_t>(group.Address());
   return self ? EneTask::GroupFrom(static_cast<u32>(self->enemyHead))
               : List<EneTask>();
 }

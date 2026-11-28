@@ -15,7 +15,7 @@
 #include <unordered_map>
 #include <vector>
 
-#include <xxhash.h>
+#include <rex/hash.h>
 
 #include "core/logging.h"
 #include "gpu/backend.h"
@@ -83,8 +83,9 @@ GuestVertexDeclaration *CreateVertexDeclaration(GuestVertexElement *elements) {
   for (auto &ne : normalized)
     ne.padding = 0;
 
-  const u64 hash = XXH3_64bits(normalized.data(),
-                               element_count * sizeof(GuestVertexElement));
+  const u64 hash = rex::HashXXH3(std::span<const u8>(
+      reinterpret_cast<const u8 *>(normalized.data()),
+      element_count * sizeof(GuestVertexElement)));
 
   auto *decl = HostResourceHeap::Alloc<GuestVertexDeclaration>();
   if (!decl) {

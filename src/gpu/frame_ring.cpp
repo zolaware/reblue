@@ -79,12 +79,6 @@ void BeginCommandList(VideoState &s) {
 #endif
 }
 
-void Video::OpenCommandList() {
-  auto &s = state();
-  std::lock_guard lock(s.mutex);
-  BeginCommandList(s);
-}
-
 void Video::OpenCommandListLocked() { BeginCommandList(state()); }
 
 plume::RenderCommandList *Video::CommandList() {
@@ -117,10 +111,6 @@ void Video::QueueResourceDestroy(u32 guest_va, ResourceType type) {
     }
   }
   s.deferred_destroy[Video::RetireSlot("guest resource")].Queue(guest_va, type);
-}
-
-u32 Video::CurrentFrameSlot() {
-  return state().frame.load(std::memory_order_relaxed);
 }
 
 u32 Video::RetireSlot(const char *what) {

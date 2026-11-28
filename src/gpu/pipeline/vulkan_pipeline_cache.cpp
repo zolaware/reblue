@@ -13,9 +13,7 @@
 #include <chrono>
 #include <condition_variable>
 #include <filesystem>
-#include <fstream>
 #include <mutex>
-#include <system_error>
 #include <thread>
 #include <vector>
 
@@ -23,6 +21,7 @@
 #include <rex/path_settings.h>
 #include <rex/platform/file.h>
 #include <rex/kernel/title_runtime.h>
+#include <rex/string/text.h>
 #include <rex/types.h>
 
 #include "core/logging.h"
@@ -55,31 +54,15 @@ void SaveIfGrown() {
     return;
 
   const auto path = CacheFilePath();
-  auto tmp = path;
-  tmp += ".tmp";
-  {
-    std::ofstream f(tmp, std::ios::binary | std::ios::trunc);
-    if (!f) {
-      REXBD_WARN("vulkan pipeline cache: cannot open {}", tmp.string());
-      return;
-    }
-    f.write(reinterpret_cast<const char *>(data.data()),
-            static_cast<std::streamsize>(data.size()));
-    if (!f) {
-      REXBD_WARN("vulkan pipeline cache: write failed: {}", tmp.string());
-      return;
-    }
-  }
-  std::error_code ec;
-  std::filesystem::rename(tmp, path, ec);
-  if (ec) {
-    REXBD_WARN("vulkan pipeline cache: rename failed: {}", ec.message());
-    std::filesystem::remove(tmp, ec);
+  if (const auto written = rex::platform::WriteHostFile(path, data);
+      !written) {
+    REXBD_WARN("vulkan pipeline cache: not written: {}",
+               written.error().GetDescription());
     return;
   }
   g_savedSize = data.size();
   REXBD_DEBUG("vulkan pipeline cache: saved {} bytes to {}", data.size(),
-               path.string());
+               rex::string::PathToUTF8(path));
 }
 
 void SaverLoop(const std::stop_token &stop) {
@@ -115,21 +98,17 @@ void InitVulkanPipelineCache(plume::RenderDevice *device) {
 
   const auto path = CacheFilePath();
   std::vector<u8> blob;
-  if (std::ifstream f(path, std::ios::binary | std::ios::ate); f) {
-    blob.resize(static_cast<size_t>(f.tellg()));
-    f.seekg(0);
-    f.read(reinterpret_cast<char *>(blob.data()),
-           static_cast<std::streamsize>(blob.size()));
-    if (!f)
-      blob.clear();
-  }
+  if (auto bytes = rex::platform::ReadHostFile(path))
+    blob = std::move(*bytes);
   if (blob.empty()) {
-    REXBD_INFO("vulkan pipeline cache: none at {}", path.string());
+    REXBD_INFO("vulkan pipeline cache: none at {}",
+               rex::string::PathToUTF8(path));
   } else {
     const bool accepted =
         device->loadPipelineCacheData(blob.data(), blob.size());
     REXBD_INFO("vulkan pipeline cache: {} {} bytes from {}",
-                accepted ? "accepted" : "rejected", blob.size(), path.string());
+                accepted ? "accepted" : "rejected", blob.size(),
+               rex::string::PathToUTF8(path));
   }
 
   std::vector<u8> current;

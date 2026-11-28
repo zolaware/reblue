@@ -11,11 +11,11 @@
 #include <imgui.h>
 #include <imgui_internal.h>
 #include <rex/platform/file.h>
+#include <rex/string/text.h>
 #include <rex/ui/style.h>
 #include <stb_image.h>
 
 #include <algorithm>
-#include <cctype>
 #include <cstring>
 #include <span>
 #include <functional>
@@ -55,8 +55,7 @@ std::string UpperJoin(const std::vector<std::string> &codes) {
   for (const auto &code : codes) {
     if (!out.empty())
       out += ", ";
-    for (char ch : code)
-      out += static_cast<char>(std::toupper(static_cast<unsigned char>(ch)));
+    out += rex::string::utf8_upper_ascii(code);
   }
   return out;
 }
@@ -65,10 +64,7 @@ std::string LanguageName(const std::string &code) {
   const std::string &name = i18n::Text("locale." + code);
   if (!name.empty() && name.front() != '#')
     return name;
-  std::string upper;
-  for (char ch : code)
-    upper += static_cast<char>(std::toupper(static_cast<unsigned char>(ch)));
-  return upper;
+  return rex::string::utf8_upper_ascii(code);
 }
 
 // Pushed only while the wizard draws, so other overlays keep the default font.
@@ -990,20 +986,8 @@ void InstallerWizard::DrawInstalling() {
                                           static_cast<float>(total_bytes);
   ImGui::ProgressBar(fraction, ImVec2(-FLT_MIN, 0), nullptr);
 
-  auto format_bytes = [](size_t bytes) {
-    constexpr double kGiB = 1024.0 * 1024.0 * 1024.0;
-    constexpr double kMiB = 1024.0 * 1024.0;
-    char buf[32];
-    double b = static_cast<double>(bytes);
-    if (b >= kGiB) {
-      std::snprintf(buf, sizeof(buf), "%.2f GiB", b / kGiB);
-    } else {
-      std::snprintf(buf, sizeof(buf), "%.1f MiB", b / kMiB);
-    }
-    return std::string(buf);
-  };
-  ImGui::Text("%s / %s", format_bytes(done_bytes).c_str(),
-              format_bytes(total_bytes).c_str());
+  ImGui::Text("%s / %s", i18n::Bytes(done_bytes).c_str(),
+              i18n::Bytes(total_bytes).c_str());
 
   auto current = progress_.GetCurrentFile();
   if (!current.empty())

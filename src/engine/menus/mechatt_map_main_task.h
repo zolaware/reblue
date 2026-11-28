@@ -16,12 +16,20 @@
 
 namespace bd::engine {
 
+// Reduce and Enlarge are the two states that read the pad. Every other one is
+// a transition.
+enum class MechattMapState : u32 {
+  Reduce = 1,
+  Closing = 2,
+  Enlarge = 4,
+};
+
 class MechattMapMainTask : public Task {
 public:
   MechattMapMainTask() = default;
   explicit MechattMapMainTask(u32 address) : Task(address) {}
 
-  u32 State() const;
+  MechattMapState State() const;
 
   // WorldMapScreen_LoadLayouts fills both with the same variables. The fade
   // one carries the open and the close, the other the settled map, so the area

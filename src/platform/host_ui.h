@@ -7,24 +7,47 @@
  */
 #pragma once
 
+#include <atomic>
 #include <string_view>
 
 #include <rex/gpu/graphics_system.h>
+#include <rex/hid/input_system.h>
 #include <rex/ppc/recompiled_code.h>
 #include <rex/kernel/title_runtime.h>
 #include <rex/ui/ui_system.h>
 
 namespace bd::platform {
 
+// The SDK UI, graphics and input systems, each looked up once by Init, since
+// REX_INTERFACE searches the modules on every call.
+class Systems {
+public:
+  static Systems &Get();
+
+  void Init();
+  void Shutdown();
+
+  rex::ui::IUISystem *UI() const { return ui_.load(std::memory_order_acquire); }
+  rex::gpu::IGraphicsSystem *Graphics() const {
+    return graphics_.load(std::memory_order_acquire);
+  }
+  rex::hid::IInputSystem *Input() const {
+    return input_.load(std::memory_order_acquire);
+  }
+
+private:
+  std::atomic<rex::ui::IUISystem *> ui_{nullptr};
+  std::atomic<rex::gpu::IGraphicsSystem *> graphics_{nullptr};
+  std::atomic<rex::hid::IInputSystem *> input_{nullptr};
+};
+
 rex::ui::IUISystem *UI();
-void SetUI(rex::ui::IUISystem *ui);
 
 // The recompiled function at a title address, null when there is none.
 PPCFunc *FindTitleFunction(u32 address);
 
 // The graphics role, which counts the frames reblue presents itself.
 rex::gpu::IGraphicsSystem *Graphics();
-void SetGraphics(rex::gpu::IGraphicsSystem *graphics);
 void ShowFatal(std::string_view title, std::string_view body);
 
 } // namespace bd::platform

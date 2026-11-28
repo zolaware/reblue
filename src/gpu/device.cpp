@@ -30,6 +30,7 @@
 #endif
 #include <rex/kernel/title_runtime.h>
 #include <rex/kernel/memory_view.h>
+#include <rex/math.h>
 #include <rex/platform/native_window.h>
 
 #include "gpu/gpu_profiling.h"
@@ -401,7 +402,6 @@ bool Video::CreateHostDevice(const rex::NativeWindow &window, u32 window_w,
     [[maybe_unused]] const bool dred_breadcrumbs = PrepareDredCommandObjects();
 
     const bool upload_caps = s.device->getCapabilities().gpuUploadHeap;
-    const bool upload_on = upload_caps;
     std::string caps = std::format(
         "GPU caps: {} on {} | scene {} {} | MSAA color=0x{:X} depth=0x{:X} "
         "usable=0x{:X} | geometry GPU_UPLOAD {}",
@@ -413,7 +413,7 @@ bool Video::CreateHostDevice(const rex::NativeWindow &window, u32 window_w,
             ? "D24S8"
             : "D32S8",
         color_counts, depth_counts, s.supported_sample_mask,
-        upload_on ? "on" : "unsupported");
+        upload_caps ? "on" : "unsupported");
 #if defined(REBLUE_D3D12)
     const char *dred_state = !dred_armed        ? "off"
                              : dred_breadcrumbs ? "on"
@@ -985,10 +985,9 @@ plume::RenderHeapType GeometryHeapType(plume::RenderDevice *device,
                                        GeometryClass cls) {
   // plume reports gpuUploadHeap as plain UMA on Vulkan, so this branch is
   // APU-only there. On D3D12 it also covers ReBAR discrete.
-  const bool caps_ok =
+  const bool gpu_upload =
       device != nullptr && device->getCapabilities().gpuUploadHeap;
-  const bool gpu_upload_ok = caps_ok;
-  return gpu_upload_ok && cls == GeometryClass::Static
+  return gpu_upload && cls == GeometryClass::Static
              ? plume::RenderHeapType::GPU_UPLOAD
              : plume::RenderHeapType::UPLOAD;
 }
@@ -1041,7 +1040,7 @@ u32 ComputeTexturePitch(const GuestTexture *tex) {
   // "skip this texture".
   constexpr u32 kPitchAlignment = 0x100u;
   const u32 texel = plume::RenderFormatSize(tex->format);
-  return (tex->width * texel + kPitchAlignment - 1u) & ~(kPitchAlignment - 1u);
+  return rex::RoundUpPow2(tex->width * texel, kPitchAlignment);
 }
 
 } // namespace bd::gpu

@@ -3,16 +3,9 @@
 Texture2D    gTextures[] : register(t0, space0);
 SamplerState gSamplers[] : register(s0, space1);
 
-// See the vertex shader's Ortho cbuffer for why this needs vk::push_constant (and
-// a struct, not a legacy cbuffer) on Vulkan. dxc gives every stage's
-// push-constant block its own Offset space starting at 0, but the runtime's
-// pipeline layout places this PIXEL range right
-// after the VERTEX Ortho range in the single shared push-constant address
-// space (byte 16, after Ortho's 16 bytes) so the two ranges do not overlap
-// (VUID-vkCmdPushConstants-offset-01796 fires if a PIXEL-only push touches
-// bytes a VERTEX range also claims). vk::offset(16) matches that placement, and
-// DXIL/D3D12 (#else) is the original text, byte-for-byte, so its independent
-// root-constant range at b1,space2 is untouched.
+// See the vertex shader's Ortho block for why this needs vk::push_constant. The
+// pipeline layout places this pixel range after the vertex range's 16 bytes in
+// the shared push-constant space, and vk::offset(16) matches that placement.
 #ifdef __spirv__
 struct SlotsData {
   [[vk::offset(16)]] uint uTexSlot;

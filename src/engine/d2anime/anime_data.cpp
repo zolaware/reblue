@@ -49,45 +49,6 @@ constexpr u32 kDefaultFont = 1;
 constexpr u32 kWholeText = 0xFFFFFFFFu;
 constexpr std::u16string_view kEllipsis = u"...";
 
-struct AnimeData_t;
-
-struct AnimeElement_t {
-  /* 0x00 */ u8 _pad00[0xC4];
-  /* 0xC4 */ rex::kernel::be_ptr<AnimeData_t> childAnime;
-  /* 0xC8 */ be_f32 timer;
-};
-static_assert(offsetof(AnimeElement_t, childAnime) == 0xC4);
-static_assert(offsetof(AnimeElement_t, timer) == 0xC8);
-
-struct AnimeChainNode_t {
-  /* 0x00 */ u8 _pad00[0x50];
-  /* 0x50 */ rex::kernel::GuestVector<rex::kernel::be_ptr<AnimeElement_t>> elements;
-};
-static_assert(offsetof(AnimeChainNode_t, elements) == 0x50);
-
-struct AnimeData_t {
-  /* 0x000 */ u8 _pad000[0xC0];
-  /* 0x0C0 */ rex::kernel::GuestVector<u32> varTracks;
-  /* 0x0CC */ u8 _pad0CC[0x138 - 0xCC];
-  /* 0x138 */ be_f32 length;
-  /* 0x13C */ be_u32 state;
-  /* 0x140 */ u8 _pad140[0x150 - 0x140];
-  /* 0x150 */ be_f32 frame;
-  /* 0x154 */ be_f32 speed;
-  /* 0x158 */ u8 _pad158[0x160 - 0x158];
-  /* 0x160 */ be_u32 childEnabled;
-  /* 0x164 */ u8 _pad164[0x178 - 0x164];
-  /* 0x178 */ rex::kernel::GuestVector<rex::kernel::be_ptr<AnimeChainNode_t>> activeChain;
-};
-static_assert(offsetof(AnimeData_t, varTracks) == 0x0C0);
-static_assert(offsetof(AnimeData_t, length) == 0x138);
-static_assert(offsetof(AnimeData_t, state) == 0x13C);
-static_assert(offsetof(AnimeData_t, frame) == 0x150);
-static_assert(offsetof(AnimeData_t, speed) == 0x154);
-static_assert(offsetof(AnimeData_t, childEnabled) == 0x160);
-static_assert(offsetof(AnimeData_t, activeChain) == 0x178);
-static_assert(sizeof(AnimeData_t) == 0x184);
-
 f32 TextWidth(std::u16string_view text, int fontWidth) {
   rex::ppc::StackFrame frame;
   const u32 addr = frame.PushWideString(text).GetGuestAddress();

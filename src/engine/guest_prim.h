@@ -8,8 +8,22 @@
  */
 #pragma once
 
+#include <cstddef>
+
 #include <rex/ppc/hook.h>
 #include <rex/types.h>
+
+namespace bd::engine {
+
+// Visual::Prim, the 2D primitive state. Only the field read is named.
+struct VisualPrim_t {
+  u8 _pad00[0x24];
+  // Where Visual__SelectRenderTarget leaves the texture it bound.
+  be_u32 texture;
+};
+static_assert(offsetof(VisualPrim_t, texture) == 0x24);
+
+} // namespace bd::engine
 
 // ReXGlue numbers GPR ordinals over integer parameters only, so every register
 // a float argument reserves has to be spelled out as a placeholder for the
@@ -28,6 +42,3 @@ REX_IMPORT(__imp__bdPrimDrawRect2D, PrimDrawRect2D,
            void(f64, f64, f64, f64, f64, u32));
 REX_IMPORT(__imp__bdPrimDrawRectRotated, PrimDrawRectRotated,
            u32(f64, f64, f64, f64, f64, f64, u32));
-
-// Where Visual__SelectRenderTarget leaves the texture it bound.
-constexpr u32 kPrim_Texture = 0x24;

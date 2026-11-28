@@ -9,10 +9,11 @@
 
 #include <atomic>
 
+#include "platform/host_ui.h"
+
 namespace bd::platform {
 namespace {
 
-std::atomic<rex::hid::IInputSystem *> g_hid{nullptr};
 std::atomic<bool> g_game_cursor{false};
 std::atomic<bool> g_look{false};
 
@@ -22,17 +23,13 @@ void ApplyPointerMode() {
     mode = rex::PointerMode::kLocked;
   else if (g_game_cursor.load(std::memory_order_relaxed))
     mode = rex::PointerMode::kHidden;
-  if (auto *hid = g_hid.load(std::memory_order_acquire))
+  if (auto *hid = Systems::Get().Input())
     hid->SetPointerMode(mode);
 }
 
 } // namespace
 
-rex::hid::IInputSystem &HID() { return *g_hid.load(std::memory_order_acquire); }
-
-void SetInput(rex::hid::IInputSystem *input) {
-  g_hid.store(input, std::memory_order_release);
-}
+rex::hid::IInputSystem &HID() { return *Systems::Get().Input(); }
 
 void SetGameCursorActive(bool active) {
   if (g_game_cursor.exchange(active, std::memory_order_relaxed) != active)

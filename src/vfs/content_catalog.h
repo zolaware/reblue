@@ -53,6 +53,10 @@ public:
   // Where a fetch unpacks a pack before it is fit to mount.
   std::filesystem::path StagingDirFor(std::string_view id) const;
 
+  // Writes the version file a Reload reads back into the pack's staging
+  // directory.
+  bool Stamp(std::string_view id, i64 version);
+
   // Where a fetch parks the zip it is verifying.
   std::filesystem::path DownloadPathFor(std::string_view id, i64 version) const;
 

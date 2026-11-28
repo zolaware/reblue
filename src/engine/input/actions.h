@@ -1,5 +1,8 @@
 #pragma once
 
+#include <span>
+#include <string_view>
+
 #include <rex/types.h>
 
 namespace bd::engine {
@@ -142,6 +145,6 @@ struct ActionDesc {
 const ActionDesc &Describe(Action action);
 const char *ToString(Action action);
 
-bool SharesByDesign(Action a, Action b);
+std::span<const std::string_view> SharedWith(Action action);
 
 } // namespace bd::engine

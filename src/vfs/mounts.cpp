@@ -20,7 +20,6 @@
 
 #define MINIZ_HEADER_FILE_ONLY
 #include <miniz.h>
-#include <xxhash.h>
 
 namespace bd::vfs {
 
@@ -421,7 +420,8 @@ u64 ShippedPackMount::ScanArchives(const std::filesystem::path &pack_root,
     archives_.push_back(std::move(archive.path));
     archive_keys_.push_back(std::move(archive.key));
   }
-  return XXH3_64bits(material.data(), material.size());
+  return rex::HashXXH3(std::span<const u8>(
+      reinterpret_cast<const u8 *>(material.data()), material.size()));
 }
 
 // Only the record names stay resident. The archive they came from is dropped
@@ -554,32 +554,19 @@ void ShippedPackMount::SaveIndex(const std::filesystem::path &path,
   header.stamp = stamp;
   header.blob_bytes = blob_.size();
 
-  std::error_code ec;
-  std::filesystem::create_directories(path.parent_path(), ec);
+  const auto *head = reinterpret_cast<const u8 *>(&header);
+  const auto *rows = reinterpret_cast<const u8 *>(entries_.data());
+  const auto *tail = reinterpret_cast<const u8 *>(blob_.data());
+  std::vector<u8> bytes;
+  bytes.reserve(sizeof(header) + entries_.size() * sizeof(Entry) +
+                blob_.size());
+  bytes.insert(bytes.end(), head, head + sizeof(header));
+  bytes.insert(bytes.end(), rows, rows + entries_.size() * sizeof(Entry));
+  bytes.insert(bytes.end(), tail, tail + blob_.size());
 
-  // Written aside and renamed over, so a run that dies mid-write leaves the
-  // last good index rather than half of this one.
-  auto temp = path;
-  temp += ".tmp";
-  {
-    std::ofstream f(temp, std::ios::binary | std::ios::trunc);
-    f.write(reinterpret_cast<const char *>(&header), sizeof(header));
-    f.write(reinterpret_cast<const char *>(entries_.data()),
-            static_cast<std::streamsize>(entries_.size() * sizeof(Entry)));
-    f.write(blob_.data(), static_cast<std::streamsize>(blob_.size()));
-    if (!f) {
-      REXBD_WARN("vfs pack index not written: {}", temp.string());
-      f.close();
-      std::filesystem::remove(temp, ec);
-      return;
-    }
-  }
-
-  std::filesystem::rename(temp, path, ec);
-  if (ec) {
-    REXBD_WARN("vfs pack index not replaced: {}", ec.message());
-    std::filesystem::remove(temp, ec);
-  }
+  if (const auto written = rex::platform::WriteHostFile(path, bytes); !written)
+    REXBD_WARN("vfs pack index not written: {}",
+               written.error().GetDescription());
 }
 
 // The index carries the record, so this is the whole of it: no archive is

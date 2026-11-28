@@ -9,14 +9,10 @@
  */
 #pragma once
 
-#include <cstddef>
 #include <filesystem>
 #include <string>
 
 namespace bd {
-
-// Lowercase hex digest of a byte range.
-std::string SHA256(const void *data, size_t size);
 
 // Lowercase hex digest of a file's contents, empty if it could not be opened.
 std::string SHA256File(const std::filesystem::path &path);

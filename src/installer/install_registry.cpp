@@ -19,6 +19,8 @@
 #include "core/app_root.h"
 #include "core/build_info.h"
 #include "core/logging.h"
+#include "core/parse.h"
+#include "core/toml_file.h"
 
 #if defined(_WIN32)
 #include "core/windows_lean.h"
@@ -84,23 +86,17 @@ toml::table Serialize(const InstallConfig &cfg, bool with_root) {
 
 std::optional<InstallConfig> ReadRecordFile(const fs::path &path,
                                             InstallConnector connector) {
-  std::error_code ec;
-  if (path.empty() || !fs::exists(path, ec))
+  const auto t = LoadTOML(path);
+  if (!t)
     return std::nullopt;
 
   InstallConfig cfg;
   cfg.connector = connector;
-  try {
-    toml::table t = toml::parse_file(path.string());
-    cfg.install_root = t["install_root"].value_or(std::string{});
-    for (int i = 0; i < kDiscCount; ++i)
-      cfg.iso_fingerprints[i] = t[FingerprintKey(i)].value_or(std::string{});
-    cfg.schema_version = t["schema_version"].value_or(0);
-    cfg.app_version = t["app_version"].value_or(std::string{});
-  } catch (const toml::parse_error &e) {
-    REXBD_WARN("Install record {} unreadable: {}", path.string(), e.what());
-    return std::nullopt;
-  }
+  cfg.install_root = (*t)["install_root"].value_or(std::string{});
+  for (int i = 0; i < kDiscCount; ++i)
+    cfg.iso_fingerprints[i] = (*t)[FingerprintKey(i)].value_or(std::string{});
+  cfg.schema_version = (*t)["schema_version"].value_or(0);
+  cfg.app_version = (*t)["app_version"].value_or(std::string{});
   if (connector == InstallConnector::kPortableFile)
     cfg.install_root = path.parent_path();
   return Finish(std::move(cfg));
@@ -189,13 +185,9 @@ std::optional<InstallConfig> ReadRegistry() {
     cfg.iso_fingerprints[i] =
         read_fp((L"Disc" + std::to_wstring(i + 1) + L"Fingerprint").c_str());
 
-  if (auto sv = ReadString(key, L"SchemaVersion")) {
-    try {
-      cfg.schema_version = std::stoi(*sv);
-    } catch (...) {
-      cfg.schema_version = 0;
-    }
-  }
+  if (auto sv = ReadString(key, L"SchemaVersion"))
+    cfg.schema_version =
+        ParseNumber<int>(rex::string::ToUTF8(*sv)).value_or(0);
 
   if (auto v = ReadString(key, L"AppVersion"))
     cfg.app_version = rex::string::ToUTF8(*v);

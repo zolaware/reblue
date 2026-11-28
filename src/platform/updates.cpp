@@ -8,14 +8,15 @@
 #include "platform/updates.h"
 
 #include <algorithm>
-#include <fstream>
 #include <span>
+#include <string_view>
 #include <thread>
 #include <vector>
 
 #include <rex/platform/file.h>
 #include <rex/platform/process.h>
 #include <rex/platform/thread.h>
+#include <rex/string/text.h>
 #include <rex/types.h>
 
 #include "core/app_root.h"
@@ -61,6 +62,50 @@ std::filesystem::path RunningAppImage() {
   if (!appimage.is_absolute() || !IsType2AppImage(appimage))
     return {};
   return appimage;
+}
+#endif
+
+Updates::ApplyResult ToApplyResult(Package::Result result) {
+  switch (result) {
+  case Package::Result::kOk:
+    return Updates::ApplyResult::kStaged;
+  case Package::Result::kDownloadFailed:
+    return Updates::ApplyResult::kDownloadFailed;
+  case Package::Result::kHashMismatch:
+    return Updates::ApplyResult::kHashMismatch;
+  case Package::Result::kUnpackFailed:
+    return Updates::ApplyResult::kUnpackFailed;
+  }
+  return Updates::ApplyResult::kUnpackFailed;
+}
+
+#if defined(_WIN32) || defined(__APPLE__)
+std::vector<std::string> ReadReplacedList(const std::filesystem::path &path) {
+  const auto bytes = rex::platform::ReadHostFile(path);
+  if (!bytes)
+    return {};
+  const std::string_view text(reinterpret_cast<const char *>(bytes->data()),
+                              bytes->size());
+  std::vector<std::string> out;
+  for (const std::string_view line : rex::string::utf8_split(text, "\n", true))
+    out.emplace_back(line);
+  return out;
+}
+
+void WriteReplacedList(const std::filesystem::path &path,
+                       const std::vector<std::string> &entries) {
+  std::error_code ec;
+  if (entries.empty()) {
+    std::filesystem::remove(path, ec);
+    return;
+  }
+  std::string text;
+  for (const auto &entry : entries)
+    text += entry + "\n";
+  if (auto written = rex::platform::WriteHostFile(path, text); !written) {
+    REXBD_WARN("Could not write {}: {}", path.string(),
+               written.error().message);
+  }
 }
 #endif
 
@@ -247,17 +292,10 @@ Updates::ApplyResult Updates::Apply() {
   incoming += ".incoming";
   REXBD_INFO("Downloading v{} AppImage ({} bytes)", manifest->app_version,
           artifact->size);
-  switch (Package::FetchVerified(artifact->url, artifact->sha256, incoming,
-                                 progress)) {
-  case Package::Result::kOk:
-    break;
-  case Package::Result::kDownloadFailed:
-    return ApplyResult::kDownloadFailed;
-  case Package::Result::kHashMismatch:
-    return ApplyResult::kHashMismatch;
-  case Package::Result::kUnpackFailed:
-    return ApplyResult::kInstallFailed;
-  }
+  if (const auto fetched = Package::FetchVerified(
+          artifact->url, artifact->sha256, incoming, progress);
+      fetched != Package::Result::kOk)
+    return ToApplyResult(fetched);
 
   std::string error;
   // Warm reboot exits back to Steam instead of spawning in Game Mode, so the
@@ -288,17 +326,10 @@ Updates::ApplyResult Updates::Apply() {
 #endif
 
   REXBD_INFO("Downloading v{} ({} bytes)", manifest->app_version, artifact->size);
-  switch (
-      Package::Fetch(artifact->url, artifact->sha256, zip, staging, progress)) {
-  case Package::Result::kOk:
-    break;
-  case Package::Result::kDownloadFailed:
-    return ApplyResult::kDownloadFailed;
-  case Package::Result::kHashMismatch:
-    return ApplyResult::kHashMismatch;
-  case Package::Result::kUnpackFailed:
-    return ApplyResult::kUnpackFailed;
-  }
+  if (const auto fetched = Package::Fetch(artifact->url, artifact->sha256, zip,
+                                          staging, progress);
+      fetched != Package::Result::kOk)
+    return ToApplyResult(fetched);
 
   std::error_code ec;
 #if defined(__APPLE__)
@@ -370,33 +401,6 @@ void RemoveIncoming(const fs::path &install_root,
   std::error_code ec;
   for (const auto &rel : files)
     fs::remove((install_root / rel).native() + kIncomingSuffix, ec);
-}
-
-std::vector<std::string> ReadReplacedList(const fs::path &path) {
-  std::vector<std::string> out;
-  std::ifstream list(path, std::ios::binary);
-  std::string rel;
-  while (std::getline(list, rel)) {
-    if (!rel.empty())
-      out.push_back(rel);
-  }
-  return out;
-}
-
-void WriteReplacedList(const fs::path &path,
-                       const std::vector<std::string> &entries) {
-  std::error_code ec;
-  if (entries.empty()) {
-    fs::remove(path, ec);
-    return;
-  }
-  std::string text;
-  for (const auto &rel : entries)
-    text += rel + "\n";
-  if (auto written = rex::platform::WriteHostFile(path, text); !written) {
-    REXBD_WARN("Could not write {}: {}", path.string(),
-               written.error().message);
-  }
 }
 
 void RetireFiles(const fs::path &install_root,
@@ -546,33 +550,6 @@ namespace fs = std::filesystem;
 // against.
 constexpr const char *kReplacedBundles = ".replaced-bundles";
 constexpr const char *kReplacedSuffix = ".replaced";
-
-std::vector<std::string> ReadReplacedList(const fs::path &path) {
-  std::vector<std::string> out;
-  std::ifstream list(path, std::ios::binary);
-  std::string line;
-  while (std::getline(list, line)) {
-    if (!line.empty())
-      out.push_back(line);
-  }
-  return out;
-}
-
-void WriteReplacedList(const fs::path &path,
-                       const std::vector<std::string> &entries) {
-  std::error_code ec;
-  if (entries.empty()) {
-    fs::remove(path, ec);
-    return;
-  }
-  std::string text;
-  for (const auto &entry : entries)
-    text += entry + "\n";
-  if (auto written = rex::platform::WriteHostFile(path, text); !written) {
-    REXBD_WARN("Could not write {}: {}", path.string(),
-               written.error().message);
-  }
-}
 
 // The staging tree and the bundle can be on different volumes, since the
 // install root is wherever the user put the game. A rename covers the usual

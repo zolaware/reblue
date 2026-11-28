@@ -17,6 +17,7 @@
 #include <rex/kernel/title_runtime.h>
 #include <rex/types.h>
 #include <rex/ppc/midasm.h>
+#include <rex/string/path.h>
 
 #include "core/logging.h"
 #include "core/memory_helpers.h"
@@ -113,7 +114,6 @@ std::unordered_map<u32, std::vector<u32>> g_modelTechs;  // by VO VA
 std::unordered_map<u32, std::vector<u32>> g_modelAssets; // VO -> LMs
 std::unordered_set<u64> g_emitted;   // (tech, declHash) emission guard
 std::unordered_set<u64> g_predicted; // pair-level verification set
-std::unordered_set<u32> g_knownBaseTechs;
 thread_local u32 t_currentAssetVa = 0;
 
 u64 PairKey(u64 vsHash, u64 psHash) {
@@ -131,9 +131,7 @@ GuestShader *ShaderFromHandle(u32 handleVa) {
 std::string BaseName(const char *path) {
   if (!path)
     return {};
-  std::string s(path);
-  const auto pos = s.find_last_of('\\');
-  return pos == std::string::npos ? s : s.substr(pos + 1);
+  return rex::string::utf8_find_name_from_guest_path(path);
 }
 
 // Caller holds g_mutex. Returns false while the guest table is still empty
@@ -355,7 +353,7 @@ void OnModelTechniqueKnown(u32 visualVa, bool loadRequest) {
     return;
   }
   const u32 toonMarker =
-      bd::mem::try_field<u32>(visualVa, offsetof(bd::engine::VisualObject_t, classMarker));
+      bd::mem::try_field<u32>(visualVa, offsetof(bd::engine::VisualObject_t, renderPass));
 
   std::vector<u32> reachable = ReachableTechniques(tech);
   if (toonMarker == kToonMarkerValue) {
@@ -367,10 +365,6 @@ void OnModelTechniqueKnown(u32 visualVa, bool loadRequest) {
   size_t candidates = 0, fresh = 0;
   {
     std::lock_guard<std::mutex> lock(g_mutex);
-    g_knownBaseTechs.insert(tech);
-    if (toonMarker == kToonMarkerValue)
-      g_knownBaseTechs.insert(1);
-
     std::vector<u32> &techs = g_modelTechs[visualVa];
     if (loadRequest) {
       // Fresh load (or reused VA): drop stale techniques and asset links, and

@@ -13,7 +13,6 @@
 
 #include <algorithm>
 #include <array>
-#include <cctype>
 #include <iterator>
 
 #include "core/xcontent.h"
@@ -46,20 +45,11 @@ bool IsKnownLang(std::string_view code) {
 
 std::vector<std::string> SplitLangCodes(std::string_view rest) {
   std::vector<std::string> out;
-  size_t p = 0;
-  while (p < rest.size()) {
-    while (p < rest.size() && std::isspace(static_cast<unsigned char>(rest[p])))
-      ++p;
-    size_t q = p;
-    while (q < rest.size() &&
-           !std::isspace(static_cast<unsigned char>(rest[q])))
-      ++q;
-    if (q > p) {
-      std::string token = rex::string::utf8_lower_ascii(rest.substr(p, q - p));
-      if (IsKnownLang(token))
-        out.push_back(std::move(token));
-    }
-    p = q;
+  for (const std::string_view part :
+       rex::string::utf8_split(rest, " \t\r\n\v\f", true)) {
+    std::string token = rex::string::utf8_lower_ascii(part);
+    if (IsKnownLang(token))
+      out.push_back(std::move(token));
   }
   return out;
 }
@@ -74,8 +64,7 @@ std::string JoinUpper(const std::vector<std::string> &codes) {
   for (const auto &code : codes) {
     if (!out.empty())
       out += ' ';
-    for (char ch : code)
-      out += static_cast<char>(std::toupper(static_cast<unsigned char>(ch)));
+    out += rex::string::utf8_upper_ascii(code);
   }
   return out;
 }

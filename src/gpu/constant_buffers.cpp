@@ -15,6 +15,7 @@
 #include <vector>
 
 #include <plume_render_interface_builders.h>
+#include <rex/math.h>
 #include <rex/platform/perf.h>
 #include <rex/kernel/title_runtime.h>
 #include <rex/memory/endian.h>
@@ -143,7 +144,7 @@ ConstantAllocation Allocate(UploadState &s, u32 size, u32 alignment) {
     return {};
   }
   FrameUpload &up = s.frames[s.cursor];
-  u32 off = (up.chunkOffset + alignment - 1) & ~(alignment - 1);
+  u32 off = rex::RoundUpPow2(up.chunkOffset, alignment);
   if (off + size > kUploadChunkSize) {
     ++up.chunkIndex;
     off = 0;

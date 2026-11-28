@@ -22,6 +22,7 @@
 #include "engine/glyph_set.h"
 #include "engine/menus/config_layout.h"
 #include "engine/menus/config_menu_data.h"
+#include "engine/menus/title_task.h"
 #include "engine/task.h"
 #include "platform/platform.h"
 
@@ -298,7 +299,7 @@ void ConfigMenu::Create(Task parent, Surface surface, PPCFunc *parentUpdate) {
   // in-game the parent is the camp task, whose notify slot is not ours to
   // take.
   if (surface == Surface::Title) {
-    parent.SetNotifyChild(task_);
+    TitleTask(parent.Address()).SetChild(task_);
     task_.SetNotifyParent(parent);
   }
 
@@ -334,10 +335,6 @@ void ConfigMenu::Destroy() {
       REXBD_WARN("config save failed: {}", saved.error().message);
     settings_dirty_ = false;
   }
-
-  // Clear the parent's notification pointer before Kill so it doesn't dangle.
-  if (task_)
-    task_.NotifyParent().ClearNotifyChild();
 
   task_.Kill();
   // A live popup is a child of task_ and dies with it, so drop the handle

@@ -14,9 +14,6 @@
 
 struct ImGuiIO;
 
-namespace rex::ui {
-} // namespace rex::ui
-
 namespace bd::ui {
 
 class PerfOverlay final : public rex::ui::DialogBase {

@@ -20,6 +20,11 @@ namespace bd::engine {
 
 inline constexpr int kFormationCells = 10;
 
+enum class CampRankPhase : u32 {
+  Browse = 1,
+  Carry = 2,
+};
+
 class CampRankMainTask : public Task {
 public:
   struct CellPos {
@@ -29,7 +34,7 @@ public:
   CampRankMainTask() = default;
   explicit CampRankMainTask(u32 address) : Task(address) {}
 
-  u32 Phase() const;
+  CampRankPhase Phase() const;
 
   CellPos CellAt(size_t i) const;
 

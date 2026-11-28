@@ -20,10 +20,9 @@ std::atomic<rex::kernel::GuestMemory *> s_memory{nullptr};
 
 } // namespace
 
-void Bind(rex::kernel::TitleRuntime *title) {
-  s_memory.store(title ? &title->GetGuestMemory() : nullptr,
-                 std::memory_order_release);
-}
+void Init() { s_memory.store(REX_GUEST_MEMORY(), std::memory_order_release); }
+
+void Shutdown() { s_memory.store(nullptr, std::memory_order_release); }
 
 rex::kernel::GuestMemory *memory() { return s_memory.load(std::memory_order_acquire); }
 

@@ -167,11 +167,6 @@ void FlushDirtyConstantMasks(VideoState &s, u32 device_guest) {
 }
 } // namespace
 
-bool Video::FlushRenderState(u32 device_guest) {
-  std::lock_guard lock(state().mutex);
-  return FlushRenderStateLocked(device_guest);
-}
-
 bool Video::FlushRenderStateLocked(u32 device_guest) {
   auto &s = state();
   // A confirmed device-removed event is terminal: stop recording so the render

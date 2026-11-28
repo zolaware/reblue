@@ -13,13 +13,9 @@
 
 namespace bd::platform {
 
-inline constexpr u8 kModShift = static_cast<u8>(rex::KeyModifiers::kShift);
-inline constexpr u8 kModCtrl = static_cast<u8>(rex::KeyModifiers::kCtrl);
-inline constexpr u8 kModAlt = static_cast<u8>(rex::KeyModifiers::kAlt);
-
-// The app's input system. Set in OnInit before any reader runs.
+// The app's input system. Systems::Init sets it in OnInit before any reader
+// runs.
 rex::hid::IInputSystem &HID();
-void SetInput(rex::hid::IInputSystem *input);
 
 // The game draws its own pointer, and mouse look holds it. Look wins.
 void SetGameCursorActive(bool active);

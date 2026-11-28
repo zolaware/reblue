@@ -11,6 +11,7 @@
 
 #include <toml++/toml.h>
 
+#include "core/toml_file.h"
 #include "platform/http.h"
 
 namespace bd::platform {
@@ -45,12 +46,12 @@ bool ReadArtifact(const toml::table &t, Artifact &out, std::string &error) {
 
 bool ParseRoot(std::string_view text, i64 expected, toml::table &root,
                std::string &error) {
-  try {
-    root = toml::parse(text);
-  } catch (const toml::parse_error &e) {
-    error = std::string("not valid TOML: ") + e.what();
+  auto parsed = ParseTOML(text, "manifest");
+  if (!parsed) {
+    error = "not valid TOML: " + parsed.error().GetDescription();
     return false;
   }
+  root = std::move(*parsed);
   const i64 schema = root["schema"].value_or(i64{0});
   if (schema != expected) {
     error = "schema " + std::to_string(schema) + ", expected " +
@@ -208,12 +209,8 @@ std::optional<ContentManifest> ContentManifest::Parse(std::string_view text,
       error = "a [[content]] entry has no id";
       return std::nullopt;
     }
-    Artifact a;
-    if (!ReadArtifact(*entry, a, error))
+    if (!ReadArtifact(*entry, c.artifact, error))
       return std::nullopt;
-    c.url = std::move(a.url);
-    c.sha256 = std::move(a.sha256);
-    c.size = a.size;
     m.packs.push_back(std::move(c));
   }
   return m;
@@ -227,7 +224,7 @@ std::optional<ContentManifest> ContentManifest::Fetch(const std::string &url,
   auto m = Parse(body, error);
   if (m) {
     for (auto &pack : m->packs)
-      pack.url = ResolveUrl(url, pack.url);
+      pack.artifact.url = ResolveUrl(url, pack.artifact.url);
   }
   return m;
 }

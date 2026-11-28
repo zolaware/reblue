@@ -44,4 +44,21 @@ static_assert(offsetof(AnimeVar_t, type) == 0x04);
 static_assert(offsetof(AnimeVar_t, value) == 0x24);
 static_assert(offsetof(AnimeVar_t, element) == 0x28);
 
+// AnimeVarBag_GetElementXYWHP's destination, five floats behind a vftable.
+struct AnimeVarPos_t {
+  /* 0x00 */ be_u32 vtable;
+  /* 0x04 */ be_f32 x;
+  /* 0x08 */ be_f32 y;
+  /* 0x0C */ be_f32 w;
+  /* 0x10 */ be_f32 h;
+  /* 0x14 */ be_f32 pri;
+};
+static_assert(offsetof(AnimeVarPos_t, vtable) == 0x00);
+static_assert(offsetof(AnimeVarPos_t, x) == 0x04);
+static_assert(offsetof(AnimeVarPos_t, y) == 0x08);
+static_assert(offsetof(AnimeVarPos_t, w) == 0x0C);
+static_assert(offsetof(AnimeVarPos_t, h) == 0x10);
+static_assert(offsetof(AnimeVarPos_t, pri) == 0x14);
+static_assert(sizeof(AnimeVarPos_t) == 0x18);
+
 } // namespace bd::engine

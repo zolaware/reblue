@@ -116,12 +116,7 @@ void DestroyResourceNow(u32 guest_va, ResourceType type) {
     HostResourceHeap::Free(buf);
     break;
   }
-  case ResourceType::VertexDeclaration:
-    HostResourceHeap::Free(static_cast<GuestVertexDeclaration *>(host));
-    break;
-  case ResourceType::VertexShader:
-  case ResourceType::PixelShader:
-    HostResourceHeap::Free(static_cast<GuestShader *>(host));
+  default:
     break;
   }
 }

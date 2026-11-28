@@ -116,8 +116,7 @@ bool ImGuiOverlayDrawer::UploadRGBA8Texture(
   // D3D12 placed footprint row pitch must be 256-aligned, so pad short rows up.
   constexpr u32 kRowPitchAlign = 256; // D3D12_TEXTURE_DATA_PITCH_ALIGNMENT
   const u32 bytes_per_row = w * 4;
-  const u32 row_pitch =
-      (bytes_per_row + (kRowPitchAlign - 1)) & ~(kRowPitchAlign - 1);
+  const u32 row_pitch = rex::RoundUpPow2(bytes_per_row, kRowPitchAlign);
   ConstantAllocation up;
   if (row_pitch == bytes_per_row) {
     up = UploadHostBytes(rgba, row_pitch * h, 0x200);

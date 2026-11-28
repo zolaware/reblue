@@ -101,8 +101,7 @@ void D3DDevice_SetRenderTarget_hook(
   if (s.render_target != surface)
     s.draw_framebuffer_bound = false;
 
-  bd::gpu::Video::SetDirtyValue<bd::gpu::GuestTexture *>(
-      s.dirtyStates.renderTargetAndDepthStencil, s.render_target, surface);
+  s.render_target = surface;
   bd::gpu::Video::SetDirtyValue<plume::RenderFormat>(
       s.dirtyStates.pipelineState, s.pipelineState.renderTargetFormat,
       surface != nullptr ? surface->format : plume::RenderFormat::UNKNOWN);
@@ -127,7 +126,6 @@ void D3DDevice_SetDepthStencilSurface_hook(
   if (pDevice) {
     pDevice->depthStencilShadow = pZStencilSurface.GetGuestAddress();
   }
-  // FromGuest verifies registration, not ResourceType: reject non-depth so a
   if (surface) {
     const bool is_depth =
         surface->type == bd::gpu::ResourceType::DepthStencil ||
@@ -140,13 +138,10 @@ void D3DDevice_SetDepthStencilSurface_hook(
   bd::gpu::Video::PromoteForGPUWrite(surface);
   auto &s = bd::gpu::state();
 
-  // Depth surface change drops the cached framebuffer (same #613 reason as
-  // SetRenderTarget above).
   if (s.depth_stencil != surface)
     s.draw_framebuffer_bound = false;
 
-  bd::gpu::Video::SetDirtyValue<bd::gpu::GuestTexture *>(
-      s.dirtyStates.renderTargetAndDepthStencil, s.depth_stencil, surface);
+  s.depth_stencil = surface;
   bd::gpu::Video::SetDirtyValue<plume::RenderFormat>(
       s.dirtyStates.pipelineState, s.pipelineState.depthStencilFormat,
       surface != nullptr ? surface->format : plume::RenderFormat::UNKNOWN);

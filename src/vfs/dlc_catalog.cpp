@@ -6,6 +6,7 @@
  */
 #include "vfs/dlc_catalog.h"
 #include "core/logging.h"
+#include "core/toml_file.h"
 
 #include <algorithm>
 #include <cstring>
@@ -44,27 +45,21 @@ i32 ParsePackageId(const std::filesystem::path &info_path) {
 // nullopt when the file is absent or fails to parse.
 std::optional<std::map<std::string, bool>>
 ParseDLCStateTOML(const std::filesystem::path &path) {
-  std::error_code ec;
-  if (!std::filesystem::exists(path, ec))
+  auto tbl = LoadTOML(path);
+  if (!tbl)
     return std::nullopt;
 
   std::map<std::string, bool> state;
-  try {
-    auto tbl = toml::parse_file(path.string());
-    if (auto arr = tbl["dlc"].as_array()) {
-      for (auto &elem : *arr) {
-        auto *t = elem.as_table();
-        if (!t)
-          continue;
-        auto name = (*t)["file_name"].value<std::string>();
-        if (!name || name->empty())
-          continue;
-        state[*name] = (*t)["enabled"].value<bool>().value_or(true);
-      }
+  if (auto arr = (*tbl)["dlc"].as_array()) {
+    for (auto &elem : *arr) {
+      auto *t = elem.as_table();
+      if (!t)
+        continue;
+      auto name = (*t)["file_name"].value<std::string>();
+      if (!name || name->empty())
+        continue;
+      state[*name] = (*t)["enabled"].value<bool>().value_or(true);
     }
-  } catch (const toml::parse_error &e) {
-    REXBD_ERROR("dlc failed to parse {}: {}", path.string(), e.what());
-    return std::nullopt;
   }
   return state;
 }
@@ -201,35 +196,30 @@ void DLCCatalog::LoadMetadataLocked() {
   std::vector<DLCPackage> metadata;
 
   auto toml_path = root_ / "dlc.toml";
-  if (std::filesystem::exists(toml_path)) {
-    try {
-      auto tbl = toml::parse_file(toml_path.string());
-      if (auto arr = tbl["dlc"].as_array()) {
-        for (auto &elem : *arr) {
-          auto *t = elem.as_table();
-          if (!t)
-            continue;
+  if (auto tbl = LoadTOML(toml_path)) {
+    if (auto arr = (*tbl)["dlc"].as_array()) {
+      for (auto &elem : *arr) {
+        auto *t = elem.as_table();
+        if (!t)
+          continue;
 
-          DLCPackage info;
-          if (auto v = (*t)["file_name"].value<std::string>())
-            info.name = *v;
-          if (auto v = (*t)["display_name"].value<std::string>())
-            info.display_name = *v;
-          if (auto v = (*t)["description"].value<std::string>())
-            info.description = *v;
-          if (auto v = (*t)["publisher"].value<std::string>())
-            info.publisher = *v;
+        DLCPackage info;
+        if (auto v = (*t)["file_name"].value<std::string>())
+          info.name = *v;
+        if (auto v = (*t)["display_name"].value<std::string>())
+          info.display_name = *v;
+        if (auto v = (*t)["description"].value<std::string>())
+          info.description = *v;
+        if (auto v = (*t)["publisher"].value<std::string>())
+          info.publisher = *v;
 
-          if (info.name.empty())
-            continue;
-          if (info.display_name.empty())
-            info.display_name = info.name;
+        if (info.name.empty())
+          continue;
+        if (info.display_name.empty())
+          info.display_name = info.name;
 
-          metadata.push_back(std::move(info));
-        }
+        metadata.push_back(std::move(info));
       }
-    } catch (const toml::parse_error &e) {
-      REXBD_ERROR("dlc failed to parse dlc.toml: {}", e.what());
     }
   }
 

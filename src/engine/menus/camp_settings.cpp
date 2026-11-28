@@ -22,16 +22,6 @@ namespace bd::engine {
 
 namespace {
 
-// The Config task's state, as bdCampConfigSetState sets it.
-constexpr u32 kStatePage1 = 2;
-constexpr u32 kStatePage2 = 3;
-constexpr u32 kStateExit = 6;
-
-// A state the stock dispatcher has no case for. Parked here it still ticks its
-// children, and that tick drives reblue's menu task, while its own page
-// handlers never run and cannot fight the menu for input.
-constexpr u32 kStateInert = 8;
-
 // Slot one is d2anime\L_hdr.csv, the band carrying the location, gold and play
 // time.
 constexpr size_t kCampHeaderSlot = 1;
@@ -145,7 +135,8 @@ void CampSettings::Park(const CampConfigMainTask &config) {
   if (D2AnimeTask header = CampHeader())
     header.SetVisibleAndPlay(true);
 
-  CampConfigSetState(config.Address(), kStateInert);
+  CampConfigSetState(config.Address(),
+                     static_cast<u32>(CampConfigState::Inert));
 }
 
 void CampSettings::Dismiss() {
@@ -171,24 +162,24 @@ bool CampSettings::Update(PPCContext &ctx, u32 taskAddr) {
   if (!config)
     return false;
 
-  const u32 state = config.State();
+  const CampConfigState state = config.State();
 
   if (!open_) {
     // The stock screen has reached one of the two row pages, which is where
     // reblue takes over. The first frame is left to the stock update so the
     // new child task is ticked once before it is driven.
-    if (state == kStatePage1 || state == kStatePage2)
+    if (state == CampConfigState::Page1 || state == CampConfigState::Page2)
       Open(config);
     return false;
   }
 
   // Anything that puts the task back on a row page hands control back here.
-  if (state == kStatePage1 || state == kStatePage2) {
+  if (state == CampConfigState::Page1 || state == CampConfigState::Page2) {
     Park(config);
     return false;
   }
 
-  if (state != kStateInert) {
+  if (state != CampConfigState::Inert) {
     // The stock screen took the task somewhere reblue does not own, so the
     // menu goes away with it.
     Close();
@@ -206,8 +197,9 @@ bool CampSettings::Update(PPCContext &ctx, u32 taskAddr) {
     // is on one of its stock page states. Parked in the inert state the
     // request drops straight to the teardown and the screen just vanishes, so
     // the page state goes back first.
-    config.SetState(kStatePage1);
-    CampConfigSetState(config.Address(), kStateExit);
+    config.SetState(CampConfigState::Page1);
+    CampConfigSetState(config.Address(),
+                       static_cast<u32>(CampConfigState::Exit));
   }
   return true;
 }

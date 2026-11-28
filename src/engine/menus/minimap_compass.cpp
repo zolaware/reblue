@@ -112,7 +112,8 @@ void MiniMapMarkers::Draw(const MiniMapTask &miniMap) {
   const float compassY = kCompassY + gpu::Output::DesignOverscanY();
 
   PrimSelectTexture(kChromeMarker, miniMap.ChromeTexAddress());
-  const u32 shapeTex = mem::load<u32>(PrimState() + kPrim_Texture);
+  const auto *prim = mem::at<VisualPrim_t>(PrimState());
+  const u32 shapeTex = prim ? u32(prim->texture) : 0;
   QuadWriter quads{shapeTex, kCompassMarkerZ, kCompassMarkerZFloor};
 
   bool onArrow = false;

@@ -11,6 +11,7 @@
 #include "core/cvar_table.h"
 #include "core/logging.h"
 #include "core/memory_helpers.h"
+#include "core/parse.h"
 #include "core/settings.h"
 #include "engine/engine.h"
 #include "engine/settings.h"
@@ -18,7 +19,6 @@
 #include "platform/platform.h"
 
 #include <atomic>
-#include <charconv>
 #include <cstddef>
 #include <string>
 #include <string_view>
@@ -136,15 +136,12 @@ void RequestPadLog(u16 key, std::string_view args = {}) {
              : args.substr(first, args.find_last_not_of(" \t") - first + 1);
   u32 slotField = 0;
   if (!args.empty()) {
-    u32 slot = 0;
-    const auto [end, ec] =
-        std::from_chars(args.data(), args.data() + args.size(), slot);
-    if (ec != std::errc() || end != args.data() + args.size() ||
-        slot > kPadLogMaxSlot) {
+    const auto slot = ParseNumber<u32>(args);
+    if (!slot || *slot > kPadLogMaxSlot) {
       REXBD_WARN("pad log slot must be 0 to {}", kPadLogMaxSlot);
       return;
     }
-    slotField = slot + 1;
+    slotField = *slot + 1;
   }
   g_padLogRequest.store(slotField << 16 | key);
 }
@@ -267,7 +264,8 @@ REX_MIDASM_HOOK(bdKeyboardPollHook, ()) {
   bd::platform::SetMindowsVisible(devmode && game.IsReady() &&
                                    !game.MindowsHidden());
   if (devmode)
-    bd::platform::PollKeyboardToGuest();
+    bd::platform::PollKeyboardToGuest(
+        bd::engine::TickDue() || bd::engine::CutscenePause::Get().Frozen());
 }
 REX_MIDASM_AT(bdKeyboardPollHook, 0x82126B04, before);
 

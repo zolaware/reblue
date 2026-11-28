@@ -41,35 +41,6 @@ constexpr f32 kBodyRise = 60.0f;
 constexpr f32 kPickRadius = 140.0f;
 constexpr f32 kFrontOfCamera = 1.0f;
 
-struct Vec3_t {
-  be_f32 x;
-  be_f32 y;
-  be_f32 z;
-};
-static_assert(sizeof(Vec3_t) == 0x0C);
-
-struct BattleActor_t {
-  /* 0x000 */ u8 _pad000[0x128];
-  /* 0x128 */ rex::kernel::GuestVector<rex::kernel::be_ptr<BattleActor_t>> parts;
-  /* 0x134 */ u8 _pad134[0x1B8 - 0x134];
-  /* 0x1B8 */ Vec3_t worldPos;
-};
-static_assert(offsetof(BattleActor_t, parts) == 0x128);
-static_assert(offsetof(BattleActor_t, worldPos) == 0x1B8);
-
-// The engine's selectable test is handed a patched copy of the live block, so
-// this is a byte copy and four field writes rather than a read.
-struct BattleSelection_t {
-  /* 0x00 */ be_u32 actor;
-  /* 0x04 */ be_u32 side;
-  /* 0x08 */ be_u32 commandSlot;
-  /* 0x0C */ be_u32 group;
-  /* 0x10 */ be_u32 member;
-  /* 0x14 */ be_i32 part;
-  /* 0x18 */ be_u32 flags;
-};
-static_assert(sizeof(BattleSelection_t) == 0x1C);
-
 // The stack frame the hover test builds for the engine calls it makes.
 struct BattleTargetScratch_t {
   /* 0x00 */ u8 _pad000[0x20];
@@ -138,7 +109,7 @@ void UpdateBattleTargetHover(u32 taskVA) {
   if (!CursorInMenuSpace(pointerX, pointerY))
     return;
 
-  const u32 slot = selection->commandSlot;
+  const u32 slot = static_cast<u32>(selection->commandSlot);
   if (slot >= task.CommandCount())
     return;
   const BattleCommand command = task.CommandAt(slot);
@@ -169,8 +140,8 @@ void UpdateBattleTargetHover(u32 taskVA) {
   const auto accepts = [&](u32 actor, u32 g, u32 m, i32 part) {
     *scratchSel = *selection;
     scratchSel->actor = actor;
-    scratchSel->group = g;
-    scratchSel->member = m;
+    scratchSel->group = static_cast<i32>(g);
+    scratchSel->member = static_cast<i32>(m);
     scratchSel->part = part;
     return TargetIsSelectable(currentActor, actor, scratchSelection) != 0 &&
            i32(scratchSel->part) == part;
@@ -190,7 +161,7 @@ void UpdateBattleTargetHover(u32 taskVA) {
       if (!member)
         continue;
       const u32 actorVA = member.ActorAddress();
-      const auto *actor = mem::try_at<const BattleActor_t>(actorVA);
+      const auto *actor = mem::try_at<const BattleCharaTask_t>(actorVA);
       if (!actor)
         continue;
 

@@ -29,12 +29,16 @@ namespace bd::engine {
 namespace {
 
 struct AnimeItemData_t {
-  /* 0x00 */ be_u32 index;
-  /* 0x04 */ be_u32 enabled; // non-zero = EnableColor, 0 = DisableColor
-  /* 0x08 */ be_u32 unk08;
+  /* 0x00 */ be_i32 index;
+  /* 0x04 */ be_i32 enabled; // non-zero = EnableColor, 0 = DisableColor
+  /* 0x08 */ u8 _pad08[0x04];
   /* 0x0C */ be_u32 customColor; // pointer to a custom color, 0 = defaults
+  /* 0x10 */ u8 _pad10[0x10];
 };
-static_assert(sizeof(AnimeItemData_t) == 0x10);
+static_assert(offsetof(AnimeItemData_t, index) == 0x00);
+static_assert(offsetof(AnimeItemData_t, enabled) == 0x04);
+static_assert(offsetof(AnimeItemData_t, customColor) == 0x0C);
+static_assert(sizeof(AnimeItemData_t) == 0x20);
 
 struct AnimeMenu_t {
   /* 0x000 */ be_u32 vtable;
@@ -401,7 +405,7 @@ int AnimeMenu::ItemDataIndex(int slot) const {
     return slot;
   const auto *item =
       mem::at<const AnimeItemData_t>(mem::vec_at(self->itemData, size_t(slot)));
-  return item ? static_cast<int>(static_cast<u32>(item->index)) : slot;
+  return item ? static_cast<int>(item->index) : slot;
 }
 
 bool AnimeMenu::ItemDataEnabled(int slot) const {
@@ -410,7 +414,7 @@ bool AnimeMenu::ItemDataEnabled(int slot) const {
     return false;
   const auto *item =
       mem::at<const AnimeItemData_t>(mem::vec_at(self->itemData, size_t(slot)));
-  return item && static_cast<u32>(item->enabled) != 0;
+  return item && static_cast<i32>(item->enabled) != 0;
 }
 
 void AnimeMenu::ForEachSlot(const RowFn &fn) const {
@@ -433,7 +437,7 @@ void AnimeMenu::SetItemEnabled(int index, bool enabled) {
       mem::at<AnimeItemData_t>(mem::vec_at(self->itemData, size_t(index)));
   if (!item)
     return;
-  item->enabled = enabled ? 1u : 0u;
+  item->enabled = enabled ? 1 : 0;
 }
 
 void AnimeMenu::SetToggleRow(int slot, AnimeData varBag, bool enabled,

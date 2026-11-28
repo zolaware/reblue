@@ -9,28 +9,17 @@
 #include <cstddef>
 
 #include "core/memory_helpers.h"
+#include "engine/d2anime/anime_var.h"
 
 namespace bd::engine {
 
 namespace {
 
-// AnimeVarBag_GetElementXYWHP's destination struct, five floats behind a
-// vftable.
-struct AnimePosVar_t {
-  /* 0x00 */ be_u32 vtable;
-  /* 0x04 */ be_f32 x;
-  /* 0x08 */ be_f32 y;
-  /* 0x0C */ be_f32 w;
-  /* 0x10 */ be_f32 h;
-  /* 0x14 */ be_f32 pri;
-};
-static_assert(sizeof(AnimePosVar_t) == 0x18);
-
 struct CampRankMainTask_t {
   /* 0x0000 */ u8 _pad0000[0x6C];
   /* 0x006C */ be_u32 phase;
   /* 0x0070 */ u8 _pad0070[0xE0];
-  /* 0x0150 */ AnimePosVar_t cellPos[kFormationCells];
+  /* 0x0150 */ AnimeVarPos_t cellPos[kFormationCells];
   /* 0x0240 */ u8 _pad0240[0x28];
   /* 0x0268 */ be_u32 currentMember; // PlyTask under the browse cursor
   /* 0x026C */ be_u32 heldCol;
@@ -51,16 +40,16 @@ static_assert(offsetof(CampRankMainTask_t, resetFlag) == 0x284);
 
 } // namespace
 
-u32 CampRankMainTask::Phase() const {
+CampRankPhase CampRankMainTask::Phase() const {
   const auto *self = Self<CampRankMainTask_t>();
-  return self ? static_cast<u32>(self->phase) : 0;
+  return static_cast<CampRankPhase>(self ? static_cast<u32>(self->phase) : 0);
 }
 
 CampRankMainTask::CellPos CampRankMainTask::CellAt(size_t i) const {
   const auto *self = Self<CampRankMainTask_t>();
   if (!self || i >= static_cast<size_t>(kFormationCells))
     return CellPos{};
-  const AnimePosVar_t &cell = self->cellPos[i];
+  const AnimeVarPos_t &cell = self->cellPos[i];
   return CellPos{static_cast<f32>(cell.x), static_cast<f32>(cell.y),
                  static_cast<f32>(cell.w), static_cast<f32>(cell.h),
                  static_cast<f32>(cell.pri)};

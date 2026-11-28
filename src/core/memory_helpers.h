@@ -19,7 +19,6 @@
 
 namespace rex::kernel {
 class GuestMemory;
-class TitleRuntime;
 } // namespace rex::kernel
 
 namespace bd {
@@ -29,7 +28,8 @@ template <typename T> using be = rex::BE<T>;
 
 namespace mem {
 
-void Bind(rex::kernel::TitleRuntime *title);
+void Init();
+void Shutdown();
 rex::kernel::GuestMemory *memory();
 std::optional<rex::kernel::MemoryView> view();
 

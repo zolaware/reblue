@@ -50,6 +50,6 @@ void FrameMeterGpuUnavailable();
 void FrameMeterPresent();
 
 FrameMeterSnapshot FrameMeterRead();
-const char *FrameBoundName(FrameBound bound);
+const char *ToString(FrameBound bound);
 
 } // namespace bd

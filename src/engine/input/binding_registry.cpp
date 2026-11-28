@@ -88,11 +88,6 @@ int DefaultPadButton(std::span<const Source> sources) {
 
 constexpr std::string_view kRetiredMouseLook = "MouseXY";
 
-bool CanConflict(Action a, Action b) {
-  return (Describe(a).owners & Describe(b).owners) != 0 &&
-         !SharesByDesign(a, b);
-}
-
 std::string CvarName(Action action) {
   return std::string("bind.") + Describe(action).name;
 }
@@ -197,7 +192,9 @@ void Bindings::Register() {
                        .defaults = desc.defaults,
                        .description = descriptions_[i],
                        .group = static_cast<u32>(desc.context),
-                       .axes = ToPadAxes(desc.axis)};
+                       .axes = ToPadAxes(desc.axis),
+                       .conflict_mask = desc.owners,
+                       .shares_with = SharedWith(action)};
   }
   set_ = input_->CreateBindingSet(
       std::span<const rex::hid::BindingConfig>(descs_.data(), count), "bind");
@@ -388,13 +385,13 @@ bool Bindings::ResetContext(ActionContext context) {
 std::vector<Action> Bindings::Conflicts(Action action,
                                         const Source &source) const {
   std::vector<Action> out;
-  for (int i = 0; i < kActionCount; ++i) {
-    const auto other = static_cast<Action>(i);
-    if (other == action || !CanConflict(action, other))
-      continue;
-    for (const Source &held : Sources(other)) {
-      if (rex::IsSameInput(held, source)) {
-        out.push_back(other);
+  const int own = Slot(action);
+  if (own < 0)
+    return out;
+  for (const size_t found : set_->FindConflicts(size_t(own), source)) {
+    for (int i = 0; i < kActionCount; ++i) {
+      if (slot_[i] == int(found)) {
+        out.push_back(static_cast<Action>(i));
         break;
       }
     }

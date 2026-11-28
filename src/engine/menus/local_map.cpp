@@ -47,11 +47,6 @@ namespace bd::engine {
 
 namespace {
 
-// The two states that read the pad. Every other one is a transition.
-constexpr u32 kStateReduced = 1;
-constexpr u32 kStateClosing = 2;
-constexpr u32 kStateEnlarged = 4;
-
 constexpr int kLayoutCount = 2;
 
 // d2anime\wrmap\L_wrmap.csv 'MapPos': the parchment window the world map image
@@ -498,12 +493,13 @@ bool AreaMap::Update(const MechattMapMainTask &screen) {
     LoadPrompts(screen);
   }
 
-  const u32 state = screen.State();
-  const bool live = state == kStateReduced || state == kStateEnlarged;
+  const MechattMapState state = screen.State();
+  const bool live =
+      state == MechattMapState::Reduce || state == MechattMapState::Enlarge;
   if (!live) {
     // The screen has left the two states that read the pad, so whatever veil
     // the area view put on it has to come off with it.
-    if (active_ && state != kStateClosing)
+    if (active_ && state != MechattMapState::Closing)
       Leave();
     SyncPrompts(false);
     return false;
@@ -566,7 +562,8 @@ void AreaMap::Draw(const MechattMapMainTask &screen) {
     return;
 
   PrimSelectTexture(0, db.TexHolderAddress());
-  const u32 floorTex = mem::load<u32>(PrimState() + kPrim_Texture);
+  const auto *prim = mem::at<VisualPrim_t>(PrimState());
+  const u32 floorTex = prim ? u32(prim->texture) : 0;
   const gpu::TextureContent content = FloorContent(db, floorTex);
 
   const f32 rot = db.TexRot() * kDegToRad;
@@ -664,7 +661,8 @@ void AreaMap::Draw(const MechattMapMainTask &screen) {
 
   if (bd::cvars::Get().map_gimmick_markers.Get()) {
     PrimSelectTexture(kChromeMarker, miniMap.ChromeTexAddress());
-    const u32 shapeTex = mem::load<u32>(PrimState() + kPrim_Texture);
+    const auto *prim = mem::at<VisualPrim_t>(PrimState());
+    const u32 shapeTex = prim ? u32(prim->texture) : 0;
 
     // The legend swatch is a key rather than a marker, so it holds the
     // pulse's resting frame while the map's own markers flash.

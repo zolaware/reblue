@@ -18,14 +18,13 @@
 #include <utility>
 #include <vector>
 
-#include <toml++/toml.hpp>
-
 #include <rex/platform/file.h>
 #include <rex/settings_registry.h>
 #include <rex/types.h>
 
 #include "core/cvar_table.h"
 #include "core/logging.h"
+#include "core/toml_file.h"
 #include "gpu/gpu.h"
 #include "platform/platform.h"
 
@@ -106,18 +105,10 @@ std::string ScopedName(std::string_view key) {
 } // namespace
 
 void SettingsMigration::RewriteFile(const std::filesystem::path &file) {
-  std::error_code ec;
-  if (file.empty() || !std::filesystem::exists(file, ec))
+  auto loaded = LoadTOML(file);
+  if (!loaded)
     return;
-
-  toml::table parsed;
-  try {
-    parsed = toml::parse_file(file.string());
-  } catch (const toml::parse_error &error) {
-    REXBD_WARN("config {} not rewritten: {}", file.string(),
-            error.description());
-    return;
-  }
+  toml::table &parsed = *loaded;
 
   toml::table out;
   std::vector<std::string> dropped;
@@ -180,6 +171,7 @@ void SettingsMigration::RewriteFile(const std::filesystem::path &file) {
   if (!moved && dropped.empty())
     return;
 
+  std::error_code ec;
   std::filesystem::copy_file(
       file, std::filesystem::path(file).concat(".pre-scoped"),
       std::filesystem::copy_options::skip_existing, ec);

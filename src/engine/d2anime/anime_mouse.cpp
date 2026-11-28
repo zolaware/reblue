@@ -19,6 +19,7 @@
 #include "engine/d2anime/command_select_task.h"
 #include "engine/input/action_state.h"
 #include "engine/input/input_sources.h"
+#include "engine/script_window.h"
 #include "engine/sfx.h"
 #include "core/cvar_table.h"
 #include "engine/settings.h"
@@ -47,15 +48,6 @@ constexpr u32 kCursorSlide = 0;
 // Room either side of the ten-pixel track, in design canvas units. The bar is
 // too thin to ask a pointer to land on exactly.
 constexpr f32 kScrollbarGrabPad = 6.0f;
-
-enum class ScriptWindowState : u32 {
-  Hidden,
-  Opening,
-  Closing,
-  Shown,
-  Confirmed,
-  ShownNoWait,
-};
 
 // Reads both lists through one struct, so arbitration, edge scrolling and the
 // deferred apply stay written once.

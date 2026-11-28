@@ -15,10 +15,27 @@
 
 namespace bd::engine {
 
+struct CameraViewParams_t {
+  /* 0x000 */ u8 _pad000[0xA0];
+  /* 0x0A0 */ be_f32 view[16];
+  /* 0x0E0 */ be_f32 proj[16];
+  /* 0x120 */ be_f32 eye[3];
+  /* 0x12C */ be_f32 at[3];
+  /* 0x138 */ u8 _pad138[0x178 - 0x138];
+  /* 0x178 */ be_u32 renderList[7];
+  /* 0x194 */ u8 _pad194[0x198 - 0x194];
+};
+static_assert(offsetof(CameraViewParams_t, view) == 0xA0);
+static_assert(offsetof(CameraViewParams_t, proj) == 0xE0);
+static_assert(offsetof(CameraViewParams_t, eye) == 0x120);
+static_assert(offsetof(CameraViewParams_t, at) == 0x12C);
+static_assert(offsetof(CameraViewParams_t, renderList) == 0x178);
+static_assert(sizeof(CameraViewParams_t) == 0x198);
+
 // Only the fields the host reads or writes. The list is linked through next and
 // the main view is the first node whose id is zero.
 struct CameraView_t {
-  /* 0x000 */ be_u32 id;
+  /* 0x000 */ be_i32 id;
   /* 0x004 */ u8 _pad004[0x1C - 0x04];
   /* 0x01C */ be_u32 next;
   /* 0x020 */ u8 _pad020[0x38 - 0x20];
@@ -32,6 +49,7 @@ struct CameraView_t {
   /* 0x1D0 */ be_f32 renderSize[2];
   /* 0x1D8 */ u8 _pad1D8[0x348 - 0x1D8];
   /* 0x348 */ be_f32 rate;
+  /* 0x34C */ u8 _pad34C[0x20F0 - 0x34C];
 };
 static_assert(offsetof(CameraView_t, id) == 0x00);
 static_assert(offsetof(CameraView_t, next) == 0x1C);
@@ -40,5 +58,6 @@ static_assert(offsetof(CameraView_t, view) == 0xB8);
 static_assert(offsetof(CameraView_t, proj) == 0xF8);
 static_assert(offsetof(CameraView_t, renderSize) == 0x1D0);
 static_assert(offsetof(CameraView_t, rate) == 0x348);
+static_assert(sizeof(CameraView_t) == 0x20F0);
 
 } // namespace bd::engine

@@ -15,8 +15,8 @@
 #include <mutex>
 #include <unordered_map>
 
+#include <rex/hash.h>
 #include <rex/platform/perf.h>
-#include <xxhash.h>
 
 #include "gpu/device.h"
 #include "gpu/occlusion.h"
@@ -121,7 +121,8 @@ void SanitizePipelineState(PipelineState &state) {
 }
 
 u64 HashPipelineState(const PipelineState &state) {
-  return XXH3_64bits(&state, sizeof(state));
+  return rex::HashXXH3(
+      std::span<const u8>(reinterpret_cast<const u8 *>(&state), sizeof(state)));
 }
 
 } // namespace bd::gpu

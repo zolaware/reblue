@@ -13,8 +13,6 @@
 #include <chrono>
 #include <mutex>
 
-#include "core/settings.h"
-
 namespace bd {
 
 namespace {
@@ -196,7 +194,7 @@ FrameMeterSnapshot FrameMeterRead() {
   return g_snapshot;
 }
 
-const char *FrameBoundName(FrameBound bound) {
+const char *ToString(FrameBound bound) {
   switch (bound) {
   case FrameBound::CpuMain:
     return "CPU main";

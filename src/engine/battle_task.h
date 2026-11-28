@@ -11,6 +11,7 @@
 
 #include <cstddef>
 
+#include <rex/kernel/types/memory.h>
 #include <rex/types.h>
 
 #include "engine/ene_task.h"
@@ -22,6 +23,51 @@ namespace bd::engine {
 // The region an action covers. Mode 0 and kShapeEverything both mean the
 // player is not choosing one target out of many.
 inline constexpr u32 kShapeEverything = 8;
+
+// The engine's selectable test is handed a patched copy of the live block, so
+// this is a byte copy and four field writes rather than a read.
+struct BattleSelection_t {
+  /* 0x00 */ be_u32 actor;
+  /* 0x04 */ be_i32 side;
+  /* 0x08 */ be_i32 commandSlot;
+  /* 0x0C */ be_i32 group;
+  /* 0x10 */ be_i32 member;
+  /* 0x14 */ be_i32 part;
+  /* 0x18 */ be_u32 flags;
+};
+static_assert(offsetof(BattleSelection_t, actor) == 0x00);
+static_assert(offsetof(BattleSelection_t, side) == 0x04);
+static_assert(offsetof(BattleSelection_t, commandSlot) == 0x08);
+static_assert(offsetof(BattleSelection_t, group) == 0x0C);
+static_assert(offsetof(BattleSelection_t, member) == 0x10);
+static_assert(offsetof(BattleSelection_t, part) == 0x14);
+static_assert(offsetof(BattleSelection_t, flags) == 0x18);
+static_assert(sizeof(BattleSelection_t) == 0x1C);
+
+struct Vec3_t {
+  be_f32 x;
+  be_f32 y;
+  be_f32 z;
+};
+static_assert(sizeof(Vec3_t) == 0x0C);
+
+struct BattleCharaTask_t {
+  /* 0x000 */ u8 _pad000[0x128];
+  // IDA base +0x124. BattleCharaTask_Construct builds a child task per part.
+  /* 0x128 */ rex::kernel::GuestVector<rex::kernel::be_ptr<BattleCharaTask_t>> parts;
+  /* 0x134 */ u8 _pad134[0x13C - 0x134];
+  /* 0x13C */ be_u32 motionControl;
+  /* 0x140 */ u8 _pad140[0x15C - 0x140];
+  /* 0x15C */ be_u32 chara;
+  /* 0x160 */ u8 _pad160[0x1B8 - 0x160];
+  /* 0x1B8 */ Vec3_t worldPos;
+  /* 0x1C4 */ u8 _pad1C4[0x638 - 0x1C4];
+};
+static_assert(offsetof(BattleCharaTask_t, parts) == 0x128);
+static_assert(offsetof(BattleCharaTask_t, motionControl) == 0x13C);
+static_assert(offsetof(BattleCharaTask_t, chara) == 0x15C);
+static_assert(offsetof(BattleCharaTask_t, worldPos) == 0x1B8);
+static_assert(sizeof(BattleCharaTask_t) == 0x638);
 
 class BattleShape : public Object {
 public:

@@ -15,13 +15,20 @@
 
 namespace bd::engine {
 
+enum class TitleTaskState : u32 {
+  Menu = 2,
+  ChildRunning = 4,
+  DiscSettings = 6,
+  VoicePick = 7,
+};
+
 class TitleTask : public Task {
 public:
   TitleTask() = default;
   explicit TitleTask(u32 address) : Task(address) {}
 
-  u32 State() const;
-  void SetState(u32 state);
+  TitleTaskState State() const;
+  void SetState(TitleTaskState state);
 
   u32 Cursor() const;
   void SetCursor(u32 cursor);
@@ -38,6 +45,7 @@ public:
   void SetNextSeqId(u32 id);
 
   bool HasChild() const;
+  void SetChild(const Task &child);
 
   // Drops the child screen and puts the task's own name back, which is what
   // the dispatcher reads once the child is gone.

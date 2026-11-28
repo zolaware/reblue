@@ -13,11 +13,6 @@
 
 namespace bd {
 
-std::string SHA256(const void *data, size_t size) {
-  const auto *bytes = static_cast<const unsigned char *>(data);
-  return picosha2::hash256_hex_string(bytes, bytes + size);
-}
-
 std::string SHA256File(const std::filesystem::path &path) {
   std::ifstream file(path, std::ios::binary);
   if (!file)

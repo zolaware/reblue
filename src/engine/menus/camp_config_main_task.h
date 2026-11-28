@@ -17,6 +17,16 @@
 
 namespace bd::engine {
 
+enum class CampConfigState : u32 {
+  Page1 = 2,
+  Page2 = 3,
+  Exit = 6,
+  // A state the stock dispatcher has no case for. Parked here it still ticks
+  // its children, and that tick drives reblue's menu task, while its own page
+  // handlers never run and cannot fight the menu for input.
+  Inert = 8,
+};
+
 class CampConfigMainTask : public Task {
 public:
   // The CSVs bdCampConfigDataLoad loads, in the order it lists them.
@@ -25,8 +35,8 @@ public:
   CampConfigMainTask() = default;
   explicit CampConfigMainTask(u32 address) : Task(address) {}
 
-  u32 State() const;
-  void SetState(u32 state);
+  CampConfigState State() const;
+  void SetState(CampConfigState state);
 
   D2AnimeTask Page(size_t i) const;
 };

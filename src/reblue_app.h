@@ -51,6 +51,7 @@ protected:
   rex::Result<void> OnTitleLaunch(rex::kernel::TitleRuntime &title) override;
   void OnTitleExit(rex::kernel::TitleExitReason reason) override;
   void OnShutdown() override;
+  void OnStop() override;
   std::span<const rex::CLIAction> GetActions() const override;
   rex::Result<void> OnAction(const rex::CLIActionHit &hit) override;
   void OnUIEvent(const rex::ui::UIEvent &event) override;

@@ -54,7 +54,7 @@ void Widen(OutlineAxis &a, float pos, float uv) {
 }
 
 bool ReadOutline(u32 view, Outline &out) {
-  const auto *task = bd::mem::at<const bd::engine::FreeDfsTask_t>(view);
+  const auto *task = bd::mem::at<const bd::engine::BaseDfs_t>(view);
   if (!task)
     return false;
   const bd::engine::CloseUpOutline *o = &task->outline;

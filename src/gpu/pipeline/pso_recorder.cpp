@@ -12,7 +12,6 @@
  *            See LICENSE file in the project root for full license text.
  */
 #include "gpu/pipeline/pso_recorder.h"
-#include "core/memory_helpers.h"
 
 #include <mutex>
 #include <rex/types.h>
@@ -441,11 +440,8 @@ void ReplayBootCache() {
     return;
   g_replayActive = true;
   g_replayPending.clear();
-  size_t immediate = 0;
   for (const auto &entry : g_pipelineStateCache) {
-    if (TryResolveAndEnqueueLocked(entry))
-      ++immediate;
-    else
+    if (!TryResolveAndEnqueueLocked(entry))
       g_replayPending.push_back(entry);
   }
 }

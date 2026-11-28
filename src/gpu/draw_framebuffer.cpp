@@ -186,11 +186,6 @@ void SeedFreshColorTarget(VideoState &s, GuestTexture *rt, bool full_screen) {
 
 } // namespace
 
-bool Video::BindDrawFramebuffer() {
-  std::lock_guard lock(state().mutex);
-  return BindDrawFramebufferLocked();
-}
-
 bool Video::BindDrawFramebufferLocked(bool color_clear_follows) {
   auto &s = state();
   if (!s.ready || !s.command_list_open)

@@ -11,16 +11,10 @@ struct VS_OUT {
   float2 uv  : TEXCOORD0;
 };
 
-// Without an explicit vk::push_constant attribute dxc's default Vulkan
-// register mapping places a plain cbuffer at descriptor [set=space,
-// binding=register] (here set 2, binding 0) instead of the push-constant
-// range the runtime's pipeline layout actually declares in
-// TryInitDeviceResources -> VUID-VkGraphicsPipelineCreateInfo-layout-07988 /
-// VUID-vkCmdDrawIndexed-None-08600. vk::push_constant only attaches to a
-// ConstantBuffer<T> global (dxc: "'push_constant' attribute only applies to
-// global variables of struct type"), not a legacy cbuffer block, so the two
-// branches below differ. DXIL/D3D12 (#else) is the original
-// text, byte-for-byte, so its output is untouched.
+// The pipeline layout declares this block as a push-constant range, and dxc
+// would otherwise map a plain cbuffer to a descriptor. vk::push_constant only
+// attaches to a ConstantBuffer<T> struct, so the SPIR-V and DXIL branches
+// differ.
 #ifdef __spirv__
 struct OrthoData {
   float2 uScale;

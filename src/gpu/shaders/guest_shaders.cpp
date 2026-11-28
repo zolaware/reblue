@@ -18,7 +18,6 @@
 #include <plume_render_interface.h>
 #include <rex/hash.h>
 #include <zstd.h>
-#include <xxhash.h>
 
 #include "core/logging.h"
 #include "gpu/backend.h"
@@ -173,7 +172,8 @@ GuestShader *CreateShader(const be_u32 *function, ResourceType type) {
   // the entries it generated.
   const auto *container = reinterpret_cast<const ShaderContainer *>(function);
   const u32 hash_len = container->virtualSize + container->physicalSize;
-  const u64 hash = XXH3_64bits(function, hash_len);
+  const u64 hash = rex::HashXXH3(
+      std::span<const u8>(reinterpret_cast<const u8 *>(function), hash_len));
   ShaderCacheEntry *entry = FindShaderCacheEntry(hash);
   auto *shader = HostResourceHeap::Alloc<GuestShader>(type);
   if (entry) {

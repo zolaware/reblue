@@ -19,12 +19,25 @@
 
 namespace bd::engine {
 
+// The Encyclopedia screen's state. The stock entries map to 2, 3, 4, 7 and
+// 0xB. Achievements is past the last case of all three switches that read this
+// field, so the engine leaves the frame to us while still running its own
+// Exit(1) on the way in and Enter(1) on the way out.
+enum class CampDiaryState : u32 {
+  Top = 1,
+  Mgc = 0xB,
+  // Every stock screen change passes through this one in either direction, and
+  // the state stays here until the transition anime reports itself finished.
+  Transition = 0x13,
+  Achievements = 0x14,
+};
+
 class CampDiaryMainTask : public Task {
 public:
   CampDiaryMainTask() = default;
   explicit CampDiaryMainTask(u32 address) : Task(address) {}
 
-  u32 State() const;
+  CampDiaryState State() const;
 
   // The screen a running transition is playing. Reset past the last slot once
   // that transition ends, so a stale index addresses nothing.

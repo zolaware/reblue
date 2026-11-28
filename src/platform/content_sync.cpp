@@ -8,7 +8,6 @@
 #include "platform/content_sync.h"
 
 #include <filesystem>
-#include <fstream>
 #include <string_view>
 #include <thread>
 #include <vector>
@@ -36,16 +35,6 @@ bool IsUsableId(std::string_view id) {
       return false;
   }
   return true;
-}
-
-// The version stamp ContentCatalog reads back to decide what is installed.
-bool WritePackFile(const std::filesystem::path &dir,
-                   const ContentEntry &entry) {
-  std::ofstream out(dir / "content.toml", std::ios::binary);
-  out << "[content]\nid = \"" << entry.id << "\"\nversion = " << entry.version
-      << "\n";
-  out.close();
-  return static_cast<bool>(out);
 }
 
 } // namespace
@@ -147,7 +136,7 @@ void ContentSync::Check(const std::string &url) {
     }
     if (catalog.InstalledVersion(entry.id) >= entry.version)
       continue;
-    bytes += entry.size;
+    bytes += entry.artifact.size;
     wanted.push_back(entry);
   }
 
@@ -193,12 +182,12 @@ void ContentSync::Fetch() {
 
     const auto zip = catalog.DownloadPathFor(entry.id, entry.version);
     const auto staged = catalog.StagingDirFor(entry.id);
-    if (Package::Fetch(entry.url, entry.sha256, zip, staged, nullptr) !=
-        Package::Result::kOk)
+    if (Package::Fetch(entry.artifact.url, entry.artifact.sha256, zip, staged,
+                       nullptr) != Package::Result::kOk)
       continue;
 
     std::error_code ec;
-    if (!WritePackFile(staged, entry)) {
+    if (!catalog.Stamp(entry.id, entry.version)) {
       REXBD_ERROR("content could not stamp '{}' with its version", entry.id);
       std::filesystem::remove_all(staged, ec);
       continue;

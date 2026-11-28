@@ -27,9 +27,10 @@ static_assert(offsetof(MechattMapMainTask_t, layout) == 0x07C);
 
 } // namespace
 
-u32 MechattMapMainTask::State() const {
+MechattMapState MechattMapMainTask::State() const {
   const auto *self = Self<MechattMapMainTask_t>();
-  return self ? static_cast<u32>(self->state) : 0;
+  return static_cast<MechattMapState>(self ? static_cast<u32>(self->state)
+                                           : 0);
 }
 
 D2AnimeTask MechattMapMainTask::Fade() const {

@@ -16,6 +16,7 @@
 #include <vector>
 
 #include <rex/math.h>
+#include <rex/memory/endian.h>
 #include <rex/xenos/texture.h>
 #include <rex/logging/log_category.h>
 #include <rex/ppc/context.h>
@@ -35,8 +36,6 @@ namespace bd::gpu {
 
 namespace {
 
-namespace tu = rex::xenos;
-namespace tc = rex::xenos;
 namespace xe = rex::xenos;
 
 std::mutex g_mirror_mutex;
@@ -146,7 +145,7 @@ MirrorLayout MakeLayout(const xe::TextureFetch &fetch) {
 
   if (fetch.packed_mips) {
     u32 px = 0, py = 0, pz = 0;
-    tu::GetPackedMipOffset(L.width, L.height, 1u, L.format, 0u, px, py, pz);
+    xe::GetPackedMipOffset(L.width, L.height, 1u, L.format, 0u, px, py, pz);
     L.pack_off_x = static_cast<int>(px);
     L.pack_off_y = static_cast<int>(py);
   }
@@ -166,12 +165,12 @@ void UntileFace(const MirrorLayout &L, const u8 *face_src, u8 *out, int off_x,
   for (int by = 0; by < static_cast<int>(L.block_h); ++by) {
     for (int bx = 0; bx < static_cast<int>(L.block_w); ++bx) {
       const i32 so =
-          tu::GetTiledOffset2D(off_x + bx, off_y + by, L.aligned_w, L.bpb_log2);
+          xe::GetTiledOffset2D(off_x + bx, off_y + by, L.aligned_w, L.bpb_log2);
       if (so < 0 || u32(so) + L.bytes_per_block > tiled_size)
         continue;
       u8 *db =
           out + size_t(by) * L.staging_row_bytes + size_t(bx) * size_t(bpb);
-      tc::CopySwapBlock(L.endian, db, face_src + so, size_t(bpb));
+      xe::CopySwapBlock(L.endian, db, face_src + so, size_t(bpb));
     }
   }
 }
@@ -188,14 +187,14 @@ GuestTexture *BuildVolumeMirror(const MirrorLayout &L, const u8 *src,
   for (int z = 0; z < static_cast<int>(L.depth); ++z) {
     for (int by = 0; by < static_cast<int>(L.block_h); ++by) {
       for (int bx = 0; bx < static_cast<int>(L.block_w); ++bx) {
-        const i32 so = tu::GetTiledOffset3D(bx, by, z, L.aligned_w, L.aligned_h,
+        const i32 so = xe::GetTiledOffset3D(bx, by, z, L.aligned_w, L.aligned_h,
                                             L.bpb_log2);
         if (so < 0 || size_t(so) + L.bytes_per_block > src_size)
           continue;
         u8 *db = staging.data() + size_t(z) * slice_size +
                  size_t(by) * L.staging_row_bytes +
                  size_t(bx) * L.bytes_per_block;
-        tc::CopySwapBlock(L.endian, db, src + size_t(so), L.bytes_per_block);
+        xe::CopySwapBlock(L.endian, db, src + size_t(so), L.bytes_per_block);
       }
     }
   }
@@ -264,7 +263,7 @@ GuestTexture *BuildMippedMirror(const MirrorLayout &L,
   if (mip_max_level < 1u || !mip_src)
     return nullptr;
 
-  const tu::GuestTextureLayout layout = tu::GetGuestTextureLayout(
+  const xe::GuestTextureLayout layout = xe::GetGuestTextureLayout(
       xe::DataDimension::k2DOrStacked, fetch.pitch, L.width, L.height, 1u,
       /*is_tiled=*/true, L.format,
       /*has_packed_levels=*/fetch.packed_mips != 0u, /*has_base=*/true,
@@ -292,26 +291,26 @@ GuestTexture *BuildMippedMirror(const MirrorLayout &L,
     const bool packed =
         layout.packed_level != UINT32_MAX && lvl >= layout.packed_level;
     const u32 storage_level = packed ? layout.packed_level : lvl;
-    const tu::GuestTextureLayout::Level &sl = layout.mips[storage_level];
+    const xe::GuestTextureLayout::Level &sl = layout.mips[storage_level];
     const u32 pitch_blocks = sl.row_pitch_bytes / L.bytes_per_block;
     const u8 *level_src = mip_src + layout.mip_offsets_bytes[storage_level];
 
     u32 px = 0, py = 0, pz = 0;
     if (packed) {
-      tu::GetPackedMipOffset(L.width, L.height, 1u, L.format, lvl, px, py, pz);
+      xe::GetPackedMipOffset(L.width, L.height, 1u, L.format, lvl, px, py, pz);
     }
 
     std::vector<u8> &dst = level_bufs[lvl - 1u];
     dst.assign(size_t(dst_row) * size_t(lhb), 0u);
     for (int by = 0; by < lhb; ++by) {
       for (int bx = 0; bx < lwb; ++bx) {
-        const i32 so = tu::GetTiledOffset2D(i32(px) + bx, i32(py) + by,
+        const i32 so = xe::GetTiledOffset2D(i32(px) + bx, i32(py) + by,
                                             pitch_blocks, L.bpb_log2);
         if (so < 0 || u32(so) + L.bytes_per_block > sl.level_data_extent_bytes)
           continue;
         u8 *db =
             dst.data() + size_t(by) * dst_row + size_t(bx) * L.bytes_per_block;
-        tc::CopySwapBlock(L.endian, db, level_src + so, L.bytes_per_block);
+        xe::CopySwapBlock(L.endian, db, level_src + so, L.bytes_per_block);
       }
     }
     mip_levels.push_back(
@@ -504,7 +503,7 @@ TextureContent TextureContent::Scan(u32 guest_va) {
     if (!fetch.tiled)
       return src + (size_t(by) * L.block_w + bx) * L.bytes_per_block;
     const i32 offset =
-        tu::GetTiledOffset2D(i32(bx), i32(by), L.aligned_w, L.bpb_log2);
+        xe::GetTiledOffset2D(i32(bx), i32(by), L.aligned_w, L.bpb_log2);
     return offset < 0 ? nullptr : src + size_t(offset);
   };
 
@@ -589,22 +588,15 @@ std::vector<NativeTextureRef> NativeTexturesByName(std::string_view name) {
 bool NativeTextureReplace(u32 guest_va, const u8 *blob, size_t size) {
   if (!blob || size < 2048u)
     return false;
-  const auto *d3dtex = bd::mem::at<const D3DTexture>(guest_va);
-  if (!d3dtex)
-    return false;
-
-  u32 fc[6];
-  for (int i = 0; i < 6; ++i)
-    fc[i] = u32(d3dtex->Format.dword[i]);
   xe::TextureFetch fetch;
-  std::memcpy(&fetch, fc, sizeof(fetch));
+  if (!ReadFetch(guest_va, fetch))
+    return false;
+  u32 fc[6];
+  std::memcpy(fc, &fetch, sizeof(fc));
 
   u32 blobFc[6];
-  for (int i = 0; i < 6; ++i) {
-    const u8 *w = blob + 4u + 28u + u32(i) * 4u;
-    blobFc[i] = (u32(w[0]) << 24) | (u32(w[1]) << 16) | (u32(w[2]) << 8) |
-                u32(w[3]);
-  }
+  for (int i = 0; i < 6; ++i)
+    blobFc[i] = rex::memory::load_and_swap<u32>(blob + 4u + 28u + u32(i) * 4u);
   xe::TextureFetch blobFetch;
   std::memcpy(&blobFetch, blobFc, sizeof(blobFetch));
 
@@ -621,8 +613,7 @@ bool NativeTextureReplace(u32 guest_va, const u8 *blob, size_t size) {
   const MirrorLayout L = MakeLayout(fetch);
   const size_t payload =
       size_t(L.aligned_w) * size_t(L.aligned_h) * size_t(L.bytes_per_block);
-  const u32 blobPayload = (u32(blob[0]) << 24) | (u32(blob[1]) << 16) |
-                          (u32(blob[2]) << 8) | u32(blob[3]);
+  const u32 blobPayload = rex::memory::load_and_swap<u32>(blob);
   if (blobPayload != payload || size < 2048u + payload) {
     REXBD_WARN("native texture replace refused va=0x{:08X}: payload {} vs {}",
             guest_va, blobPayload, payload);

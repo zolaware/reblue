@@ -27,8 +27,6 @@ struct TaskBase_t {
   /* 0x058 */ be_u32 flags;
   /* 0x05C */ u8 _pad05C[0x04];
   /* 0x060 */ be_u32 destroyFlag;
-  /* 0x064 */ u8 _pad064[0x3C];
-  /* 0x0A0 */ be_u32 notifyChild;
 };
 static_assert(offsetof(TaskBase_t, vtable) == 0x000);
 static_assert(offsetof(TaskBase_t, taskUID) == 0x010);
@@ -39,7 +37,6 @@ static_assert(offsetof(TaskBase_t, notifyParent) == 0x048);
 static_assert(offsetof(TaskBase_t, notifyParentUID) == 0x050);
 static_assert(offsetof(TaskBase_t, flags) == 0x058);
 static_assert(offsetof(TaskBase_t, destroyFlag) == 0x060);
-static_assert(offsetof(TaskBase_t, notifyChild) == 0x0A0);
 
 // An address whose flags field no longer resolves counts as dead: a zero
 // fallback would otherwise read back as a live task carrying no sentinel.
@@ -123,25 +120,6 @@ void Task::SetNotifyParent(const Task &parent) {
     return;
   self->notifyParent = parent.Address();
   self->notifyParentUID = parent.UID();
-}
-
-Task Task::NotifyChild() const {
-  const auto *self = Self<TaskBase_t>();
-  return Task(self ? static_cast<u32>(self->notifyChild) : 0);
-}
-
-void Task::SetNotifyChild(const Task &child) {
-  auto *self = Self<TaskBase_t>();
-  if (!self)
-    return;
-  self->notifyChild = child.Address();
-}
-
-void Task::ClearNotifyChild() {
-  auto *self = Self<TaskBase_t>();
-  if (!self)
-    return;
-  self->notifyChild = 0u;
 }
 
 bool Task::Is(u32 address) const { return address_ == address && Live(); }

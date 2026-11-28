@@ -18,9 +18,11 @@
 #include <rex/filesystem/file_system.h>
 #include <rex/logging/log_category.h>
 #include <rex/platform/file.h>
+#include <rex/string/text.h>
 
 #include "core/app_root.h"
 #include "core/logging.h"
+#include "core/parse.h"
 #include "core/time_util.h"
 #include "core/cvar_table.h"
 
@@ -35,7 +37,7 @@ std::pair<std::string, std::string> SplitPackPath(const std::string &path) {
   return {path.substr(0, sep), path.substr(sep + 1)};
 }
 
-const char *FileSourceStr(FileSource s) {
+const char *ToString(FileSource s) {
   switch (s) {
   case FileSource::Mod:
     return "mod";
@@ -161,14 +163,16 @@ void AccessLog::WriterLoop(std::stop_token stop) {
 
 // Restore cumulative counts from previous sessions.
 void AccessLog::LoadSummaryLocked() {
-  std::ifstream ifs(log_dir_ / "file_access_summary.csv");
-  if (!ifs)
+  const auto bytes =
+      rex::platform::ReadHostFile(log_dir_ / "file_access_summary.csv");
+  if (!bytes)
     return;
 
-  std::string line;
-  std::getline(ifs, line);
-
-  while (std::getline(ifs, line)) {
+  const std::string_view text(reinterpret_cast<const char *>(bytes->data()),
+                              bytes->size());
+  const auto lines = rex::string::utf8_split(text, "\n");
+  for (size_t i = 1; i < lines.size(); ++i) {
+    const auto line = rex::string::Trim(lines[i]);
     if (line.empty())
       continue;
 
@@ -181,10 +185,10 @@ void AccessLog::LoadSummaryLocked() {
     auto &entry = entries_[key];
     entry.pack = std::move(fields[0]);
     entry.inner_path = std::move(fields[1]);
-    entry.access_count = std::strtoull(fields[2].c_str(), nullptr, 10);
-    entry.override_count = std::strtoull(fields[3].c_str(), nullptr, 10);
+    entry.access_count = ParseNumber<u64>(fields[2]).value_or(0);
+    entry.override_count = ParseNumber<u64>(fields[3]).value_or(0);
     entry.miss_count =
-        fields.size() < 5 ? 0 : std::strtoull(fields[4].c_str(), nullptr, 10);
+        fields.size() < 5 ? 0 : ParseNumber<u64>(fields[4]).value_or(0);
   }
 
   if (!entries_.empty())
@@ -390,7 +394,7 @@ void AccessLog::Flush() {
   for (const auto &d : detail) {
     ofs << d.datetime << "," << QuoteCSV(d.pack) << ","
         << QuoteCSV(d.inner_path) << ","
-        << FileSourceStr(d.source) << "\n";
+        << ToString(d.source) << "\n";
   }
 
   REXBD_TRACE("mods appended {} detail entries to {}", detail.size(),

@@ -25,15 +25,15 @@ static_assert(offsetof(CampConfigMainTask_t, pages) == 0x078);
 
 } // namespace
 
-u32 CampConfigMainTask::State() const {
+CampConfigState CampConfigMainTask::State() const {
   const auto *self = Self<CampConfigMainTask_t>();
-  return self ? static_cast<u32>(self->state) : 0;
+  return static_cast<CampConfigState>(self ? static_cast<u32>(self->state) : 0);
 }
 
-void CampConfigMainTask::SetState(u32 state) {
+void CampConfigMainTask::SetState(CampConfigState state) {
   auto *self = Self<CampConfigMainTask_t>();
   if (self)
-    self->state = state;
+    self->state = static_cast<u32>(state);
 }
 
 D2AnimeTask CampConfigMainTask::Page(size_t i) const {

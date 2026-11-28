@@ -37,12 +37,10 @@ constexpr int kFormationCols = 5;
 constexpr int kFormationRows = 2;
 static_assert(kFormationCols * kFormationRows == kFormationCells);
 
-// Phase 1 walks a column and reads whoever is standing in it. Phase 2 carries
+// Browse walks a column and reads whoever is standing in it. Carry carries
 // that member and picks a destination cell, which is the only phase where the
-// row is a choice rather than a consequence: phase 1 reads up and down into
+// row is a choice rather than a consequence: Browse reads up and down into
 // locals it never uses.
-constexpr u32 kPhaseBrowse = 1;
-constexpr u32 kPhaseCarry = 2;
 
 // The bound cell anchors cannot separate the rows. They are cursor arrow points
 // and sit at y 148 and 136 in every layout, twelve apart. The floor plates can,
@@ -104,7 +102,7 @@ bool ColumnUnderPointer(const CampRankMainTask &task, f32 x, int row, int count,
 }
 
 void MoveCursor(CampRankMainTask task, int row, int col) {
-  if (task.Phase() == kPhaseCarry) {
+  if (task.Phase() == CampRankPhase::Carry) {
     if (int(task.HeldCol()) == col && int(task.HeldRow()) == row)
       return;
     task.SetHeldCol(u32(col));
@@ -130,8 +128,8 @@ void HoverFormationCells(u32 taskVA) {
   const CampRankMainTask task(taskVA);
   if (!task)
     return;
-  const u32 phase = task.Phase();
-  if (phase != kPhaseBrowse && phase != kPhaseCarry)
+  const CampRankPhase phase = task.Phase();
+  if (phase != CampRankPhase::Browse && phase != CampRankPhase::Carry)
     return;
 
   // Above the pointer gates, the way the title rows do it. This says the

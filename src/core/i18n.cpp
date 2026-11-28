@@ -10,7 +10,7 @@
 
 #include "core/app_root.h"
 #include "core/logging.h"
-#include "core/settings.h"
+#include "core/toml_file.h"
 
 #include <mutex>
 #include <string>
@@ -71,24 +71,20 @@ void Flatten(const toml::table &tbl, const std::string &prefix, Catalog &out) {
 }
 
 void MergeTOML(std::string_view text, std::string_view origin, Catalog &out) {
-  try {
-    Flatten(toml::parse(text), "", out);
-  } catch (const toml::parse_error &e) {
-    REXBD_WARN("i18n {} parse error: {}", origin, e.description());
+  const auto parsed = ParseTOML(text, origin);
+  if (!parsed) {
+    REXBD_WARN("i18n {}", parsed.error().GetDescription());
+    return;
   }
+  Flatten(*parsed, "", out);
 }
 
 bool MergeFile(const std::filesystem::path &path, Catalog &out) {
-  std::error_code ec;
-  if (path.empty() || !std::filesystem::exists(path, ec))
+  const auto parsed = LoadTOML(path);
+  if (!parsed)
     return false;
-  try {
-    Flatten(toml::parse_file(path.string()), "", out);
-    return true;
-  } catch (const toml::parse_error &e) {
-    REXBD_WARN("i18n {} parse error: {}", path.string(), e.description());
-    return false;
-  }
+  Flatten(*parsed, "", out);
+  return true;
 }
 
 // What a missing key renders as, and what bd_i18n_keys renders everything as.

@@ -9,16 +9,18 @@
  */
 #include "vfs/mod_catalog.h"
 #include "core/logging.h"
+#include "core/toml_file.h"
 #include "vfs/mounts.h"
 
 #include <algorithm>
 #include <format>
-#include <fstream>
 #include <sstream>
+#include <string_view>
 
 #include <toml++/toml.h>
 
 #include <rex/platform/file.h>
+#include <rex/string/text.h>
 
 namespace bd::vfs {
 
@@ -26,22 +28,23 @@ namespace {
 
 constexpr const char *kPreviewMount = "ui:mod-previews";
 
+const ModPackage kEmptyPackage{};
+
 // mod_order.txt: one mod folder name per line, whitespace-trimmed, blank
 // lines and '#' comment lines skipped.
 std::vector<std::string>
 ParseOrderFile(const std::filesystem::path &order_file) {
   std::vector<std::string> names;
-  std::ifstream ifs(order_file);
-  std::string line;
-  while (std::getline(ifs, line)) {
-    auto start = line.find_first_not_of(" \t\r\n");
-    if (start == std::string::npos)
+  const auto bytes = rex::platform::ReadHostFile(order_file);
+  if (!bytes)
+    return names;
+  const std::string_view text(reinterpret_cast<const char *>(bytes->data()),
+                              bytes->size());
+  for (const std::string_view line : rex::string::utf8_split(text, "\n")) {
+    const auto name = rex::string::Trim(line);
+    if (name.empty() || name.front() == '#')
       continue;
-    auto end = line.find_last_not_of(" \t\r\n");
-    auto name = line.substr(start, end - start + 1);
-    if (name.empty() || name[0] == '#')
-      continue;
-    names.push_back(std::move(name));
+    names.emplace_back(name);
   }
   return names;
 }
@@ -90,11 +93,8 @@ ModPackage MergeEntityDbRows(const std::filesystem::path &mod_dir,
     const fs::path toml_path = entry.path() / "entity.toml";
     if (!entry.is_directory() || !fs::exists(toml_path, ec))
       continue;
-    try {
-      MergeDbRows(toml::parse_file(toml_path.string()), toml_path, pkg.db);
-    } catch (const toml::parse_error &e) {
-      REXBD_WARN("mods failed to parse {}: {}", toml_path.string(), e.what());
-    }
+    if (const auto tbl = LoadTOML(toml_path))
+      MergeDbRows(*tbl, toml_path, pkg.db);
   }
   return pkg;
 }
@@ -122,10 +122,9 @@ ModPackage ModCatalog::ParseTOML(const std::filesystem::path &mod_dir,
   if (!fs::exists(toml_path))
     return MergeEntityDbRows(mod_dir, std::move(pkg));
 
-  try {
-    auto tbl = toml::parse_file(toml_path.string());
-    MergeDbRows(tbl, toml_path, pkg.db);
-    auto mod = tbl["mod"];
+  if (const auto tbl = LoadTOML(toml_path)) {
+    MergeDbRows(*tbl, toml_path, pkg.db);
+    auto mod = (*tbl)["mod"];
 
     if (auto v = mod["name"].value<std::string>())
       pkg.name = *v;
@@ -144,8 +143,6 @@ ModPackage ModCatalog::ParseTOML(const std::filesystem::path &mod_dir,
       if (std::filesystem::exists(img))
         pkg.image = img;
     }
-  } catch (const toml::parse_error &e) {
-    REXBD_WARN("mods failed to parse {}: {}", toml_path.string(), e.what());
   }
 
   return MergeEntityDbRows(mod_dir, std::move(pkg));
@@ -240,9 +237,8 @@ void ModCatalog::Flush() {
 }
 
 const ModPackage &ModCatalog::At(size_t i) const {
-  static const ModPackage s_empty{};
   if (i >= packages_.size())
-    return s_empty;
+    return kEmptyPackage;
   return packages_[i];
 }
 

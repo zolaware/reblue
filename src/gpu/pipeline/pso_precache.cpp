@@ -66,10 +66,6 @@ void ProcessItem(WorkItem &item) {
   } catch (...) {
     REXBD_ERROR("pso_precache GetOrCreatePipeline unknown exception");
   }
-
-  // Release even on a nullptr build or thrown compile so the gate cannot hang.
-  if (item.token)
-    item.token->ReleasePending();
 }
 
 std::vector<std::jthread> g_workers;

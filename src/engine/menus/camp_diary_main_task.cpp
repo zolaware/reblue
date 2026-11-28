@@ -38,9 +38,9 @@ static_assert(offsetof(CampDiaryMainTask_t, topMenu) == 0xC0);
 
 } // namespace
 
-u32 CampDiaryMainTask::State() const {
+CampDiaryState CampDiaryMainTask::State() const {
   const auto *self = Self<CampDiaryMainTask_t>();
-  return self ? static_cast<u32>(self->state) : 0;
+  return static_cast<CampDiaryState>(self ? static_cast<u32>(self->state) : 0);
 }
 
 u32 CampDiaryMainTask::TransScreen() const {

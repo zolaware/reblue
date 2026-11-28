@@ -34,15 +34,16 @@ struct CloseUpOutline {
 
 // Only the fields the host reads. width and height are the aspect the view
 // projection divides by.
-struct FreeDfsTask_t {
+struct BaseDfs_t {
   /* 0x000 */ u8 _pad000[0x1D0];
   /* 0x1D0 */ be_f32 width;
   /* 0x1D4 */ be_f32 height;
   /* 0x1D8 */ u8 _pad1D8[0x1E8 - 0x1D8];
   /* 0x1E8 */ CloseUpOutline outline;
 };
-static_assert(offsetof(FreeDfsTask_t, width) == 0x1D0);
-static_assert(offsetof(FreeDfsTask_t, height) == 0x1D4);
-static_assert(offsetof(FreeDfsTask_t, outline) == 0x1E8);
+static_assert(offsetof(BaseDfs_t, width) == 0x1D0);
+static_assert(offsetof(BaseDfs_t, height) == 0x1D4);
+static_assert(offsetof(BaseDfs_t, outline) == 0x1E8);
+static_assert(sizeof(BaseDfs_t) == 0x238);
 
 } // namespace bd::engine

@@ -6,7 +6,6 @@
  *            All rights reserved.
  * @license   BSD 3-Clause License
  */
-#include <charconv>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -17,6 +16,7 @@
 #include "core/cvar_table.h"
 
 #include "core/logging.h"
+#include "core/parse.h"
 #include "engine/effect_names.h"
 #include "engine/game.h"
 #include "engine/game_options.h"
@@ -31,12 +31,10 @@ std::optional<std::vector<long>> ParseInts(std::string_view args) {
   std::vector<long> out;
   for (const std::string_view token :
        rex::string::utf8_split(args, " \t", true)) {
-    long v = 0;
-    const char *end = token.data() + token.size();
-    const auto parsed = std::from_chars(token.data(), end, v);
-    if (parsed.ec != std::errc() || parsed.ptr != end)
+    const auto v = bd::ParseNumber<long>(token);
+    if (!v)
       return std::nullopt;
-    out.push_back(v);
+    out.push_back(*v);
   }
   return out;
 }

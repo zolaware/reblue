@@ -14,9 +14,6 @@
 struct ImFontAtlas;
 struct ImGuiIO;
 
-namespace rex::ui {
-} // namespace rex::ui
-
 namespace bd::ui {
 
 class PauseOverlay final : public rex::ui::DialogBase {

@@ -7,25 +7,32 @@
  */
 #include "platform/host_ui.h"
 
-#include <atomic>
 #include <string>
 
+#include <rex/module.h>
 #include <rex/platform/process.h>
 
 namespace bd::platform {
-namespace {
 
-std::atomic<rex::ui::IUISystem *> g_ui{nullptr};
-
-std::atomic<rex::gpu::IGraphicsSystem *> g_graphics{nullptr};
-
-} // namespace
-
-rex::ui::IUISystem *UI() { return g_ui.load(std::memory_order_acquire); }
-
-void SetUI(rex::ui::IUISystem *ui) {
-  g_ui.store(ui, std::memory_order_release);
+Systems &Systems::Get() {
+  static Systems instance;
+  return instance;
 }
+
+void Systems::Init() {
+  ui_.store(REX_INTERFACE(rex::ui::IUISystem), std::memory_order_release);
+  graphics_.store(REX_INTERFACE(rex::gpu::IGraphicsSystem),
+                  std::memory_order_release);
+  input_.store(REX_INTERFACE(rex::hid::IInputSystem), std::memory_order_release);
+}
+
+void Systems::Shutdown() {
+  ui_.store(nullptr, std::memory_order_release);
+  graphics_.store(nullptr, std::memory_order_release);
+  input_.store(nullptr, std::memory_order_release);
+}
+
+rex::ui::IUISystem *UI() { return Systems::Get().UI(); }
 
 PPCFunc *FindTitleFunction(u32 address) {
   rex::kernel::TitleRuntime *title = REX_RUNTIME();
@@ -35,13 +42,7 @@ PPCFunc *FindTitleFunction(u32 address) {
   return found ? *found : nullptr;
 }
 
-rex::gpu::IGraphicsSystem *Graphics() {
-  return g_graphics.load(std::memory_order_acquire);
-}
-
-void SetGraphics(rex::gpu::IGraphicsSystem *graphics) {
-  g_graphics.store(graphics, std::memory_order_release);
-}
+rex::gpu::IGraphicsSystem *Graphics() { return Systems::Get().Graphics(); }
 
 void ShowFatal(std::string_view title, std::string_view body) {
   if (rex::ui::IUISystem *ui = UI()) {

@@ -16,9 +16,6 @@
 
 struct ImGuiIO;
 
-namespace rex::ui {
-} // namespace rex::ui
-
 namespace bd::ui {
 
 // A black veil over the whole output, swept between clear and opaque on wall

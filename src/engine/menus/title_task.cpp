@@ -44,15 +44,15 @@ static_assert(offsetof(TitleTask_t, voicePick) == 0x114);
 
 } // namespace
 
-u32 TitleTask::State() const {
+TitleTaskState TitleTask::State() const {
   const auto *self = Self<TitleTask_t>();
-  return self ? static_cast<u32>(self->state) : 0;
+  return static_cast<TitleTaskState>(self ? static_cast<u32>(self->state) : 0);
 }
 
-void TitleTask::SetState(u32 state) {
+void TitleTask::SetState(TitleTaskState state) {
   auto *self = Self<TitleTask_t>();
   if (self)
-    self->state = state;
+    self->state = static_cast<u32>(state);
 }
 
 u32 TitleTask::Cursor() const {
@@ -107,6 +107,12 @@ void TitleTask::SetNextSeqId(u32 id) {
 bool TitleTask::HasChild() const {
   const auto *self = Self<TitleTask_t>();
   return self && static_cast<u32>(self->childTask) != 0;
+}
+
+void TitleTask::SetChild(const Task &child) {
+  auto *self = Self<TitleTask_t>();
+  if (self)
+    self->childTask = child.Address();
 }
 
 void TitleTask::ClearChild() {

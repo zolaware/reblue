@@ -103,7 +103,7 @@ REX_MIDASM_AT(bdSubViewRenderScaleHook, 0x8213BA7C, before, r31);
 // every other full-frame camera does, so it is handed in as the design ratio. A
 // sub-view is drawn into a rect of its own ratio and keeps it.
 REX_MIDASM_HOOK(bdViewProjectionAspectHook,
-                (const bd::engine::FreeDfsTask_t *task, PPCRegister &fov_half,
+                (const bd::engine::BaseDfs_t *task, PPCRegister &fov_half,
                  PPCRegister &aspect)) {
   if (!task)
     return;

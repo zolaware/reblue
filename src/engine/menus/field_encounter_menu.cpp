@@ -11,6 +11,7 @@
 #include <iterator>
 
 #include "core/memory_helpers.h"
+#include "engine/ene_pty_task.h"
 #include "gpu/gpu.h"
 
 namespace bd::engine {
@@ -53,18 +54,6 @@ static_assert(offsetof(FieldEncounterMenu_t, state) == 0x0F4);
 static_assert(offsetof(FieldEncounterMenu_t, items) == 0x118);
 static_assert(offsetof(FieldEncounterMenu_t, slide) == 0x264);
 
-struct FieldEncounterRow_t {
-  /* 0x000 */ u8 _pad000[0xF4];
-  /* 0x0F4 */ be_u32 next;
-  /* 0x0F8 */ u8 _pad0F8[0x14];
-  /* 0x10C */ be_u32 state;
-  /* 0x110 */ u8 _pad110[0x0C];
-  /* 0x11C */ be_u32 selected;
-};
-static_assert(offsetof(FieldEncounterRow_t, next) == 0x0F4);
-static_assert(offsetof(FieldEncounterRow_t, state) == 0x10C);
-static_assert(offsetof(FieldEncounterRow_t, selected) == 0x11C);
-
 // bdFieldEncounterMenuCursorPos's layout: a row's highlight bar is 34 tall
 // starting 6 above its text line, text lines run 36 apart, and the whole
 // panel rises 380 into the skill and item states.
@@ -87,28 +76,29 @@ constexpr u32 kNoHoldAnchor = 999;
 } // namespace
 
 void FieldEncounterRow::SetState(RowState state) {
-  auto *self = Self<FieldEncounterRow_t>();
+  auto *self = Self<EnePtyTask_t>();
   if (!self)
     return;
-  self->state = static_cast<u32>(state);
+  self->rowState = static_cast<i32>(state);
 }
 
 void FieldEncounterRow::SetSelected(bool selected) {
-  auto *self = Self<FieldEncounterRow_t>();
+  auto *self = Self<EnePtyTask_t>();
   if (!self)
     return;
-  self->selected = selected ? 1u : 0u;
+  self->rowSelected = selected ? 1 : 0;
 }
 
 List<FieldEncounterRow> FieldEncounterMenu::Rows() const {
   const auto *self = Self<FieldEncounterMenu_t>();
   return List<FieldEncounterRow>(self ? static_cast<u32>(self->rows) : 0,
-                                 offsetof(FieldEncounterRow_t, next));
+                                 offsetof(EnePtyTask_t, rowNext));
 }
 
-u32 FieldEncounterMenu::State() const {
+FieldEncounterState FieldEncounterMenu::State() const {
   const auto *self = Self<FieldEncounterMenu_t>();
-  return self ? static_cast<u32>(self->state) : 0;
+  return static_cast<FieldEncounterState>(self ? static_cast<u32>(self->state)
+                                               : 0);
 }
 
 u32 FieldEncounterMenu::Cursor() const {
@@ -132,20 +122,25 @@ bool FieldEncounterMenu::StateSettled() const {
   const auto *self = Self<FieldEncounterMenu_t>();
   if (!self)
     return false;
-  const f32 rest = u32(self->state) == 0 ? 0.0f : 1.0f;
+  const f32 rest =
+      static_cast<FieldEncounterState>(u32(self->state)) ==
+              FieldEncounterState::EnemyList
+          ? 0.0f
+          : 1.0f;
   return f32(self->slide) == rest;
 }
 
-void FieldEncounterMenu::SetState(u32 state) {
+void FieldEncounterMenu::SetState(FieldEncounterState state) {
   auto *self = Self<FieldEncounterMenu_t>();
   if (!self)
     return;
-  self->state = state;
+  self->state = static_cast<u32>(state);
   self->slideStep = kSlideStep;
   self->holdAnchor = kNoHoldAnchor;
 }
 
-int FieldEncounterMenu::CursorAt(f32 x, f32 y, u32 &state) const {
+int FieldEncounterMenu::CursorAt(f32 x, f32 y,
+                                 FieldEncounterState &state) const {
   const auto *self = Self<FieldEncounterMenu_t>();
   if (!self)
     return -1;
@@ -172,7 +167,7 @@ int FieldEncounterMenu::CursorAt(f32 x, f32 y, u32 &state) const {
     return row >= 0 && row < rows ? row : -1;
   };
 
-  state = 0;
+  state = FieldEncounterState::EnemyList;
   if (onRow(kFightRowY))
     return int(u32(self->enemyRows));
   if (const int row = scrolled(kRowTextY, int(u32(self->scroll)),
@@ -180,12 +175,12 @@ int FieldEncounterMenu::CursorAt(f32 x, f32 y, u32 &state) const {
       row >= 0)
     return row;
 
-  state = 1;
+  state = FieldEncounterState::FieldSkills;
   for (int slot = 0; slot < kSkillSlots; ++slot)
     if (onRow(kSkillBaseY + f32(slot + 1) * kRowStride))
       return slot;
 
-  state = 2;
+  state = FieldEncounterState::ItemList;
   if (!inItemBar)
     return -1;
   if (onRow(kItemUseRowY))
@@ -202,12 +197,12 @@ int FieldEncounterMenu::LastCursor() const {
   const auto *self = Self<FieldEncounterMenu_t>();
   if (!self)
     return -1;
-  switch (u32(self->state)) {
-  case 0:
+  switch (static_cast<FieldEncounterState>(u32(self->state))) {
+  case FieldEncounterState::EnemyList:
     return int(u32(self->enemyRows));
-  case 1:
+  case FieldEncounterState::FieldSkills:
     return kSkillSlots - 1;
-  case 2:
+  case FieldEncounterState::ItemList:
     return int(u32(self->itemRows));
   default:
     return -1;

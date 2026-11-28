@@ -238,6 +238,51 @@ constexpr SharedPair kSharedByDesign[] = {
 
 constexpr std::span<const SharedPair> kMayShare = {};
 
+constexpr size_t kMaxShares = 2;
+
+struct ShareTable {
+  std::string_view names[kActionCount][kMaxShares] = {};
+  size_t counts[kActionCount] = {};
+};
+
+constexpr void AddShare(ShareTable &table, Action from, Action to) {
+  const int i = static_cast<int>(from);
+  if (table.counts[i] < kMaxShares)
+    table.names[i][table.counts[i]] = kDescs[static_cast<int>(to)].name;
+  ++table.counts[i];
+}
+
+constexpr ShareTable BuildShareTable() {
+  ShareTable table;
+  for (const SharedPair &pair : kSharedByDesign) {
+    AddShare(table, pair.a, pair.b);
+    AddShare(table, pair.b, pair.a);
+  }
+  for (const SharedPair &pair : kMayShare) {
+    AddShare(table, pair.a, pair.b);
+    AddShare(table, pair.b, pair.a);
+  }
+  return table;
+}
+
+constexpr ShareTable kShares = BuildShareTable();
+
+constexpr bool SharesFitTable() {
+  for (const size_t count : kShares.counts) {
+    if (count > kMaxShares)
+      return false;
+  }
+  return true;
+}
+
+constexpr bool EveryActionHasOwners() {
+  for (const ActionDesc &desc : kDescs) {
+    if (desc.owners == 0)
+      return false;
+  }
+  return true;
+}
+
 constexpr std::string_view NextToken(std::string_view &list) {
   const size_t comma = list.find(',');
   const std::string_view token = list.substr(0, comma);
@@ -304,6 +349,8 @@ static_assert(SharedPairsMatchDefaults());
 static_assert(MaySharePairsAreOptIn());
 static_assert(SectionsShareOwners());
 static_assert(GeneralReachesMenus());
+static_assert(SharesFitTable());
+static_assert(EveryActionHasOwners());
 
 } // namespace
 
@@ -314,8 +361,11 @@ const ActionDesc &Describe(Action action) {
 
 const char *ToString(Action action) { return Describe(action).name; }
 
-bool SharesByDesign(Action a, Action b) {
-  return Listed(kSharedByDesign, a, b) || Listed(kMayShare, a, b);
+std::span<const std::string_view> SharedWith(Action action) {
+  const int i = static_cast<int>(action);
+  if (i < 0 || i >= kActionCount)
+    return {};
+  return {kShares.names[i], kShares.counts[i]};
 }
 
 } // namespace bd::engine

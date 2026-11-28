@@ -45,7 +45,6 @@ namespace xe = rex::xenos;
 
 struct DrawArgs {
   bool indexed = false;
-  bool is_up = false;
   u32 vertexOrIndexCount = 0;
   i32 baseVertexIndex = 0;
   u32 startIndex = 0;
@@ -469,11 +468,9 @@ u32 D3DDevice_DrawVerticesUP_hook(u32 device_guest, u32 primitiveType,
                                   u32 vertexStride) {
   InsetOverscanScreenSprite(pVertexData, primitiveType, vertexCount,
                             vertexStride);
-  const bool ok =
-      UploadAndBindUpVertices(primitiveType, pVertexData, vertexCount,
-                              vertexStride);
+  UploadAndBindUpVertices(primitiveType, pVertexData, vertexCount,
+                          vertexStride);
   DrawArgs args{};
-  args.is_up = ok;
   args.vertexOrIndexCount = vertexCount;
   args.startVertex = 0;
   DispatchDraw(device_guest, primitiveType, "DrawVerticesUP", args);
@@ -534,10 +531,9 @@ u32 D3DDevice_EndVertices_hook(u32 /*device_guest*/) {
   if (!p.data_va || !p.vertex_count)
     return 0;
 
-  const bool ok = UploadAndBindUpVertices(p.primitive_type, p.data_va,
-                                         p.vertex_count, p.stride);
+  UploadAndBindUpVertices(p.primitive_type, p.data_va, p.vertex_count,
+                          p.stride);
   DrawArgs args{};
-  args.is_up = ok;
   args.vertexOrIndexCount = p.vertex_count;
   args.startVertex = 0;
   DispatchDraw(p.device, p.primitive_type, "BeginVertices", args);

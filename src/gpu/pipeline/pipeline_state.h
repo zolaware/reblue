@@ -87,10 +87,8 @@ static_assert(std::is_trivially_copyable_v<PipelineState>,
               "PipelineState must stay trivially copyable (raw-byte hashed).");
 
 struct DirtyStates {
-  bool renderTargetAndDepthStencil;
   bool viewport;
   bool pipelineState;
-  bool depthBias;
   bool scissorRect;
   bool vertexShaderConstants;
   u8 vertexStreamFirst;
@@ -99,8 +97,7 @@ struct DirtyStates {
   bool pixelShaderConstants;
 
   explicit DirtyStates(bool value)
-      : renderTargetAndDepthStencil(value), viewport(value),
-        pipelineState(value), depthBias(value), scissorRect(value),
+      : viewport(value), pipelineState(value), scissorRect(value),
         vertexShaderConstants(value), vertexStreamFirst(value ? 0 : 255),
         vertexStreamLast(value ? 15 : 0), indices(value),
         pixelShaderConstants(value) {}

@@ -54,9 +54,8 @@ public:
   // device release calls vkDestroyDevice with no child tracking.
   static void Shutdown();
 
-  // Draw-time backstop for a draw that beats the first Clear.
-  static void OpenCommandList();
-  // Same, but the caller holds state().mutex.
+  // Draw-time backstop for a draw that beats the first Clear. The caller holds
+  // state().mutex.
   static void OpenCommandListLocked();
 
   static void Clear(u32 flags, u32 color_argb, float depth, u32 stencil);
@@ -105,13 +104,10 @@ public:
 
   static void QueueResourceDestroy(u32 guest_va, ResourceType type);
 
-  // The frame slot currently being recorded (0..kNumFrames-1). Cross-file
-  // retire queues stamp entries with this so each drains on the matching slot's
-  // fence.
-  static u32 CurrentFrameSlot();
-
-  // CurrentFrameSlot, refusing the slot Present is reclaiming: the same
-  // DrainSlot would free the object with no fence covering an in-flight list.
+  // The frame slot currently being recorded (0..kNumFrames-1), refusing the
+  // slot Present is reclaiming: the same DrainSlot would free the object with
+  // no fence covering an in-flight list. Cross-file retire queues stamp
+  // entries with this so each drains on the matching slot's fence.
   static u32 RetireSlot(const char *what);
 
   static void SetTexture(u32 index, GuestTexture *texture);
@@ -154,7 +150,6 @@ public:
   static const plume::RenderIndexBufferView *QuadlistExpansionIBView();
   static u32 QuadlistMaxQuads();
 
-  static bool BindDrawFramebuffer();
   static bool BindDrawFramebufferLocked(bool color_clear_follows = false);
 
   static plume::RenderDevice *HostDevice();
@@ -241,9 +236,8 @@ public:
   static void SetDesignCanvasDrain(bool on);
   static bool DesignCanvasDrain();
 
-  // False means a precondition failed and the caller must skip the draw.
-  static bool FlushRenderState(u32 device_guest);
-  // Same, but the caller holds state().mutex.
+  // False means a precondition failed and the caller must skip the draw. The
+  // caller holds state().mutex.
   static bool FlushRenderStateLocked(u32 device_guest);
 };
 

@@ -38,9 +38,6 @@ public:
   Task NotifyParent() const;
   u64 NotifyParentUID() const;
   void SetNotifyParent(const Task &parent);
-  Task NotifyChild() const;
-  void SetNotifyChild(const Task &child);
-  void ClearNotifyChild();
 
   // Same address and still the same object, which a bare == misses.
   bool Is(u32 address) const;

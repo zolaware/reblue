@@ -40,14 +40,16 @@ void MoveCursor(FieldEncounterMenu menu, int to) {
     sfx::Play(sfx::kCursor);
 }
 
-bool CrossStates(FieldEncounterMenu menu, u32 to, int &cursor) {
-  const u32 from = menu.State();
+bool CrossStates(FieldEncounterMenu menu, FieldEncounterState to, int &cursor) {
+  using State = FieldEncounterState;
+  const State from = menu.State();
   if (from == to)
     return true;
-  if (!menu.StateSettled() || (from != 0 && from != 1) || (to != 0 && to != 1))
+  if (!menu.StateSettled() || (from != State::EnemyList && from != State::FieldSkills) ||
+      (to != State::EnemyList && to != State::FieldSkills))
     return false;
   if (cursor < 0)
-    cursor = to == 0 ? int(menu.EnemyRows()) : 0;
+    cursor = to == State::EnemyList ? int(menu.EnemyRows()) : 0;
   menu.SetState(to);
   return true;
 }
@@ -56,7 +58,9 @@ void SpinCursor(FieldEncounterMenu menu, int cursor, int last, int detents) {
   int next = std::clamp(cursor - detents, 0, last);
   if (next == cursor) {
     next = -1;
-    const u32 to = detents < 0 ? 1 : 0;
+    const FieldEncounterState to = detents < 0
+                                       ? FieldEncounterState::FieldSkills
+                                       : FieldEncounterState::EnemyList;
     if (to == menu.State() || !CrossStates(menu, to, next))
       return;
   }
@@ -98,7 +102,7 @@ void DriveEncounterMouse(FieldEncounterMenu menu) {
   f32 y = 0.0f;
   if (!CursorInMenuSpace(x, y))
     return;
-  u32 hitState = 0;
+  FieldEncounterState hitState = FieldEncounterState::EnemyList;
   int hit = menu.CursorAt(x, y, hitState);
   if (hit < 0 || (hitState == menu.State() && hit == cursor))
     return;

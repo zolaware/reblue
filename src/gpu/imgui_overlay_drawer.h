@@ -38,8 +38,6 @@ public:
                         std::unique_ptr<plume::RenderTextureView> view);
   ~PlumeImmediateTexture();
 
-  u32 tex_slot() const { return tex_slot_; }
-
   // Parks the image, view and slot without taking the video state lock. Only
   // for the overlay pass, where Present is parked holding it. The destructor
   // does the same through the locking path when Retire never ran.

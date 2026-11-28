@@ -547,7 +547,7 @@ void XGOffsetResourceAddress_hook(u32 resource, u32 base) {
 REX_HOOK(XGOffsetResourceAddress, XGOffsetResourceAddress_hook);
 
 // Only the two fields read here are named.
-struct BdSceneGraphObject {
+struct BDSceneGraphObject_t {
   u8 _pad00[0x04];
   // HDB header[1] copy taken at build. Block size = (hdbHeader1 >> 1) &
   // 0x0FFF0000, the exact size passed to XPhysicalAllocEx.
@@ -556,14 +556,14 @@ struct BdSceneGraphObject {
   // XPhysicalAllocEx geometry block base, 0 = model has no geometry block.
   be_u32 physicalBlockBase;
 };
-static_assert(offsetof(BdSceneGraphObject, hdbHeader1) == 0x04);
-static_assert(offsetof(BdSceneGraphObject, physicalBlockBase) == 0x18);
+static_assert(offsetof(BDSceneGraphObject_t, hdbHeader1) == 0x04);
+static_assert(offsetof(BDSceneGraphObject_t, physicalBlockBase) == 0x18);
 
 // Evicting at bdSceneGraphDestroy's XPhysicalFree ties host UPLOAD buffer
 // lifetime to the guest geometry it mirrors, so a reused block cannot serve
 // stale geometry.
 REX_MIDASM_HOOK(bdSceneGraphDestroyHook,
-                (u32 block_base, const BdSceneGraphObject *obj)) {
+                (u32 block_base, const BDSceneGraphObject_t *obj)) {
   if (!block_base)
     return;
   if (!obj)
@@ -577,7 +577,7 @@ REX_MIDASM_AT(bdSceneGraphDestroyHook, 0x8227EC14, before, r3, r31);
 // bump-allocated into it, so the per-mesh feeders resolve base_va to this
 // block. Registers [base, size) only, the host buffer waits for the first mesh.
 // Reads the same two obj fields the destroy hook frees by, so the two agree.
-REX_MIDASM_HOOK(bdSceneGraphBuildHook, (const BdSceneGraphObject *obj)) {
+REX_MIDASM_HOOK(bdSceneGraphBuildHook, (const BDSceneGraphObject_t *obj)) {
   if (!obj)
     return;
   const u32 block_base = obj->physicalBlockBase;
