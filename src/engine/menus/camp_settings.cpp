@@ -95,11 +95,8 @@ void CampSettings::Tick() {
     return;
   open_ = false;
   config_.Reset();
-  RegisterVFS(ConfigMenu::Surface::InGame);
   menu_.Create(camp_, ConfigMenu::Surface::InGame,
                &__imp__Camp__Config__MainTask__Update);
-  if (!menu_.IsActive())
-    UnregisterVFS();
 }
 
 void CampSettings::Open(const CampConfigMainTask &config) {

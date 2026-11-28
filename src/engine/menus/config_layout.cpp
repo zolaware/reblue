@@ -671,8 +671,6 @@ void ConfigLayout::build(CsvBuilder &b) {
       {ftrBackVis.name(), ftrBack.name(), 955, 1004, kFooterGlyphs[4]},
   };
 
-  // Centered on the 1280-wide screen, clear of the tenth list row above and,
-  // on its second line, of the footer divider at 612.
   const auto rowDesc = [](int y, const char *var) {
     AnimeMessageAbs m = DescLine(kScreenW / 2, y, var);
     m.priority = 4;

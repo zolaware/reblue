@@ -61,6 +61,7 @@ public:
   // mod manager CSVs can name it as an ordinary texture.
   void MountPreviews();
   void UnmountPreviews();
+  static std::string PreviewRef(size_t index);
 
 private:
   std::filesystem::path OrderFilePath() const;

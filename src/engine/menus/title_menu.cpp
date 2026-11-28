@@ -19,7 +19,6 @@
 #include "engine/game_options.h"
 #include "engine/language.h"
 #include "engine/menus/config_menu.h"
-#include "engine/menus/config_menu_data.h"
 #include "engine/menus/title_task.h"
 #include "engine/menus/update_prompt.h"
 #include "engine/settings.h"
@@ -72,17 +71,12 @@ constexpr float kTextCursorOffset = 16.0f;
 
 constexpr int kDiscSettingRows = 3;
 
-bd::engine::ConfigMenu s_config_menu;
-bool s_create_config = false;
-bool s_config_closing = false;
-
 // Screen-fade sequencing around the config child. Entering, the title fades
 // to black and the config screen cuts in the instant it is up. Leaving, the
 // veil snaps to black on the press and then lifts off the title in a fade.
 // Either way it holds over the load, so neither the bare child-state backdrop
 // nor a popping menu is ever visible.
 enum class ConfigFade { None, TitleOut, Hold, Lift };
-ConfigFade s_config_fade = ConfigFade::None;
 constexpr f32 kFadeOutSeconds = 0.9f;
 constexpr f32 kFadeInSeconds = 0.9f;
 // A zero sweep lands the veil on the frame it is asked for.
@@ -266,6 +260,113 @@ void DrawTitleLabel(u32 index, std::u16string_view text) {
   PushText(xPos, yPos, 0.0, 24.0, 24.0, strAddr, color, 1, 0);
 }
 
+class TitleSettings {
+public:
+  static TitleSettings &Get() {
+    static TitleSettings s;
+    return s;
+  }
+
+  bool Press(bd::engine::TitleTask &title) {
+    if (fade_ != ConfigFade::None)
+      return true;
+    if (title.Cursor() != ConfigIndex(title))
+      return false;
+    fade_ = ConfigFade::TitleOut;
+    bd::ui::ScreenFade::Get().FadeTo(1.0f, kFadeOutSeconds);
+    return true;
+  }
+
+  void Update(bd::engine::TitleTask title) {
+    auto &fade = bd::ui::ScreenFade::Get();
+
+    if (fade_ == ConfigFade::TitleOut && fade.IsOpaque()) {
+      title.SetState(TitleTaskState::ChildRunning);
+      create_ = true;
+      fade_ = ConfigFade::Hold;
+    }
+    if (fade_ == ConfigFade::Lift && fade.IsClear())
+      fade_ = ConfigFade::None;
+
+    if (closing_) {
+      closing_ = false;
+
+      const bool wantsRestart = menu_.WantsRestart();
+      menu_.Destroy();
+
+      title.ClearChild();
+      title.SetState(TitleTaskState::Menu);
+
+      if (wantsRestart) {
+        create_ = true;
+        fade_ = ConfigFade::Hold;
+      } else {
+        exitHoldStart_ = std::chrono::steady_clock::now();
+      }
+    }
+
+    if (create_) {
+      create_ = false;
+
+      menu_.Create(title, bd::engine::ConfigMenu::Surface::Title,
+                   &__imp__TitleTask_Update);
+
+      if (!menu_.IsActive()) {
+        REXBD_ERROR("config Create failed, restoring the menu state");
+        title.SetState(TitleTaskState::Menu);
+        fade.FadeTo(0.0f, kFadeInSeconds);
+        fade_ = ConfigFade::Lift;
+      } else {
+        title.SetState(TitleTaskState::ChildRunning);
+      }
+    }
+
+    if (menu_.IsActive()) {
+      auto *state = rex::kernel::ThreadState::Get();
+      menu_.Update(*state->GetContext());
+
+      if (fade_ == ConfigFade::Hold && menu_.IsOnScreen()) {
+        fade.FadeTo(0.0f, kInstant);
+        fade_ = ConfigFade::None;
+      }
+
+      if (menu_.IsClosing() && fade_ != ConfigFade::Hold) {
+        fade.FadeTo(1.0f, kInstant);
+        closing_ = true;
+        fade_ = ConfigFade::Hold;
+      }
+      return;
+    }
+
+    constexpr auto kExitHold = std::chrono::milliseconds(70);
+    if (fade_ == ConfigFade::Hold &&
+        std::chrono::steady_clock::now() - exitHoldStart_ >= kExitHold) {
+      fade.FadeTo(0.0f, kFadeInSeconds);
+      fade_ = ConfigFade::Lift;
+    }
+  }
+
+  bool ChildComplete(u32 titleVA, u32 child) {
+    if (!menu_.IsActive() || child != menu_.TaskAddr())
+      return false;
+    bd::engine::TitleTask(titleVA).ClearChild();
+    menu_.Destroy();
+    return true;
+  }
+
+  bool Holding() const {
+    return menu_.IsActive() || fade_ == ConfigFade::TitleOut ||
+           fade_ == ConfigFade::Hold;
+  }
+
+private:
+  bd::engine::ConfigMenu menu_;
+  bool create_ = false;
+  bool closing_ = false;
+  ConfigFade fade_ = ConfigFade::None;
+  std::chrono::steady_clock::time_point exitHoldStart_{};
+};
+
 } // namespace
 
 REX_MIDASM_HOOK(bdTitleActionButtonHook, (PPCRegister &r5)) {
@@ -344,22 +445,13 @@ REX_DETOUR(TitleTask_Draw, void, (u32 titleVA)) {
 // "exit" hard-terminates the process.
 REX_MIDASM_BRANCH(bdTitleModsDispatchHook, (PPCRegister &r31, PPCRegister &r11)) {
   bd::engine::TitleTask title(r31.u32);
-  u32 cursor = title.Cursor();
-
-  // A press mid-transition belongs to the fade, not to a row.
-  if (s_config_fade != ConfigFade::None)
+  if (TitleSettings::Get().Press(title))
     return true;
+
+  u32 cursor = title.Cursor();
 
   if (DebugMenuAvailable() && cursor == DebugMenuIndex(title)) {
     title.SetNextSeqId(s_debug_seq_id);
-    return true;
-  }
-
-  if (cursor == ConfigIndex(title)) {
-    // The menu state holds so the title keeps drawing under the veil. The
-    // update hook flips to the child state once the veil lands.
-    s_config_fade = ConfigFade::TitleOut;
-    bd::ui::ScreenFade::Get().FadeTo(1.0f, kFadeOutSeconds);
     return true;
   }
 
@@ -372,12 +464,7 @@ REX_MIDASM_BRANCH(bdTitleModsDispatchHook, (PPCRegister &r31, PPCRegister &r11))
 REX_MIDASM_AT(bdTitleModsDispatchHook, 0x820CA6C4, before, 0x820CA7C8, r31, r11);
 
 void TitleTaskOnChildComplete_hook(u32 titleVA, u32 childTask) {
-  if (s_config_menu.IsActive() && childTask == s_config_menu.TaskAddr()) {
-    bd::engine::TitleTask(titleVA).ClearChild();
-
-    s_config_menu.Destroy();
-    bd::engine::UnregisterVFS();
-
+  if (TitleSettings::Get().ChildComplete(titleVA, childTask)) {
     // Skip the original: it would copy garbage from nextSeqId.
     return;
   }
@@ -388,7 +475,6 @@ REX_HOOK(TitleTask_OnChildComplete, TitleTaskOnChildComplete_hook);
 
 void TitleTaskUpdate_hook(u32 titleVA) {
   bd::engine::TitleTask title(titleVA);
-  static std::chrono::steady_clock::time_point s_exit_hold_start{};
 
   // Resolve the built-in "DebugMenu" sequence id once. Only registered when
   // debugMenuBoot was set at boot (devmode), so 0 keeps the row hidden.
@@ -400,109 +486,25 @@ void TitleTaskUpdate_hook(u32 titleVA) {
     }
   }
 
-  auto &fade = bd::ui::ScreenFade::Get();
+  auto &settings = TitleSettings::Get();
+  settings.Update(title);
+  if (settings.Holding())
+    return;
 
-  // The outgoing veil landed: only now does the title stop drawing its menu,
-  // so the child state's bare backdrop is never visible.
-  if (s_config_fade == ConfigFade::TitleOut && fade.IsOpaque()) {
-    title.SetState(TitleTaskState::ChildRunning);
-    s_create_config = true;
-    s_config_fade = ConfigFade::Hold;
+  // The last frame before the original asks the content task to load
+  // downloadable content, which is the deadline for answering about it.
+  if (title.State() == TitleTaskState::ChildRunning && !title.HasChild() &&
+      bd::engine::UpdatePrompt::Get().Hold(title))
+    return;
+
+  NavigateNoSaveMenu(title);
+  HoverTitleRows(title);
+  if (title.State() == TitleTaskState::VoicePick) {
+    const i32 voice = bd::engine::GameOptions::Get()
+                          .Value<bd::engine::Option::VoiceType>();
+    if (voice >= 1)
+      title.SetVoicePick(static_cast<u32>(voice - 1));
   }
-  if (s_config_fade == ConfigFade::Lift && fade.IsClear())
-    s_config_fade = ConfigFade::None;
-
-  // Handle pending close first so a reinstall can register fresh VFS state.
-  if (s_config_closing) {
-      s_config_closing = false;
-
-      bool wantsRestart = s_config_menu.WantsRestart();
-      s_config_menu.Destroy();
-
-      title.ClearChild();
-      title.SetState(TitleTaskState::Menu);
-
-      bd::engine::UnregisterVFS();
-
-      if (wantsRestart) {
-          // The rebuilt menu comes back up under the veil it went down under.
-          s_create_config = true;
-          s_config_fade = ConfigFade::Hold;
-      }
-      else {
-          // INSTEAD of fading immediately, just prime the timer and stay in Hold.
-          s_exit_hold_start = std::chrono::steady_clock::now();
-      }
-  }
-
-  if (s_create_config) {
-    s_create_config = false;
-
-    bd::engine::RegisterVFS();
-    s_config_menu.Create(title, bd::engine::ConfigMenu::Surface::Title,
-                         &__imp__TitleTask_Update);
-
-    if (!s_config_menu.IsActive()) {
-      REXBD_ERROR("config Create failed, restoring the menu state");
-      title.SetState(TitleTaskState::Menu);
-      bd::engine::UnregisterVFS();
-      fade.FadeTo(0.0f, kFadeInSeconds);
-      s_config_fade = ConfigFade::Lift;
-    } else {
-      title.SetState(TitleTaskState::ChildRunning);
-    }
-  }
-
-  if (s_config_menu.IsActive()) {
-    auto *state = rex::kernel::ThreadState::Get();
-    s_config_menu.Update(*state->GetContext());
-
-    // The load is done: the finished screen cuts in from under the veil.
-    if (s_config_fade == ConfigFade::Hold && s_config_menu.IsOnScreen()) {
-      fade.FadeTo(0.0f, kInstant);
-      s_config_fade = ConfigFade::None;
-    }
-
-    // The exit cuts to black on the press. The teardown above runs on the
-    // next pass and the title fades up from under the veil it landed on.
-    if (s_config_menu.IsClosing() && s_config_fade != ConfigFade::Hold) {
-      fade.FadeTo(1.0f, kInstant);
-      s_config_closing = true;
-      s_config_fade = ConfigFade::Hold;
-    }
-  }
-  else {
-      // Held still under an opaque or landing veil: no input reaches the rows
-      // it covers, and the swap happens between frames the player can see.
-      if (s_config_fade == ConfigFade::TitleOut ||
-          s_config_fade == ConfigFade::Hold) {
-
-          // We are holding black, and the menu is gone (exit delay)
-          if (s_config_fade == ConfigFade::Hold) {
-              constexpr auto kExitHold = std::chrono::milliseconds(70);
-
-              if (std::chrono::steady_clock::now() - s_exit_hold_start >= kExitHold) {
-                  fade.FadeTo(0.0f, kFadeInSeconds); // Now start lifting the veil
-                  s_config_fade = ConfigFade::Lift;
-              }
-          }
-          return;
-      }
-      // The last frame before the original asks the content task to load
-      // downloadable content, which is the deadline for answering about it.
-      if (title.State() == TitleTaskState::ChildRunning && !title.HasChild() &&
-          bd::engine::UpdatePrompt::Get().Hold(title))
-        return;
-
-      NavigateNoSaveMenu(title);
-      HoverTitleRows(title);
-      if (title.State() == TitleTaskState::VoicePick) {
-        const i32 voice = bd::engine::GameOptions::Get()
-                              .Value<bd::engine::Option::VoiceType>();
-        if (voice >= 1)
-          title.SetVoicePick(static_cast<u32>(voice - 1));
-      }
-      TitleTaskUpdate(titleVA);
-    }
-  }
+  TitleTaskUpdate(titleVA);
+}
 REX_HOOK(TitleTask_Update, TitleTaskUpdate_hook);

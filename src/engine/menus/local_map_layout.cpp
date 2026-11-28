@@ -176,9 +176,12 @@ void BuildGridAndTicks(CsvBuilder &b) {
 
 } // namespace
 
-std::string BuildLocalMapPromptCSV() {
-  CsvBuilder b;
+LocalMapLayout &LocalMapLayout::Get() {
+  static LocalMapLayout s;
+  return s;
+}
 
+void LocalMapLayout::build(CsvBuilder &b) {
   b.comment("re:Blue - area map prompts and marker legend over the world map "
             "screen.");
   // Both start hidden: the layout loads with the field scene, well before the
@@ -253,8 +256,6 @@ std::string BuildLocalMapPromptCSV() {
                             .priority = 0,
                             .contentVar = kPromptCountLabel,
                             .font = "meiryo"});
-
-  return b.build();
 }
 
 } // namespace bd::engine

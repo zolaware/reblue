@@ -102,14 +102,15 @@ void AchievementRowTemplate::buildValue(CsvBuilder &b) {
 
 void AchievementRowTemplate::PopulateNames(const AnimeMenu &menu) {
   const auto &rows = Achievements::Get().Rows();
+  const char *score = Config().score.name();
   menu.ForEachSlot([&](int, int i, AnimeData vb) {
     if (i < 0 || i >= static_cast<int>(rows.size())) {
       vb.SetText("Name", std::string());
-      vb.SetText("Score", std::string());
+      vb.SetText(score, std::string());
       return;
     }
     vb.SetText("Name", rows[i].label);
-    vb.SetText("Score", std::format("{}G", rows[i].gamerscore));
+    vb.SetText(score, std::format("{}G", rows[i].gamerscore));
   });
 }
 
@@ -118,6 +119,7 @@ void AchievementRowTemplate::RefreshVisuals(AnimeMenu menu, f32 fade) {
   const auto &rows = Achievements::Get().Rows();
   const u32 enColor = menu.EnableColor();
   const u32 disColor = menu.DisableColor();
+  const auto &row = Config();
 
   menu.ForEachRow(rows.size(), [&](int slot, int i, AnimeData vb) {
     const bool unlocked = rows[i].unlocked;
@@ -129,17 +131,17 @@ void AchievementRowTemplate::RefreshVisuals(AnimeMenu menu, f32 fade) {
     const u32 color = unlocked ? enColor : disColor;
     menu.SetToggleRow(slot, vb, unlocked, ColorV::ScaleAlpha(color, fade));
 
-    vb.SetFloat("RowAlpha", kRowAlpha * fade);
-    vb.SetFloat("IconAlpha", kIconAlpha * fade);
-    vb.SetFloat("IconDimAlpha", kIconDimAlpha * fade);
-    vb.SetFloat("LineAlpha", kLineAlpha * fade);
+    vb.SetFloat(row.rowAlpha.name(), kRowAlpha * fade);
+    vb.SetFloat(row.iconAlpha.name(), kIconAlpha * fade);
+    vb.SetFloat(row.iconDimAlpha.name(), kIconDimAlpha * fade);
+    vb.SetFloat(row.lineAlpha.name(), kLineAlpha * fade);
 
     // An achievement with no icon takes a transparent cell.
     const AchievementIconUv uv = Achievements::Get().IconUV(rows[i].id);
-    vb.SetFloat("IconU0", uv.u0);
-    vb.SetFloat("IconV0", uv.v0);
-    vb.SetFloat("IconU1", uv.u1);
-    vb.SetFloat("IconV1", uv.v1);
+    vb.SetFloat(row.iconU0.name(), uv.u0);
+    vb.SetFloat(row.iconV0.name(), uv.v0);
+    vb.SetFloat(row.iconU1.name(), uv.u1);
+    vb.SetFloat(row.iconV1.name(), uv.v1);
   });
 }
 

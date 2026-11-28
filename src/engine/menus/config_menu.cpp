@@ -40,24 +40,97 @@ namespace {
 static_assert(ConfigMenu::kFooterCaps ==
               std::size(ConfigLayout::kFooterGlyphs));
 
-InputOwner HostOwner(ConfigMenu::State state) {
-  switch (state) {
-  case ConfigMenu::State::KEYBINDS:
-    return InputOwner::ConfigBinds;
-  case ConfigMenu::State::MODLIST:
-    return InputOwner::ConfigMods;
-  case ConfigMenu::State::DLCLIST:
-    return InputOwner::ConfigDLC;
-  case ConfigMenu::State::LANGLIST:
-    return InputOwner::ConfigLanguages;
-  case ConfigMenu::State::KEYBIND_CAPTURE:
-    return InputOwner::Capture;
-  default:
-    return InputOwner::Config;
-  }
+void OpenList(AnimeMenu menu) {
+  menu.SetActive(true);
+  menu.AttachCursor();
+}
+
+template <class Rows> constexpr bool RowsInOrder(const Rows &rows) {
+  for (size_t i = 0; i < rows.size(); ++i)
+    if (rows[i].state != ConfigMenu::State(i))
+      return false;
+  return true;
 }
 
 } // namespace
+
+constexpr std::array<ConfigMenu::StateRow, size_t(ConfigMenu::State::Count)>
+ConfigMenu::BuildStates() {
+  return {{
+        {State::Init, InputOwner::Config, nullptr, false, true, nullptr, nullptr, nullptr,
+         nullptr, nullptr},
+        {State::Section, InputOwner::Config, &ConfigMenu::ContentMenu, true, false,
+         &ConfigMenu::SectionMenu, &ConfigMenu::ExitSection,
+         &ConfigMenu::EnterSection, &ConfigMenu::RefreshSection,
+         &ConfigMenu::HandleSection},
+        {State::ModList, InputOwner::ConfigMods, &ConfigMenu::ModsMenu, true, false,
+         &ConfigMenu::ModsIfAny, &ConfigMenu::ExitModList,
+         &ConfigMenu::EnterModList, &ConfigMenu::RefreshModList,
+         &ConfigMenu::HandleModlist},
+        {State::DLCList, InputOwner::ConfigDLC, &ConfigMenu::DLCMenu, true, false,
+         &ConfigMenu::DLCIfAny, &ConfigMenu::ExitDLCList,
+         &ConfigMenu::EnterDLCList, &ConfigMenu::RefreshDLCList,
+         &ConfigMenu::HandleDLCList},
+        {State::LangList, InputOwner::ConfigLanguages, &ConfigMenu::LanguagesMenu, true, false,
+         &ConfigMenu::LanguagesIfAny, &ConfigMenu::ExitLangList,
+         &ConfigMenu::EnterLangList, &ConfigMenu::RefreshLangList,
+         &ConfigMenu::HandleLangList},
+        {State::LangAdd, InputOwner::Config, &ConfigMenu::LanguagesMenu, true,
+         false, &ConfigMenu::NoMenu, &ConfigMenu::ExitConfirm,
+         &ConfigMenu::EnterLangAdd, nullptr, &ConfigMenu::HandleLangAdd},
+        {State::LangPick, InputOwner::Config, &ConfigMenu::LanguagesMenu, true,
+         false, &ConfigMenu::NoMenu, &ConfigMenu::ExitConfirm,
+         &ConfigMenu::EnterLangPick, nullptr, &ConfigMenu::HandleLangPick},
+        {State::LangJob, InputOwner::Config, &ConfigMenu::LanguagesMenu, true,
+         false, &ConfigMenu::NoMenu, &ConfigMenu::ExitNotice,
+         &ConfigMenu::EnterLangJob, &ConfigMenu::RefreshLangJob,
+         &ConfigMenu::HandleLangJob},
+        {State::LangNotice, InputOwner::Config, &ConfigMenu::LanguagesMenu,
+         true, false, &ConfigMenu::NoMenu, &ConfigMenu::ExitNotice,
+         &ConfigMenu::EnterLangNotice, &ConfigMenu::RefreshLangNotice,
+         &ConfigMenu::HandleLangNotice},
+        {State::AchvList, InputOwner::Config, &ConfigMenu::AchvMenu, true, false,
+         &ConfigMenu::AchvMenu, &ConfigMenu::ExitAchvList,
+         &ConfigMenu::EnterAchvList, &ConfigMenu::RefreshAchvList,
+         &ConfigMenu::HandleAchvlist},
+        {State::Settings, InputOwner::Config, &ConfigMenu::SettingsMenu, true, false,
+         &ConfigMenu::SettingsMenu, &ConfigMenu::ExitSettings,
+         &ConfigMenu::EnterSettings, &ConfigMenu::RefreshSettings,
+         &ConfigMenu::HandleSettings},
+        {State::Keybinds, InputOwner::ConfigBinds, &ConfigMenu::BindsMenu, false, false,
+         &ConfigMenu::BindsMenu, &ConfigMenu::ExitKeybinds,
+         &ConfigMenu::EnterKeybinds, &ConfigMenu::RefreshKeybinds,
+         &ConfigMenu::HandleKeybinds},
+        {State::KeybindCapture, InputOwner::Capture, &ConfigMenu::BindsMenu, false, false,
+         &ConfigMenu::NoMenu, &ConfigMenu::ExitKeybinds,
+         &ConfigMenu::EnterKeybindCapture, &ConfigMenu::RefreshKeybinds,
+         &ConfigMenu::HandleKeybindCapture},
+        {State::Reorder, InputOwner::Config, &ConfigMenu::ModsMenu, true, false,
+         &ConfigMenu::ModsIfAny, nullptr, &ConfigMenu::EnterReorder,
+         &ConfigMenu::RefreshReorder, &ConfigMenu::HandleReorder},
+        {State::ConfirmDelete, InputOwner::Config, nullptr, false, true,
+         &ConfigMenu::NoMenu,
+         &ConfigMenu::ExitConfirm, &ConfigMenu::EnterConfirmDelete, nullptr,
+         &ConfigMenu::HandleConfirmDelete},
+        {State::ConfirmReboot, InputOwner::Config, nullptr, false, true,
+         &ConfigMenu::NoMenu,
+         &ConfigMenu::ExitConfirm, &ConfigMenu::EnterConfirmReboot, nullptr,
+         &ConfigMenu::HandleConfirmReboot},
+        {State::ConfirmResetBinds, InputOwner::Config, nullptr, false, true,
+         &ConfigMenu::NoMenu,
+         &ConfigMenu::ExitConfirm, &ConfigMenu::EnterConfirmResetBinds, nullptr,
+         &ConfigMenu::HandleConfirmResetBinds},
+        {State::Closing, InputOwner::Config, nullptr, false, true, nullptr,
+         nullptr, &ConfigMenu::EnterClosing, nullptr, nullptr},
+  }};
+}
+
+const std::array<ConfigMenu::StateRow, size_t(ConfigMenu::State::Count)>
+    ConfigMenu::kStates = [] {
+      constexpr auto rows = BuildStates();
+      static_assert(RowsInOrder(rows));
+      return rows;
+    }();
 
 std::array<AnimeMenu *, ConfigMenu::kMenuCount> ConfigMenu::Menus() {
   std::array<AnimeMenu *, kMenuCount> all = {
@@ -109,40 +182,40 @@ const char *ConfigMenu::DeleteKindName(DeleteKind kind) {
 
 ConfigMenu::State ConfigMenu::SectionState(int cursor) const {
   if (cursor >= 0 && cursor < kSettingsSectionCount)
-    return State::SETTINGS;
+    return State::Settings;
   // In-game shows the settings pages alone, so there is nothing past them.
   if (surface_ == Surface::InGame)
-    return State::SECTION;
+    return State::Section;
   if (cursor == kSettingsSectionCount)
-    return State::MODLIST;
+    return State::ModList;
   if (cursor == kSettingsSectionCount + 1)
-    return State::DLCLIST;
+    return State::DLCList;
   if (cursor == kSettingsSectionCount + 2)
-    return State::LANGLIST;
-  return State::ACHVLIST;
+    return State::LangList;
+  return State::AchvList;
 }
 
 ConfigMenu::State ConfigMenu::ContentState() const {
-  return state_ == State::SECTION ? SectionState(section_menu_.CursorIndex())
+  return state_ == State::Section ? SectionState(section_menu_.CursorIndex())
                                   : state_;
 }
 
 AnimeMenu *ConfigMenu::ContentMenu() {
   switch (ContentState()) {
-  case State::SETTINGS:
+  case State::Settings:
     return &CurrentSettingsList();
-  case State::MODLIST:
-  case State::REORDER:
+  case State::ModList:
+  case State::Reorder:
     return &modlist_menu_;
-  case State::DLCLIST:
+  case State::DLCList:
     return &dlclist_menu_;
-  case State::LANGLIST:
-  case State::LANGADD:
-  case State::LANGPICK:
-  case State::LANGJOB:
-  case State::LANGNOTICE:
+  case State::LangList:
+  case State::LangAdd:
+  case State::LangPick:
+  case State::LangJob:
+  case State::LangNotice:
     return &langlist_menu_;
-  case State::ACHVLIST:
+  case State::AchvList:
     return &achvlist_menu_;
   default:
     return nullptr;
@@ -153,24 +226,24 @@ AnimeMenu *ConfigMenu::ContentMenu() {
 // page it is standing on and A only has to hand it the focus.
 void ConfigMenu::SyncPreview(int cursor) {
   const State next = SectionState(cursor);
-  if (next == State::SETTINGS)
+  if (next == State::Settings)
     settings_page_ = static_cast<SettingsPage>(cursor);
 
   ApplyVisibility();
   switch (next) {
-  case State::SETTINGS:
+  case State::Settings:
     SetHeaders("", SettingsPageLabel(settings_page_), "");
     break;
-  case State::MODLIST:
+  case State::ModList:
     SetHeaders("", i18n::Text("menu.header.mods"), "");
     break;
-  case State::DLCLIST:
+  case State::DLCList:
     SetHeaders("", i18n::Text("menu.header.dlc"), "");
     break;
-  case State::LANGLIST:
+  case State::LangList:
     SetHeaders("", i18n::Text("menu.header.languages"), "");
     break;
-  case State::ACHVLIST:
+  case State::AchvList:
     SetHeaders("", i18n::Text("menu.header.achievements"), "");
     break;
   default:
@@ -178,45 +251,43 @@ void ConfigMenu::SyncPreview(int cursor) {
     break;
   }
   GetLayout().restartVis.set(
-      next == State::SETTINGS && SettingsPageHasRestart(settings_page_) ? 1.0
+      next == State::Settings && SettingsPageHasRestart(settings_page_) ? 1.0
                                                                        : -1.0);
 }
 
 // The one place that decides which lists a state shows. The settings pages keep
 // the sidebar beside them, mirroring the mod and DLC views.
 void ConfigMenu::ApplyVisibility() {
-  switch (state_) {
-  case State::SECTION:
-    ShowOnly({&section_menu_, ContentMenu()});
-    break;
-  case State::MODLIST:
-  case State::REORDER:
-    ShowOnly({&section_menu_, &modlist_menu_});
-    break;
-  case State::DLCLIST:
-    ShowOnly({&section_menu_, &dlclist_menu_});
-    break;
-  case State::LANGLIST:
-  case State::LANGADD:
-  case State::LANGPICK:
-  case State::LANGJOB:
-  case State::LANGNOTICE:
-    ShowOnly({&section_menu_, &langlist_menu_});
-    break;
-  case State::ACHVLIST:
-    ShowOnly({&section_menu_, &achvlist_menu_});
-    break;
-  case State::SETTINGS:
-    ShowOnly({&section_menu_, &CurrentSettingsList()});
-    break;
-  case State::KEYBINDS:
-  case State::KEYBIND_CAPTURE:
-    ShowOnly({&bind_menu_});
-    break;
-  default:
-    // The popups keep whichever list they were raised over.
-    break;
-  }
+  const StateRow &row = kStates[static_cast<size_t>(state_)];
+  if (row.keepShown)
+    return;
+
+  AnimeMenu *list = (this->*row.shown)();
+  if (row.sidebar)
+    ShowOnly({&section_menu_, list});
+  else
+    ShowOnly({list});
+}
+
+AnimeMenu *ConfigMenu::SectionMenu() { return &section_menu_; }
+AnimeMenu *ConfigMenu::ModsMenu() { return &modlist_menu_; }
+AnimeMenu *ConfigMenu::DLCMenu() { return &dlclist_menu_; }
+AnimeMenu *ConfigMenu::LanguagesMenu() { return &langlist_menu_; }
+AnimeMenu *ConfigMenu::AchvMenu() { return &achvlist_menu_; }
+AnimeMenu *ConfigMenu::SettingsMenu() { return &CurrentSettingsList(); }
+AnimeMenu *ConfigMenu::BindsMenu() { return &bind_menu_; }
+AnimeMenu *ConfigMenu::NoMenu() { return nullptr; }
+
+AnimeMenu *ConfigMenu::ModsIfAny() {
+  return vfs::VFS::Get().Mods().Count() > 0 ? &modlist_menu_ : nullptr;
+}
+
+AnimeMenu *ConfigMenu::DLCIfAny() {
+  return vfs::VFS::Get().DLC().Count() > 0 ? &dlclist_menu_ : nullptr;
+}
+
+AnimeMenu *ConfigMenu::LanguagesIfAny() {
+  return LanguageCount() > 0 ? &langlist_menu_ : nullptr;
 }
 
 void ConfigMenu::ActivateOnly(AnimeMenu *target) {
@@ -267,7 +338,7 @@ void ConfigMenu::Create(Task parent, Surface surface, PPCFunc *parentUpdate) {
   // Before the CSV is generated: its defaults are baked from the catalog.
   i18n::SyncLocale();
 
-  state_ = State::INIT;
+  state_ = State::Init;
   surface_ = surface;
   parent_update_ = parentUpdate;
   active_ = false;
@@ -281,10 +352,12 @@ void ConfigMenu::Create(Task parent, Surface surface, PPCFunc *parentUpdate) {
   glyph_gen_ = 0;
   ResetMenus();
 
+  Mount();
   task_ = D2AnimeTask::Load(parent, ConfigLayoutPath().c_str(),
                             D2AnimeTask::Reveal::Held);
   if (!task_) {
     REXBD_ERROR("config LoadAsync failed");
+    Unmount();
     active_ = false;
     return;
   }
@@ -321,20 +394,14 @@ void ConfigMenu::Create(Task parent, Surface surface, PPCFunc *parentUpdate) {
 
 void ConfigMenu::Destroy() {
   MenuMouse::Get().SetRowFilter(nullptr);
-  CancelLanguageJob();
+  installer::LanguageJob::Get().Cancel();
 
   if (dirty_) {
     SaveAndReload();
     dirty_ = false;
   }
 
-  // Persist cvar changes so hot settings survive the next launch. The warm
-  // reboot path saves too, and a double-write here is harmless (last wins).
-  if (settings_dirty_) {
-    if (auto saved = bd::SaveConfig(bd::platform::ConfigFilePath()); !saved)
-      REXBD_WARN("config save failed: {}", saved.error().message);
-    settings_dirty_ = false;
-  }
+  FlushSettings();
 
   task_.Kill();
   // A live popup is a child of task_ and dies with it, so drop the handle
@@ -344,21 +411,33 @@ void ConfigMenu::Destroy() {
   ResetMenus();
 
   if (!wants_restart_)
-    resume_state_ = State::SECTION;
+    resume_state_ = State::Section;
 
-  state_ = State::INIT;
+  state_ = State::Init;
   active_ = false;
   ResetInteraction();
+
+  Unmount();
 
   REXBD_DEBUG("config destroyed");
 }
 
+void ConfigMenu::MarkSettingsDirty(bool restartBound) {
+  settings_dirty_ = true;
+  if (restartBound)
+    settings_restart_dirty_ = true;
+}
+
+void ConfigMenu::FlushSettings() {
+  if (!settings_dirty_)
+    return;
+  if (auto saved = bd::SaveConfig(bd::platform::ConfigFilePath()); !saved)
+    REXBD_WARN("config save failed: {}", saved.error().message);
+  settings_dirty_ = false;
+}
+
 void ConfigMenu::Dismiss() {
-  if (settings_dirty_) {
-    if (auto saved = bd::SaveConfig(bd::platform::ConfigFilePath()); !saved)
-      REXBD_WARN("config save failed: {}", saved.error().message);
-    settings_dirty_ = false;
-  }
+  FlushSettings();
 
   // A forced close can reach here from any state, popup up and a list active.
   confirm_popup_.Kill();
@@ -368,8 +447,8 @@ void ConfigMenu::Dismiss() {
   if (task_)
     task_.SetVisibleAndPlay(false);
 
-  state_ = State::INIT;
-  resume_state_ = State::SECTION;
+  state_ = State::Init;
+  resume_state_ = State::Section;
   ResetInteraction();
   held_dir_ = 0;
   held_frames_ = 0;
@@ -424,26 +503,22 @@ bool ConfigMenu::DiscoverMenus() {
 }
 
 void ConfigMenu::Transition(State next) {
-    // Suppress all transition SFX while booting from INIT
-    if (state_ != State::INIT) {
-        // Backing out / Dismissing submenus & screens -> play kCancel
-        if (next == State::CLOSING ||
-            (state_ != State::SECTION && next == State::SECTION) ||
-            (state_ == State::KEYBINDS && next == State::SETTINGS) ||
-            (state_ == State::KEYBIND_CAPTURE && next == State::KEYBINDS) ||
-            (state_ == State::REORDER && next == State::MODLIST)) {
+    if (state_ != State::Init) {
+        if (next == State::Closing ||
+            (state_ != State::Section && next == State::Section) ||
+            (state_ == State::Keybinds && next == State::Settings) ||
+            (state_ == State::KeybindCapture && next == State::Keybinds) ||
+            (state_ == State::Reorder && next == State::ModList)) {
             sfx::Play(sfx::kCancel);
         }
-        // Entering content lists from sidebar -> play kOpen
-        else if (state_ == State::SECTION && next != State::SECTION && next != State::CLOSING) {
+        else if (state_ == State::Section && next != State::Section && next != State::Closing) {
             sfx::Play(sfx::kOpen);
         }
-        // Opening submenus, reorder mode, capture, and popups -> play kOpen
-        else if (next == State::KEYBINDS ||
-            next == State::KEYBIND_CAPTURE || next == State::REORDER ||
-            next == State::CONFIRM_DELETE || next == State::CONFIRM_REBOOT ||
-            next == State::CONFIRM_RESET_BINDS || next == State::LANGADD ||
-            next == State::LANGPICK) {
+        else if (next == State::Keybinds ||
+            next == State::KeybindCapture || next == State::Reorder ||
+            next == State::ConfirmDelete || next == State::ConfirmReboot ||
+            next == State::ConfirmResetBinds || next == State::LangAdd ||
+            next == State::LangPick) {
             sfx::Play(sfx::kOpen);
         }
     }
@@ -451,51 +526,12 @@ void ConfigMenu::Transition(State next) {
   // Backing out to the sidebar with the pointer still over the list would hop
   // straight back into it, since the sidebar keeps that list up as its preview.
   // The block lifts as soon as the pointer leaves the list.
-  if (next == State::SECTION && state_ != State::SECTION &&
+  if (next == State::Section && state_ != State::Section &&
       MenuMouse::Get().MouseHasCursor())
     hop_blocked_ = true;
 
-  switch (state_) {
-  case State::SECTION:
-    section_menu_.SetActive(false);
-    break;
-  case State::MODLIST:
-    modlist_menu_.SetActive(false);
-    HideDetailPanel();
-    break;
-  case State::DLCLIST:
-    dlclist_menu_.SetActive(false);
-    HideDLCDetail();
-    break;
-  case State::LANGLIST:
-    langlist_menu_.SetActive(false);
-    break;
-  case State::LANGADD:
-  case State::LANGPICK:
-    confirm_popup_.Kill();
-    break;
-  case State::LANGJOB:
-  case State::LANGNOTICE:
-    notice_popup_.Kill();
-    break;
-  case State::ACHVLIST:
-    achvlist_menu_.SetActive(false);
-    break;
-  case State::SETTINGS:
-    CurrentSettingsList().SetActive(false);
-    break;
-  case State::KEYBINDS:
-  case State::KEYBIND_CAPTURE:
-    bind_menu_.SetActive(false);
-    break;
-  case State::CONFIRM_DELETE:
-  case State::CONFIRM_REBOOT:
-  case State::CONFIRM_RESET_BINDS:
-    confirm_popup_.Kill();
-    break;
-  default:
-    break;
-  }
+  if (const auto exit = kStates[static_cast<size_t>(state_)].exit)
+    (this->*exit)();
 
   state_ = next;
   cursor_.Reset();
@@ -517,284 +553,255 @@ void ConfigMenu::Transition(State next) {
   layout.kbNotice.set("");
   layout.kbChromeVis.set(-1.0);
 
-  // Brings up a list with its cursor on it, what every content state does
-  // once the panels are settled.
-  const auto open = [](AnimeMenu menu) {
-    menu.SetActive(true);
-    menu.AttachCursor();
-  };
-
   ApplyVisibility();
 
-  switch (state_) {
-  case State::SECTION:
-    open(section_menu_);
-    HideDetailPanel();
-    HideDLCDetail();
-    SyncPreview(section_menu_.CursorIndex());
-    PopulateNames();
-    REXBD_DEBUG("config state -> SECTION");
-    break;
-
-  case State::MODLIST:
-    HideDLCDetail();
-    if (vfs::VFS::Get().Mods().Count() == 0) {
-      modlist_menu_.SetActive(false);
-      HideDetailPanel();
-      SetHeaders("", "", "");
-    } else {
-      open(modlist_menu_);
-      RefreshModVisuals();
-      SetHeaders("", i18n::Text("menu.header.mods"),
-                 i18n::Text("menu.header.details"));
-    }
-    PopulateNames();
-    REXBD_DEBUG("config state -> MODLIST");
-    break;
-
-  case State::DLCLIST:
-    HideDetailPanel();
-    // Re-scanned on the way in, whichever way in it was.
-    vfs::VFS::Get().DLC().Reload();
-    if (vfs::VFS::Get().DLC().Count() == 0) {
-      dlclist_menu_.SetActive(false);
-      HideDLCDetail();
-      SetHeaders("", "", "");
-    } else {
-      open(dlclist_menu_);
-      RefreshDLCVisuals();
-      SetHeaders("", i18n::Text("menu.header.dlc"),
-                 i18n::Text("menu.header.details"));
-    }
-    PopulateNames();
-    REXBD_DEBUG("config state -> DLCLIST");
-    break;
-
-  case State::LANGLIST:
-    HideDetailPanel();
-    HideDLCDetail();
-    if (LanguageCount() == 0) {
-      langlist_menu_.SetActive(false);
-      SetHeaders("", "", "");
-    } else {
-      open(langlist_menu_);
-      SetHeaders("", i18n::Text("menu.header.languages"),
-                 i18n::Text("menu.header.details"));
-    }
-    PopulateNames();
-    UpdateLanguageDetail(langlist_menu_.CursorIndex());
-    REXBD_DEBUG("config state -> LANGLIST ({} installed)", LanguageCount());
-    break;
-
-  case State::LANGADD: {
-    const bool first = lang_prompt_.empty();
-    const std::string q1 =
-        first ? i18n::Text("menu.language.add_ask")
-              : i18n::Fmt("menu.language.missing_discs", lang_prompt_);
-    const std::string q2 = first ? i18n::Text("menu.language.add_discs")
-                                 : i18n::Text("menu.language.missing_ask");
-    confirm_popup_.Create(task_, q1.c_str(), q2.c_str(), "", nullptr, nullptr,
-                          0);
-    ActivateOnly(nullptr);
-    REXBD_DEBUG("config state -> LANGADD (missing \"{}\")", lang_prompt_);
-    break;
-  }
-
-  case State::LANGPICK: {
-    const int offers = static_cast<int>(LanguageOfferCount());
-    const bool movies = lang_pick_ >= offers;
-    const std::string q1 =
-        movies ? i18n::Text("menu.language.movies_ask")
-               : i18n::Fmt("menu.language.add_one",
-                           LanguageOfferName(lang_pick_));
-    const std::string q2 = movies ? LanguageOfferMovies()
-                                  : LanguageOfferKinds(lang_pick_);
-    confirm_popup_.Create(task_, q1.c_str(), q2.c_str(), "", nullptr, nullptr,
-                          0);
-    ActivateOnly(nullptr);
-    REXBD_DEBUG("config state -> LANGPICK ({} of {})", lang_pick_, offers);
-    break;
-  }
-
-  case State::LANGJOB:
-    SetHeaders("", i18n::Text("menu.header.languages"),
-               i18n::Text("menu.header.details"));
-    ActivateOnly(nullptr);
-    REXBD_DEBUG("config state -> LANGJOB");
-    break;
-
-  case State::LANGNOTICE:
-    ShowLanguageNotice(lang_notice_);
-    ActivateOnly(nullptr);
-    REXBD_DEBUG("config state -> LANGNOTICE (\"{}\")", lang_notice_);
-    break;
-
-  case State::ACHVLIST: {
-    Achievements::Get().Reload();
-    open(achvlist_menu_);
-    HideDetailPanel();
-    HideDLCDetail();
-    RefreshAchvVisuals();
-    const AchievementSummary s = Achievements::Get().Summary();
-    SetHeaders("", i18n::Text("menu.header.achievements"),
-               Achievements::Get().SummaryLine());
-    PopulateNames();
-    REXBD_DEBUG("config state -> ACHVLIST ({}/{})", s.unlocked, s.total);
-    break;
-  }
-
-  case State::SETTINGS: {
-    open(CurrentSettingsList());
-    // Slot zero is the first section's title, so a page opens on the row under
-    // it rather than on a line it cannot act on. A page re-entered keeps where
-    // it was left, so the cursor moves only when it sits on a title.
-    const int first = SettingsRowToSlot(settings_page_, 0);
-    if (CurrentSettingsList() &&
-        SettingsSlotToRow(settings_page_,
-                          CurrentSettingsList().CursorIndex()) < 0 &&
-        first >= 0)
-      CurrentSettingsList().SetCursorIndex(first);
-    last_settings_slot_ = CurrentSettingsList().CursorIndex();
-    HideDetailPanel();
-    HideDLCDetail();
-    RefreshSettingsVisuals();
-    SetHeaders("", SettingsPageLabel(settings_page_), "");
-    layout.restartVis.set(SettingsPageHasRestart(settings_page_) ? 1.0 : -1.0);
-    REXBD_DEBUG("config state -> SETTINGS ({})",
-             SettingsPageLabel(settings_page_));
-    break;
-  }
-
-  case State::KEYBINDS:
-    open(bind_menu_);
-    if (bind_menu_ && !BindAt(bind_menu_.CursorIndex()).Bindable())
-      bind_menu_.SetCursorIndex(FirstBindSlot());
-    last_bind_slot_ = bind_menu_.CursorIndex();
-    HideDetailPanel();
-    HideDLCDetail();
-    RefreshKeybindVisuals();
-    SetHeaders("", "", "");
-    // The pointer interactions are the ones nothing on screen names.
-    SetKeybindChrome(nullptr);
-    REXBD_DEBUG("config state -> KEYBINDS");
-    break;
-
-  case State::KEYBIND_CAPTURE:
-    RefreshKeybindVisuals();
-    SetKeybindChrome(capture_chip_ == kBindPadChip ? "menu.hint.capture_pad"
-                                                   : "menu.hint.capture");
-    REXBD_DEBUG("config state -> KEYBIND_CAPTURE ({} chip {})",
-             BindEntryLabel(BindAt(capture_slot_)), capture_chip_);
-    break;
-
-  case State::REORDER:
-    reorder_origin_ = modlist_menu_.CursorIndex();
-    HideDetailPanel();
-    layout.hdrDetails.set("");
-    REXBD_DEBUG("config state -> REORDER, origin={}", reorder_origin_);
-    break;
-
-  case State::CONFIRM_DELETE: {
-    std::string name;
-    switch (delete_kind_) {
-    case DeleteKind::DLC: {
-      auto &dlc = vfs::VFS::Get().DLC();
-      if (delete_index_ >= 0 &&
-          delete_index_ < static_cast<int>(dlc.Count()))
-        name = dlc.At(static_cast<size_t>(delete_index_)).display_name;
-      break;
-    }
-    case DeleteKind::Language:
-      name = LanguageName(delete_index_);
-      break;
-    case DeleteKind::Mod:
-      name = vfs::VFS::Get().Mods().At(static_cast<size_t>(delete_index_)).name;
-      break;
-    }
-    confirm_popup_.Create(task_, i18n::Fmt("menu.confirm.delete", name).c_str(),
-                          i18n::Text("menu.confirm.undone").c_str());
-    ActivateOnly(nullptr);
-    REXBD_DEBUG("config state -> CONFIRM_DELETE ({}[{}] \"{}\")",
-             DeleteKindName(delete_kind_), delete_index_, name);
-    break;
-  }
-
-  case State::CONFIRM_REBOOT:
-    confirm_popup_.Create(task_, i18n::Text(!rex::platform::CanRelaunch()
-                                                ? "menu.confirm.quit"
-                                                : "menu.confirm.restart")
-                                     .c_str());
-    ActivateOnly(nullptr);
-    REXBD_DEBUG("config state -> CONFIRM_REBOOT");
-    break;
-
-  case State::CONFIRM_RESET_BINDS:
-    // The list stays up behind the popup, so its section panels and titles,
-    // which every transition clears, have to be put back with it.
-    SetKeybindChrome(nullptr);
-    confirm_popup_.Create(task_, i18n::Text("menu.confirm.reset_binds").c_str(),
-                          i18n::Text("menu.confirm.undone").c_str());
-    ActivateOnly(nullptr);
-    REXBD_DEBUG("config state -> CONFIRM_RESET_BINDS");
-    break;
-
-  case State::CLOSING:
-    REXBD_DEBUG("config state -> CLOSING");
-    break;
-
-  default:
-    break;
-  }
+  if (const auto enter = kStates[static_cast<size_t>(state_)].enter)
+    (this->*enter)();
 
   layout.SyncVars(task_.AnimeData());
   UpdateFooter();
 }
 
-// Re-applied every frame: engine async init can reset the active flags.
-void ConfigMenu::EnforceActiveFlags() {
-  switch (state_) {
-  case State::SECTION:
-    ActivateOnly(&section_menu_);
-    break;
-  case State::MODLIST:
-  case State::REORDER:
-    ActivateOnly(vfs::VFS::Get().Mods().Count() > 0 ? &modlist_menu_ : nullptr);
-    break;
-  case State::DLCLIST:
-    ActivateOnly(vfs::VFS::Get().DLC().Count() > 0 ? &dlclist_menu_ : nullptr);
-    break;
-  case State::LANGLIST:
-    ActivateOnly(LanguageCount() > 0 ? &langlist_menu_ : nullptr);
-    break;
-  case State::ACHVLIST:
-    ActivateOnly(&achvlist_menu_);
-    break;
-  case State::SETTINGS:
-    ActivateOnly(&CurrentSettingsList());
-    break;
-  case State::KEYBINDS:
-    ActivateOnly(&bind_menu_);
-    break;
-  case State::KEYBIND_CAPTURE:
-  case State::LANGADD:
-  case State::LANGPICK:
-  case State::LANGJOB:
-  case State::LANGNOTICE:
-  case State::CONFIRM_DELETE:
-  case State::CONFIRM_REBOOT:
-  case State::CONFIRM_RESET_BINDS:
-    ActivateOnly(nullptr);
-    break;
-  default:
+void ConfigMenu::ExitSection() { section_menu_.SetActive(false); }
+
+void ConfigMenu::ExitModList() {
+  modlist_menu_.SetActive(false);
+  HideDetailPanel();
+}
+
+void ConfigMenu::ExitDLCList() {
+  dlclist_menu_.SetActive(false);
+  HideDLCDetail();
+}
+
+void ConfigMenu::ExitLangList() { langlist_menu_.SetActive(false); }
+
+void ConfigMenu::ExitConfirm() { confirm_popup_.Kill(); }
+
+void ConfigMenu::ExitNotice() { notice_popup_.Kill(); }
+
+void ConfigMenu::ExitAchvList() { achvlist_menu_.SetActive(false); }
+
+void ConfigMenu::ExitSettings() { CurrentSettingsList().SetActive(false); }
+
+void ConfigMenu::ExitKeybinds() { bind_menu_.SetActive(false); }
+
+void ConfigMenu::EnterSection() {
+  OpenList(section_menu_);
+  HideDetailPanel();
+  HideDLCDetail();
+  SyncPreview(section_menu_.CursorIndex());
+  PopulateNames();
+  REXBD_DEBUG("config state -> SECTION");
+}
+
+void ConfigMenu::EnterModList() {
+  HideDLCDetail();
+  if (vfs::VFS::Get().Mods().Count() == 0) {
+    modlist_menu_.SetActive(false);
+    HideDetailPanel();
+    SetHeaders("", "", "");
+  } else {
+    OpenList(modlist_menu_);
+    RefreshModVisuals();
+    SetHeaders("", i18n::Text("menu.header.mods"),
+               i18n::Text("menu.header.details"));
+  }
+  PopulateNames();
+  REXBD_DEBUG("config state -> MODLIST");
+}
+
+void ConfigMenu::EnterDLCList() {
+  HideDetailPanel();
+  // Re-scanned on the way in, whichever way in it was.
+  vfs::VFS::Get().DLC().Reload();
+  if (vfs::VFS::Get().DLC().Count() == 0) {
+    dlclist_menu_.SetActive(false);
+    HideDLCDetail();
+    SetHeaders("", "", "");
+  } else {
+    OpenList(dlclist_menu_);
+    RefreshDLCVisuals();
+    SetHeaders("", i18n::Text("menu.header.dlc"),
+               i18n::Text("menu.header.details"));
+  }
+  PopulateNames();
+  REXBD_DEBUG("config state -> DLCLIST");
+}
+
+void ConfigMenu::EnterLangList() {
+  HideDetailPanel();
+  HideDLCDetail();
+  if (LanguageCount() == 0) {
+    langlist_menu_.SetActive(false);
+    SetHeaders("", "", "");
+  } else {
+    OpenList(langlist_menu_);
+    SetHeaders("", i18n::Text("menu.header.languages"),
+               i18n::Text("menu.header.details"));
+  }
+  PopulateNames();
+  UpdateLanguageDetail(langlist_menu_.CursorIndex());
+  REXBD_DEBUG("config state -> LANGLIST ({} installed)", LanguageCount());
+}
+
+void ConfigMenu::EnterLangAdd() {
+  const bool first = lang_prompt_.empty();
+  const std::string q1 =
+      first ? i18n::Text("menu.language.add_ask")
+            : i18n::Fmt("menu.language.missing_discs", lang_prompt_);
+  const std::string q2 = first ? i18n::Text("menu.language.add_discs")
+                               : i18n::Text("menu.language.missing_ask");
+  confirm_popup_.Create(task_, q1.c_str(), q2.c_str(), "", nullptr, nullptr, 0);
+  ActivateOnly(nullptr);
+  REXBD_DEBUG("config state -> LANGADD (missing \"{}\")", lang_prompt_);
+}
+
+void ConfigMenu::EnterLangPick() {
+  auto &job = installer::LanguageJob::Get();
+  const int offers = static_cast<int>(job.OfferCount());
+  const bool movies = lang_pick_ >= offers;
+  const std::string q1 =
+      movies ? i18n::Text("menu.language.movies_ask")
+             : i18n::Fmt("menu.language.add_one", job.OfferName(lang_pick_));
+  const std::string q2 =
+      movies ? job.OfferMovies() : job.OfferKinds(lang_pick_);
+  confirm_popup_.Create(task_, q1.c_str(), q2.c_str(), "", nullptr, nullptr, 0);
+  ActivateOnly(nullptr);
+  REXBD_DEBUG("config state -> LANGPICK ({} of {})", lang_pick_, offers);
+}
+
+void ConfigMenu::EnterLangJob() {
+  SetHeaders("", i18n::Text("menu.header.languages"),
+             i18n::Text("menu.header.details"));
+  ActivateOnly(nullptr);
+  REXBD_DEBUG("config state -> LANGJOB");
+}
+
+void ConfigMenu::EnterLangNotice() {
+  ShowLanguageNotice(lang_notice_);
+  ActivateOnly(nullptr);
+  REXBD_DEBUG("config state -> LANGNOTICE (\"{}\")", lang_notice_);
+}
+
+void ConfigMenu::EnterAchvList() {
+  Achievements::Get().Reload();
+  OpenList(achvlist_menu_);
+  HideDetailPanel();
+  HideDLCDetail();
+  RefreshAchvVisuals();
+  const AchievementSummary s = Achievements::Get().Summary();
+  SetHeaders("", i18n::Text("menu.header.achievements"),
+             Achievements::Get().SummaryLine());
+  PopulateNames();
+  REXBD_DEBUG("config state -> ACHVLIST ({}/{})", s.unlocked, s.total);
+}
+
+void ConfigMenu::EnterSettings() {
+  OpenList(CurrentSettingsList());
+  // Slot zero is the first section's title, so a page opens on the row under
+  // it rather than on a line it cannot act on. A page re-entered keeps where
+  // it was left, so the cursor moves only when it sits on a title.
+  const int first = SettingsRowToSlot(settings_page_, 0);
+  if (CurrentSettingsList() &&
+      SettingsSlotToRow(settings_page_, CurrentSettingsList().CursorIndex()) <
+          0 &&
+      first >= 0)
+    CurrentSettingsList().SetCursorIndex(first);
+  last_settings_slot_ = CurrentSettingsList().CursorIndex();
+  HideDetailPanel();
+  HideDLCDetail();
+  RefreshSettingsVisuals();
+  SetHeaders("", SettingsPageLabel(settings_page_), "");
+  GetLayout().restartVis.set(SettingsPageHasRestart(settings_page_) ? 1.0
+                                                                    : -1.0);
+  REXBD_DEBUG("config state -> SETTINGS ({})",
+              SettingsPageLabel(settings_page_));
+}
+
+void ConfigMenu::EnterKeybinds() {
+  OpenList(bind_menu_);
+  if (bind_menu_ && !BindAt(bind_menu_.CursorIndex()).Bindable())
+    bind_menu_.SetCursorIndex(FirstBindSlot());
+  last_bind_slot_ = bind_menu_.CursorIndex();
+  HideDetailPanel();
+  HideDLCDetail();
+  RefreshKeybindVisuals();
+  SetHeaders("", "", "");
+  SetKeybindChrome(nullptr);
+  REXBD_DEBUG("config state -> KEYBINDS");
+}
+
+void ConfigMenu::EnterKeybindCapture() {
+  RefreshKeybindVisuals();
+  SetKeybindChrome(capture_chip_ == kBindPadChip ? "menu.hint.capture_pad"
+                                                 : "menu.hint.capture");
+  REXBD_DEBUG("config state -> KEYBIND_CAPTURE ({} chip {})",
+              BindEntryLabel(BindAt(capture_slot_)), capture_chip_);
+}
+
+void ConfigMenu::EnterReorder() {
+  reorder_origin_ = modlist_menu_.CursorIndex();
+  HideDetailPanel();
+  GetLayout().hdrDetails.set("");
+  REXBD_DEBUG("config state -> REORDER, origin={}", reorder_origin_);
+}
+
+void ConfigMenu::EnterConfirmDelete() {
+  std::string name;
+  switch (delete_kind_) {
+  case DeleteKind::DLC: {
+    auto &dlc = vfs::VFS::Get().DLC();
+    if (delete_index_ >= 0 && delete_index_ < static_cast<int>(dlc.Count()))
+      name = dlc.At(static_cast<size_t>(delete_index_)).display_name;
     break;
   }
+  case DeleteKind::Language:
+    name = LanguageName(delete_index_);
+    break;
+  case DeleteKind::Mod:
+    name = vfs::VFS::Get().Mods().At(static_cast<size_t>(delete_index_)).name;
+    break;
+  }
+  confirm_popup_.Create(task_, i18n::Fmt("menu.confirm.delete", name).c_str(),
+                        i18n::Text("menu.confirm.undone").c_str());
+  ActivateOnly(nullptr);
+  REXBD_DEBUG("config state -> CONFIRM_DELETE ({}[{}] \"{}\")",
+              DeleteKindName(delete_kind_), delete_index_, name);
+}
+
+void ConfigMenu::EnterConfirmReboot() {
+  confirm_popup_.Create(task_, i18n::Text(!rex::platform::CanRelaunch()
+                                              ? "menu.confirm.quit"
+                                              : "menu.confirm.restart")
+                                   .c_str());
+  ActivateOnly(nullptr);
+  REXBD_DEBUG("config state -> CONFIRM_REBOOT");
+}
+
+void ConfigMenu::EnterConfirmResetBinds() {
+  // The list stays up behind the popup, so its section panels and titles,
+  // which every transition clears, have to be put back with it.
+  SetKeybindChrome(nullptr);
+  confirm_popup_.Create(task_, i18n::Text("menu.confirm.reset_binds").c_str(),
+                        i18n::Text("menu.confirm.undone").c_str());
+  ActivateOnly(nullptr);
+  REXBD_DEBUG("config state -> CONFIRM_RESET_BINDS");
+}
+
+void ConfigMenu::EnterClosing() { REXBD_DEBUG("config state -> CLOSING"); }
+
+// Re-applied every frame: engine async init can reset the active flags.
+void ConfigMenu::EnforceActiveFlags() {
+  if (const auto active = kStates[static_cast<size_t>(state_)].active)
+    ActivateOnly((this->*active)());
 }
 
 bool ConfigMenu::Prime() {
-  if (state_ == State::INIT) {
+  if (state_ == State::Init) {
     if (DiscoverMenus()) {
       State resume = resume_state_;
-      resume_state_ = State::SECTION;
+      resume_state_ = State::Section;
       Transition(resume);
     }
   }
@@ -839,7 +846,7 @@ void ConfigMenu::Update(PPCContext &ctx) {
   // handed.
   rex::ppc::HostToGuestCall<void>(parent_update_, ctx.r3.u32);
 
-  if (state_ == State::INIT || state_ == State::CLOSING)
+  if (state_ == State::Init || state_ == State::Closing)
     return;
 
   // Engine resets template names on rebuild, so re-apply every frame.
@@ -848,83 +855,16 @@ void ConfigMenu::Update(PPCContext &ctx) {
   // Row visuals go in every frame (engine async init clears them), while the
   // detail panels and the row description follow the cursor and so are only
   // rebuilt when it moves.
-  switch (state_) {
-  case State::SECTION:
-    // The sidebar's own cursor drives the preview, so the pad and the pointer
-    // both reach it through the one path.
-    cursor_.Poll(section_menu_, [&](int c) { SyncPreview(c); });
-    switch (ContentState()) {
-    case State::SETTINGS:
-      RefreshSettingsVisuals();
-      break;
-    case State::MODLIST:
-      RefreshModVisuals();
-      break;
-    case State::DLCLIST:
-      RefreshDLCVisuals();
-      break;
-    case State::ACHVLIST:
-      RefreshAchvVisuals();
-      break;
-    default:
-      break;
-    }
-    break;
-  case State::MODLIST:
-    RefreshModVisuals();
-    cursor_.Poll(modlist_menu_, vfs::VFS::Get().Mods().Count(),
-                 [&](int c) { UpdateDetailPanel(c); });
-    break;
-  case State::REORDER:
-    RefreshModVisuals();
-    break;
-  case State::DLCLIST:
-    RefreshDLCVisuals();
-    cursor_.Poll(dlclist_menu_, vfs::VFS::Get().DLC().Count(), [&](int c) { UpdateDLCDetail(c); });
-    break;
-  case State::LANGLIST:
-    cursor_.Poll(langlist_menu_, LanguageCount(), [&](int c) {
-      UpdateLanguageDetail(c);
-      UpdateFooter();
-    });
-    break;
-  case State::LANGJOB:
-    ShowLanguageNotice(LanguageJobStatus());
-    if (const int percent = LanguageJobPercent(); percent >= 0)
-      SetRowDesc(i18n::Fmt("menu.language.progress", percent));
-    break;
-  case State::LANGNOTICE:
-    ShowLanguageNotice(lang_notice_);
-    break;
-  case State::ACHVLIST:
-    RefreshAchvVisuals();
-    cursor_.Poll(achvlist_menu_, [&](int c) { UpdateAchvRowDesc(c); });
-    break;
-  case State::SETTINGS:
-    RefreshSettingsVisuals();
-    cursor_.Poll(CurrentSettingsList(), [&](int slot) {
-      UpdateSettingsRowDesc(slot);
-      UpdateFooter();
-    });
-    break;
-  case State::KEYBINDS:
-  case State::KEYBIND_CAPTURE:
-    RefreshKeybindVisuals();
-    break;
-  default:
-    break;
-  }
+  if (const auto refresh = kStates[static_cast<size_t>(state_)].refresh)
+    (this->*refresh)();
 
   GetLayout().SyncVars(task_.AnimeData());
 
-  if (state_ == State::KEYBINDS || state_ == State::KEYBIND_CAPTURE) {
-    constexpr u16 kPadIdCount = 24;
+  if (state_ == State::Keybinds || state_ == State::KeybindCapture) {
     u32 buttons = 0;
-    for (u16 id = 0; id < kPadIdCount; ++id) {
-      Source source;
-      source.type = SourceKind::kPadButton;
-      source.code = id;
-      if (InputSources::Get().Active(source))
+    for (u16 id = 0; id < rex::kPadButtonCount; ++id) {
+      if (InputSources::Get().Active(
+              Source{.type = SourceKind::kPadButton, .code = id}))
         buttons |= 1u << id;
     }
     bd::platform::SetCapturePadButtons(buttons);
@@ -934,60 +874,77 @@ void ConfigMenu::Update(PPCContext &ctx) {
   // sidebar and the list beside it is read by the one it hit.
   PointerHop();
 
-  switch (state_) {
-  case State::SECTION:
-    HandleSection();
+  if (const auto handle = kStates[static_cast<size_t>(state_)].handle)
+    (this->*handle)();
+
+  MenuMouse::Get().MarkInputOwned(kStates[static_cast<size_t>(state_)].owner);
+}
+
+void ConfigMenu::RefreshSection() {
+  // The sidebar's own cursor drives the preview, so the pad and the pointer
+  // both reach it through the one path.
+  cursor_.Poll(section_menu_, [&](int c) { SyncPreview(c); });
+  switch (ContentState()) {
+  case State::Settings:
+    RefreshSettingsVisuals();
     break;
-  case State::MODLIST:
-    HandleModlist();
+  case State::ModList:
+    RefreshModVisuals();
     break;
-  case State::DLCLIST:
-    HandleDLCList();
+  case State::DLCList:
+    RefreshDLCVisuals();
     break;
-  case State::LANGLIST:
-    HandleLangList();
-    break;
-  case State::LANGADD:
-    HandleLangAdd();
-    break;
-  case State::LANGPICK:
-    HandleLangPick();
-    break;
-  case State::LANGJOB:
-    HandleLangJob();
-    break;
-  case State::LANGNOTICE:
-    HandleLangNotice();
-    break;
-  case State::ACHVLIST:
-    HandleAchvlist();
-    break;
-  case State::SETTINGS:
-    HandleSettings();
-    break;
-  case State::KEYBINDS:
-    HandleKeybinds();
-    break;
-  case State::KEYBIND_CAPTURE:
-    HandleKeybindCapture();
-    break;
-  case State::REORDER:
-    HandleReorder();
-    break;
-  case State::CONFIRM_DELETE:
-    HandleConfirmDelete();
-    break;
-  case State::CONFIRM_REBOOT:
-    HandleConfirmReboot();
-    break;
-  case State::CONFIRM_RESET_BINDS:
-    HandleConfirmResetBinds();
+  case State::AchvList:
+    RefreshAchvVisuals();
     break;
   default:
     break;
   }
-
-  MenuMouse::Get().MarkInputOwned(HostOwner(state_));
 }
+
+void ConfigMenu::RefreshModList() {
+  RefreshModVisuals();
+  cursor_.Poll(modlist_menu_, vfs::VFS::Get().Mods().Count(),
+               [&](int c) { UpdateDetailPanel(c); });
+}
+
+void ConfigMenu::RefreshReorder() { RefreshModVisuals(); }
+
+void ConfigMenu::RefreshDLCList() {
+  RefreshDLCVisuals();
+  cursor_.Poll(dlclist_menu_, vfs::VFS::Get().DLC().Count(),
+               [&](int c) { UpdateDLCDetail(c); });
+}
+
+void ConfigMenu::RefreshLangList() {
+  cursor_.Poll(langlist_menu_, LanguageCount(), [&](int c) {
+    UpdateLanguageDetail(c);
+    UpdateFooter();
+  });
+}
+
+void ConfigMenu::RefreshLangJob() {
+  ShowLanguageNotice(installer::LanguageJob::Get().Status());
+  if (const int percent = installer::LanguageJob::Get().Percent();
+      percent >= 0)
+    SetRowDesc(i18n::Fmt("menu.language.progress", percent));
+}
+
+void ConfigMenu::RefreshLangNotice() { ShowLanguageNotice(lang_notice_); }
+
+void ConfigMenu::RefreshAchvList() {
+  RefreshAchvVisuals();
+  cursor_.Poll(achvlist_menu_, [&](int c) { UpdateAchvRowDesc(c); });
+}
+
+void ConfigMenu::RefreshSettings() {
+  RefreshSettingsVisuals();
+  cursor_.Poll(CurrentSettingsList(), [&](int slot) {
+    UpdateSettingsRowDesc(slot);
+    UpdateFooter();
+  });
+}
+
+void ConfigMenu::RefreshKeybinds() { RefreshKeybindVisuals(); }
 
 } // namespace bd::engine

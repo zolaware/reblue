@@ -72,7 +72,8 @@ void ConfigMenu::UpdateDetailPanel(int index) {
     task_.SetFloat("detail.HasPreview", -1.0);
     return;
   }
-  const std::string previewRef = "res\\preview_" + std::to_string(index);
+  const std::string previewRef =
+      vfs::ModCatalog::PreviewRef(static_cast<size_t>(index));
   task_.SetString("detail.PreviewFile", previewRef.c_str());
   task_.SetFloat("detail.HasPreview", 1.0);
 }
@@ -152,12 +153,12 @@ void ConfigMenu::UpdateSettingsRowDesc(int slot) {
 
 void ConfigMenu::UpdateFooter() {
   switch (state_) {
-  case State::SECTION:
+  case State::Section:
     SetFooter({.a = "footer.select",
                .b = surface_ == Surface::InGame ? "footer.back"
                                                 : "footer.exit"});
     break;
-  case State::MODLIST:
+  case State::ModList:
     if (vfs::VFS::Get().Mods().Count() == 0)
       SetFooter({.b = "footer.back",
                  .back = "footer.install",
@@ -172,7 +173,7 @@ void ConfigMenu::UpdateFooter() {
                  .yBind = Action::ToggleContent,
                  .backBind = Action::InstallContent});
     break;
-  case State::DLCLIST:
+  case State::DLCList:
     if (vfs::VFS::Get().DLC().Count() == 0)
       SetFooter({.b = "footer.back",
                  .back = "footer.install_dlc",
@@ -186,7 +187,7 @@ void ConfigMenu::UpdateFooter() {
                  .yBind = Action::ToggleContent,
                  .backBind = Action::InstallContent});
     break;
-  case State::LANGLIST: {
+  case State::LangList: {
 #ifdef REBLUE_BUILD_INSTALLER
     const int cursor = MenusReady() ? langlist_menu_.CursorIndex() : -1;
     const bool removable = cursor >= 0 &&
@@ -202,18 +203,18 @@ void ConfigMenu::UpdateFooter() {
 #endif
     break;
   }
-  case State::LANGADD:
-  case State::LANGPICK:
+  case State::LangAdd:
+  case State::LangPick:
     SetFooter({});
     break;
-  case State::LANGNOTICE:
+  case State::LangNotice:
     SetFooter({.b = "footer.back"});
     break;
-  case State::LANGJOB:
-    SetFooter(LanguageJobCancelable() ? FooterLabels{.b = "footer.cancel"}
+  case State::LangJob:
+    SetFooter(installer::LanguageJob::Get().Cancelable() ? FooterLabels{.b = "footer.cancel"}
                                       : FooterLabels{});
     break;
-  case State::SETTINGS: {
+  case State::Settings: {
     // A opens the keybind screen only while an action row is highlighted.
     const int slot = MenusReady() ? CurrentSettingsList().CursorIndex() : -1;
     const int cursor = SettingsSlotToRow(settings_page_, slot);
@@ -223,10 +224,10 @@ void ConfigMenu::UpdateFooter() {
     SetFooter({.a = action ? "footer.configure" : nullptr, .b = "footer.back"});
     break;
   }
-  case State::ACHVLIST:
+  case State::AchvList:
     SetFooter({.b = "footer.back"});
     break;
-  case State::KEYBINDS:
+  case State::Keybinds:
     SetFooter({.a = "footer.rebind",
                .b = "footer.back",
                .x = "footer.clear",
@@ -234,15 +235,15 @@ void ConfigMenu::UpdateFooter() {
                .xBind = Action::ClearBinding,
                .backBind = Action::ResetDefaults});
     break;
-  case State::KEYBIND_CAPTURE:
+  case State::KeybindCapture:
     SetFooter({.prompts = false});
     break;
-  case State::REORDER:
+  case State::Reorder:
     SetFooter({.a = "footer.place", .b = "footer.cancel"});
     break;
-  case State::CONFIRM_DELETE:
-  case State::CONFIRM_REBOOT:
-  case State::CONFIRM_RESET_BINDS:
+  case State::ConfirmDelete:
+  case State::ConfirmReboot:
+  case State::ConfirmResetBinds:
     SetFooter({});
     break;
   default:
@@ -261,38 +262,34 @@ void ConfigMenu::PopulateNames() {
   // The trailing slots of a short list take the empty-list notice rather than
   // keeping whatever the last longer list left in them. Written for the list
   // the sidebar previews as much as for the one this menu has entered.
+  const auto fillNames = [](AnimeMenu &list, size_t count, auto name,
+                            const char *emptyKey) {
+    list.ForEachSlot([&](int, int i, AnimeData vb) {
+      if (i < static_cast<int>(count))
+        vb.SetText("Name", name(static_cast<size_t>(i)));
+      else
+        vb.SetText("Name",
+                   count == 0 ? i18n::Text(emptyKey) : std::string());
+    });
+  };
+
   const State content = ContentState();
-  if (content == State::MODLIST || content == State::REORDER) {
-    const size_t modCount = vfs::VFS::Get().Mods().Count();
-    modlist_menu_.ForEachSlot([&](int, int i, AnimeData vb) {
-      if (i < static_cast<int>(modCount))
-        vb.SetText("Name", vfs::VFS::Get().Mods().At(static_cast<size_t>(i)).name);
-      else
-        vb.SetText("Name", modCount == 0 ? i18n::Text("menu.list.no_mods")
-                                         : std::string());
-    });
-  } else if (content == State::DLCLIST) {
+  if (content == State::ModList || content == State::Reorder) {
+    auto &mods = vfs::VFS::Get().Mods();
+    fillNames(modlist_menu_, mods.Count(),
+              [&](size_t i) { return mods.At(i).name; }, "menu.list.no_mods");
+  } else if (content == State::DLCList) {
     auto &dlc = vfs::VFS::Get().DLC();
-    dlclist_menu_.ForEachSlot([&](int, int i, AnimeData vb) {
-      if (i < static_cast<int>(dlc.Count()))
-        vb.SetText("Name", dlc.At(static_cast<size_t>(i)).display_name);
-      else
-        vb.SetText("Name", dlc.Count() == 0 ? i18n::Text("menu.list.no_dlc")
-                                            : std::string());
-    });
-  } else if (content == State::LANGLIST || content == State::LANGADD ||
-             content == State::LANGPICK || content == State::LANGJOB ||
-             content == State::LANGNOTICE) {
-    const size_t langCount = LanguageCount();
-    langlist_menu_.ForEachSlot([&](int, int i, AnimeData vb) {
-      if (i < static_cast<int>(langCount))
-        vb.SetText("Name", LanguageName(i));
-      else
-        vb.SetText("Name", langCount == 0
-                               ? i18n::Text("menu.list.no_languages")
-                               : std::string());
-    });
-  } else if (content == State::ACHVLIST) {
+    fillNames(dlclist_menu_, dlc.Count(),
+              [&](size_t i) { return dlc.At(i).display_name; },
+              "menu.list.no_dlc");
+  } else if (content == State::LangList || content == State::LangAdd ||
+             content == State::LangPick || content == State::LangJob ||
+             content == State::LangNotice) {
+    fillNames(langlist_menu_, LanguageCount(),
+              [](size_t i) { return LanguageName(static_cast<int>(i)); },
+              "menu.list.no_languages");
+  } else if (content == State::AchvList) {
     AchievementRowTemplate::PopulateNames(achvlist_menu_);
   }
 }
@@ -308,7 +305,7 @@ void ConfigMenu::RefreshModVisuals() {
   modlist_menu_.ForEachRow(vfs::VFS::Get().Mods().Count(), [&](int slot, int i, AnimeData vb) {
     const bool enabled =
         vfs::VFS::Get().Mods().IsEnabled(static_cast<size_t>(i));
-    const bool carried = state_ == State::REORDER && i == reorder_origin_;
+    const bool carried = state_ == State::Reorder && i == reorder_origin_;
     modlist_menu_.SetToggleRow(
         slot, vb, enabled,
         carried ? kReorderGold.ToARGB8() : (enabled ? enColor : disColor));
@@ -368,9 +365,8 @@ void ConfigMenu::RefreshSettingsVisuals() {
         hideButtons(vb);
         const double frac = SettingsSliderFraction(page, i);
 
-        // kSliderWidth = 396
-        constexpr double kThumbMargin = 2.0; // Inset from each edge
-        constexpr double kThumbTravel = SettingItemTemplate::kSliderWidth - (kThumbMargin * 2.0); // 384.0
+        constexpr double kThumbMargin = 2.0;
+        constexpr double kThumbTravel = SettingItemTemplate::kSliderWidth - (kThumbMargin * 2.0);
 
         const double fill = frac * SettingItemTemplate::kSliderWidth;
         const double thumbTravelOffset = kThumbMargin + (frac * kThumbTravel);
@@ -430,7 +426,7 @@ void ConfigMenu::RefreshKeybindVisuals() {
   list.SetCursorShown(false);
 
   int selRow = -1, selChip = -1;
-  if (state_ == State::KEYBINDS) {
+  if (state_ == State::Keybinds) {
     f32 hoverX = 0.0f;
     if (!MenuMouse::Get().MouseHasCursor()) {
       selRow = list.CursorIndex();
@@ -483,7 +479,7 @@ void ConfigMenu::RefreshKeybindVisuals() {
         continue;
       }
 
-      const bool on = state_ == State::KEYBIND_CAPTURE &&
+      const bool on = state_ == State::KeybindCapture &&
                       gridSlot == capture_slot_ && chip == capture_chip_;
       const bool fixed = BindChipFixed(entry, chip);
       const bool selected =

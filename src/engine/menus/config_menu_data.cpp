@@ -15,7 +15,6 @@
 #include "engine/menus/achievements_menu.h"
 #include "engine/menus/config_layout.h"
 #include "engine/sfx.h"
-#include "installer/installer.h"
 #include "platform/platform.h"
 #include "vfs/vfs.h"
 
@@ -28,7 +27,6 @@
 #include <memory>
 #include <set>
 #include <system_error>
-#include <thread>
 
 #define MINIZ_HEADER_FILE_ONLY
 #include <miniz.h>
@@ -54,7 +52,6 @@ LanguageItemTemplate s_lang_item_tpl;
 // publishes the layout under a new one.
 u32 s_layout_generation = 0;
 bool s_dlc_changed = false;
-bool s_languages_changed = false;
 
 vfs::BootLanguages s_boot_languages;
 std::vector<std::string> s_language_codes;
@@ -86,17 +83,6 @@ u64 LanguageBytesOnDisk(const std::filesystem::path &game,
   return total;
 }
 
-#ifdef REBLUE_BUILD_INSTALLER
-std::array<std::filesystem::path, installer::kDiscCount> s_lang_sources;
-installer::InstallProgress s_lang_progress;
-std::thread s_lang_thread;
-std::string s_lang_names;
-bool s_lang_removing = false;
-
-std::vector<installer::LanguageChoice> s_lang_offer;
-std::vector<std::string> s_lang_movie_codes;
-#endif
-
 constexpr const char *kMenuMount = "ui:config-menu";
 
 std::string LayoutName() {
@@ -109,8 +95,8 @@ std::string ConfigLayoutPath() {
   return "d2anime\\modmgr\\" + LayoutName();
 }
 
-void RegisterVFS(ConfigMenu::Surface surface) {
-  const bool inGame = surface == ConfigMenu::Surface::InGame;
+void ConfigMenu::Mount() {
+  const bool inGame = surface_ == Surface::InGame;
 
   // Restart-bound rows stay listed in-game, grayed rather than hidden, so
   // both surfaces show the same pages.
@@ -162,7 +148,7 @@ void RegisterVFS(ConfigMenu::Surface surface) {
   mods.MountPreviews();
 }
 
-void UnregisterVFS() {
+void ConfigMenu::Unmount() {
   LayoutMount::Remove(kMenuMount);
   vfs::VFS::Get().Mods().UnmountPreviews();
 }
@@ -432,6 +418,12 @@ void RefreshLanguages() {
 
 size_t LanguageCount() { return s_language_codes.size(); }
 
+std::string LanguageCode(int index) {
+  if (index < 0 || index >= static_cast<int>(s_language_codes.size()))
+    return {};
+  return s_language_codes[static_cast<size_t>(index)];
+}
+
 std::string LanguageName(int index) {
   if (index < 0 || index >= static_cast<int>(s_language_codes.size()))
     return {};
@@ -471,287 +463,6 @@ bool LanguageRemovable(int index) {
   return s_boot_languages.Removable(
       s_language_codes[static_cast<size_t>(index)]);
 }
-
-bool LanguagesChanged() { return s_languages_changed; }
-
-#ifdef REBLUE_BUILD_INSTALLER
-
-void ClearLanguageSources() {
-  for (auto &slot : s_lang_sources)
-    slot.clear();
-  s_lang_offer.clear();
-  s_lang_movie_codes.clear();
-}
-
-LanguageAddResult AddLanguageSources(std::string &detail) {
-  detail.clear();
-
-  auto chosen = bd::platform::UI()->ShowFileDialog(
-      {.mode = rex::ui::FileDialogConfig::Mode::kOpenFiles,
-       .title = i18n::Text("installer.dialog.select_source"),
-       .filters = {{i18n::Text("installer.filter.any"), "*"},
-                   {i18n::Text("installer.filter.iso"), "iso"}}});
-  const std::vector<std::filesystem::path> picked =
-      chosen ? std::move(*chosen) : std::vector<std::filesystem::path>{};
-
-  for (const auto &file : picked) {
-    auto image = installer::DiscImage::Open(file);
-    if (!image) {
-      REXBD_WARN("config not a readable disc image: {}", file.string());
-      continue;
-    }
-
-    bool carried = false;
-    for (int n = 1; n <= installer::kDiscCount; ++n) {
-      if (!image->Root(n))
-        continue;
-      carried = true;
-      auto &slot = s_lang_sources[static_cast<size_t>(n - 1)];
-      if (slot.empty())
-        slot = file;
-    }
-    if (!carried)
-      REXBD_WARN("config image carries no Blue Dragon disc: {}", file.string());
-  }
-
-  if (picked.empty()) {
-    ClearLanguageSources();
-    return LanguageAddResult::Canceled;
-  }
-
-  std::string missing;
-  for (int n = 0; n < installer::kDiscCount; ++n) {
-    if (!s_lang_sources[static_cast<size_t>(n)].empty())
-      continue;
-    if (!missing.empty())
-      missing += ", ";
-    missing += installer::kDiscLabels[n];
-  }
-  if (!missing.empty()) {
-    detail = missing;
-    return LanguageAddResult::Missing;
-  }
-
-  std::vector<std::unique_ptr<installer::DiscImage>> images;
-  std::vector<vfs::BootLanguages> parts;
-  for (int n = 0; n < installer::kDiscCount; ++n) {
-    auto image =
-        installer::DiscImage::Open(s_lang_sources[static_cast<size_t>(n)]);
-    const auto *root = image ? image->Root(n + 1) : nullptr;
-    if (!root) {
-      REXBD_ERROR("config disc {} image became unreadable", n + 1);
-      detail = i18n::Text("installer.status.bad_image");
-      ClearLanguageSources();
-      return LanguageAddResult::Failed;
-    }
-    parts.push_back(
-        vfs::BootLanguages::FromDisc(image->container(), *root));
-    images.push_back(std::move(image));
-  }
-  const vfs::BootLanguages disc = vfs::BootLanguages::Union(parts);
-
-  const auto game = vfs::VFS::Get().Paths().Game();
-  const vfs::BootLanguages installed =
-      vfs::BootLanguages::FromFile(game / "bd_boot.ini");
-
-  s_lang_offer.clear();
-  s_lang_movie_codes = disc.Voice();
-  for (const auto &code : disc.All()) {
-    installer::LanguageChoice offer;
-    offer.code = code;
-    offer.text = disc.HasText(code) && !installed.HasText(code);
-    offer.voice = disc.HasVoice(code) && !installed.HasVoice(code);
-    if (offer.text || offer.voice)
-      s_lang_offer.push_back(offer);
-  }
-
-  if (s_lang_offer.empty()) {
-    ClearLanguageSources();
-    return LanguageAddResult::NothingNew;
-  }
-
-  REXBD_INFO("config disc set offers {} language(s)", s_lang_offer.size());
-  return LanguageAddResult::Picked;
-}
-
-size_t LanguageOfferCount() { return s_lang_offer.size(); }
-
-std::string LanguageOfferName(int index) {
-  if (index < 0 || index >= static_cast<int>(s_lang_offer.size()))
-    return {};
-  return i18n::Text("locale." + s_lang_offer[static_cast<size_t>(index)].code);
-}
-
-std::string LanguageOfferKinds(int index) {
-  if (index < 0 || index >= static_cast<int>(s_lang_offer.size()))
-    return {};
-  const installer::LanguageChoice &offer =
-      s_lang_offer[static_cast<size_t>(index)];
-  if (offer.text && offer.voice)
-    return i18n::Text("menu.language.text_and_voice");
-  return i18n::Text(offer.text ? "menu.language.text" : "menu.language.voice");
-}
-
-std::string LanguageOfferMovies() {
-  std::string codes;
-  for (const auto &code : s_lang_movie_codes) {
-    if (!codes.empty())
-      codes += ", ";
-    codes += rex::string::utf8_upper_ascii(code);
-  }
-  return i18n::Fmt("menu.language.movies_set", codes);
-}
-
-bool StartLanguageJob(const std::vector<bool> &accepted, bool movies,
-                      std::string &detail) {
-  detail.clear();
-
-  installer::InstallSelection selection;
-  selection.movies = movies;
-
-  s_lang_names.clear();
-  for (size_t i = 0; i < s_lang_offer.size(); ++i) {
-    if (i >= accepted.size() || !accepted[i])
-      continue;
-    const installer::LanguageChoice &offer = s_lang_offer[i];
-    selection.languages.push_back(offer);
-    if (!s_lang_names.empty())
-      s_lang_names += ", ";
-    s_lang_names += i18n::Text("locale." + offer.code);
-  }
-
-  if (s_lang_names.empty())
-    s_lang_names = i18n::Text("menu.language.movies");
-
-  s_lang_progress.Reset();
-  s_lang_removing = false;
-
-  const auto game = vfs::VFS::Get().Paths().Game();
-  try {
-    s_lang_thread = installer::Installer::AddLanguagesAsync(
-        s_lang_sources, game, selection, s_lang_progress);
-  } catch (const std::system_error &e) {
-    REXBD_ERROR("config language install failed to spawn worker: {}", e.what());
-    detail = i18n::Fmt("installer.error.spawn", e.what());
-    ClearLanguageSources();
-    return false;
-  }
-
-  REXBD_INFO("config adding languages: {} (movies {})", s_lang_names,
-          movies ? "yes" : "no");
-  return true;
-}
-
-bool RemoveLanguage(int index) {
-  if (!LanguageRemovable(index))
-    return false;
-
-  const std::string code = s_language_codes[static_cast<size_t>(index)];
-  const std::string name = LanguageName(index);
-  const auto game = vfs::VFS::Get().Paths().Game();
-
-  s_lang_progress.Reset();
-  s_lang_removing = true;
-  s_lang_names = name;
-
-  try {
-    s_lang_thread =
-        installer::Installer::RemoveLanguageAsync(game, code, s_lang_progress);
-  } catch (const std::system_error &e) {
-    REXBD_ERROR("config language removal failed to spawn worker: {}", e.what());
-    return false;
-  }
-
-  REXBD_INFO("config removing language: {}", name);
-  return true;
-}
-
-std::string LanguageJobStatus() {
-  return i18n::Fmt(s_lang_removing ? "menu.language.removing"
-                                   : "menu.language.installing",
-                   s_lang_names);
-}
-
-int LanguageJobPercent() {
-  if (s_lang_removing)
-    return -1;
-  const u64 total = s_lang_progress.bytes_total.load();
-  const u64 done = s_lang_progress.bytes_done.load();
-  return total != 0 ? static_cast<int>(done * 100 / total) : 0;
-}
-
-bool LanguageJobCancelable() {
-  return !s_lang_removing && s_lang_thread.joinable();
-}
-
-LanguageJobOutcome PollLanguageJob(std::string &error) {
-  if (!s_lang_progress.complete.load())
-    return LanguageJobOutcome::Running;
-
-  if (s_lang_thread.joinable())
-    s_lang_thread.join();
-  ClearLanguageSources();
-
-  if (s_lang_progress.canceled.load())
-    return LanguageJobOutcome::Canceled;
-  if (s_lang_progress.failed.load()) {
-    error = s_lang_progress.GetError();
-    return LanguageJobOutcome::Failed;
-  }
-
-  s_languages_changed = true;
-  return LanguageJobOutcome::Done;
-}
-
-void RequestLanguageJobCancel() { s_lang_progress.canceled.store(true); }
-
-void CancelLanguageJob() {
-  if (!s_lang_thread.joinable())
-    return;
-  s_lang_progress.canceled.store(true);
-  s_lang_thread.join();
-  ClearLanguageSources();
-}
-
-#else
-
-LanguageAddResult AddLanguageSources(std::string &detail) {
-  detail.clear();
-  return LanguageAddResult::Canceled;
-}
-
-void ClearLanguageSources() {}
-
-size_t LanguageOfferCount() { return 0; }
-
-std::string LanguageOfferName(int) { return {}; }
-
-std::string LanguageOfferKinds(int) { return {}; }
-
-std::string LanguageOfferMovies() { return {}; }
-
-bool StartLanguageJob(const std::vector<bool> &, bool, std::string &detail) {
-  detail.clear();
-  return false;
-}
-
-bool RemoveLanguage(int) { return false; }
-
-std::string LanguageJobStatus() { return {}; }
-
-int LanguageJobPercent() { return -1; }
-
-bool LanguageJobCancelable() { return false; }
-
-LanguageJobOutcome PollLanguageJob(std::string &) {
-  return LanguageJobOutcome::Done;
-}
-
-void RequestLanguageJobCancel() {}
-
-void CancelLanguageJob() {}
-
-#endif
 
 ConfigLayout &GetLayout() { return s_config_layout; }
 

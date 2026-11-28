@@ -82,6 +82,10 @@ inline constexpr const char *kPromptLegendLabel[kLegendRows] = {
     "Legend3Label", "Legend4Label", "Legend5Label",
     "Legend6Label", "Legend7Label", "Legend8Label"};
 
-std::string BuildLocalMapPromptCSV();
+class LocalMapLayout : public AnimeLayout {
+public:
+  static LocalMapLayout &Get();
+  void build(CsvBuilder &b) override;
+};
 
 } // namespace bd::engine

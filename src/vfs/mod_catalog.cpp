@@ -360,14 +360,17 @@ void ModCatalog::UnmountMods() {
   mount_names_.clear();
 }
 
+std::string ModCatalog::PreviewRef(size_t index) {
+  return "res\\preview_" + std::to_string(index);
+}
+
 void ModCatalog::MountPreviews() {
   auto mount = std::make_shared<LooseMount>();
   for (size_t i = 0; i < packages_.size(); ++i) {
     const auto &pkg = packages_[i];
     if (pkg.image.empty())
       continue;
-    mount->Set(Key::FromRelative("d2anime\\modmgr\\res\\preview_" +
-                                 std::to_string(i) + ".dds"),
+    mount->Set(Key::FromRelative("d2anime\\modmgr\\" + PreviewRef(i) + ".dds"),
                pkg.image);
   }
   files_->Add(kPreviewMount, kPriorityGenerated, std::move(mount));

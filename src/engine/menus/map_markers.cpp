@@ -60,7 +60,6 @@ constexpr UVRect kUvWrpHatenaSmall = {0.0f, 0.5f, 0.5f, 1.0f};
                 return (static_cast<float>(ticks) + Alpha()) / kPulsePeriodTicks;
             }
 
-            // Fallback if TickCount() is frozen (e.g. at fixed 30Hz): use steady_clock
             using Clock = std::chrono::steady_clock;
             static const auto kStartTime = Clock::now();
             const float elapsed = std::chrono::duration<float>(Clock::now() - kStartTime).count();

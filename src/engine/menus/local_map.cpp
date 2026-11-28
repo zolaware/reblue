@@ -40,7 +40,6 @@
 #include "gpu/gpu.h"
 
 REX_IMPORT(__imp__AnimeVarBag_FindChildByName, VarBagFindChild, u32(u32, u32));
-REX_IMPORT(__imp__MechattMap__MainTask__Update, MechattMapMainTaskUpdate, void(u32));
 
 namespace bd::engine {
 
@@ -402,12 +401,11 @@ void AreaMap::Leave() {
 }
 
 void AreaMap::LoadPrompts(const MechattMapMainTask &screen) {
-  // Before the CSV is generated: the prompt labels come from the catalog.
   i18n::SyncLocale();
 
   if (!mounted_) {
     LayoutMount mount;
-    mount.Add(kLocalMapPromptCSV, BuildLocalMapPromptCSV);
+    mount.Add(kLocalMapPromptCSV, &LocalMapLayout::Get());
     mount.Publish(kPromptMount);
     mounted_ = true;
   }
@@ -717,14 +715,13 @@ void RestoreMapCrossfade(const MechattMapMainTask &screen) {
 
 } // namespace bd::engine
 
-void MechattMapMainTaskUpdate_hook(u32 screenVA) {
+REX_DETOUR(MechattMap__MainTask__Update, void, (u32 screenVA)) {
   const bd::engine::MechattMapMainTask screen(screenVA);
   bd::engine::MenuMouse::Get().MarkInputOwned(bd::engine::InputOwner::Map);
   if (bd::engine::AreaMap::Get().Update(screen))
     return;
-  MechattMapMainTaskUpdate(screenVA);
+  original(screenVA);
 }
-REX_HOOK(MechattMap__MainTask__Update, MechattMapMainTaskUpdate_hook);
 
 REX_DETOUR(MechattMap__MainTask__Draw, void, (u32 screenVA)) {
   const bd::engine::MechattMapMainTask screen(screenVA);

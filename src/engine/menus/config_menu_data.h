@@ -20,10 +20,6 @@ namespace bd::engine {
 
 class ConfigLayout;
 
-// Generates the menu CSVs for a surface. The section count and the restart row
-// filter are baked into them, so this runs before the menu task loads.
-void RegisterVFS(ConfigMenu::Surface surface = ConfigMenu::Surface::Title);
-void UnregisterVFS();
 std::string ConfigLayoutPath();
 void SaveAndReload();
 void FlipMod(int index);
@@ -42,31 +38,11 @@ bool DlcChanged();
 
 void RefreshLanguages();
 size_t LanguageCount();
+std::string LanguageCode(int index);
 std::string LanguageName(int index);
 std::string LanguageKinds(int index);
 std::string LanguageSize(int index);
 bool LanguageRemovable(int index);
-
-enum class LanguageAddResult { Canceled, Missing, NothingNew, Failed, Picked };
-LanguageAddResult AddLanguageSources(std::string &detail);
-void ClearLanguageSources();
-bool RemoveLanguage(int index);
-
-size_t LanguageOfferCount();
-std::string LanguageOfferName(int index);
-std::string LanguageOfferKinds(int index);
-std::string LanguageOfferMovies();
-bool StartLanguageJob(const std::vector<bool> &accepted, bool movies,
-                      std::string &detail);
-
-enum class LanguageJobOutcome { Running, Done, Canceled, Failed };
-std::string LanguageJobStatus();
-int LanguageJobPercent();
-bool LanguageJobCancelable();
-LanguageJobOutcome PollLanguageJob(std::string &error);
-void RequestLanguageJobCancel();
-void CancelLanguageJob();
-bool LanguagesChanged();
 
 ConfigLayout &GetLayout();
 

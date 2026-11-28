@@ -12,6 +12,7 @@
 #include "core/settings_model.h"
 #include "engine/d2anime/d2anime.h"
 #include "engine/input/actions.h"
+#include "installer/language_job.h"
 
 #include <array>
 #include <initializer_list>
@@ -34,24 +35,25 @@ public:
   enum class Surface { Title, InGame };
 
   enum class State {
-    INIT,                // waiting for task ready + menu discovery
-    SECTION,             // section sidebar active
-    MODLIST,             // mod list active, detail panel visible
-    DLCLIST,             // DLC list active, detail panel visible
-    LANGLIST,
-    LANGADD,
-    LANGPICK,
-    LANGJOB,
-    LANGNOTICE,
-    ACHVLIST,            // achievement list active (read-only)
-    SETTINGS,            // a settings page list active, sidebar stays visible
-    KEYBINDS,
-    KEYBIND_CAPTURE,
-    REORDER,             // reorder mode (mod list only)
-    CONFIRM_DELETE,      // delete confirmation popup active
-    CONFIRM_REBOOT,      // restart-to-apply confirmation popup active
-    CONFIRM_RESET_BINDS, // reset-every-bind confirmation popup active
-    CLOSING,             // exit sequence
+    Init,
+    Section,
+    ModList,
+    DLCList,
+    LangList,
+    LangAdd,
+    LangPick,
+    LangJob,
+    LangNotice,
+    AchvList,
+    Settings,
+    Keybinds,
+    KeybindCapture,
+    Reorder,
+    ConfirmDelete,
+    ConfirmReboot,
+    ConfirmResetBinds,
+    Closing,
+    Count,
   };
 
   // 'parentUpdate' is the host hook's original, which Update runs at the point
@@ -69,7 +71,7 @@ public:
   // something else do it on the same frame this one appears.
   bool Prime();
   bool IsActive() const { return active_; }
-  bool IsClosing() const { return state_ == State::CLOSING; }
+  bool IsClosing() const { return state_ == State::Closing; }
   // True once the screen is up and drawing, which is when a fade held over
   // the load can start lifting.
   bool IsOnScreen() const { return active_ && task_ && task_.IsVisible(); }
@@ -80,6 +82,11 @@ public:
   static constexpr size_t kFooterCaps = 5;
 
 private:
+  void Mount();
+  static void Unmount();
+  void FlushSettings();
+  void MarkSettingsDirty(bool restartBound);
+
   // Footer prompts for a state, as i18n catalog keys. A null key hides its
   // button, B has no visibility variable of its own, so a null there leaves
   // the standing label alone.
@@ -151,6 +158,72 @@ private:
   void HandleConfirmReboot();
   void HandleConfirmResetBinds();
 
+  AnimeMenu *SectionMenu();
+  AnimeMenu *ModsMenu();
+  AnimeMenu *DLCMenu();
+  AnimeMenu *LanguagesMenu();
+  AnimeMenu *AchvMenu();
+  AnimeMenu *SettingsMenu();
+  AnimeMenu *BindsMenu();
+  AnimeMenu *ModsIfAny();
+  AnimeMenu *DLCIfAny();
+  AnimeMenu *LanguagesIfAny();
+  AnimeMenu *NoMenu();
+
+  void ExitSection();
+  void ExitModList();
+  void ExitDLCList();
+  void ExitLangList();
+  void ExitConfirm();
+  void ExitNotice();
+  void ExitAchvList();
+  void ExitSettings();
+  void ExitKeybinds();
+
+  void EnterSection();
+  void EnterModList();
+  void EnterDLCList();
+  void EnterLangList();
+  void EnterLangAdd();
+  void EnterLangPick();
+  void EnterLangJob();
+  void EnterLangNotice();
+  void EnterAchvList();
+  void EnterSettings();
+  void EnterKeybinds();
+  void EnterKeybindCapture();
+  void EnterReorder();
+  void EnterConfirmDelete();
+  void EnterConfirmReboot();
+  void EnterConfirmResetBinds();
+  void EnterClosing();
+
+  void RefreshSection();
+  void RefreshModList();
+  void RefreshReorder();
+  void RefreshDLCList();
+  void RefreshLangList();
+  void RefreshLangJob();
+  void RefreshLangNotice();
+  void RefreshAchvList();
+  void RefreshSettings();
+  void RefreshKeybinds();
+
+  struct StateRow {
+    State state;
+    InputOwner owner;
+    AnimeMenu *(ConfigMenu::*shown)();
+    bool sidebar;
+    bool keepShown;
+    AnimeMenu *(ConfigMenu::*active)();
+    void (ConfigMenu::*exit)();
+    void (ConfigMenu::*enter)();
+    void (ConfigMenu::*refresh)();
+    void (ConfigMenu::*handle)();
+  };
+  static constexpr std::array<StateRow, size_t(State::Count)> BuildStates();
+  static const std::array<StateRow, size_t(State::Count)> kStates;
+
   void UpdateDetailPanel(int cursor);
   void UpdateDLCDetail(int cursor);
   void SetPanelLines(const char *varPrefix, const std::string &text,
@@ -179,7 +252,7 @@ private:
   static constexpr size_t kMenuCount = kSettingsSectionCount + kFixedMenus;
   std::array<AnimeMenu *, kMenuCount> Menus();
 
-  State state_ = State::INIT;
+  State state_ = State::Init;
   Surface surface_ = Surface::Title;
   PPCFunc *parent_update_ = nullptr;
   bool active_ = false;
@@ -189,7 +262,7 @@ private:
   bool wants_restart_ = false;
   // Survives the Destroy/Create menu restart cycle, consumed on first
   // transition of the rebuilt task.
-  State resume_state_ = State::SECTION;
+  State resume_state_ = State::Section;
 
   D2AnimeTask task_;
   // Last glyph generation pushed into the cap vars (see kFooterGlyphs).

@@ -204,9 +204,8 @@ private:
   static constexpr int kRowContentW = 930;
   static constexpr int kBtnX0 = 340, kBtnStride = 118, kBtnW = 113;
   static constexpr int kBtnY = 2, kBtnH = 30;
-  // Window sits at 340 (w=400). Track is inset with 46px left padding and 306px width.
   static constexpr int kSldX = 340, kSldW = 400, kSldH = 32, kSldY = 1;
-  static constexpr int kTrackX = kSldX + 46; // 386
+  static constexpr int kTrackX = kSldX + 46;
   static constexpr int kTrackW = 306;
 };
 

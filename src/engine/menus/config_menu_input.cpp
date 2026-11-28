@@ -42,10 +42,9 @@ int SelectableChip(const BindEntry &entry, int chip, int step) {
 }
 
 bool LeftButtonDown() {
-  Source button;
-  button.type = SourceKind::kKey;
-  button.code = static_cast<u16>(rex::VirtualKey::kLButton);
-  return InputSources::Get().Active(button);
+  return InputSources::Get().Active(
+      Source{.type = SourceKind::kKey,
+             .code = static_cast<u16>(rex::VirtualKey::kLButton)});
 }
 
 int SettleChip(const BindEntry &entry, int chip) {
@@ -71,7 +70,7 @@ bool ConfigMenu::PointerHop() {
   int row = -1;
   f32 x = 0.0f;
   switch (state_) {
-  case State::SECTION: {
+  case State::Section: {
     AnimeMenu *content = ContentMenu();
     if (!content || !content->PointerRowX(row, x)) {
       hop_blocked_ = false;
@@ -82,17 +81,17 @@ bool ConfigMenu::PointerHop() {
     Transition(ContentState());
     return true;
   }
-  case State::SETTINGS:
-  case State::MODLIST:
-  case State::DLCLIST:
-  case State::LANGLIST:
-  case State::ACHVLIST:
+  case State::Settings:
+  case State::ModList:
+  case State::DLCList:
+  case State::LangList:
+  case State::AchvList:
     if (!section_menu_.PointerRowX(row, x))
       return false;
     // Straight onto the row under the pointer, so the preview it opens is the
     // one being pointed at rather than the one the sidebar last held.
     section_menu_.SetCursorIndex(row);
-    Transition(State::SECTION);
+    Transition(State::Section);
     return true;
   default:
     // A carried mod and a capture are holding the frame for something else.
@@ -103,23 +102,23 @@ bool ConfigMenu::PointerHop() {
 void ConfigMenu::HandleSection() {
   if (CheckAction(Action::Confirm)) {
     const State next = SectionState(section_menu_.CursorIndex());
-    if (next != State::SECTION)
+    if (next != State::Section)
       Transition(next);
     return;
   }
 
   if (CheckAction(Action::Cancel)) {
-    if (DlcChanged() || LanguagesChanged() || settings_restart_dirty_)
-      Transition(State::CONFIRM_REBOOT);
+    if (DlcChanged() || installer::LanguageJob::Get().Changed() || settings_restart_dirty_)
+      Transition(State::ConfirmReboot);
     else
-      Transition(State::CLOSING);
+      Transition(State::Closing);
   }
 }
 
 // Read-only, so B is the only input the list takes.
 void ConfigMenu::HandleAchvlist() {
   if (CheckAction(Action::Cancel))
-    Transition(State::SECTION);
+    Transition(State::Section);
 }
 
 // A bar row sweeps while a direction is held. bdInputCheckButton is edge-gated,
@@ -175,7 +174,6 @@ bool ConfigMenu::SetRowFromPointer(int row, f32 x, bool dragging) {
             changed = SetSliderValue(page, row, lo + fraction * (hi - lo));
 
             if (changed) {
-                // Quantize continuous slider into 10 discrete audio steps (10% increments)
                 constexpr int kAudioSteps = 10;
                 const int oldStep = static_cast<int>(oldFrac * kAudioSteps + 0.5);
                 const int newStep = static_cast<int>(fraction * kAudioSteps + 0.5);
@@ -185,7 +183,6 @@ bool ConfigMenu::SetRowFromPointer(int row, f32 x, bool dragging) {
             }
         }
         else {
-            // Stepped slider
             const int count = SettingsOptionCount(page, row);
             const double oldFrac = SettingsSliderFraction(page, row);
             const int oldOption = static_cast<int>(oldFrac * (count - 1) + 0.5);
@@ -217,9 +214,7 @@ bool ConfigMenu::SetRowFromPointer(int row, f32 x, bool dragging) {
         if (playSound)
             sfx::Play(sfx::kCursor);
 
-        settings_dirty_ = true;
-        if (SettingsRestartBound(page, row))
-            settings_restart_dirty_ = true;
+        MarkSettingsDirty(SettingsRestartBound(page, row));
     }
     return true;
 }
@@ -236,7 +231,7 @@ void ConfigMenu::HandleSettings() {
     // A pointer parked on a title leaves the cursor there, so the way back out
     // has to be answered before the nudge returns.
     if (CheckAction(Action::Cancel)) {
-      Transition(State::SECTION);
+      Transition(State::Section);
       return;
     }
     if (!MenuMouse::Get().MouseHasCursor()) {
@@ -267,9 +262,7 @@ void ConfigMenu::HandleSettings() {
 
     if (CycleSetting(page, cursor, dir)) {
       sfx::Play(sfx::kCursor);
-      settings_dirty_ = true;
-      if (SettingsRestartBound(page, cursor))
-        settings_restart_dirty_ = true;
+      MarkSettingsDirty(SettingsRestartBound(page, cursor));
     }
     return;
   }
@@ -311,7 +304,7 @@ void ConfigMenu::HandleSettings() {
         bind_chip_ = Glyphs::Get().Resolved() == GlyphSet::Keyboard
                          ? 0
                          : kBindPadChip;
-        Transition(State::KEYBINDS);
+        Transition(State::Keybinds);
       }
       return;
     }
@@ -328,7 +321,6 @@ void ConfigMenu::HandleSettings() {
       return;
     }
 
-    // Guard: Do not step or cycle when pressing 'A' on sliders
     const auto ui = SettingsRowUi(page, row);
     if (ui == RowUi::Slider || ui == RowUi::SliderSteps) {
         return;
@@ -341,15 +333,13 @@ void ConfigMenu::HandleSettings() {
 
     if (CycleSetting(page, row, 1)) {
       sfx::Play(sfx::kOpen);
-      settings_dirty_ = true;
-      if (SettingsRestartBound(page, row))
-        settings_restart_dirty_ = true;
+      MarkSettingsDirty(SettingsRestartBound(page, row));
     }
     return;
   }
 
   if (CheckAction(Action::Cancel))
-    Transition(State::SECTION);
+    Transition(State::Section);
 }
 
 int ConfigMenu::FirstBindSlot() const {
@@ -486,7 +476,7 @@ void ConfigMenu::HandleKeybinds() {
     capture_chip_ = chip;
     conflict_shown_ = false;
     bd::platform::BeginKeyCapture();
-    Transition(State::KEYBIND_CAPTURE);
+    Transition(State::KeybindCapture);
     return;
   }
 
@@ -494,22 +484,22 @@ void ConfigMenu::HandleKeybinds() {
     const BindEntry &entry = hovering ? hovered : current;
     const int chip = hovering ? hoverChip : bind_chip_;
     if (entry.Bindable() && ClearBindChip(entry, chip))
-      settings_dirty_ = true;
+      MarkSettingsDirty(false);
     return;
   }
 
   if (CheckAction(Action::ResetDefaults)) {
-    Transition(State::CONFIRM_RESET_BINDS);
+    Transition(State::ConfirmResetBinds);
     return;
   }
 
   if (CheckAction(Action::Cancel))
-    Transition(State::SETTINGS);
+    Transition(State::Settings);
 }
 
 void ConfigMenu::HandleModlist() {
   if (CheckAction(Action::Confirm) && vfs::VFS::Get().Mods().Count() > 0) {
-    Transition(State::REORDER);
+    Transition(State::Reorder);
     return;
   }
 
@@ -524,7 +514,7 @@ void ConfigMenu::HandleModlist() {
   if (CheckAction(Action::DeleteContent) && vfs::VFS::Get().Mods().Count() > 0) {
     delete_index_ = modlist_menu_.CursorIndex();
     delete_kind_ = DeleteKind::Mod;
-    Transition(State::CONFIRM_DELETE);
+    Transition(State::ConfirmDelete);
     return;
   }
 
@@ -533,15 +523,15 @@ void ConfigMenu::HandleModlist() {
       // Same as DLC install: list structure is baked into the generated CSV,
       // so a count change needs a menu restart. Destroy() saves and reloads.
       dirty_ = true;
-      resume_state_ = State::MODLIST;
+      resume_state_ = State::ModList;
       wants_restart_ = true;
-      Transition(State::CLOSING);
+      Transition(State::Closing);
     }
     return;
   }
 
   if (CheckAction(Action::Cancel))
-    Transition(State::SECTION);
+    Transition(State::Section);
 }
 
 void ConfigMenu::HandleDLCList() {
@@ -556,7 +546,7 @@ void ConfigMenu::HandleDLCList() {
   if (CheckAction(Action::DeleteContent) && vfs::VFS::Get().DLC().Count() > 0) {
     delete_index_ = dlclist_menu_.CursorIndex();
     delete_kind_ = DeleteKind::DLC;
-    Transition(State::CONFIRM_DELETE);
+    Transition(State::ConfirmDelete);
     return;
   }
 
@@ -564,15 +554,15 @@ void ConfigMenu::HandleDLCList() {
     if (InstallDLC()) {
       // Row count and item template are baked into the generated CSV at task
       // load, so a count change requires a menu restart to pick them up.
-      resume_state_ = State::DLCLIST;
+      resume_state_ = State::DLCList;
       wants_restart_ = true;
-      Transition(State::CLOSING);
+      Transition(State::Closing);
     }
     return;
   }
 
   if (CheckAction(Action::Cancel))
-    Transition(State::SECTION);
+    Transition(State::Section);
 }
 
 void ConfigMenu::HandleLangList() {
@@ -583,20 +573,20 @@ void ConfigMenu::HandleLangList() {
         LanguageRemovable(cursor)) {
       delete_index_ = cursor;
       delete_kind_ = DeleteKind::Language;
-      Transition(State::CONFIRM_DELETE);
+      Transition(State::ConfirmDelete);
     }
     return;
   }
 
   if (CheckAction(Action::InstallContent)) {
     lang_prompt_.clear();
-    Transition(State::LANGADD);
+    Transition(State::LangAdd);
     return;
   }
 #endif
 
   if (CheckAction(Action::Cancel))
-    Transition(State::SECTION);
+    Transition(State::Section);
 }
 
 void ConfigMenu::HandleLangAdd() {
@@ -605,34 +595,35 @@ void ConfigMenu::HandleLangAdd() {
 
   if (!confirm_popup_.Confirmed()) {
     confirm_popup_.Kill();
-    ClearLanguageSources();
-    Transition(State::LANGLIST);
+    installer::LanguageJob::Get().ClearSources();
+    Transition(State::LangList);
     return;
   }
 
   confirm_popup_.Kill();
 
   std::string detail;
-  switch (AddLanguageSources(detail)) {
-  case LanguageAddResult::Picked:
+  auto &job = installer::LanguageJob::Get();
+  switch (job.AddSources(detail)) {
+  case installer::LanguageAddResult::Picked:
     lang_pick_ = 0;
-    lang_accept_.assign(LanguageOfferCount(), false);
-    Transition(State::LANGPICK);
+    lang_accept_.assign(job.OfferCount(), false);
+    Transition(State::LangPick);
     break;
-  case LanguageAddResult::Missing:
+  case installer::LanguageAddResult::Missing:
     lang_prompt_ = detail;
-    Transition(State::LANGADD);
+    Transition(State::LangAdd);
     break;
-  case LanguageAddResult::Canceled:
-    Transition(State::LANGLIST);
+  case installer::LanguageAddResult::Canceled:
+    Transition(State::LangList);
     break;
-  case LanguageAddResult::NothingNew:
+  case installer::LanguageAddResult::NothingNew:
     lang_notice_ = i18n::Text("menu.language.nothing_new");
-    Transition(State::LANGNOTICE);
+    Transition(State::LangNotice);
     break;
-  case LanguageAddResult::Failed:
+  case installer::LanguageAddResult::Failed:
     lang_notice_ = i18n::Fmt("menu.language.failed", detail);
-    Transition(State::LANGNOTICE);
+    Transition(State::LangNotice);
     break;
   }
 }
@@ -645,18 +636,19 @@ void ConfigMenu::HandleLangPick() {
   const bool canceled = confirm_popup_.Canceled();
   confirm_popup_.Kill();
 
+  auto &job = installer::LanguageJob::Get();
   if (canceled) {
-    ClearLanguageSources();
+    job.ClearSources();
     REXBD_DEBUG("config language add canceled at question {}", lang_pick_);
-    Transition(State::LANGLIST);
+    Transition(State::LangList);
     return;
   }
 
-  const int offers = static_cast<int>(LanguageOfferCount());
+  const int offers = static_cast<int>(job.OfferCount());
   if (lang_pick_ < offers) {
     lang_accept_[static_cast<size_t>(lang_pick_)] = yes;
     ++lang_pick_;
-    Transition(State::LANGPICK);
+    Transition(State::LangPick);
     return;
   }
 
@@ -665,47 +657,48 @@ void ConfigMenu::HandleLangPick() {
     any = any || on;
 
   if (!any) {
-    ClearLanguageSources();
+    job.ClearSources();
     lang_notice_ = i18n::Text("menu.language.nothing_new");
-    Transition(State::LANGNOTICE);
+    Transition(State::LangNotice);
     return;
   }
 
   std::string detail;
-  if (!StartLanguageJob(lang_accept_, yes, detail)) {
+  if (!job.Start(lang_accept_, yes, detail)) {
     lang_notice_ = i18n::Fmt("menu.language.failed", detail);
-    Transition(State::LANGNOTICE);
+    Transition(State::LangNotice);
     return;
   }
 
-  Transition(State::LANGJOB);
+  Transition(State::LangJob);
 }
 
 void ConfigMenu::HandleLangJob() {
   std::string error;
-  switch (PollLanguageJob(error)) {
-  case LanguageJobOutcome::Running:
-    if (CheckAction(Action::Cancel) && LanguageJobCancelable())
-      RequestLanguageJobCancel();
+  auto &job = installer::LanguageJob::Get();
+  switch (job.Poll(error)) {
+  case installer::LanguageJobOutcome::Running:
+    if (CheckAction(Action::Cancel) && job.Cancelable())
+      job.RequestCancel();
     break;
-  case LanguageJobOutcome::Canceled:
-    Transition(State::LANGLIST);
+  case installer::LanguageJobOutcome::Canceled:
+    Transition(State::LangList);
     break;
-  case LanguageJobOutcome::Failed:
+  case installer::LanguageJobOutcome::Failed:
     lang_notice_ = i18n::Fmt("menu.language.failed", error);
-    Transition(State::LANGNOTICE);
+    Transition(State::LangNotice);
     break;
-  case LanguageJobOutcome::Done:
-    resume_state_ = State::LANGLIST;
+  case installer::LanguageJobOutcome::Done:
+    resume_state_ = State::LangList;
     wants_restart_ = true;
-    Transition(State::CLOSING);
+    Transition(State::Closing);
     break;
   }
 }
 
 void ConfigMenu::HandleLangNotice() {
   if (CheckAction(Action::Confirm) || CheckAction(Action::Cancel))
-    Transition(State::LANGLIST);
+    Transition(State::LangList);
 }
 
 void ConfigMenu::HandleKeybindCapture() {
@@ -716,20 +709,20 @@ void ConfigMenu::HandleKeybindCapture() {
     if (!BindChipAccepts(capture_chip_, token)) {
       sfx::Play(sfx::kDisabled);
     } else if (SetBindChip(entry, capture_chip_, token, &conflict)) {
-      settings_dirty_ = true;
+      MarkSettingsDirty(false);
       conflict_shown_ = !conflict.empty();
       conflict_label_ = std::move(conflict);
     }
     capture_slot_ = -1;
     capture_chip_ = -1;
-    Transition(State::KEYBINDS);
+    Transition(State::Keybinds);
     return;
   }
 
   if (bd::platform::KeyCaptureCanceled()) {
     capture_slot_ = -1;
     capture_chip_ = -1;
-    Transition(State::KEYBINDS);
+    Transition(State::Keybinds);
     REXBD_DEBUG("config rebind canceled");
   }
 }
@@ -745,13 +738,13 @@ void ConfigMenu::HandleReorder() {
   }
 
   if (CheckAction(Action::Confirm)) {
-    Transition(State::MODLIST);
+    Transition(State::ModList);
     REXBD_DEBUG("config reorder confirmed at position {}", cursor);
     return;
   }
 
   if (CheckAction(Action::Cancel)) {
-    Transition(State::MODLIST);
+    Transition(State::ModList);
     REXBD_DEBUG("config reorder canceled");
   }
 }
@@ -760,9 +753,9 @@ void ConfigMenu::HandleConfirmDelete() {
   if (!confirm_popup_.Poll())
     return;
 
-  const State list = delete_kind_ == DeleteKind::DLC        ? State::DLCLIST
-                     : delete_kind_ == DeleteKind::Language ? State::LANGLIST
-                                                            : State::MODLIST;
+  const State list = delete_kind_ == DeleteKind::DLC        ? State::DLCList
+                     : delete_kind_ == DeleteKind::Language ? State::LangList
+                                                            : State::ModList;
 
   if (!confirm_popup_.Confirmed()) {
     confirm_popup_.Kill();
@@ -774,12 +767,15 @@ void ConfigMenu::HandleConfirmDelete() {
   confirm_popup_.Kill();
 
   if (delete_kind_ == DeleteKind::Language) {
-    if (!RemoveLanguage(delete_index_)) {
+    if (!LanguageRemovable(delete_index_) ||
+        !installer::LanguageJob::Get().Remove(vfs::VFS::Get().Paths().Game(),
+                          LanguageCode(delete_index_),
+                          LanguageName(delete_index_))) {
       REXBD_ERROR("config language remove failed for [{}]", delete_index_);
-      Transition(State::LANGLIST);
+      Transition(State::LangList);
       return;
     }
-    Transition(State::LANGJOB);
+    Transition(State::LangJob);
     return;
   }
 
@@ -796,7 +792,7 @@ void ConfigMenu::HandleConfirmDelete() {
            delete_index_);
   wants_restart_ = true;
   resume_state_ = list;
-  Transition(State::CLOSING);
+  Transition(State::Closing);
 }
 
 void ConfigMenu::HandleConfirmReboot() {
@@ -821,7 +817,7 @@ void ConfigMenu::HandleConfirmReboot() {
 
   // CLOSING is a no-op once the relaunch proceeds. It is the path taken when
   // the reboot was declined or could not start.
-  Transition(State::CLOSING);
+  Transition(State::Closing);
 }
 
 void ConfigMenu::HandleConfirmResetBinds() {
@@ -833,13 +829,13 @@ void ConfigMenu::HandleConfirmResetBinds() {
 
   if (confirmed) {
     if (ResetAllKeybinds())
-      settings_dirty_ = true;
+      MarkSettingsDirty(false);
     REXBD_DEBUG("config binds reset to defaults");
   } else {
     REXBD_DEBUG("config bind reset declined");
   }
 
-  Transition(State::KEYBINDS);
+  Transition(State::Keybinds);
 }
 
 } // namespace bd::engine
