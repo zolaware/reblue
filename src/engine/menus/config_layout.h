@@ -85,6 +85,8 @@ public:
 
 inline constexpr int kPanelTextFontW = 16;
 inline constexpr int kPanelTextW = 380;
+inline constexpr int kRowDescFontW = 15;
+inline constexpr f32 kRowDescW = 685.0f;
 
 class DetailPaneTemplate : public AnimeLayout {
 public:

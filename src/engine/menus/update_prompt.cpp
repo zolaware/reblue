@@ -13,7 +13,6 @@
 #include "core/i18n.h"
 #include "core/logging.h"
 #include "core/settings.h"
-#include "core/text_wrap.h"
 #include "platform/platform.h"
 
 namespace bd::engine {
@@ -28,9 +27,6 @@ constexpr auto kCheckTimeout = std::chrono::seconds(25);
 constexpr auto kLoadTimeout = std::chrono::seconds(3);
 // The notice window takes no input, so an error stands for this long instead.
 constexpr auto kErrorHold = std::chrono::seconds(8);
-
-// One line of the notice window at its 870px width.
-constexpr int kNoticeLineChars = 50;
 
 constexpr const char *kMount = "ui:update-prompt";
 constexpr const char *kCsvDir = "d2anime\\reblue\\";
@@ -214,9 +210,11 @@ bool UpdatePrompt::Hold(const Task &parent) {
       bd::platform::RequestWarmReboot();
       return true;
     }
-    const auto lines = bd::WrapTwoLines(i18n::Text(Updates::ErrorKey(updates.Applied())),
-                                        kNoticeLineChars);
-    notice_.Show(host_, lines[0], lines[1]);
+    const auto lines = AnimeData::WrapText(
+        i18n::Text(Updates::ErrorKey(updates.Applied())),
+        SysMesVars::kNoticeFontW, SysMesVars::kNoticeTextW, 2);
+    notice_.Show(host_, lines.empty() ? std::string() : lines[0],
+                 lines.size() > 1 ? lines[1] : std::string());
     deadline_ = now + kErrorHold;
     phase_.store(Phase::kAppFailed);
     return true;

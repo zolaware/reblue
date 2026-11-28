@@ -311,6 +311,8 @@ private:
   std::vector<bool> lang_accept_;
   SysMesConfirm confirm_popup_;
   SysMesNotice notice_popup_;
+  std::string notice_source_;
+  std::vector<std::string> notice_wrapped_;
 };
 
 } // namespace bd::engine

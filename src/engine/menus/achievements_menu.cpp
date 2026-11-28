@@ -9,7 +9,6 @@
 
 #include "core/i18n.h"
 #include "core/logging.h"
-#include "core/text_wrap.h"
 #include "engine/achievements/achievements.h"
 #include "engine/menus/achievements_layout.h"
 #include "engine/sfx.h"
@@ -26,10 +25,7 @@ namespace {
 
 constexpr const char *kMenuMount = "ui:achievements-menu";
 
-// The description runs the full width of the list it sits under: 600px at the
-// 15px font's ~8px advance. Wrapping is by glyph count, so this is short of
-// what fits by enough to absorb a line of unusually wide ones.
-constexpr int kDescWrapChars = 72;
+constexpr int kDescFontW = 15;
 
 // Last resort only: the wait is on the transition's own anime frame, so this
 // bounds the case where the anime is not advancing at all, which means it is
@@ -309,12 +305,12 @@ void AchievementsMenu::UpdateRowDesc(int cursor) {
   const auto &rows = Achievements::Get().Rows();
   auto &layout = AchievementsLayout::Get();
 
-  const auto lines = bd::WrapTwoLines(
+  const auto lines = AnimeData::WrapText(
       cursor >= 0 && cursor < static_cast<int>(rows.size()) ? rows[cursor].desc
                                                             : std::string(),
-      kDescWrapChars);
-  layout.rowDesc0.set(lines[0]);
-  layout.rowDesc1.set(lines[1]);
+      kDescFontW, f32(AchievementRowTemplate::kScreenRowW), 2);
+  layout.rowDesc0.set(lines.empty() ? std::string() : lines[0]);
+  layout.rowDesc1.set(lines.size() > 1 ? lines[1] : std::string());
 }
 
 // The list is read-only, so B is the only input it takes. Cue and transition

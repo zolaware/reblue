@@ -41,7 +41,9 @@ struct SysMesVars {
   StringV s1{"RBNOT_S1", ""};
   StringV s2{"RBNOT_S2", ""};
   StringV s3{"RBNOT_S3", ""};
-  FloatV noticeFs{"RBNOT_FS", 32.0};
+  static constexpr int kNoticeFontW = 32;
+  static constexpr f32 kNoticeTextW = 800.0f;
+  FloatV noticeFs{"RBNOT_FS", kNoticeFontW};
   FloatV noticeLn{"RBNOT_LN", 2.0};
   AnimePos noticePs{"RBNOT_PS", -1, 300, 870, 150, -100, true};
   ColorV noticeWcl{"RBNOT_WCL", 0, 0, 0, 192};

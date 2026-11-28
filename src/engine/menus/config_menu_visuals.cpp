@@ -11,7 +11,6 @@
 #include "core/i18n.h"
 #include "core/logging.h"
 #include "core/settings_model.h"
-#include "core/text_wrap.h"
 #include "engine/achievements/achievements.h"
 #include "engine/d2anime/anime_mouse.h"
 #include "engine/d2anime/d2anime.h"
@@ -38,14 +37,6 @@ constexpr rex::ui::Color kHighlightYellow = rex::ui::Color::FromARGB8(0xFFFFDC00
 constexpr rex::ui::Color kReorderGold = rex::ui::Color::FromARGB8(0xFFFFD700u);
 constexpr rex::ui::Color kFixedGray = rex::ui::Color::FromARGB8(0xFFA0A0A0u);
 constexpr double kDimAlpha = 90.0, kFullAlpha = 255.0;
-
-// Wrapped to the two description lines above the footer, which start at x=325.
-// The second one shares its band with the restart note at x=1010, so the run
-// is 685px at the 15px font's ~8px advance, and wrapping is by glyph count,
-// so this is short of that by enough to absorb unusually wide ones.
-constexpr int kRowDescWrapChars = 82;
-
-constexpr int kNoticeWrapChars = 50;
 
 double DimFor(bool disabled) { return disabled ? kDimAlpha : kFullAlpha; }
 
@@ -125,18 +116,27 @@ void ConfigMenu::UpdateLanguageDetail(int index) {
 }
 
 void ConfigMenu::ShowLanguageNotice(const std::string &text) {
-  const auto lines = WrapTwoLines(text, kNoticeWrapChars);
-  notice_popup_.Show(task_, lines[0], lines[1]);
+  if (text != notice_source_) {
+    notice_source_ = text;
+    notice_wrapped_ = AnimeData::WrapText(text, SysMesVars::kNoticeFontW,
+                                          SysMesVars::kNoticeTextW, 2);
+  }
+  const auto &lines = notice_wrapped_;
+  notice_popup_.Show(task_, lines.empty() ? std::string() : lines[0],
+                     lines.size() > 1 ? lines[1] : std::string());
 }
 
 void ConfigMenu::SetRowDesc(const std::string &text) {
   auto &layout = GetLayout();
-  const auto lines = WrapTwoLines(text, kRowDescWrapChars);
+  const auto lines =
+      AnimeData::WrapText(text, kRowDescFontW, kRowDescW, 2);
+  const std::string first = lines.empty() ? std::string() : lines[0];
+  const std::string second = lines.size() > 1 ? lines[1] : std::string();
   // One line sits centered in the band under the list, two lines fill it.
-  const bool single = lines[1].empty();
-  layout.rowDescC.set(single ? lines[0] : std::string());
-  layout.rowDesc0.set(single ? std::string() : lines[0]);
-  layout.rowDesc1.set(lines[1]);
+  const bool single = second.empty();
+  layout.rowDescC.set(single ? first : std::string());
+  layout.rowDesc0.set(single ? std::string() : first);
+  layout.rowDesc1.set(second);
 }
 
 void ConfigMenu::UpdateAchvRowDesc(int cursor) {
