@@ -101,11 +101,7 @@ void Video::ScrubBufferBindings(plume::RenderBuffer *buffer) {
       continue;
     s.vertex_views[i].buffer = plume::RenderBufferReference{};
     s.vertex_views[i].size = 0;
-    const u8 b = static_cast<u8>(i);
-    if (b < s.dirtyStates.vertexStreamFirst)
-      s.dirtyStates.vertexStreamFirst = b;
-    if (b > s.dirtyStates.vertexStreamLast)
-      s.dirtyStates.vertexStreamLast = b;
+    s.dirtyStates.MarkVertexStream(i);
   }
   if (s.index_view.buffer.ref == buffer) {
     s.index_view.buffer = plume::RenderBufferReference{};
@@ -127,13 +123,8 @@ void Video::SetVertexStream(u32 slot, plume::RenderBufferReference buffer,
   SetDirtyValue(dirty, s.vertex_views[slot].buffer, buffer);
   SetDirtyValue(dirty, s.vertex_views[slot].size, size);
   SetDirtyValue(dirty, s.input_slots[slot].stride, stride);
-  if (dirty) {
-    const u8 i = static_cast<u8>(slot);
-    if (i < s.dirtyStates.vertexStreamFirst)
-      s.dirtyStates.vertexStreamFirst = i;
-    if (i > s.dirtyStates.vertexStreamLast)
-      s.dirtyStates.vertexStreamLast = i;
-  }
+  if (dirty)
+    s.dirtyStates.MarkVertexStream(slot);
 }
 
 void Video::SetColorWriteOverride(i32 value) {

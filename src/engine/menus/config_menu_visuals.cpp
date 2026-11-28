@@ -505,7 +505,7 @@ void ConfigMenu::RefreshKeybindVisuals() {
         UVRect uv;
         if (source && source->type == SourceKind::kPadButton &&
             Glyphs::Get().PadButtonUV(source->code, uv)) {
-          setUv(kKeybindPadUvFields, uv);
+          setUv(kKeybindPadUv.uv, uv);
           vb.SetFloat(kKeybindPadCapVar, 1.0);
           vb.SetText(vars.textVar, "");
         } else {

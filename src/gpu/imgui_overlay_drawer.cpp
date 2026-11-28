@@ -9,6 +9,7 @@
 
 #include <cmath>
 #include <cstring>
+#include <span>
 #include <vector>
 
 #include <imgui.h>
@@ -20,8 +21,10 @@
 
 #include "core/logging.h"
 #include "gpu/backend.h"
+#include "gpu/bindless_allocator.h"
 #include "gpu/constant_buffers.h"
 #include "gpu/device.h"
+#include "gpu/texture_upload.h"
 
 #if defined(REBLUE_D3D12)
 #include "src/gpu/shaders/hlsl/imgui_ps.hlsl.dxil.h"
@@ -34,11 +37,6 @@
 namespace bd::gpu {
 
 namespace {
-// Boundless D3D12 ranges become UINT_MAX in the root sig, so only consistency
-// with reblue's shared heaps matters, not the exact value.
-constexpr u32 kSharedTextureSlots = 65536;
-constexpr u32 kSharedSamplerSlots = 1024;
-
 const plume::RenderInputSlot
     kImGuiInputSlot(0, sizeof(ImDrawVert),
                     plume::RenderInputSlotClassification::PER_VERTEX_DATA);
@@ -55,7 +53,7 @@ PlumeImmediateTexture::~PlumeImmediateTexture() {
   // the locking park is safe. The slot's null rewrite is fence-deferred, so the
   // image and view must stay alive until the same boundary: park them, don't
   // free.
-  if (tex_slot_ == UINT32_MAX)
+  if (tex_slot_ == kInvalidDescriptorIndex)
     return;
   Video::FreeBindlessTextureSlot(tex_slot_);
   Video::ParkTextureUntilFence(std::move(texture_));
@@ -66,7 +64,7 @@ void PlumeImmediateTexture::Retire() {
   // The parked Present holds the video state lock for the UI thread, so the
   // locking park would deadlock against it.
   const u32 slot = tex_slot_;
-  tex_slot_ = UINT32_MAX;
+  tex_slot_ = kInvalidDescriptorIndex;
   Video::FreeBindlessTextureSlotLocked(slot);
   Video::ParkTextureUntilFenceLocked(std::move(texture_));
   Video::ParkTextureUntilFenceLocked(std::move(view_));
@@ -84,16 +82,8 @@ bool ImGuiOverlayDrawer::UploadRGBA8Texture(
   if (!device || !cmd)
     return false;
 
-  plume::RenderTextureDesc desc;
-  desc.dimension = plume::RenderTextureDimension::TEXTURE_2D;
-  desc.width = w;
-  desc.height = h;
-  desc.depth = 1;
-  desc.mipLevels = 1;
-  desc.arraySize = 1;
-  desc.format = plume::RenderFormat::R8G8B8A8_UNORM;
-  desc.flags = plume::RenderTextureFlag::NONE;
-  desc.multisampling.sampleCount = plume::RenderSampleCount::COUNT_1;
+  const plume::RenderTextureDesc desc = plume::RenderTextureDesc::Texture2D(
+      w, h, 1, plume::RenderFormat::R8G8B8A8_UNORM);
   std::unique_ptr<plume::RenderTexture> tex =
       CreateHostTexture(device, desc, "imgui-overlay");
   if (!tex) {
@@ -101,9 +91,9 @@ bool ImGuiOverlayDrawer::UploadRGBA8Texture(
     return false;
   }
 
-  plume::RenderTextureViewDesc view_desc;
-  view_desc.format = plume::RenderFormat::R8G8B8A8_UNORM;
-  view_desc.dimension = plume::RenderTextureViewDimension::TEXTURE_2D;
+  plume::RenderTextureViewDesc view_desc =
+      plume::RenderTextureViewDesc::Texture2D(
+          plume::RenderFormat::R8G8B8A8_UNORM);
   view_desc.mipLevels = 1;
   std::unique_ptr<plume::RenderTextureView> view =
       tex->createTextureView(view_desc);
@@ -134,27 +124,19 @@ bool ImGuiOverlayDrawer::UploadRGBA8Texture(
   }
 
   const u32 slot = Video::AllocateBindlessTextureSlot();
-  if (slot == UINT32_MAX) {
+  if (slot == kInvalidDescriptorIndex) {
     REXBD_ERROR("ImGui overlay: bindless texture slot pool exhausted");
     return false;
   }
   bd::gpu::state().texture_descriptor_set->setTexture(
       slot, tex.get(), plume::RenderTextureLayout::SHADER_READ, view.get());
 
-  plume::RenderTextureBarrier pre(tex.get(),
-                                  plume::RenderTextureLayout::COPY_DEST);
-  cmd->barriers(plume::RenderBarrierStage::COPY, &pre, 1);
-
-  // PlacedFootprint row width is in TEXELS, and row_pitch/4 = the byte pitch.
-  cmd->copyTextureRegion(
+  const BufferToTextureCopy copy{
       plume::RenderTextureCopyLocation::Subresource(tex.get(), 0),
       plume::RenderTextureCopyLocation::PlacedFootprint(
           up.ref.ref, plume::RenderFormat::R8G8B8A8_UNORM, w, h, 1,
-          row_pitch / 4, up.ref.offset));
-
-  plume::RenderTextureBarrier post(tex.get(),
-                                   plume::RenderTextureLayout::SHADER_READ);
-  cmd->barriers(plume::RenderBarrierStage::GRAPHICS, &post, 1);
+          row_pitch / 4, up.ref.offset)};
+  CopyBufferToTextureLocked(cmd, tex.get(), std::span(&copy, 1));
 
   out_tex = std::move(tex);
   out_view = std::move(view);
@@ -183,13 +165,13 @@ bool ImGuiOverlayDrawer::TryInitDeviceResources() {
   // global heap.
   plume::RenderDescriptorSetBuilder tex_b;
   tex_b.begin();
-  tex_b.addTexture(0, kSharedTextureSlots);
-  tex_b.end(true, kSharedTextureSlots);
+  tex_b.addTexture(0, kBindlessTextureCount);
+  tex_b.end(true, kBindlessTextureCount);
 
   plume::RenderDescriptorSetBuilder samp_b;
   samp_b.begin();
-  samp_b.addSampler(0, kSharedSamplerSlots);
-  samp_b.end(true, kSharedSamplerSlots);
+  samp_b.addSampler(0, kBindlessSamplerCount);
+  samp_b.end(true, kBindlessSamplerCount);
 
   plume::RenderPipelineLayoutBuilder lb;
   lb.begin(false, true);

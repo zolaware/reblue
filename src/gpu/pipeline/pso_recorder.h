@@ -36,7 +36,6 @@ void FlushPSOCapture();
 
 // Called right after creating a guest shader / vertex decl so a deferred replay
 // entry waiting on that content hash can resolve and enqueue.
-void OnShaderCreated(u64 microcodeHash);
-void OnVertexDeclarationCreated(u64 elementHash);
+void DrainReplayPending();
 
 } // namespace bd::gpu

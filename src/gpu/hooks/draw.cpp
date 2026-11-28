@@ -86,9 +86,7 @@ void DispatchDraw(u32 device_guest, u32 primitive_type, const char *name,
   // connected (TRACY_ON_DEMAND).
   char zone_name[64] = "Draw";
   if (REX_PROFILE_IS_CONNECTED()) {
-    const auto *ps = bd::gpu::state().pixel_shader;
-    const u64 ps_hash =
-        (ps && ps->shaderCacheEntry) ? ps->shaderCacheEntry->hash : 0;
+    const u64 ps_hash = bd::gpu::ShaderHash(bd::gpu::state().pixel_shader);
     std::snprintf(zone_name, sizeof(zone_name), "Draw pass=%u ps=%016llX",
                   bd::gpu::CurrentRenderPassId(),
                   static_cast<unsigned long long>(ps_hash));
@@ -554,23 +552,28 @@ u32 D3DDevice_DrawIndexedVertices_hook(u32 device_guest, u32 primitiveType,
   return 0;
 }
 
+void ResolveIntoTexture(const char *hook, u32 flags, u32 dest_va, u32 level,
+                        u32 face) {
+  auto *dst =
+      bd::gpu::HostResourceHeap::FromGuest<bd::gpu::GuestTexture>(dest_va);
+  if (!dst) {
+    REXBD_WARN_FIRST(8, "{}: destination guest VA 0x{:08X} not a host texture",
+                     hook, dest_va);
+    return;
+  }
+  if (level == 0)
+    bd::gpu::Video::PromoteForGPUWrite(dst);
+  bd::gpu::Video::TrackResolveSource(flags, dst, level, face);
+  bd::gpu::Video::ResolveRtToTexture(dst);
+}
+
 u32 D3DDevice_Resolve_hook(u32 /*device_guest*/, u32 Flags, u32 /*pSourceRect*/,
                            u32 pDestTexture, u32 /*pDestPoint*/, u32 DestLevel,
                            u32 DestSliceOrFace, u32 /*pClearColor*/,
                            u32 /*ClearZHi*/, u32 /*ClearZLo*/,
                            u32 /*ClearStencil*/, u32 /*pParameters*/) {
-  auto *dst =
-      bd::gpu::HostResourceHeap::FromGuest<bd::gpu::GuestTexture>(pDestTexture);
-  if (!dst) {
-    REXBD_WARN_FIRST(8, "D3DDevice_Resolve: destination guest VA 0x{:08X} not a "
-                        "host texture",
-                     pDestTexture);
-    return 0;
-  }
-  if (DestLevel == 0)
-    bd::gpu::Video::PromoteForGPUWrite(dst);
-  bd::gpu::Video::TrackResolveSource(Flags, dst, DestLevel, DestSliceOrFace);
-  bd::gpu::Video::ResolveRtToTexture(dst);
+  ResolveIntoTexture("D3DDevice_Resolve", Flags, pDestTexture, DestLevel,
+                     DestSliceOrFace);
   return 0;
 }
 
@@ -598,17 +601,7 @@ u32 D3DDevice_EndTiling_hook(u32 /*device_guest*/, u32 ResolveFlags,
   if (!pDestTexture) {
     return 0;
   }
-  auto *dst =
-      bd::gpu::HostResourceHeap::FromGuest<bd::gpu::GuestTexture>(pDestTexture);
-  if (!dst) {
-    REXBD_WARN_FIRST(8, "D3DDevice_EndTiling: destination guest VA 0x{:08X} not a "
-                        "host texture",
-                     pDestTexture);
-    return 0;
-  }
-  bd::gpu::Video::PromoteForGPUWrite(dst);
-  bd::gpu::Video::TrackResolveSource(ResolveFlags, dst);
-  bd::gpu::Video::ResolveRtToTexture(dst);
+  ResolveIntoTexture("D3DDevice_EndTiling", ResolveFlags, pDestTexture, 0, 0);
   return 0;
 }
 

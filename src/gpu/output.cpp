@@ -49,6 +49,30 @@ void Watch() {
   WatchStageChanges();
 }
 
+struct AspectShape {
+  f64 ratio;
+  const char *window;
+};
+
+AspectShape ConfiguredShape() {
+  switch (static_cast<AspectMode>(bd::cvars::Get().aspect_ratio.Get())) {
+  case AspectMode::Standard:
+    return {4.0 / 3.0, "4:3"};
+  case AspectMode::Wide:
+    return {16.0 / 10.0, "16:10"};
+  case AspectMode::Ultrawide:
+    return {64.0 / 27.0, "21:9"};
+  case AspectMode::SuperUltrawide:
+    return {32.0 / 9.0, "32:9"};
+  case AspectMode::Auto:
+  case AspectMode::Stretch:
+    return {0.0, "stretch"};
+  case AspectMode::Original:
+    break;
+  }
+  return {16.0 / 9.0, "16:9"};
+}
+
 bool ClampedConfiguredResolution(u32 &w, u32 &h) {
   i32 cfg_w = 0;
   i32 cfg_h = 0;
@@ -151,42 +175,10 @@ void Output::HostScale(float &kx, float &ky) {
   ky = static_cast<float>(h) / kDesignCanvasHeight;
 }
 
-double Output::ConfiguredAspect() {
-  switch (static_cast<AspectMode>(bd::cvars::Get().aspect_ratio.Get())) {
-  case AspectMode::Standard:
-    return 4.0 / 3.0;
-  case AspectMode::Wide:
-    return 16.0 / 10.0;
-  case AspectMode::Ultrawide:
-    return 64.0 / 27.0;
-  case AspectMode::SuperUltrawide:
-    return 32.0 / 9.0;
-  case AspectMode::Auto:
-  case AspectMode::Stretch:
-    return 0.0;
-  case AspectMode::Original:
-    break;
-  }
-  return 16.0 / 9.0;
-}
+double Output::ConfiguredAspect() { return ConfiguredShape().ratio; }
 
 const char *Output::ConfiguredWindowAspect() {
-  switch (static_cast<AspectMode>(bd::cvars::Get().aspect_ratio.Get())) {
-  case AspectMode::Standard:
-    return "4:3";
-  case AspectMode::Wide:
-    return "16:10";
-  case AspectMode::Ultrawide:
-    return "21:9";
-  case AspectMode::SuperUltrawide:
-    return "32:9";
-  case AspectMode::Auto:
-  case AspectMode::Stretch:
-    return "stretch";
-  case AspectMode::Original:
-    break;
-  }
-  return "16:9";
+  return ConfiguredShape().window;
 }
 
 bool Output::StretchToFill() {

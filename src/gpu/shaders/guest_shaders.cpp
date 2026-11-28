@@ -53,6 +53,21 @@ ShaderCacheEntry *FindShaderCacheEntry(u64 hash) {
 // and createShader run unlocked so precache workers compile in parallel.
 std::mutex g_shader_link_mutex;
 
+const u8 *DecompressCache(std::once_flag &once, std::unique_ptr<u8[]> &out,
+                          const void *src, size_t src_size, size_t size,
+                          const char *label) {
+  std::call_once(once, [&] {
+    out = std::make_unique<u8[]>(size);
+    const size_t n = ZSTD_decompress(out.get(), size, src, src_size);
+    if (ZSTD_isError(n) || n != size) {
+      REXBD_ERROR("{} shader cache decompression failed ({} of {} bytes)",
+                  label, n, size);
+      out.reset();
+    }
+  });
+  return out.get();
+}
+
 #if defined(REBLUE_D3D12)
 // The linked-in DXIL shader cache ships ZSTD-compressed. Decompress it once on
 // first shader resolve.
@@ -60,18 +75,9 @@ std::once_flag g_dxil_cache_once;
 std::unique_ptr<u8[]> g_dxil_cache;
 
 const u8 *DxilCache() {
-  std::call_once(g_dxil_cache_once, [] {
-    g_dxil_cache = std::make_unique<u8[]>(g_dxilCacheDecompressedSize);
-    const size_t n =
-        ZSTD_decompress(g_dxil_cache.get(), g_dxilCacheDecompressedSize,
-                        g_compressedDxilCache, g_dxilCacheCompressedSize);
-    if (ZSTD_isError(n) || n != g_dxilCacheDecompressedSize) {
-      REXBD_ERROR("DXIL shader cache decompression failed ({} of {} bytes)", n,
-               g_dxilCacheDecompressedSize);
-      g_dxil_cache.reset();
-    }
-  });
-  return g_dxil_cache.get();
+  return DecompressCache(g_dxil_cache_once, g_dxil_cache, g_compressedDxilCache,
+                         g_dxilCacheCompressedSize,
+                         g_dxilCacheDecompressedSize, "DXIL");
 }
 
 // Build-time pre-linked spec constant variants (reblue_prelink), miniz
@@ -120,18 +126,9 @@ std::once_flag g_spirv_cache_once;
 std::unique_ptr<u8[]> g_spirv_cache;
 
 const u8 *SpirvCache() {
-  std::call_once(g_spirv_cache_once, [] {
-    g_spirv_cache = std::make_unique<u8[]>(g_spirvCacheDecompressedSize);
-    const size_t n =
-        ZSTD_decompress(g_spirv_cache.get(), g_spirvCacheDecompressedSize,
-                        g_compressedSpirvCache, g_spirvCacheCompressedSize);
-    if (ZSTD_isError(n) || n != g_spirvCacheDecompressedSize) {
-      REXBD_ERROR("SPIR-V shader cache decompression failed ({} of {} bytes)", n,
-               g_spirvCacheDecompressedSize);
-      g_spirv_cache.reset();
-    }
-  });
-  return g_spirv_cache.get();
+  return DecompressCache(g_spirv_cache_once, g_spirv_cache,
+                         g_compressedSpirvCache, g_spirvCacheCompressedSize,
+                         g_spirvCacheDecompressedSize, "SPIR-V");
 }
 #endif
 
@@ -187,7 +184,7 @@ GuestShader *CreateShader(const be_u32 *function, ResourceType type) {
   }
   // Let boot cache replay enqueue any pending PSO that was waiting on this
   // shader's microcode hash now that its host object exists.
-  OnShaderCreated(hash);
+  DrainReplayPending();
   return shader;
 }
 

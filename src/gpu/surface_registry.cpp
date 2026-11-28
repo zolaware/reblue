@@ -94,22 +94,22 @@ GuestTexture *CreateSurface(u32 width, u32 height, u32 guest_format,
   InitResourceHeader(surface->x360.as_surface.resource,
                      D3DResourceType::kSurface);
 
-  plume::RenderTextureDesc desc;
-  desc.dimension = plume::RenderTextureDimension::TEXTURE_2D;
   surface->scaleX = scale_x;
   surface->scaleY = scale_y;
   surface->scaleExempt = exempt;
   surface->SetSize(width, height);
-  desc.width = surface->hostWidth;
-  desc.height = surface->hostHeight;
-  desc.depth = 1;
-  desc.mipLevels = 1;
-  desc.arraySize = 1;
-  desc.format = plume_format;
-  desc.flags = is_depth ? plume::RenderTextureFlag::DEPTH_TARGET
-                        : plume::RenderTextureFlag::RENDER_TARGET;
-  desc.multisampling.sampleCount =
-      static_cast<plume::RenderSampleCounts>(sample_count);
+  const plume::RenderMultisampling multisampling(
+      static_cast<plume::RenderSampleCounts>(sample_count));
+  plume::RenderTextureDesc desc =
+      is_depth ? plume::RenderTextureDesc::DepthTarget(
+                     surface->hostWidth, surface->hostHeight, plume_format,
+                     multisampling)
+               : plume::RenderTextureDesc::ColorTarget(
+                     surface->hostWidth, surface->hostHeight, plume_format,
+                     multisampling);
+  // Placed rather than committed: a committed texture takes a D3D12 heap of its
+  // own, and that driver allocation is what the frame costs every time a
+  // surface is recreated at a new size.
   desc.committed = false;
 
   auto *device = Video::HostDevice();
@@ -117,9 +117,8 @@ GuestTexture *CreateSurface(u32 width, u32 height, u32 guest_format,
     surface->textureHolder = CreateHostTexture(device, desc, "rt-surface");
     surface->texture = surface->textureHolder.get();
     if (surface->texture && !is_depth) {
-      plume::RenderTextureViewDesc view_desc;
-      view_desc.format = plume_format;
-      view_desc.dimension = plume::RenderTextureViewDimension::TEXTURE_2D;
+      plume::RenderTextureViewDesc view_desc =
+          plume::RenderTextureViewDesc::Texture2D(plume_format);
       view_desc.mipLevels = 1;
       surface->textureView = surface->texture->createTextureView(view_desc);
       Video::BindTextureSRV(surface);

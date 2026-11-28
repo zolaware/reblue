@@ -176,6 +176,8 @@ struct GuestShader {
   GuestShader &operator=(const GuestShader &) = delete;
 };
 
+u64 ShaderHash(const GuestShader *s);
+
 struct GuestVertexElement {
   be_u16 stream;
   be_u16 offset;

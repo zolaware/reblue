@@ -14,6 +14,7 @@
 #include "gpu/pipeline/pso_recorder.h"
 
 #include <mutex>
+#include <rex/hash.h>
 #include <rex/types.h>
 #include <unordered_set>
 #include <vector>
@@ -129,18 +130,9 @@ bool TryResolveAndEnqueueLocked(const PipelineState &entry) {
   // which is typically right before their first draw, so they must jump the
   // background backlog, tokenless so they never gate a model load.
   EnqueuePipelinePriority(resolved);
-  // The capture masks sampleCount to COUNT_1 so the store stays
-  // config-independent, but under bd_msaa the scene pass draws at the cvar
-  // count, so precompile that twin or every scene PSO becomes a render thread
-  // compile. Scene signature = the only surface pair BD multisamples.
-  const plume::RenderSampleCounts msaa = Video::CvarMSAASampleCount();
-  if (msaa != plume::RenderSampleCount::COUNT_1 &&
-      resolved.renderTargetFormat == Video::SceneColorFormat() &&
-      plume::RenderFormatIsStencil(resolved.depthStencilFormat)) {
-    PipelineState ms = resolved;
-    ms.sampleCount = msaa;
-    EnqueuePipelinePriority(ms);
-  }
+  if (const auto ms =
+          SceneMSAATwin(resolved, Video::CvarMSAASampleCount()))
+    EnqueuePipelinePriority(*ms);
   return true;
 }
 
@@ -166,20 +158,10 @@ struct Entry {
 };
 
 std::mutex g_capMutex;
-std::unordered_map<u64, Entry> g_entries; // keyed by StableKey
+std::unordered_map<u64, Entry> g_entries; // keyed by ResidualKey
 bool g_dirty = false;
 std::once_flag g_writerOnce;
 std::jthread g_writer;
-
-// Cross-session identity: sanitized POD + content hashes in the pointer slots
-// (live pointers differ per run). Same key the CSV row de-dups on.
-u64 StableKey(const Entry &e) {
-  PipelineState s = e.state;
-  s.vertexShader = reinterpret_cast<GuestShader *>(e.vsHash);
-  s.pixelShader = reinterpret_cast<GuestShader *>(e.psHash);
-  s.vertexDeclaration = reinterpret_cast<GuestVertexDeclaration *>(e.declHash);
-  return HashPipelineState(s);
-}
 
 // Schema shared with the cache header generator: enums as ints, bools 0/1,
 // hashes 16-hex, vertexStrides 16 ints joined by '|'. builtMiss is always 1
@@ -356,7 +338,10 @@ void CaptureMiss(const PipelineState &state, u32 renderPassId, u64 vsHash,
   e.state.enableAlphaToCoverage = false;
   {
     std::lock_guard<std::mutex> lock(g_capMutex);
-    if (!g_entries.try_emplace(StableKey(e), e).second)
+    if (!g_entries
+             .try_emplace(
+                 ResidualKey(e.state, e.vsHash, e.psHash, e.declHash), e)
+             .second)
       return;
     g_dirty = true;
   }
@@ -378,7 +363,7 @@ void RecordPipelineState(const PipelineState &state, u32 renderPassId,
   // so no lock.
   if (vsHash) {
     static std::unordered_set<u64> s_pairSeen;
-    if (s_pairSeen.insert(vsHash ^ (psHash * 0x9E3779B97F4A7C15ull)).second) {
+    if (s_pairSeen.insert(rex::hash_combine(vsHash, psHash)).second) {
       std::string table = DescribePair(vsHash, psHash);
       if (table.empty())
         table = "none";
@@ -456,13 +441,7 @@ void FlushPSOCapture() {
 #endif
 }
 
-void OnShaderCreated(u64) {
-  std::lock_guard<std::mutex> lock(g_replayMutex);
-  if (g_replayActive && !g_replayPending.empty())
-    DrainPendingLocked();
-}
-
-void OnVertexDeclarationCreated(u64) {
+void DrainReplayPending() {
   std::lock_guard<std::mutex> lock(g_replayMutex);
   if (g_replayActive && !g_replayPending.empty())
     DrainPendingLocked();

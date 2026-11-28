@@ -7,6 +7,7 @@
  * @license   BSD 3-Clause License
  *            See LICENSE file in the project root for full license text.
  */
+#include <algorithm>
 #include <atomic>
 #include <cstring>
 #include <mutex>
@@ -103,37 +104,27 @@ bd::gpu::GuestTexture *D3DDevice_CreateTexture_hook(u32 width, u32 height,
   const plume::RenderFormat plume_format = bd::gpu::ConvertGuestFormat(format);
   texture->SetSize(width, height);
   texture->scaleExempt = exempt;
-  plume::RenderTextureDesc desc;
-  desc.dimension = (rtype == bd::gpu::ResourceType::VolumeTexture)
-                       ? plume::RenderTextureDimension::TEXTURE_3D
-                       : plume::RenderTextureDimension::TEXTURE_2D;
-  desc.width = texture->hostWidth;
-  desc.height = texture->hostHeight;
-  // Guest cube creation passes depth=6, but host faces ride arraySize instead.
-  desc.depth = is_volume ? depth : 1;
-  desc.mipLevels = levels;
-  desc.arraySize = is_cube ? 6 : 1;
-  desc.format = plume_format;
   // BD binds CreateTexture(usage=0) textures as render targets
   // (R16G16B16A16_UNORM HDR intermediates), so allow RENDER_TARGET on every
   // non-depth texture. IsRenderTargetCapable excludes formats D3D12 rejects
   // (block-compressed etc).
+  plume::RenderTextureFlags flags = plume::RenderTextureFlag::NONE;
   if (is_cube) {
-    desc.flags = plume::RenderTextureFlag::CUBE;
+    flags = plume::RenderTextureFlag::CUBE;
     if (bd::gpu::IsDepthFormat(plume_format)) {
-      desc.flags |= plume::RenderTextureFlag::DEPTH_TARGET;
+      flags |= plume::RenderTextureFlag::DEPTH_TARGET;
     }
   } else if (bd::gpu::IsDepthFormat(plume_format)) {
-    desc.flags = plume::RenderTextureFlag::DEPTH_TARGET;
+    flags = plume::RenderTextureFlag::DEPTH_TARGET;
   } else if (bd::gpu::IsRenderTargetCapable(plume_format)) {
-    desc.flags = plume::RenderTextureFlag::RENDER_TARGET;
-  } else {
-    desc.flags = plume::RenderTextureFlag::NONE;
+    flags = plume::RenderTextureFlag::RENDER_TARGET;
   }
-  // Render and depth targets are placed rather than committed. A committed
-  // texture takes a D3D12 heap of its own, and that driver allocation is what
-  // the frame costs every time a surface is recreated at a new size.
-  desc.committed = false;
+  // Guest cube creation passes depth=6, but host faces ride arraySize instead.
+  const plume::RenderTextureDesc desc = plume::RenderTextureDesc::Texture(
+      is_volume ? plume::RenderTextureDimension::TEXTURE_3D
+                : plume::RenderTextureDimension::TEXTURE_2D,
+      texture->hostWidth, texture->hostHeight, is_volume ? depth : 1, levels,
+      is_cube ? 6 : 1, plume_format, flags);
 
   // Set before the SRV block: BindTextureSRV reads viewDimension to pick the
   // SRV dimension. A cube must be TEXTURE_CUBE here or it builds a degenerate
@@ -148,19 +139,11 @@ bd::gpu::GuestTexture *D3DDevice_CreateTexture_hook(u32 width, u32 height,
     // Sampleable view + bindless registration for 2D non-depth textures.
     // Without a descriptorIndex the copy_color path in Present can't sample an
     // RT and falls back to clear-only (black). Bindless set is Texture2D-only.
-    if (texture->texture && rtype != bd::gpu::ResourceType::VolumeTexture &&
-        !bd::gpu::IsDepthFormat(plume_format)) {
-      plume::RenderTextureViewDesc view_desc;
-      view_desc.format = plume_format;
+    if (texture->texture &&
+        (is_volume || !bd::gpu::IsDepthFormat(plume_format))) {
+      plume::RenderTextureViewDesc view_desc =
+          plume::RenderTextureViewDesc::Texture2D(plume_format);
       view_desc.dimension = view_dimension;
-      view_desc.mipLevels = levels;
-      texture->textureView = texture->texture->createTextureView(view_desc);
-      bd::gpu::Video::BindTextureSRV(texture);
-    }
-    if (texture->texture && rtype == bd::gpu::ResourceType::VolumeTexture) {
-      plume::RenderTextureViewDesc view_desc;
-      view_desc.format = plume_format;
-      view_desc.dimension = plume::RenderTextureViewDimension::TEXTURE_3D;
       view_desc.mipLevels = levels;
       texture->textureView = texture->texture->createTextureView(view_desc);
       bd::gpu::Video::BindTextureSRV(texture);
@@ -300,15 +283,7 @@ void UnlockGuestBuffer(bd::gpu::GuestBuffer *b, u32 stride_bytes) {
     return;
   }
 
-  if (stride_bytes == 2) {
-    rex::memory::copy_and_swap<u16>(static_cast<u16 *>(mapped),
-                                    reinterpret_cast<const u16 *>(mirror),
-                                    b->dataSize / 2);
-  } else {
-    rex::memory::copy_and_swap<u32>(static_cast<u32 *>(mapped),
-                                    reinterpret_cast<const u32 *>(mirror),
-                                    b->dataSize / 4);
-  }
+  bd::gpu::SwapCopy(mapped, mirror, b->dataSize, stride_bytes);
   b->buffer->unmap();
 }
 
@@ -625,6 +600,10 @@ REX_HOOK(D3DSurface_GetDesc, D3DSurface_GetDesc_hook);
 // textures do not. Fill D3DSURFACE_DESC from host fields instead.
 namespace {
 
+u32 MipExtent(u32 base, u32 level) {
+  return std::max(base >> (level < 16u ? level : 0u), 1u);
+}
+
 void D3DTexture_GetLevelDesc_hook(u32 texture_guest, u32 level, u32 descVA) {
   auto *desc = bd::mem::at<bd::gpu::D3DSurfaceDesc>(descVA);
   if (!desc)
@@ -637,15 +616,6 @@ void D3DTexture_GetLevelDesc_hook(u32 texture_guest, u32 level, u32 descVA) {
     return;
   }
 
-  // Mip dims: base >> Level, clamped to 1. Guard the shift against a bad Level.
-  const u32 lv = (level < 16u) ? level : 0u;
-  u32 w = tex->width >> lv;
-  u32 h = tex->height >> lv;
-  if (!w)
-    w = 1u;
-  if (!h)
-    h = 1u;
-
   desc->Format = tex->guestFormat;
   desc->Type = (tex->type == bd::gpu::ResourceType::VolumeTexture)
                    ? bd::gpu::kGetTypeVolumeTexture
@@ -654,8 +624,8 @@ void D3DTexture_GetLevelDesc_hook(u32 texture_guest, u32 level, u32 descVA) {
   desc->Pool = 0u;
   desc->MultiSampleType = 0u;
   desc->MultiSampleQuality = 0u;
-  desc->Width = w;
-  desc->Height = h;
+  desc->Width = MipExtent(tex->width, level);
+  desc->Height = MipExtent(tex->height, level);
 }
 
 } // namespace
@@ -679,24 +649,13 @@ void D3DVolumeTexture_GetLevelDesc_hook(u32 texture_guest, u32 level,
     return;
   }
 
-  const u32 lv = (level < 16u) ? level : 0u;
-  u32 w = tex->width >> lv;
-  u32 h = tex->height >> lv;
-  u32 d = tex->depth >> lv;
-  if (!w)
-    w = 1u;
-  if (!h)
-    h = 1u;
-  if (!d)
-    d = 1u;
-
   desc->Format = tex->guestFormat;
   desc->Type = bd::gpu::kGetTypeVolumeTexture;
   desc->Usage = 0u;
   desc->Pool = 0u;
-  desc->Width = w;
-  desc->Height = h;
-  desc->Depth = d;
+  desc->Width = MipExtent(tex->width, level);
+  desc->Height = MipExtent(tex->height, level);
+  desc->Depth = MipExtent(tex->depth, level);
 }
 
 } // namespace

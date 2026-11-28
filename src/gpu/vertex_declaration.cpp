@@ -67,9 +67,12 @@ GuestVertexDeclaration *CreateVertexDeclaration(GuestVertexElement *elements) {
     return static_cast<D3DDeclType>(u32(e.type));
   };
 
+  auto is_end = [&](const GuestVertexElement &e) {
+    return e.stream == 0xFF || decl_type_of(e) == D3DDeclType::kUnused;
+  };
+
   u32 element_count = 0;
-  for (auto *e = elements;
-       e->stream != 0xFF && decl_type_of(*e) != D3DDeclType::kUnused; ++e) {
+  for (auto *e = elements; !is_end(*e); ++e) {
     ++element_count;
   }
 
@@ -118,8 +121,7 @@ GuestVertexDeclaration *CreateVertexDeclaration(GuestVertexElement *elements) {
   };
 
   std::vector<plume::RenderInputElement> input_elements;
-  for (auto *e = elements;
-       e->stream != 0xFF && decl_type_of(*e) != D3DDeclType::kUnused; ++e) {
+  for (auto *e = elements; !is_end(*e); ++e) {
     const D3DDeclType type = decl_type_of(*e);
     const auto usage = static_cast<D3DDeclUsage>(e->usage);
     const u32 usage_index = e->usageIndex;
@@ -289,7 +291,7 @@ GuestVertexDeclaration *CreateVertexDeclaration(GuestVertexElement *elements) {
   }
 
   // Let boot cache replay enqueue any pending PSO waiting on this decl hash.
-  OnVertexDeclarationCreated(hash);
+  DrainReplayPending();
 
   return decl;
 }

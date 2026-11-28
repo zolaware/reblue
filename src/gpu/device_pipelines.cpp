@@ -106,6 +106,45 @@ bool BuildNullTextureDescriptors(VideoState &s) {
   return true;
 }
 
+std::unique_ptr<plume::RenderPipeline>
+BuildFullscreenPipeline(VideoState &s, plume::RenderShader *ps,
+                        plume::RenderFormat rt_format,
+                        plume::RenderFormat ds_format, const char *tag) {
+  plume::RenderGraphicsPipelineDesc desc;
+  desc.pipelineLayout = s.pipeline_layout.get();
+  desc.vertexShader = s.copy_vs.get();
+  desc.pixelShader = ps;
+  desc.depthFunction = plume::RenderComparisonFunction::ALWAYS;
+  desc.primitiveTopology = plume::RenderPrimitiveTopology::TRIANGLE_LIST;
+  desc.cullMode = plume::RenderCullMode::NONE;
+  if (ds_format != plume::RenderFormat::UNKNOWN) {
+    desc.depthEnabled = true;
+    desc.depthWriteEnabled = true;
+    desc.renderTargetCount = 0;
+    desc.depthTargetFormat = ds_format;
+  } else {
+    desc.depthEnabled = false;
+    desc.depthWriteEnabled = false;
+    desc.renderTargetCount = 1;
+    desc.renderTargetFormat[0] = rt_format;
+    desc.renderTargetBlend[0] = plume::RenderBlendDesc::Copy();
+    desc.depthTargetFormat = plume::RenderFormat::UNKNOWN;
+  }
+  return CreateHostGraphicsPipeline(s.device.get(), desc, tag);
+}
+
+plume::RenderSamplerDesc ClampSamplerDesc(plume::RenderFilter filter,
+                                          plume::RenderMipmapMode mipmap) {
+  plume::RenderSamplerDesc desc;
+  desc.minFilter = filter;
+  desc.magFilter = filter;
+  desc.mipmapMode = mipmap;
+  desc.addressU = plume::RenderTextureAddressMode::CLAMP;
+  desc.addressV = plume::RenderTextureAddressMode::CLAMP;
+  desc.addressW = plume::RenderTextureAddressMode::CLAMP;
+  return desc;
+}
+
 } // namespace
 
 bool BuildPipelineLayout(VideoState &s) {
@@ -150,14 +189,8 @@ bool BuildPipelineLayout(VideoState &s) {
   s.sampler_descriptor_used[0] = true; // reserved for default sampler
 
   // Default sampler at slot 0: LINEAR/CLAMP = D3D9 reset state.
-  plume::RenderSamplerDesc default_desc;
-  default_desc.minFilter = plume::RenderFilter::LINEAR;
-  default_desc.magFilter = plume::RenderFilter::LINEAR;
-  default_desc.mipmapMode = plume::RenderMipmapMode::LINEAR;
-  default_desc.addressU = plume::RenderTextureAddressMode::CLAMP;
-  default_desc.addressV = plume::RenderTextureAddressMode::CLAMP;
-  default_desc.addressW = plume::RenderTextureAddressMode::CLAMP;
-  s.default_sampler = s.device->createSampler(default_desc);
+  s.default_sampler = s.device->createSampler(ClampSamplerDesc(
+      plume::RenderFilter::LINEAR, plume::RenderMipmapMode::LINEAR));
   if (!s.default_sampler) {
     REXBD_ERROR("Plume createSampler for default sampler failed");
     return false;
@@ -167,14 +200,8 @@ bool BuildPipelineLayout(VideoState &s) {
   // Point sampler at slot 1: reserved for host fullscreen blits.
   // Slot 0 (LINEAR) on a same-size blit blurs the scene every frame.
   s.sampler_descriptor_used[1] = true;
-  plume::RenderSamplerDesc point_desc;
-  point_desc.minFilter = plume::RenderFilter::NEAREST;
-  point_desc.magFilter = plume::RenderFilter::NEAREST;
-  point_desc.mipmapMode = plume::RenderMipmapMode::NEAREST;
-  point_desc.addressU = plume::RenderTextureAddressMode::CLAMP;
-  point_desc.addressV = plume::RenderTextureAddressMode::CLAMP;
-  point_desc.addressW = plume::RenderTextureAddressMode::CLAMP;
-  s.point_sampler = s.device->createSampler(point_desc);
+  s.point_sampler = s.device->createSampler(ClampSamplerDesc(
+      plume::RenderFilter::NEAREST, plume::RenderMipmapMode::NEAREST));
   if (!s.point_sampler) {
     REXBD_ERROR("Plume createSampler for point sampler failed");
     return false;
@@ -271,30 +298,10 @@ bool BuildCopyPipeline(VideoState &s) {
     }
   }
 
-  plume::RenderGraphicsPipelineDesc pipe_desc;
-  pipe_desc.pipelineLayout = s.pipeline_layout.get();
-  pipe_desc.vertexShader = s.copy_vs.get();
-  pipe_desc.pixelShader = s.copy_color_ps.get();
-  pipe_desc.depthFunction = plume::RenderComparisonFunction::ALWAYS;
-  pipe_desc.depthEnabled = false;
-  pipe_desc.depthWriteEnabled = false;
-  pipe_desc.primitiveTopology = plume::RenderPrimitiveTopology::TRIANGLE_LIST;
-  pipe_desc.cullMode = plume::RenderCullMode::NONE;
-  pipe_desc.renderTargetCount = 1;
-  pipe_desc.renderTargetFormat[0] = plume::RenderFormat::B8G8R8A8_UNORM;
-  pipe_desc.renderTargetBlend[0] = plume::RenderBlendDesc::Copy();
-  pipe_desc.depthTargetFormat = plume::RenderFormat::UNKNOWN;
-  s.copy_color_pipeline =
-      CreateHostGraphicsPipeline(s.device.get(), pipe_desc, "copy-color");
-  if (!s.copy_color_pipeline) {
-    REXBD_ERROR("Plume createGraphicsPipeline for copy_color failed");
-    return false;
-  }
-
   // Present-time gamma pass: copy_color plus a pow(color, Gamma) PS.
-  pipe_desc.pixelShader = s.gamma_correction_ps.get();
-  s.gamma_correction_pipeline =
-      CreateHostGraphicsPipeline(s.device.get(), pipe_desc, "gamma-correction");
+  s.gamma_correction_pipeline = BuildFullscreenPipeline(
+      s, s.gamma_correction_ps.get(), plume::RenderFormat::B8G8R8A8_UNORM,
+      plume::RenderFormat::UNKNOWN, "gamma-correction");
   if (!s.gamma_correction_pipeline) {
     REXBD_ERROR("Plume createGraphicsPipeline for gamma_correction failed");
     return false;
@@ -313,18 +320,9 @@ plume::RenderPipeline *GetOrCreateCopyDepthPipeline(VideoState &s,
   auto it = s.copy_depth_pipelines_by_format.find(fmt);
   if (it != s.copy_depth_pipelines_by_format.end())
     return it->second.get();
-  plume::RenderGraphicsPipelineDesc desc;
-  desc.pipelineLayout = s.pipeline_layout.get();
-  desc.vertexShader = s.copy_vs.get();
-  desc.pixelShader = s.copy_depth_ps.get();
-  desc.depthFunction = plume::RenderComparisonFunction::ALWAYS;
-  desc.depthEnabled = true;
-  desc.depthWriteEnabled = true;
-  desc.primitiveTopology = plume::RenderPrimitiveTopology::TRIANGLE_LIST;
-  desc.cullMode = plume::RenderCullMode::NONE;
-  desc.renderTargetCount = 0;
-  desc.depthTargetFormat = fmt;
-  auto pso = CreateHostGraphicsPipeline(s.device.get(), desc, "copy-depth");
+  auto pso = BuildFullscreenPipeline(s, s.copy_depth_ps.get(),
+                                     plume::RenderFormat::UNKNOWN, fmt,
+                                     "copy-depth");
   if (!pso) {
     REXBD_ERROR("Plume createGraphicsPipeline for copy_depth (fmt={}) failed",
              static_cast<int>(fmt));
@@ -343,20 +341,9 @@ plume::RenderPipeline *GetOrCreateResolvePipeline(VideoState &s,
   auto it = s.resolve_pipelines_by_format.find(format);
   if (it != s.resolve_pipelines_by_format.end())
     return it->second.get();
-  plume::RenderGraphicsPipelineDesc desc;
-  desc.pipelineLayout = s.pipeline_layout.get();
-  desc.vertexShader = s.copy_vs.get();
-  desc.pixelShader = s.copy_color_ps.get();
-  desc.depthFunction = plume::RenderComparisonFunction::ALWAYS;
-  desc.depthEnabled = false;
-  desc.depthWriteEnabled = false;
-  desc.primitiveTopology = plume::RenderPrimitiveTopology::TRIANGLE_LIST;
-  desc.cullMode = plume::RenderCullMode::NONE;
-  desc.renderTargetCount = 1;
-  desc.renderTargetFormat[0] = format;
-  desc.renderTargetBlend[0] = plume::RenderBlendDesc::Copy();
-  desc.depthTargetFormat = plume::RenderFormat::UNKNOWN;
-  auto pipeline = CreateHostGraphicsPipeline(s.device.get(), desc, "resolve");
+  auto pipeline =
+      BuildFullscreenPipeline(s, s.copy_color_ps.get(), format,
+                              plume::RenderFormat::UNKNOWN, "resolve");
   if (!pipeline)
     return nullptr;
   auto *raw = pipeline.get();
@@ -396,30 +383,13 @@ GetOrCreateResolveMSAAPipeline(VideoState &s, plume::RenderFormat dst_format,
   if (it != s.resolve_msaa_pipelines.end())
     return it->second.get();
 
-  plume::RenderGraphicsPipelineDesc desc;
-  desc.pipelineLayout = s.pipeline_layout.get();
-  desc.vertexShader = s.copy_vs.get();
-  desc.primitiveTopology = plume::RenderPrimitiveTopology::TRIANGLE_LIST;
-  desc.cullMode = plume::RenderCullMode::NONE;
-  if (depth) {
-    desc.pixelShader = s.resolve_msaa_depth_ps[tier].get();
-    desc.depthFunction = plume::RenderComparisonFunction::ALWAYS;
-    desc.depthEnabled = true;
-    desc.depthWriteEnabled = true;
-    desc.renderTargetCount = 0;
-    desc.depthTargetFormat = dst_format;
-  } else {
-    desc.pixelShader = s.resolve_msaa_color_ps[tier].get();
-    desc.depthFunction = plume::RenderComparisonFunction::ALWAYS;
-    desc.depthEnabled = false;
-    desc.depthWriteEnabled = false;
-    desc.renderTargetCount = 1;
-    desc.renderTargetFormat[0] = dst_format;
-    desc.renderTargetBlend[0] = plume::RenderBlendDesc::Copy();
-    desc.depthTargetFormat = plume::RenderFormat::UNKNOWN;
-  }
   auto pipeline =
-      CreateHostGraphicsPipeline(s.device.get(), desc, "resolve-msaa");
+      depth ? BuildFullscreenPipeline(s, s.resolve_msaa_depth_ps[tier].get(),
+                                      plume::RenderFormat::UNKNOWN, dst_format,
+                                      "resolve-msaa")
+            : BuildFullscreenPipeline(s, s.resolve_msaa_color_ps[tier].get(),
+                                      dst_format, plume::RenderFormat::UNKNOWN,
+                                      "resolve-msaa");
   if (!pipeline)
     return nullptr;
   auto *raw = pipeline.get();

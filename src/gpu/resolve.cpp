@@ -32,9 +32,6 @@ namespace bd::gpu {
 
 namespace {
 
-inline const plume::RenderTexture *const kDepthFbKey =
-    reinterpret_cast<const plume::RenderTexture *>(uintptr_t{1});
-
 GuestTexture *ResolveSourceForFlagsLocked(VideoState &s, u32 flags) {
   if (flags & kResolveDepthStencil)
     return s.depth_stencil;
@@ -167,36 +164,11 @@ bool CopySurfaceToTextureLocked(VideoState &s, GuestTexture *src,
       return false;
     }
 
-    const plume::RenderTexture *fb_key = depth_dst ? kDepthFbKey : nullptr;
-
-    auto it = dst->framebuffers.find(fb_key);
-    plume::RenderFramebuffer *dst_fb = nullptr;
-    if (it != dst->framebuffers.end()) {
-      dst_fb = it->second.get();
-    } else {
-      std::unique_ptr<plume::RenderFramebuffer> fb;
-      if (depth_dst) {
-        plume::RenderFramebufferDesc desc;
-        desc.depthAttachment = dst->texture;
-        desc.colorAttachmentsCount = 0;
-        fb = s.device->createFramebuffer(desc);
-      } else {
-        const plume::RenderTexture *attachments[1] = {dst->texture};
-        plume::RenderFramebufferDesc desc(attachments, 1);
-        fb = s.device->createFramebuffer(desc);
-      }
-      if (!fb) {
-        REXBD_ERROR_FIRST(8, "{}: createFramebuffer failed (depth_dst={}), skipping "
-                             "shader resolve (src={}x{} dst={}x{})",
-                          reason, depth_dst ? 1 : 0, src->width, src->height,
-                          dst->width, dst->height);
-        return false;
-      }
-      dst_fb = fb.get();
-      dst->framebufferAttached = true;
-      dst->framebuffers.emplace(fb_key, std::move(fb));
-      s.framebuffer_owners.insert(dst);
-    }
+    plume::RenderFramebuffer *dst_fb =
+        depth_dst ? GetOrCreateFramebuffer(s, nullptr, dst)
+                  : GetOrCreateFramebuffer(s, dst, nullptr);
+    if (!dst_fb)
+      return false;
 
     const plume::RenderTextureLayout dst_write_layout =
         depth_dst ? plume::RenderTextureLayout::DEPTH_WRITE
@@ -248,12 +220,8 @@ bool CopySurfaceToTextureLocked(VideoState &s, GuestTexture *src,
         src->sampleCount == plume::RenderSampleCount::COUNT_1)
       box_param = kAreaFilterParam;
 
-    struct CopyPushConstants {
-      u32 resourceDescriptorIndex;
-      u32 resourceDescriptorIndex2;
-      float param0;
-      float param1;
-    } push{descriptor_index, 0u, depth_dst ? 1.0f : resolve_scale, box_param};
+    const CopyPushConstants push{descriptor_index, 0u,
+                                 depth_dst ? 1.0f : resolve_scale, box_param};
     s.command_list->setGraphicsPushConstants(kCopyPushConstantRangeIndex, &push,
                                              kCopyPushConstantByteOffset,
                                              sizeof(push));
@@ -286,7 +254,7 @@ bool ClearColorTargetLocked(VideoState &s, GuestTexture *dst,
     return false;
   s.draw_framebuffer_bound = false;
 
-  plume::RenderFramebuffer *dst_fb = GetFramebuffer(s, dst, nullptr);
+  plume::RenderFramebuffer *dst_fb = GetOrCreateFramebuffer(s, dst, nullptr);
   if (!dst_fb)
     return false;
 
@@ -401,7 +369,7 @@ bool FullscreenChainClassLocked(const VideoState &s, const GuestTexture *t) {
   const GuestTexture *bb = s.back_buffer_surface;
   if (!t || !bb || t == bb || IsDepthFormat(t->format) || t->reflection)
     return false;
-  constexpr u32 kDesignWidth = 1280u;
+  constexpr u32 kDesignWidth = static_cast<u32>(kDesignCanvasWidth);
   const u32 min_full_width =
       bb->width > kDesignWidth ? kDesignWidth : bb->width;
   if (t->width < min_full_width)
@@ -534,17 +502,8 @@ GuestTexture *GetOrCreateBlurScratchLocked(VideoState &s, u32 width, u32 height,
   t->mipLevels = 1;
   t->viewDimension = plume::RenderTextureViewDimension::TEXTURE_2D;
 
-  plume::RenderTextureDesc desc;
-  desc.dimension = plume::RenderTextureDimension::TEXTURE_2D;
-  desc.width = width;
-  desc.height = height;
-  desc.depth = 1;
-  desc.mipLevels = 1;
-  desc.arraySize = 1;
-  desc.format = format;
-  desc.flags = plume::RenderTextureFlag::RENDER_TARGET;
-  desc.multisampling.sampleCount = plume::RenderSampleCount::COUNT_1;
-  desc.committed = true;
+  const plume::RenderTextureDesc desc =
+      plume::RenderTextureDesc::ColorTarget(width, height, format);
   t->textureHolder = CreateHostTexture(s.device.get(), desc, "blur-prefilter");
   if (!t->textureHolder)
     return nullptr;
@@ -577,9 +536,7 @@ f32 ShortestTapStep(const D3DDevice &dev, const GuestTexture &src) {
 bool Video::PrefilterBlurSourceLocked(u32 device_guest) {
   auto &s = state();
   s.prefiltered_slot0 = nullptr;
-  const GuestShader *ps = s.pixel_shader;
-  if (!ps || !ps->shaderCacheEntry ||
-      ps->shaderCacheEntry->hash != kMsWeightPSHash)
+  if (ShaderHash(s.pixel_shader) != kMsWeightPSHash)
     return false;
   if (!s.ready || !s.command_list_open)
     return false;

@@ -13,6 +13,7 @@
 #include <atomic>
 #include <cstddef>
 #include <memory>
+#include <optional>
 #include <rex/types.h>
 
 #include "gpu/pipeline/pipeline_state.h"
@@ -31,6 +32,14 @@ private:
 };
 
 using TokenPtr = std::shared_ptr<CompileToken>;
+
+// Templates and captures carry sampleCount=COUNT_1 so they stay
+// config-independent, but under bd_msaa the scene pass draws at the cvar count
+// and its PSO key includes sampleCount. The scene signature, the only surface
+// pair BD multisamples, needs this twin or every scene PSO compiles on the
+// render thread at first draw.
+std::optional<PipelineState> SceneMSAATwin(const PipelineState &state,
+                                           plume::RenderSampleCounts msaa);
 
 // 'state' MUST already be sanitized (SanitizePipelineState) so its dedup hash
 // matches the cache key. Auto-attaches to the thread's active load capture

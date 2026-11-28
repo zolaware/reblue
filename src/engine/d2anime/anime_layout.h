@@ -141,8 +141,15 @@ struct HelpUv {
   const char *u0, *v0, *u1, *v1;
 };
 
-#define BD_HELP_UV(name)                                                       \
-  { "uv." name ".x", "uv." name ".y", "uv." name ".w", "uv." name ".h" }
+struct ColorFields {
+  const char *a, *r, *g, *b;
+};
+
+#define BD_VAR_UV(var) { var ".x", var ".y", var ".w", var ".h" }
+#define BD_VAR_COLOR(var) { var ".a", var ".r", var ".g", var ".b" }
+#define BD_UV_VAR(var) var, BD_VAR_UV(var)
+#define BD_COLOR_VAR(var) var, BD_VAR_COLOR(var)
+#define BD_HELP_UV(name) BD_VAR_UV("uv." name)
 
 inline constexpr HelpUv kHelpUvA = BD_HELP_UV("Help_A_Uv");
 inline constexpr HelpUv kHelpUvB = BD_HELP_UV("Help_B_Uv");
@@ -156,8 +163,6 @@ inline constexpr HelpUv kHelpUvLT = BD_HELP_UV("Help_LT_Uv");
 inline constexpr HelpUv kHelpUvRT = BD_HELP_UV("Help_RT_Uv");
 inline constexpr HelpUv kHelpUvStart = BD_HELP_UV("Help_STARTUv");
 
-#undef BD_HELP_UV
-
 // A button cap carried in a layout's own element var instead of the uv. bag.
 // The engine copies a uv. reference at parse rather than linking it, so a
 // layout that outlives a rebind or a device switch declares a pos var per cap,
@@ -168,8 +173,6 @@ struct PromptGlyph {
   HelpUv uv;          // its four fields, as the tex rows reference them
   Action action;      // the bind this cap stands for
 };
-
-#define BD_VAR_UV(var) { var ".x", var ".y", var ".w", var ".h" }
 
 struct AnimeMessage {
   const char *frameStart; // float var name gating visibility (e.g. "start")

@@ -31,6 +31,8 @@ GuestBuffer *AdoptPhysicalBuffer(u32 struct_va,
 // every draw/lock hook that binds a physical VB/IB by its engine-owned VA.
 GuestBuffer *ResolveGuestBufferVa(u32 va, ResourceType rtype);
 
+void SwapCopy(void *dst, const void *src, u32 size, u32 element_size);
+
 // Free the plume buffers retired by the registry's stale-reuse refresh. Runs
 // from the per-slot post-fence drain, so no in-flight list references them.
 void DrainBufferGraveyard(u32 slot);

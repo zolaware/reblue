@@ -31,6 +31,8 @@ std::string KeyHead(CsvBuilder::Key k, const char *type, const char *frameStart,
   }
 }
 
+constexpr ColorFields kRowColor = BD_VAR_COLOR("Color");
+
 } // namespace
 
 void CsvBuilder::line(const std::string &content) {
@@ -371,10 +373,10 @@ void ToggleRowTemplate::declareVars(CsvBuilder &b) {
 
 AnimeMessage ToggleRowTemplate::rowLabel() const {
   AnimeMessage m = RowTemplate::rowLabel();
-  m.alphaRef = "Color.a";
-  m.colorR = "Color.r";
-  m.colorG = "Color.g";
-  m.colorB = "Color.b";
+  m.alphaRef = kRowColor.a;
+  m.colorR = kRowColor.r;
+  m.colorG = kRowColor.g;
+  m.colorB = kRowColor.b;
   return m;
 }
 

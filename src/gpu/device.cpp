@@ -188,24 +188,16 @@ bool CreateBackBufferTexture(VideoState &s, GuestTexture *bb, u32 w, u32 h) {
   float scale_y = 1.0f;
   Output::HostScale(scale_x, scale_y);
 
-  plume::RenderTextureDesc desc;
-  desc.dimension = plume::RenderTextureDimension::TEXTURE_2D;
-  desc.width = GuestTexture::HostExtent(w, scale_x);
-  desc.height = GuestTexture::HostExtent(h, scale_y);
-  desc.depth = 1;
-  desc.mipLevels = 1;
-  desc.arraySize = 1;
-  desc.format = plume::RenderFormat::B8G8R8A8_UNORM;
-  desc.flags = plume::RenderTextureFlag::RENDER_TARGET;
-  desc.multisampling.sampleCount = plume::RenderSampleCount::COUNT_1;
-  desc.committed = true; // avoid placed-resource uninit GBV debug fill
+  const plume::RenderTextureDesc desc = plume::RenderTextureDesc::ColorTarget(
+      GuestTexture::HostExtent(w, scale_x),
+      GuestTexture::HostExtent(h, scale_y),
+      plume::RenderFormat::B8G8R8A8_UNORM);
   auto texture = CreateHostTexture(s.device.get(), desc, "backbuffer-rt");
   if (!texture)
     return false;
 
-  plume::RenderTextureViewDesc view_desc;
-  view_desc.format = desc.format;
-  view_desc.dimension = plume::RenderTextureViewDimension::TEXTURE_2D;
+  plume::RenderTextureViewDesc view_desc =
+      plume::RenderTextureViewDesc::Texture2D(desc.format);
   view_desc.mipLevels = 1;
   auto view = texture->createTextureView(view_desc);
   if (!view
@@ -327,9 +319,6 @@ VideoState &state() {
   static VideoState &s = *new VideoState;
   return s;
 }
-
-// Registered by the app (ReblueApp::OnPreLaunchModule), invoked from Present.
-Video::OverlayDrawHook g_overlay_draw_hook;
 
 bool Video::CreateHostDevice(const rex::NativeWindow &window, u32 window_w,
                              u32 window_h) {
@@ -674,23 +663,17 @@ void Video::RecreateTexture(GuestTexture *tex) {
   ParkTextureGPUObjects(tex);
 
   const bool is_depth = IsDepthFormat(tex->format);
-  plume::RenderTextureDesc desc;
-  desc.dimension = plume::RenderTextureDimension::TEXTURE_2D;
-  desc.width = GuestTexture::HostExtent(width, tex->scaleX);
-  desc.height = GuestTexture::HostExtent(height, tex->scaleY);
-  desc.depth = 1;
-  desc.mipLevels = tex->mipLevels ? tex->mipLevels : 1;
-  desc.arraySize = 1;
-  desc.format = tex->format;
+  plume::RenderTextureFlags flags = plume::RenderTextureFlag::NONE;
   if (is_depth) {
-    desc.flags = plume::RenderTextureFlag::DEPTH_TARGET;
+    flags = plume::RenderTextureFlag::DEPTH_TARGET;
   } else if (IsRenderTargetCapable(tex->format)) {
-    desc.flags = plume::RenderTextureFlag::RENDER_TARGET;
-  } else {
-    desc.flags = plume::RenderTextureFlag::NONE;
+    flags = plume::RenderTextureFlag::RENDER_TARGET;
   }
+  plume::RenderTextureDesc desc = plume::RenderTextureDesc::Texture2D(
+      GuestTexture::HostExtent(width, tex->scaleX),
+      GuestTexture::HostExtent(height, tex->scaleY),
+      tex->mipLevels ? tex->mipLevels : 1, tex->format, flags);
   desc.multisampling.sampleCount = tex->sampleCount;
-  desc.committed = false;
 
   tex->textureHolder = CreateHostTexture(device, desc, "resized-texture");
   tex->texture = tex->textureHolder.get();
@@ -792,17 +775,8 @@ GuestTexture *GetOrCreateDebugTexture() {
   t->mipLevels = 1;
   t->viewDimension = plume::RenderTextureViewDimension::TEXTURE_2D;
 
-  plume::RenderTextureDesc desc;
-  desc.dimension = plume::RenderTextureDimension::TEXTURE_2D;
-  desc.width = t->hostWidth;
-  desc.height = t->hostHeight;
-  desc.depth = 1;
-  desc.mipLevels = 1;
-  desc.arraySize = 1;
-  desc.format = t->format;
-  desc.flags = plume::RenderTextureFlag::RENDER_TARGET;
-  desc.multisampling.sampleCount = plume::RenderSampleCount::COUNT_1;
-  desc.committed = true; // avoid placed-resource uninit GBV debug fill
+  const plume::RenderTextureDesc desc = plume::RenderTextureDesc::ColorTarget(
+      t->hostWidth, t->hostHeight, t->format);
   t->textureHolder = CreateHostTexture(s.device.get(), desc, "debug-fallback");
   if (!t->textureHolder) {
     REXBD_ERROR(
@@ -812,9 +786,8 @@ GuestTexture *GetOrCreateDebugTexture() {
   }
   t->texture = t->textureHolder.get();
 
-  plume::RenderTextureViewDesc view_desc;
-  view_desc.format = t->format;
-  view_desc.dimension = plume::RenderTextureViewDimension::TEXTURE_2D;
+  plume::RenderTextureViewDesc view_desc =
+      plume::RenderTextureViewDesc::Texture2D(t->format);
   view_desc.mipLevels = 1;
   t->textureView = t->texture->createTextureView(view_desc);
 
@@ -833,7 +806,7 @@ GuestTexture *GetOrCreateDebugTexture() {
   plume::RenderTextureBarrier to_rt(t->texture,
                                     plume::RenderTextureLayout::COLOR_WRITE);
   s.command_list->barriers(plume::RenderBarrierStage::GRAPHICS, &to_rt, 1);
-  if (plume::RenderFramebuffer *fb = GetFramebuffer(s, t, nullptr)) {
+  if (plume::RenderFramebuffer *fb = GetOrCreateFramebuffer(s, t, nullptr)) {
     s.command_list->setFramebuffer(fb);
     s.command_list->clearColor(0, plume::RenderColor(1.0f, 1.0f, 1.0f, 1.0f));
     s.command_list->setFramebuffer(nullptr);
@@ -993,7 +966,7 @@ plume::RenderHeapType GeometryHeapType(plume::RenderDevice *device,
 }
 
 void Video::SetOverlayDrawHook(OverlayDrawHook hook) {
-  g_overlay_draw_hook = std::move(hook);
+  state().overlay_draw_hook = std::move(hook);
 }
 
 plume::RenderDevice *Video::HostDevice() { return state().device.get(); }

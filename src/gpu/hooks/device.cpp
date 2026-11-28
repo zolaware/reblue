@@ -26,6 +26,7 @@
 #include "gpu/device.h"
 #include "gpu/host_resource_heap.h"
 #include "gpu/occlusion.h"
+#include "gpu/output.h"
 
 namespace {
 
@@ -106,24 +107,17 @@ u32 D3DQuery_GetData_hook(u32 /*pThis*/, rex::memory::MappedPtr<u8> pData, u32 s
 // Direct3D_CreateDevice 0x8246B710), which is also sizeof(D3DDevice).
 constexpr u32 kGuestDeviceSize = bd::gpu::kD3DDeviceAllocSize;
 constexpr u32 kRenderStateTableGuestAddr = 0x82751D68;
-constexpr u32 kRenderStateTableEntries = 0x61;
-constexpr u32 kRenderStateDispatchOffset = 56;
-constexpr u32 kRenderStateDefaultOffset = 524;
 constexpr u32 kSamplerStateTableGuestAddr = 0x827521F8;
-constexpr u32 kSamplerStateTableEntries = 0x14;
-constexpr u32 kSamplerStateDispatchOffset = 444;
-constexpr u32 kSamplerStateDefaultOffset = 912;
 
-void CopyDispatchTable(u32 device_guest, u32 table_addr, u32 entries,
-                       u32 dispatch_offset, u32 default_offset) {
+template <size_t N>
+void CopyDispatchTable(u32 table_addr, be_u32 (&getCall)[N],
+                       be_u32 (&setCall)[N]) {
   const auto *table = bd::mem::at<const be_u32>(table_addr);
-  auto *dispatch = bd::mem::at<be_u32>(device_guest + dispatch_offset);
-  auto *defaults = bd::mem::at<be_u32>(device_guest + default_offset);
-  if (!table || !dispatch || !defaults)
+  if (!table)
     return;
-  for (u32 i = 0; i < entries; ++i) {
-    defaults[i] = table[i * 3 + 0];
-    dispatch[i] = table[i * 3 + 1];
+  for (size_t i = 0; i < N; ++i) {
+    getCall[i] = table[i * 3 + 0];
+    setCall[i] = table[i * 3 + 1];
   }
 }
 
@@ -145,19 +139,21 @@ u32 Direct3D_CreateDevice_hook(u32 /*adapter*/, u32 /*deviceType*/,
                                u32 /*presentParams*/, MappedU32 outDevice) {
   const u32 device_guest = bd::mem::SystemAlloc(kGuestDeviceSize, 0x100);
   bd::mem::Zero(device_guest, kGuestDeviceSize);
-  CopyDispatchTable(device_guest, kRenderStateTableGuestAddr,
-                    kRenderStateTableEntries, kRenderStateDispatchOffset,
-                    kRenderStateDefaultOffset);
-  CopyDispatchTable(device_guest, kSamplerStateTableGuestAddr,
-                    kSamplerStateTableEntries, kSamplerStateDispatchOffset,
-                    kSamplerStateDefaultOffset);
+  auto *device = bd::mem::at<bd::gpu::D3DDevice>(device_guest);
+  if (device) {
+    CopyDispatchTable(kRenderStateTableGuestAddr, device->m_GetRenderStateCall,
+                      device->m_SetRenderStateCall);
+    CopyDispatchTable(kSamplerStateTableGuestAddr,
+                      device->m_GetSamplerStateCall,
+                      device->m_SetSamplerStateCall);
+  }
 
   SeedDeviceRenderState(device_guest);
 
   // D3DDevice viewport is at offset 0x3058, and the rest is zeroed above.
-  if (auto *device = bd::mem::at<bd::gpu::D3DDevice>(device_guest)) {
-    device->viewport.Width = 1280;
-    device->viewport.Height = 720;
+  if (device) {
+    device->viewport.Width = static_cast<u32>(bd::gpu::kDesignCanvasWidth);
+    device->viewport.Height = static_cast<u32>(bd::gpu::kDesignCanvasHeight);
     device->viewport.MaxZ = 1.0f;
   }
 

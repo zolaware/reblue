@@ -161,13 +161,9 @@ void RecordPresentPass(VideoState &s, GuestTexture *rt,
   constexpr float kPresentGamma = 1.0f;
   constexpr float kPresentDisplayCorrection = 1.0f;
   s.command_list->setPipeline(s.gamma_correction_pipeline.get());
-  struct PresentPushConstants {
-    u32 descriptor_index;
-    u32 descriptor_index_2;
-    float gamma;
-    float display_correction;
-  } pc{gamma_src_desc, 0, s.guest_gamma * kPresentGamma,
-       kPresentDisplayCorrection};
+  const CopyPushConstants pc{gamma_src_desc, 0,
+                             s.guest_gamma * kPresentGamma,
+                             kPresentDisplayCorrection};
   s.command_list->setGraphicsPushConstants(kCopyPushConstantRangeIndex, &pc,
                                            kCopyPushConstantByteOffset,
                                            sizeof(pc));
@@ -178,8 +174,8 @@ void RecordPresentPass(VideoState &s, GuestTexture *rt,
   s.command_list->setScissors(plume::RenderRect(0, 0, static_cast<i32>(swap_w),
                                                 static_cast<i32>(swap_h)));
 
-  if (g_overlay_draw_hook) {
-    g_overlay_draw_hook(s.command_list, back_fb, swap_w, swap_h);
+  if (s.overlay_draw_hook) {
+    s.overlay_draw_hook(s.command_list, back_fb, swap_w, swap_h);
   }
 
   s.command_list->setFramebuffer(nullptr);
@@ -392,8 +388,8 @@ void Video::PresentOverlayFrame() {
       0.0f, 0.0f, static_cast<float>(swap_w), static_cast<float>(swap_h)));
   s.command_list->setScissors(plume::RenderRect(0, 0, static_cast<i32>(swap_w),
                                                 static_cast<i32>(swap_h)));
-  if (g_overlay_draw_hook) {
-    g_overlay_draw_hook(s.command_list, back_fb, swap_w, swap_h);
+  if (s.overlay_draw_hook) {
+    s.overlay_draw_hook(s.command_list, back_fb, swap_w, swap_h);
   }
   s.command_list->setFramebuffer(nullptr);
   s.command_list->barriers(

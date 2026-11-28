@@ -93,13 +93,7 @@ void WorkerLoop(const std::stop_token &stop) {
         continue;
       }
     }
-    try {
-      ProcessItem(item);
-    } catch (const std::exception &e) {
-      REXBD_ERROR("pso_precache worker exception: {}", e.what());
-    } catch (...) {
-      REXBD_ERROR("pso_precache worker unknown exception");
-    }
+    ProcessItem(item);
   }
 }
 
@@ -159,6 +153,17 @@ void EnqueueResolved(const PipelineState &state, TokenPtr token,
 }
 
 } // namespace
+
+std::optional<PipelineState> SceneMSAATwin(const PipelineState &state,
+                                           plume::RenderSampleCounts msaa) {
+  if (msaa == plume::RenderSampleCount::COUNT_1 ||
+      state.renderTargetFormat != Video::SceneColorFormat() ||
+      !plume::RenderFormatIsStencil(state.depthStencilFormat))
+    return std::nullopt;
+  PipelineState twin = state;
+  twin.sampleCount = msaa;
+  return twin;
+}
 
 void EnqueuePipeline(const PipelineState &state) {
   if (!Video::HostDevice())

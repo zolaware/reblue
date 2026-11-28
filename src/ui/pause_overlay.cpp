@@ -17,15 +17,14 @@
 #include <rex/ui/style.h>
 
 #include "core/i18n.h"
-#include "embedded.h"
 #include "engine/engine.h"
+#include "gpu/gpu.h"
+#include "ui/theme.h"
 
 namespace bd::ui {
 
 namespace {
 
-constexpr float kCanvasW = 1280.0f;
-constexpr float kCanvasH = 720.0f;
 constexpr float kBoxW = 870.0f;
 constexpr float kBoxH = 150.0f;
 constexpr float kFontSize = 32.0f;
@@ -47,12 +46,7 @@ PauseOverlay::PauseOverlay(rex::ui::IUISystem &) {}
 PauseOverlay::~PauseOverlay() = default;
 
 void PauseOverlay::InitFonts(ImFontAtlas *atlas) {
-  constexpr auto kFont = bd::Embedded("fonts/HelveticaNeueRoman.otf");
-  ImFontConfig cfg;
-  cfg.FontDataOwnedByAtlas = false;
-  g_font = atlas->AddFontFromMemoryTTF(const_cast<u8 *>(kFont.data),
-                                       static_cast<int>(kFont.size), kFontSize,
-                                       &cfg);
+  g_font = Theme::LoadFont(atlas, kFontSize);
 }
 
 bool PauseOverlay::Draw(ImGuiIO &io) {
@@ -60,7 +54,8 @@ bool PauseOverlay::Draw(ImGuiIO &io) {
     return true;
 
   const float scale =
-      std::min(io.DisplaySize.x / kCanvasW, io.DisplaySize.y / kCanvasH);
+      std::min(io.DisplaySize.x / gpu::kDesignCanvasWidth,
+               io.DisplaySize.y / gpu::kDesignCanvasHeight);
   const ImVec2 size(kBoxW * scale, kBoxH * scale);
   const ImVec2 min((io.DisplaySize.x - size.x) * 0.5f,
                    (io.DisplaySize.y - size.y) * 0.5f);

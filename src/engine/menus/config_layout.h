@@ -275,25 +275,30 @@ struct FooterCap {
 
 struct KeybindSlotVars {
   const char *comment;
-  const char *wndVar, *wndDefault, *textVar, *colorVar;
-  const char *capVar, *uvVar, *pairVar, *modUvVar;
-  HelpUv uvFields, modUvFields;
+  const char *wndVar, *wndDefault, *textVar;
+  const char *colorVar;
+  ColorFields colorFields;
+  const char *capVar;
+  const char *uvVar;
+  HelpUv uvFields;
+  const char *pairVar;
+  const char *modUvVar;
+  HelpUv modUvFields;
 };
 
 inline constexpr KeybindSlotVars kKeybindSlotVars[] = {
-    {"key button", "KeyWnd", kWndBtnOff, "Key", "KeyCol", "KeyCap", "KeyUv",
-     "KeyPair", "KeyModUv", BD_VAR_UV("KeyUv"), BD_VAR_UV("KeyModUv")},
-    {"second key button", "KeyWnd2", "NOWINDOW", "Key2", "KeyCol2", "KeyCap2",
-     "KeyUv2", "KeyPair2", "KeyModUv2", BD_VAR_UV("KeyUv2"),
-     BD_VAR_UV("KeyModUv2")},
-    {"third key button", "KeyWnd3", "NOWINDOW", "Key3", "KeyCol3", "KeyCap3",
-     "KeyUv3", "KeyPair3", "KeyModUv3", BD_VAR_UV("KeyUv3"),
-     BD_VAR_UV("KeyModUv3")},
+    {"key button", "KeyWnd", kWndBtnOff, "Key", BD_COLOR_VAR("KeyCol"),
+     "KeyCap", BD_UV_VAR("KeyUv"), "KeyPair", BD_UV_VAR("KeyModUv")},
+    {"second key button", "KeyWnd2", "NOWINDOW", "Key2",
+     BD_COLOR_VAR("KeyCol2"), "KeyCap2", BD_UV_VAR("KeyUv2"), "KeyPair2",
+     BD_UV_VAR("KeyModUv2")},
+    {"third key button", "KeyWnd3", "NOWINDOW", "Key3",
+     BD_COLOR_VAR("KeyCol3"), "KeyCap3", BD_UV_VAR("KeyUv3"), "KeyPair3",
+     BD_UV_VAR("KeyModUv3")},
 };
 
 inline constexpr const char *kKeybindPadCapVar = "PadCap";
-inline constexpr const char *kKeybindPadUvVar = "PadUv";
-inline constexpr HelpUv kKeybindPadUvFields = BD_VAR_UV("PadUv");
+inline constexpr FooterCap kKeybindPadUv = {BD_UV_VAR("PadUv")};
 
 class KeybindItemTemplate : public RowTemplate {
 public:
@@ -364,11 +369,11 @@ public:
   // a uv. snapshot would go stale in front of the player. ConfigMenu rewrites
   // these on every glyph generation. Standalone only, like the icons.
   static constexpr FooterCap kFooterGlyphs[] = {
-      {"FtrAUv", BD_VAR_UV("FtrAUv")},
-      {"FtrBUv", BD_VAR_UV("FtrBUv")},
-      {"FtrXUv", BD_VAR_UV("FtrXUv")},
-      {"FtrYUv", BD_VAR_UV("FtrYUv")},
-      {"FtrBackUv", BD_VAR_UV("FtrBackUv")},
+      {BD_UV_VAR("FtrAUv")},
+      {BD_UV_VAR("FtrBUv")},
+      {BD_UV_VAR("FtrXUv")},
+      {BD_UV_VAR("FtrYUv")},
+      {BD_UV_VAR("FtrBackUv")},
   };
   // Yellow "Requires restart" footnote naming the color the restart-bound rows
   // are drawn in. Shown on settings pages that have one.
@@ -391,8 +396,8 @@ public:
                                    {"KbTabWnd1", kWndBtnOff}};
 
   static constexpr PromptGlyph kTabGlyphs[] = {
-      {"KbTabLUv", BD_VAR_UV("KbTabLUv"), Action::PrevPage},
-      {"KbTabRUv", BD_VAR_UV("KbTabRUv"), Action::NextPage},
+      {BD_UV_VAR("KbTabLUv"), Action::PrevPage},
+      {BD_UV_VAR("KbTabRUv"), Action::NextPage},
   };
 
   static int BindTabAt(f32 x, f32 y);

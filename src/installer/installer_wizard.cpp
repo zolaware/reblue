@@ -27,13 +27,13 @@
 #include "core/settings_model.h"
 #include "embedded.h"
 #include "platform/platform.h"
+#include "ui/theme.h"
 #include "ui/ui.h"
 #include "vfs/vfs.h"
 
 namespace bd::installer {
 namespace {
 constexpr rex::ui::Color kDim = rex::ui::Color::FromRGBA(0.32f, 0.34f, 0.40f);
-constexpr rex::ui::Color kPanelFill = rex::ui::Color::FromRGBA(0.049f, 0.039f, 0.122f, 0.86f);
 
 const rex::ui::Style &UIStyle() { return bd::platform::UI()->GetStyle(); }
 
@@ -57,23 +57,30 @@ std::string UpperJoin(const std::vector<std::string> &codes) {
 ImFont *g_body_font = nullptr;
 ImFont *g_title_font = nullptr;
 ImFont *g_path_font = nullptr;
+
+float RemoveButtonWidth(const std::string &label) {
+  return ImGui::CalcTextSize(label.c_str()).x +
+         ImGui::GetStyle().FramePadding.x * 2.0f + 16.0f;
+}
+
+void PathLine(const std::string &text, bool dim) {
+  if (g_path_font)
+    ImGui::PushFont(g_path_font);
+  ImGui::Indent(12.0f);
+  if (dim)
+    ImGui::TextDisabled("%s", text.c_str());
+  else
+    ImGui::TextWrapped("%s", text.c_str());
+  ImGui::Unindent(12.0f);
+  if (g_path_font)
+    ImGui::PopFont();
+}
 } // namespace
 
 void InitInstallerFonts(ImFontAtlas *atlas) {
-  ImFontConfig cfg;
-  cfg.FontDataOwnedByAtlas = false; // blob is static, imgui must not free it
-  cfg.OversampleH = 2;
-  cfg.OversampleV = 2;
-
-  auto load = [&](float px) {
-    constexpr auto kFont = bd::Embedded("fonts/HelveticaNeueRoman.otf");
-    return atlas->AddFontFromMemoryTTF(const_cast<u8 *>(kFont.data),
-                                       static_cast<int>(kFont.size),
-                                       px, &cfg);
-  };
-  g_body_font = load(18.0f);
-  g_title_font = load(40.0f);
-  g_path_font = load(13.0f);
+  g_body_font = bd::ui::Theme::LoadFont(atlas, 18.0f);
+  g_title_font = bd::ui::Theme::LoadFont(atlas, 40.0f);
+  g_path_font = bd::ui::Theme::LoadFont(atlas, 13.0f);
   if (!g_body_font) {
     REXBD_WARN(
         "Failed to load installer body font, wizard will use drawer default");
@@ -377,7 +384,7 @@ bool InstallerWizard::Draw(ImGuiIO &) {
         std::clamp(vp->WorkSize.x - kPanelMargin * 2.0f, kPanelMinWidth,
                    kPanelMaxWidth);
     ImGui::SetCursorPos(ImVec2(kPanelMargin, kPanelMargin));
-    ImGui::PushStyleColor(ImGuiCol_ChildBg, rex::ui::ToImVec4(kPanelFill));
+    ImGui::PushStyleColor(ImGuiCol_ChildBg, rex::ui::ToImVec4(bd::ui::Theme::kPanel));
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(20, 20));
     ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, 6.0f);
     ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(14, 7));
@@ -475,24 +482,16 @@ void DirectoryRow(const char *heading, const char *sublabel,
   ImGui::AlignTextToFramePadding();
   ImGui::TextUnformatted(heading);
   ImGui::SameLine();
-  ImGui::PushStyleColor(ImGuiCol_Text, rex::ui::ToImVec4(rex::ui::colors::kWhite.WithAlpha(0.55f)));
+  ImGui::PushStyleColor(ImGuiCol_Text, rex::ui::ToImVec4(bd::ui::Theme::kHint));
   ImGui::TextUnformatted(sublabel);
   ImGui::PopStyleColor();
   ImGui::SameLine();
   if (ImGui::Button(i18n::Text("installer.button.change").c_str()))
     on_change();
 
-  if (g_path_font)
-    ImGui::PushFont(g_path_font);
-  ImGui::Indent(12.0f);
-  if (path.empty()) {
-    ImGui::TextDisabled("%s", i18n::Text("installer.status.not_selected").c_str());
-  } else {
-    ImGui::TextWrapped("%s", path.string().c_str());
-  }
-  ImGui::Unindent(12.0f);
-  if (g_path_font)
-    ImGui::PopFont();
+  PathLine(path.empty() ? i18n::Text("installer.status.not_selected")
+                        : path.string(),
+           path.empty());
   ImGui::PopID();
 }
 
@@ -577,19 +576,13 @@ void InstallerWizard::DrawContent() {
     ImGui::AlignTextToFramePadding();
     ImGui::TextUnformatted(i18n::Text("installer.install_location").c_str());
     ImGui::SameLine();
-    ImGui::PushStyleColor(ImGuiCol_Text, rex::ui::ToImVec4(rex::ui::colors::kWhite.WithAlpha(0.55f)));
+    ImGui::PushStyleColor(ImGuiCol_Text, rex::ui::ToImVec4(bd::ui::Theme::kHint));
     ImGui::TextUnformatted(
         i18n::Text(repair_ ? "installer.hint.existing"
                            : "installer.hint.portable")
             .c_str());
     ImGui::PopStyleColor();
-    if (g_path_font)
-      ImGui::PushFont(g_path_font);
-    ImGui::Indent(12.0f);
-    ImGui::TextWrapped("%s", install_dir_.string().c_str());
-    ImGui::Unindent(12.0f);
-    if (g_path_font)
-      ImGui::PopFont();
+    PathLine(install_dir_.string(), false);
   } else {
     DirectoryRow(
         i18n::Text("installer.install_location").c_str(),
@@ -607,8 +600,7 @@ void InstallerWizard::DrawDiscs() {
   SectionHeader(i18n::Text("installer.section.sources").c_str());
 
   const std::string remove_label = i18n::Text("installer.dlc.remove");
-  const float remove_width = ImGui::CalcTextSize(remove_label.c_str()).x +
-                             ImGui::GetStyle().FramePadding.x * 2.0f + 16.0f;
+  const float remove_width = RemoveButtonWidth(remove_label);
 
   const ImGuiTableFlags flags =
       ImGuiTableFlags_SizingFixedFit | ImGuiTableFlags_NoBordersInBody;
@@ -729,7 +721,7 @@ void InstallerWizard::DrawInstallMode() {
   ImGui::EndDisabled();
   if (!portable_allowed_) {
     ImGui::SameLine();
-    ImGui::PushStyleColor(ImGuiCol_Text, rex::ui::ToImVec4(rex::ui::colors::kWhite.WithAlpha(0.55f)));
+    ImGui::PushStyleColor(ImGuiCol_Text, rex::ui::ToImVec4(bd::ui::Theme::kHint));
     ImGui::TextUnformatted(i18n::Text(rex::platform::IsPackagedApp()
                                           ? "installer.hint.portable_packaged"
                                           : "installer.hint.portable_readonly")
@@ -858,8 +850,7 @@ void InstallerWizard::DrawDLCSection() {
     ImGui::TextDisabled("%s", i18n::Text("installer.dlc.none").c_str());
   } else {
     const std::string remove_label = i18n::Text("installer.dlc.remove");
-    const float remove_width = ImGui::CalcTextSize(remove_label.c_str()).x +
-                               ImGui::GetStyle().FramePadding.x * 2.0f + 16.0f;
+    const float remove_width = RemoveButtonWidth(remove_label);
 
     // A checkbox against a name says what the column headings used to, so the
     // rows carry nothing over them.
@@ -934,13 +925,7 @@ void InstallerWizard::DrawPreferences() {
   // A build with no endpoint compiled in has nothing to show, and an empty
   // TextDisabled still takes a line and its spacing.
   if (const std::string &url = bd::GetUpdateURL(); !url.empty()) {
-    if (g_path_font)
-      ImGui::PushFont(g_path_font);
-    ImGui::Indent(12.0f);
-    ImGui::TextDisabled("%s", url.c_str());
-    ImGui::Unindent(12.0f);
-    if (g_path_font)
-      ImGui::PopFont();
+    PathLine(url, true);
   }
 
 #if defined(_WIN32)

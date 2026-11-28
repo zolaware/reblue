@@ -24,6 +24,10 @@
 
 namespace bd::gpu {
 
+namespace {
+constexpr u64 kBDFurPSHash = 0xD94FD5175EEE4951ull;
+} // namespace
+
 // Size tripwire next to the raw-byte hash: forces a deliberate review on any
 // PipelineState field add/remove/reorder. Replace the literal if the struct
 // legitimately changes (and update the CSV schema + regenerate the PSO cache).
@@ -211,8 +215,7 @@ std::unique_ptr<plume::RenderPipeline> Build(const PipelineState &state) {
   desc.renderTargetBlend[0].dstBlendAlpha = state.destBlendAlpha;
   desc.renderTargetBlend[0].blendOpAlpha = state.blendOpAlpha;
   u8 writeMask = state.colorWriteEnable;
-  if (state.pixelShader && state.pixelShader->shaderCacheEntry &&
-      state.pixelShader->shaderCacheEntry->hash == 0xD94FD5175EEE4951ull) {
+  if (ShaderHash(state.pixelShader) == kBDFurPSHash) {
     writeMask &= ~0x8;
   }
   desc.renderTargetBlend[0].renderTargetWriteMask = writeMask;

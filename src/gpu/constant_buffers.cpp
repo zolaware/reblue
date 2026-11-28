@@ -243,6 +243,8 @@ void ResetFrame(u32 slot) {
 
 void InvalidateSharedBinding() { upload_state().sharedBound = false; }
 
+namespace {
+
 // c50.xy is BD's NDC->UV half-scale (0.5 on hw). bd_blur_ps reconstructs its
 // sample UV as uv = c50.xy*(ndc+1), so it MUST be 0.5. The guest derives it
 // from sceneDim/1280x720*0.5, letting output res and supersampling leak in, and
@@ -255,9 +257,8 @@ void InvalidateSharedBinding() { upload_state().sharedBound = false; }
 constexpr u32 kScreenUVScaleRegByteOffset = 50 * 16;
 constexpr u64 kBDBlurPSHash = 0xD94E164866C3B9BCull;
 void PinScreenUVScaleReg(u8 *block) {
-  auto *ps = bd::gpu::state().pipelineState.pixelShader;
-  const u64 h = (ps && ps->shaderCacheEntry) ? ps->shaderCacheEntry->hash : 0;
-  if (h == kBDBlurPSHash) {
+  const auto *ps = bd::gpu::state().pipelineState.pixelShader;
+  if (bd::gpu::ShaderHash(ps) == kBDBlurPSHash) {
     auto *reg = reinterpret_cast<float *>(block + kScreenUVScaleRegByteOffset);
     reg[0] = 0.5f;
     reg[1] = 0.5f;
@@ -280,6 +281,8 @@ void RefreshShadow(ConstantShadow &shadow, u32 block_guest, u64 groups) {
     groups &= ~(1ull << (63 - group));
   }
 }
+
+} // namespace
 
 ConstantAllocation UploadVertexShaderConstants(u32 device_guest, u64 groups) {
   REX_PROFILE_SCOPE("UploadVSConstants");

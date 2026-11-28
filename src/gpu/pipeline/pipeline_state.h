@@ -101,6 +101,14 @@ struct DirtyStates {
         vertexShaderConstants(value), vertexStreamFirst(value ? 0 : 255),
         vertexStreamLast(value ? 15 : 0), indices(value),
         pixelShaderConstants(value) {}
+
+  void MarkVertexStream(u32 slot) {
+    const u8 i = static_cast<u8>(slot);
+    if (i < vertexStreamFirst)
+      vertexStreamFirst = i;
+    if (i > vertexStreamLast)
+      vertexStreamLast = i;
+  }
 };
 
 } // namespace bd::gpu

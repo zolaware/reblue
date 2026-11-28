@@ -8,6 +8,8 @@
 
 #include <rex/ui/style.h>
 
+#include "embedded.h"
+
 namespace bd::ui {
 
 namespace {
@@ -25,6 +27,16 @@ constexpr rex::ui::Color White(f32 alpha) {
 ImVec4 WhiteVec(f32 alpha) { return rex::ui::ToImVec4(White(alpha)); }
 
 } // namespace
+
+ImFont *Theme::LoadFont(ImFontAtlas *atlas, f32 px) {
+  constexpr auto kFont = bd::Embedded("fonts/HelveticaNeueRoman.otf");
+  ImFontConfig cfg;
+  cfg.FontDataOwnedByAtlas = false;
+  cfg.OversampleH = 2;
+  cfg.OversampleV = 2;
+  return atlas->AddFontFromMemoryTTF(const_cast<u8 *>(kFont.data),
+                                     static_cast<int>(kFont.size), px, &cfg);
+}
 
 void Theme::Apply(rex::ui::Style &style) {
   rex::ui::Palette &palette = style.palette;

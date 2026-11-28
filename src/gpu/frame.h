@@ -18,6 +18,13 @@
 
 namespace bd::gpu {
 
+struct CopyPushConstants {
+  u32 resourceDescriptorIndex;
+  u32 resourceDescriptorIndex2;
+  float param0;
+  float param1;
+};
+
 void BeginCommandList(VideoState &s);
 
 void DrainSlot(VideoState &s, u32 slot);
@@ -34,8 +41,9 @@ void ResolveEffectiveTargets(VideoState &s, GuestTexture *&rt,
 // Host scale of the target a draw lands on, 1 when nothing is bound.
 void BoundTargetScale(VideoState &s, float &kx, float &ky);
 
-plume::RenderFramebuffer *GetFramebuffer(VideoState &s, GuestTexture *rt,
-                                         GuestTexture *ds);
+plume::RenderFramebuffer *GetOrCreateFramebuffer(VideoState &s,
+                                                 GuestTexture *rt,
+                                                 GuestTexture *ds);
 
 // area_filter averages a downscale whose ratio is not a whole number over each
 // destination pixel's footprint, where it would otherwise take one bilinear tap.
@@ -54,7 +62,5 @@ void DetachSourceSurfaceLocked(VideoState &s, GuestTexture *texture);
 // in UNKNOWN layout so a sample, resolve source or partial upload is legal.
 void InitializeTargetLocked(VideoState &s, GuestTexture *t);
 bool FullscreenChainClassLocked(const VideoState &s, const GuestTexture *t);
-
-extern Video::OverlayDrawHook g_overlay_draw_hook;
 
 } // namespace bd::gpu

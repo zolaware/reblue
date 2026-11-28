@@ -24,6 +24,8 @@
 #include <plume_render_interface.h>
 
 #include "gpu/deferred_destroy.h"
+#include "gpu/occlusion.h"
+#include "gpu/output.h"
 #include "gpu/pipeline/pipeline_state.h"
 #include "gpu/resources.h"
 
@@ -330,7 +332,6 @@ struct VideoState {
   //   slot 4    : occlusion counter UAV (per-frame set, bound only for the
   //               occlusion count draw).
   std::unique_ptr<plume::RenderPipelineLayout> pipeline_layout;
-  std::unique_ptr<plume::RenderPipeline> copy_color_pipeline;
   std::unique_ptr<plume::RenderPipeline> gamma_correction_pipeline;
   std::unique_ptr<plume::RenderShader> gamma_correction_ps;
   // Exponent of the guest's scanout gamma ramp, captured by the
@@ -350,7 +351,7 @@ struct VideoState {
   bool occlusion_counting = false; // between D3DQuery_Issue BEGIN and END
   bool occlusion_result_pending[kNumFrames] =
       {}; // per-slot: counter->readback copy in flight
-  u32 occlusion_last_count = 16384; // last sample count (default = visible)
+  u32 occlusion_last_count = kOcclusionFullCount; // default = visible
   // Keyed by destination depth format, so D32_FLOAT and D32_FLOAT_S8_UINT both
   // work without a PSO/DSV mismatch.
   std::unordered_map<plume::RenderFormat,
@@ -399,7 +400,10 @@ struct VideoState {
   std::unique_ptr<plume::RenderSampler> default_sampler;
   std::unique_ptr<plume::RenderSampler> point_sampler;
 
-  plume::RenderViewport viewport{0.0f, 0.0f, 1280.0f, 720.0f, 0.0f, 1.0f};
+  Video::OverlayDrawHook overlay_draw_hook;
+
+  plume::RenderViewport viewport{0.0f, 0.0f, kDesignCanvasWidth,
+                                 kDesignCanvasHeight, 0.0f, 1.0f};
   bool design_canvas_drain = false;
   PipelineState pipelineState{};
   DirtyStates dirtyStates{true};

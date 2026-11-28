@@ -40,30 +40,6 @@ enum class ReflectionQuality : i32 {
   High = 2,
 };
 
-constexpr const char *ToString(BloomQuality quality) {
-  switch (quality) {
-  case BloomQuality::Low:
-    return "opt.preset.low";
-  case BloomQuality::Medium:
-    return "opt.preset.medium";
-  case BloomQuality::High:
-    return "opt.preset.high";
-  }
-  return "";
-}
-
-constexpr const char *ToString(ReflectionQuality quality) {
-  switch (quality) {
-  case ReflectionQuality::Low:
-    return "opt.preset.low";
-  case ReflectionQuality::Medium:
-    return "opt.preset.medium";
-  case ReflectionQuality::High:
-    return "opt.preset.high";
-  }
-  return "";
-}
-
 enum class QualityPreset : u32 {
   Low = 0,
   Medium = 1,
@@ -72,6 +48,31 @@ enum class QualityPreset : u32 {
   Custom = 4,
 };
 inline constexpr u32 kQualityPresetCount = 4; // Custom is a state, not a target
+
+// Catalog keys, so the menu and the installer label a preset from one place.
+constexpr const char *ToString(QualityPreset preset) {
+  switch (preset) {
+  case QualityPreset::Low:
+    return "opt.preset.low";
+  case QualityPreset::Medium:
+    return "opt.preset.medium";
+  case QualityPreset::High:
+    return "opt.preset.high";
+  case QualityPreset::Ultra:
+    return "opt.preset.ultra";
+  case QualityPreset::Custom:
+    return "opt.preset.custom";
+  }
+  return "";
+}
+
+constexpr const char *ToString(BloomQuality quality) {
+  return ToString(static_cast<QualityPreset>(quality));
+}
+
+constexpr const char *ToString(ReflectionQuality quality) {
+  return ToString(static_cast<QualityPreset>(quality));
+}
 
 // The seven settings a preset spans, in cost order from Low. The AA path is
 // the expensive one, so Low and Medium stay on multisampling and High and
@@ -107,23 +108,6 @@ inline constexpr PresetBundle kPresets[kQualityPresetCount] = {
 inline constexpr QualityPreset kDefaultPreset = QualityPreset::Medium;
 inline constexpr PresetBundle kDefaultSettings =
     kPresets[static_cast<u32>(kDefaultPreset)];
-
-// Catalog keys, so the menu and the installer label a preset from one place.
-constexpr const char *ToString(QualityPreset preset) {
-  switch (preset) {
-  case QualityPreset::Low:
-    return "opt.preset.low";
-  case QualityPreset::Medium:
-    return "opt.preset.medium";
-  case QualityPreset::High:
-    return "opt.preset.high";
-  case QualityPreset::Ultra:
-    return "opt.preset.ultra";
-  case QualityPreset::Custom:
-    return "opt.preset.custom";
-  }
-  return "";
-}
 
 bool IsVsyncEnabled();
 bool SetVsync(bool on);

@@ -11,12 +11,21 @@
 #pragma once
 
 #include <cstddef>
+#include <span>
 
 #include <rex/types.h>
 
 #include "gpu/resources.h"
 
 namespace bd::gpu {
+
+struct BufferToTextureCopy {
+  plume::RenderTextureCopyLocation dst, src;
+};
+
+void CopyBufferToTextureLocked(plume::RenderCommandList *cmd,
+                               plume::RenderTexture *texture,
+                               std::span<const BufferToTextureCopy> copies);
 
 // Copy a texture's mappedMemory scratch into subresource 0 through the upload
 // ring and copyTextureRegion.

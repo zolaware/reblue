@@ -25,6 +25,8 @@ u32 AllocateSlot(VideoState &s) {
                               kInvalidDescriptorIndex);
 }
 
+namespace {
+
 // Park a bindless slot for fence-deferred null+free. Descriptors are
 // dereferenced at GPU execution time: the other in-flight command list can
 // hold draws whose constants index this slot, so rewriting it now would serve
@@ -40,6 +42,8 @@ void ParkDescriptorSlotLocked(VideoState &s, u32 slot, u32 null_index) {
   s.descriptor_graveyard[Video::RetireSlot("descriptor slot")].push_back(
       {slot, null_index});
 }
+
+} // namespace
 
 void DrainDescriptorSlotsLocked(VideoState &s, u32 slot) {
   for (const auto &d : s.descriptor_graveyard[slot]) {

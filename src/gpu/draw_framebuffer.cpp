@@ -23,8 +23,9 @@
 
 namespace bd::gpu {
 
-plume::RenderFramebuffer *GetFramebuffer(VideoState &s, GuestTexture *rt,
-                                         GuestTexture *ds) {
+plume::RenderFramebuffer *GetOrCreateFramebuffer(VideoState &s,
+                                                 GuestTexture *rt,
+                                                 GuestTexture *ds) {
   GuestTexture *container = ds ? ds : rt;
   if (!container)
     return nullptr;
@@ -46,8 +47,8 @@ plume::RenderFramebuffer *GetFramebuffer(VideoState &s, GuestTexture *rt,
     desc.depthAttachment = ds->texture;
   auto fb = s.device->createFramebuffer(desc);
   if (!fb) {
-    REXBD_ERROR("createFramebuffer failed for (rt={} ds={})",
-             static_cast<void *>(rt), static_cast<void *>(ds));
+    REXBD_ERROR_FIRST(8, "createFramebuffer failed for (rt={} ds={})",
+                     static_cast<void *>(rt), static_cast<void *>(ds));
     return nullptr;
   }
   auto *raw = fb.get();
@@ -241,7 +242,7 @@ bool Video::BindDrawFramebufferLocked(bool color_clear_follows) {
   if (discard_ds)
     s.command_list->discardTexture(ds->texture);
 
-  plume::RenderFramebuffer *fb = GetFramebuffer(s, rt, ds);
+  plume::RenderFramebuffer *fb = GetOrCreateFramebuffer(s, rt, ds);
   if (!fb)
     return false;
   s.command_list->setFramebuffer(fb);

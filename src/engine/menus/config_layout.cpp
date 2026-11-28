@@ -35,6 +35,9 @@ constexpr int kBindTabFontW = 14, kBindTabFontH = 18;
 // row description line.
 constexpr size_t kMaxSettingsRows = 12;
 
+constexpr ColorFields kLabelColor = BD_VAR_COLOR("LabelColor");
+constexpr ColorFields kLblCol = BD_VAR_COLOR("LblCol");
+
 // One line of a detail panel's metadata block, and the thin rule closing it.
 AnimeMessage PanelLine(int y, const char *var) {
   return {.frameStart = "start",
@@ -43,10 +46,10 @@ AnimeMessage PanelLine(int y, const char *var) {
           .offsetY = y,
           .fontW = kPanelTextFontW,
           .fontH = 20,
-          .alphaRef = "LabelColor.a",
-          .colorR = "LabelColor.r",
-          .colorG = "LabelColor.g",
-          .colorB = "LabelColor.b",
+          .alphaRef = kLabelColor.a,
+          .colorR = kLabelColor.r,
+          .colorG = kLabelColor.g,
+          .colorB = kLabelColor.b,
           .contentVar = var};
 }
 
@@ -223,9 +226,9 @@ AnimeMessage SettingItemTemplate::rowLabel() const {
   m.offsetY = CenterY(m.fontH);
   m.priority = 1;
   m.alphaRef = "Dim";
-  m.colorR = "LblCol.r";
-  m.colorG = "LblCol.g";
-  m.colorB = "LblCol.b";
+  m.colorR = kLblCol.r;
+  m.colorG = kLblCol.g;
+  m.colorB = kLblCol.b;
   return m;
 }
 
@@ -397,7 +400,7 @@ void KeybindItemTemplate::declareVars(CsvBuilder &b) {
     b.pos(AnimePos{slot.modUvVar, 0, 0, 0, 0});
   }
   b.vars(FloatV{kKeybindPadCapVar, -1.0});
-  b.pos(AnimePos{kKeybindPadUvVar, 0, 0, 0, 0});
+  b.pos(AnimePos{kKeybindPadUv.posVar, 0, 0, 0, 0});
 }
 
 AnimeWindow KeybindItemTemplate::rowWindow() const {
@@ -474,19 +477,16 @@ void KeybindItemTemplate::buildValue(CsvBuilder &b) {
                     .h = kPadCapH,
                     .priority = 1,
                     .file = kHelpSheetTex,
-                    .u0Expr = kKeybindPadUvFields.u0,
-                    .v0Expr = kKeybindPadUvFields.v0,
-                    .u1Expr = kKeybindPadUvFields.u1,
-                    .v1Expr = kKeybindPadUvFields.v1,
+                    .u0Expr = kKeybindPadUv.uv.u0,
+                    .v0Expr = kKeybindPadUv.uv.v0,
+                    .u1Expr = kKeybindPadUv.uv.u1,
+                    .v1Expr = kKeybindPadUv.uv.v1,
                     .alphaExpr = "Dim"})
       .blank();
 
   for (int k = 0; k < kChipCount; ++k) {
     const KeybindSlotVars &slot = kKeybindSlotVars[k];
     const int x = ChipX(k);
-    const std::string r = std::format("{}.r", slot.colorVar);
-    const std::string g = std::format("{}.g", slot.colorVar);
-    const std::string bl = std::format("{}.b", slot.colorVar);
     // A bare cap centers alone, a modifier pair centers as a unit.
     const int capX = x + kChipW / 2 - kKeyCapW / 2;
     const int modX = x + (kChipW - kKeyModCapW - kKeyPairGap - kKeyCapW) / 2;
@@ -509,9 +509,9 @@ void KeybindItemTemplate::buildValue(CsvBuilder &b) {
                               .fontH = kChipFontH,
                               .priority = 1,
                               .alphaRef = "Dim",
-                              .colorR = r.c_str(),
-                              .colorG = g.c_str(),
-                              .colorB = bl.c_str(),
+                              .colorR = slot.colorFields.r,
+                              .colorG = slot.colorFields.g,
+                              .colorB = slot.colorFields.b,
                               .contentVar = slot.textVar,
                               .font = "meiryo",
                               .posType = "center"})

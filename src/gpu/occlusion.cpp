@@ -11,6 +11,7 @@
 #include "core/cvar_table.h"
 #include "gpu/frame.h"
 
+#include <algorithm>
 #include <mutex>
 
 #include <plume_render_interface.h>
@@ -94,27 +95,15 @@ void Occlusion::Begin() {
       f32 ky = 1.0f;
       Output::HostScale(kx, ky);
       f32 oversample = ss * ss * kx * ky;
-      switch (Video::CvarMSAASampleCount()) {
-      case plume::RenderSampleCount::COUNT_2:
-        oversample *= 2.0f;
-        break;
-      case plume::RenderSampleCount::COUNT_4:
-        oversample *= 4.0f;
-        break;
-      case plume::RenderSampleCount::COUNT_8:
-        oversample *= 8.0f;
-        break;
-      default:
-        break;
-      }
+      oversample *= static_cast<f32>(Video::CvarMSAASampleCount());
       const u32 normalized =
           oversample > 1.0f ? static_cast<u32>(count / oversample + 0.5f) : count;
-      s.occlusion_last_count = normalized > 16384u ? 16384u : normalized;
-      if (normalized > 16384u)
+      s.occlusion_last_count = std::min(normalized, kOcclusionFullCount);
+      if (normalized > kOcclusionFullCount)
         if (::bd::cvars::Get().devmode.Get()) {
-          REXBD_WARN("occlusion normalized count {} (raw {} / {}x) > 16384 (slot "
+          REXBD_WARN("occlusion normalized count {} (raw {} / {}x) > {} (slot "
                  "{}), clamped",
-                 normalized, count, oversample, slot);
+                 normalized, count, oversample, kOcclusionFullCount, slot);
         }
     } else {
       REXBD_ERROR("occlusion readback map() null (slot {}), keeping count {}",
