@@ -22,6 +22,7 @@
 #include "core/app_root.h"
 #include "core/build_info.h"
 #include "core/cvar_table.h"
+#include "core/i18n.h"
 #include "core/logging.h"
 #include "core/program_files.h"
 #include "core/settings.h"
@@ -244,6 +245,36 @@ void Updates::Check(const std::string &url) {
 }
 
 Updates::ApplyStage Updates::ApplyState() const { return apply_stage_.load(); }
+
+const char *Updates::ErrorKey(ApplyResult result) {
+  switch (result) {
+  case ApplyResult::kDownloadFailed:
+    return "update.error.download_failed";
+  case ApplyResult::kHashMismatch:
+    return "update.error.hash_mismatch";
+  default:
+    return "update.error.apply_failed";
+  }
+}
+
+std::string Updates::StatusLine() {
+  if (Get().State() == Stage::kChecking)
+    return i18n::Text("update.status.checking");
+
+  auto &sync = ContentSync::Get();
+  switch (sync.State()) {
+  case ContentSync::Stage::kChecking:
+    return i18n::Text("update.status.content");
+  case ContentSync::Stage::kFetching: {
+    const size_t total = sync.Total();
+    const size_t done = sync.Done();
+    return i18n::Fmt("update.status.downloading", sync.Current(),
+                     done < total ? done + 1 : total, total);
+  }
+  default:
+    return {};
+  }
+}
 
 Updates::ApplyResult Updates::Applied() const { return apply_result_.load(); }
 

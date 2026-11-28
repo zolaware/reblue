@@ -20,29 +20,11 @@ namespace bd::ui {
 
 namespace {
 
-// The content sync starts once the manifest naming it has been read, so this
-// order is also the order they run in.
 std::string CurrentLine() {
-  using Updates = bd::platform::Updates;
-  using Sync = bd::platform::ContentSync;
-
   // The title's own prompt puts both checks on screen while it holds.
   if (bd::engine::UpdatePrompt::Get().Active())
     return {};
-
-  if (Updates::Get().State() == Updates::Stage::kChecking)
-    return i18n::Text("update.status.checking");
-
-  auto &sync = Sync::Get();
-  switch (sync.State()) {
-  case Sync::Stage::kChecking:
-    return i18n::Text("update.status.content");
-  case Sync::Stage::kFetching:
-    return i18n::Fmt("update.status.downloading", sync.Current(),
-                     sync.Done() + 1, sync.Total());
-  default:
-    return {};
-  }
+  return bd::platform::Updates::StatusLine();
 }
 
 } // namespace

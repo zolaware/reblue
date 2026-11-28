@@ -22,17 +22,6 @@ namespace {
 
 using Updates = bd::platform::Updates;
 
-const char *ErrorKey(Updates::ApplyResult result) {
-  switch (result) {
-  case Updates::ApplyResult::kDownloadFailed:
-    return "update.error.download_failed";
-  case Updates::ApplyResult::kHashMismatch:
-    return "update.error.hash_mismatch";
-  default:
-    return "update.error.apply_failed";
-  }
-}
-
 } // namespace
 
 UpdatePromptDialog::UpdatePromptDialog(UpdatePromptContext ctx)
@@ -86,7 +75,7 @@ bool UpdatePromptDialog::Draw(ImGuiIO &) {
       return true;
     }
     ImGui::PushStyleColor(ImGuiCol_Text, rex::ui::ToImVec4(Theme::kError));
-    ImGui::TextWrapped("%s", i18n::Text(ErrorKey(result)).c_str());
+    ImGui::TextWrapped("%s", i18n::Text(Updates::ErrorKey(result)).c_str());
     ImGui::PopStyleColor();
     ImGui::Spacing();
     ImGui::Separator();

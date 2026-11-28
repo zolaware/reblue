@@ -103,6 +103,9 @@ public:
 
   ApplyStage ApplyState() const;
 
+  static const char *ErrorKey(ApplyResult result);
+  static std::string StatusLine();
+
   // Set once ApplyState reaches kDone.
   ApplyResult Applied() const;
 

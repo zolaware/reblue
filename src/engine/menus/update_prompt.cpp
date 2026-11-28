@@ -48,17 +48,6 @@ private:
 
 PromptLayout s_layout;
 
-const char *ErrorKey(Updates::ApplyResult result) {
-  switch (result) {
-  case Updates::ApplyResult::kDownloadFailed:
-    return "update.error.download_failed";
-  case Updates::ApplyResult::kHashMismatch:
-    return "update.error.hash_mismatch";
-  default:
-    return "update.error.apply_failed";
-  }
-}
-
 } // namespace
 
 UpdatePrompt &UpdatePrompt::Get() {
@@ -84,10 +73,7 @@ bool UpdatePrompt::Release() {
 }
 
 void UpdatePrompt::ShowCheckLine() {
-  const bool app = Updates::Get().State() == Updates::Stage::kChecking;
-  notice_.Show(
-      host_,
-      i18n::Text(app ? "update.status.checking" : "update.status.content"));
+  notice_.Show(host_, Updates::StatusLine());
 }
 
 bool UpdatePrompt::EnterOffers() {
@@ -228,7 +214,7 @@ bool UpdatePrompt::Hold(const Task &parent) {
       bd::platform::RequestWarmReboot();
       return true;
     }
-    const auto lines = bd::WrapTwoLines(i18n::Text(ErrorKey(updates.Applied())),
+    const auto lines = bd::WrapTwoLines(i18n::Text(Updates::ErrorKey(updates.Applied())),
                                         kNoticeLineChars);
     notice_.Show(host_, lines[0], lines[1]);
     deadline_ = now + kErrorHold;
@@ -262,10 +248,7 @@ bool UpdatePrompt::Hold(const Task &parent) {
   case Phase::kContentWorking: {
     if (sync.State() == Sync::Stage::kDone)
       return Release();
-    const size_t total = sync.Total();
-    const size_t done = sync.Done();
-    notice_.Show(host_, i18n::Fmt("update.status.downloading", sync.Current(),
-                                  done < total ? done + 1 : total, total));
+    notice_.Show(host_, Updates::StatusLine());
     return true;
   }
 
