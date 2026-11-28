@@ -10,7 +10,9 @@
  */
 #include "gpu/frame.h"
 
+#include <algorithm>
 #include <cmath>
+#include <limits>
 #include <memory>
 #include <mutex>
 #include <vector>
@@ -20,8 +22,11 @@
 
 
 #include "core/logging.h"
+#include "core/memory_helpers.h"
 #include "gpu/backend.h"
+#include "gpu/d3d.h"
 #include "gpu/format.h"
+#include "gpu/output.h"
 
 namespace bd::gpu {
 
@@ -57,6 +62,9 @@ bool CanAliasResolveLocked(const GuestTexture *src, const GuestTexture *dst) {
          dst->mipLevels <= 1 && src->descriptorIndex != kInvalidDescriptorIndex;
 }
 
+// copy_color_ps reads a negative Param1 as an area-weighted downscale.
+constexpr float kAreaFilterParam = -1.0f;
+
 } // namespace
 
 void DetachSourceSurfaceLocked(VideoState &s, GuestTexture *texture) {
@@ -67,8 +75,20 @@ void DetachSourceSurfaceLocked(VideoState &s, GuestTexture *texture) {
   texture->sourceSurface = nullptr;
 }
 
+GuestTexture *SampledTexture(const VideoState &s, GuestTexture *tex) {
+  if (tex && tex->sourceSurface && tex->sourceSurface->texture &&
+      tex->sourceSurface->sampleCount == plume::RenderSampleCount::COUNT_1 &&
+      tex->sourceSurface != s.render_target &&
+      tex->sourceSurface != s.depth_stencil &&
+      tex->sourceSurface->descriptorIndex != kInvalidDescriptorIndex) {
+    return tex->sourceSurface;
+  }
+  return tex;
+}
+
 bool CopySurfaceToTextureLocked(VideoState &s, GuestTexture *src,
-                                GuestTexture *dst, const char *reason) {
+                                GuestTexture *dst, const char *reason,
+                                bool area_filter) {
   if (!dst || !dst->texture || !src || !src->texture || src == dst) {
     return false;
   }
@@ -223,14 +243,17 @@ bool CopySurfaceToTextureLocked(VideoState &s, GuestTexture *src,
         (src->hostWidth / dst->hostWidth) == (src->hostHeight / dst->hostHeight)) {
       box_ratio = src->hostWidth / dst->hostWidth;
     }
+    float box_param = static_cast<float>(box_ratio);
+    if (box_ratio == 0u && area_filter && !depth_dst &&
+        src->sampleCount == plume::RenderSampleCount::COUNT_1)
+      box_param = kAreaFilterParam;
 
     struct CopyPushConstants {
       u32 resourceDescriptorIndex;
       u32 resourceDescriptorIndex2;
       float param0;
       float param1;
-    } push{descriptor_index, 0u, depth_dst ? 1.0f : resolve_scale,
-           static_cast<float>(box_ratio)};
+    } push{descriptor_index, 0u, depth_dst ? 1.0f : resolve_scale, box_param};
     s.command_list->setGraphicsPushConstants(kCopyPushConstantRangeIndex, &push,
                                              kCopyPushConstantByteOffset,
                                              sizeof(push));
@@ -447,6 +470,166 @@ void Video::ResolveRtToTexture(GuestTexture *dst) {
     NoteTileContentLocked(s, dst);
     DetachSourceSurfaceLocked(s, dst);
   }
+}
+
+namespace {
+
+// bd_pe_ps_ms_weight, the one pixel shader behind every post blur. c0 to c12
+// are the tap UV offsets and c26.x is how many of them it takes.
+constexpr u64 kMsWeightPSHash = 0x1E2676BD7DBBE4F7ull;
+constexpr u32 kMsWeightOffsetReg = 0;
+constexpr u32 kMsWeightMaxTaps = 13;
+constexpr u32 kMsWeightCountReg = 26;
+
+// Tap steps in host texels. At or under the minimum the taps already land on
+// neighboring texels, so 720p without supersampling keeps its exact frame. The
+// maximum is copy_color_ps's kMaxBoxTaps.
+constexpr f32 kPrefilterMinStep = 1.25f;
+constexpr f32 kPrefilterMaxStep = 16.0f;
+constexpr f32 kZeroTapLength = 1.0e-3f;
+
+// Every size a pass asked for, until the render size moves. Past the cap the
+// whole set is dropped, which bounds what live quality changes leave behind.
+constexpr size_t kMaxBlurScratch = 32;
+
+struct BlurScratch {
+  std::vector<std::unique_ptr<GuestTexture>> textures;
+  u32 generation = 0;
+};
+
+// Leaked like VideoState: a static still owning GPU objects at exit aborts.
+BlurScratch &blur_scratch() {
+  static BlurScratch &b = *new BlurScratch;
+  return b;
+}
+
+void RetireBlurScratchLocked(VideoState &s) {
+  auto &cache = blur_scratch();
+  for (auto &t : cache.textures) {
+    RetireTextureBindingsLocked(s, t.get());
+    Video::ParkTextureUntilFenceLocked(std::move(t->textureHolder));
+    Video::ParkTextureUntilFenceLocked(std::move(t->textureView));
+  }
+  cache.textures.clear();
+}
+
+GuestTexture *GetOrCreateBlurScratchLocked(VideoState &s, u32 width, u32 height,
+                                           plume::RenderFormat format) {
+  auto &cache = blur_scratch();
+  const u32 generation = Output::Generation();
+  if (generation != cache.generation) {
+    RetireBlurScratchLocked(s);
+    cache.generation = generation;
+  }
+  for (auto &t : cache.textures) {
+    if (t->hostWidth == width && t->hostHeight == height && t->format == format)
+      return t.get();
+  }
+  if (cache.textures.size() >= kMaxBlurScratch)
+    RetireBlurScratchLocked(s);
+
+  auto t = std::make_unique<GuestTexture>(ResourceType::RenderTarget);
+  t->SetSize(width, height);
+  t->format = format;
+  t->mipLevels = 1;
+  t->viewDimension = plume::RenderTextureViewDimension::TEXTURE_2D;
+
+  plume::RenderTextureDesc desc;
+  desc.dimension = plume::RenderTextureDimension::TEXTURE_2D;
+  desc.width = width;
+  desc.height = height;
+  desc.depth = 1;
+  desc.mipLevels = 1;
+  desc.arraySize = 1;
+  desc.format = format;
+  desc.flags = plume::RenderTextureFlag::RENDER_TARGET;
+  desc.multisampling.sampleCount = plume::RenderSampleCount::COUNT_1;
+  desc.committed = true;
+  t->textureHolder = CreateHostTexture(s.device.get(), desc, "blur-prefilter");
+  if (!t->textureHolder)
+    return nullptr;
+  t->texture = t->textureHolder.get();
+  if (BindTextureSRVLocked(s, t.get()) == kInvalidDescriptorIndex)
+    return nullptr;
+  REXBD_DEBUG("blur prefilter scratch {}x{} fmt={}", width, height,
+              static_cast<u32>(format));
+  return cache.textures.emplace_back(std::move(t)).get();
+}
+
+// The shortest nonzero tap offset, in host texels of the texture it samples.
+f32 ShortestTapStep(const D3DDevice &dev, const GuestTexture &src) {
+  const f32 count =
+      static_cast<f32>(dev.psFloatConstants[kMsWeightCountReg][0]);
+  f32 step = std::numeric_limits<f32>::infinity();
+  for (u32 i = 0; i < kMsWeightMaxTaps && count > static_cast<f32>(i); ++i) {
+    const auto &offset = dev.psFloatConstants[kMsWeightOffsetReg + i];
+    const f32 x = static_cast<f32>(offset[0]) * static_cast<f32>(src.hostWidth);
+    const f32 y = static_cast<f32>(offset[1]) * static_cast<f32>(src.hostHeight);
+    const f32 length = std::hypot(x, y);
+    if (std::isfinite(length) && length > kZeroTapLength)
+      step = std::min(step, length);
+  }
+  return step;
+}
+
+} // namespace
+
+bool Video::PrefilterBlurSourceLocked(u32 device_guest) {
+  auto &s = state();
+  s.prefiltered_slot0 = nullptr;
+  const GuestShader *ps = s.pixel_shader;
+  if (!ps || !ps->shaderCacheEntry ||
+      ps->shaderCacheEntry->hash != kMsWeightPSHash)
+    return false;
+  if (!s.ready || !s.command_list_open)
+    return false;
+
+  GuestTexture *bound = s.textures[0];
+  GuestTexture *src = SampledTexture(s, bound);
+  if (!src || !src->texture || src->descriptorIndex == kInvalidDescriptorIndex ||
+      src->sampleCount != plume::RenderSampleCount::COUNT_1 ||
+      src->mipLevels > 1 || !IsRenderTargetCapable(src->format) ||
+      (src->viewDimension != plume::RenderTextureViewDimension::TEXTURE_2D &&
+       src->viewDimension != plume::RenderTextureViewDimension::UNKNOWN))
+    return false;
+  GuestTexture *rt = nullptr;
+  GuestTexture *ds = nullptr;
+  ResolveEffectiveTargets(s, rt, ds);
+  if (src == rt || src == ds)
+    return false;
+
+  const auto *dev = bd::mem::at<const D3DDevice>(device_guest);
+  if (!dev)
+    return false;
+  const f32 step = ShortestTapStep(*dev, *src);
+  if (!std::isfinite(step) || step <= kPrefilterMinStep)
+    return false;
+  const f32 ratio = std::min(step, kPrefilterMaxStep);
+  const u32 width = std::max<u32>(
+      1u, static_cast<u32>(std::lround(src->hostWidth / ratio)));
+  const u32 height = std::max<u32>(
+      1u, static_cast<u32>(std::lround(src->hostHeight / ratio)));
+  if (width >= src->hostWidth && height >= src->hostHeight)
+    return false;
+
+  // The bind would copy the bound target into this texture before the draw,
+  // so the copy has to happen before the prefilter reads it.
+  if (src == bound && bound->sourceSurface &&
+      (bound->sourceSurface == rt || bound->sourceSurface == ds))
+    MaterializeInboundLocked(s, bound);
+
+  GuestTexture *scratch = GetOrCreateBlurScratchLocked(s, width, height,
+                                                       src->format);
+  if (!scratch) {
+    REXBD_WARN_FIRST(4, "blur prefilter: scratch {}x{} fmt={} unavailable",
+                     width, height, static_cast<u32>(src->format));
+    return false;
+  }
+  if (!CopySurfaceToTextureLocked(s, src, scratch, "BlurPrefilter",
+                                  /*area_filter=*/true))
+    return false;
+  s.prefiltered_slot0 = scratch;
+  return true;
 }
 
 } // namespace bd::gpu

@@ -24,6 +24,7 @@
 #include <rex/ppc/hook.h>
 #include <rex/kernel/title_runtime.h>
 #include <rex/types.h>
+#include <rex/utility.h>
 
 #include <plume_render_interface.h>
 
@@ -108,6 +109,10 @@ void DispatchDraw(u32 device_guest, u32 primitive_type, const char *name,
   bd::gpu::Video::SetDirtyValue<plume::RenderPrimitiveTopology>(
       s.dirtyStates.pipelineState, s.pipelineState.primitiveTopology,
       MapPrimitiveType(primitive_type));
+
+  rex::ScopeGuard prefiltered;
+  if (bd::gpu::Video::PrefilterBlurSourceLocked(device_guest))
+    prefiltered = rex::ScopeGuard([&s] { s.prefiltered_slot0 = nullptr; });
 
   if (!bd::gpu::Video::BindDrawFramebufferLocked()) {
     return;

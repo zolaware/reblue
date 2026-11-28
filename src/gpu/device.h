@@ -190,6 +190,12 @@ public:
                                  u32 face = 0);
   static void ResolveRtToTexture(GuestTexture *dst);
 
+  // Before a post blur draw: averages its slot 0 source down until the taps
+  // land one texel apart, and points prefiltered_slot0 at the result. Call
+  // before the draw's framebuffer bind, and clear prefiltered_slot0 after the
+  // draw. False when the draw needs no prefilter.
+  static bool PrefilterBlurSourceLocked(u32 device_guest);
+
   // The other in-flight list may still reference it. Freed by DrainSlot. Takes
   // state().mutex.
   static void ParkTextureUntilFence(std::unique_ptr<plume::RenderTexture> tex);
@@ -453,6 +459,10 @@ struct VideoState {
   GuestTexture *last_resolved_dst = nullptr;
 
   GuestTexture *fullscreen_chain_head = nullptr;
+
+  // Sampled in place of slot 0 for the one draw PrefilterBlurSourceLocked
+  // prepared it for.
+  GuestTexture *prefiltered_slot0 = nullptr;
 
   GuestTexture *textures[16] = {};
   GuestShader *vertex_shader = nullptr;

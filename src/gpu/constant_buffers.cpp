@@ -332,15 +332,7 @@ ConstantAllocation UploadSharedConstants(u32 device_guest) {
     s.shared.texture3DIndices[i] = bd::gpu::kNullTexture3DDescriptorIndex;
     s.shared.textureCubeIndices[i] = bd::gpu::kNullTextureCubeDescriptorIndex;
 
-    bd::gpu::GuestTexture *tex = vs.textures[i];
-    if (tex && tex->sourceSurface && tex->sourceSurface->texture &&
-        tex->sourceSurface->sampleCount == plume::RenderSampleCount::COUNT_1 &&
-        tex->sourceSurface != vs.render_target &&
-        tex->sourceSurface != vs.depth_stencil &&
-        tex->sourceSurface->descriptorIndex !=
-            bd::gpu::kInvalidDescriptorIndex) {
-      tex = tex->sourceSurface;
-    }
+    bd::gpu::GuestTexture *tex = SampledTexture(vs, vs.textures[i]);
     if (tex && tex->descriptorIndex != bd::gpu::kInvalidDescriptorIndex) {
       switch (tex->viewDimension) {
       case plume::RenderTextureViewDimension::TEXTURE_3D:
@@ -404,6 +396,8 @@ ConstantAllocation UploadSharedConstants(u32 device_guest) {
       }
     }
   }
+  if (vs.prefiltered_slot0)
+    s.shared.texture2DIndices[0] = vs.prefiltered_slot0->descriptorIndex;
 
   // Shader bool constants: VS at device+0x2700, PS at device+0x2710, 4 BE
   // dwords each. Shaders branch on BOOL_BIT(n) of a 256-bit register file

@@ -37,8 +37,14 @@ void BoundTargetScale(VideoState &s, float &kx, float &ky);
 plume::RenderFramebuffer *GetFramebuffer(VideoState &s, GuestTexture *rt,
                                          GuestTexture *ds);
 
+// area_filter averages a downscale whose ratio is not a whole number over each
+// destination pixel's footprint, where it would otherwise take one bilinear tap.
 bool CopySurfaceToTextureLocked(VideoState &s, GuestTexture *src,
-                                GuestTexture *dst, const char *reason);
+                                GuestTexture *dst, const char *reason,
+                                bool area_filter = false);
+// What a draw samples for a texture bound in a slot: its pending resolve source
+// while that still holds the content, else the texture itself.
+GuestTexture *SampledTexture(const VideoState &s, GuestTexture *tex);
 bool MaterializeOutboundLocked(VideoState &s, GuestTexture *source,
                                bool aliasable_only = false);
 void MaterializeInboundLocked(VideoState &s, GuestTexture *dst);
