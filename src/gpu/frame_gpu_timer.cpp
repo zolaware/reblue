@@ -44,7 +44,7 @@ bool g_supported = false;
 
 void Disable() {
   g_supported = false;
-  FrameMeterGpuUnavailable();
+  FrameMeter::Get().GPUUnavailable();
   for (Pair &p : g_ring)
     p.pending = false;
   g_active = -1;
@@ -110,13 +110,13 @@ bool ReadElapsedNs(plume::RenderQueryPool *pool, f64 &elapsed_ns) {
 } // namespace
 
 void GpuTimerBegin(plume::RenderDevice *device, plume::RenderCommandList *cmd) {
-  if (!FrameMeterOn() || g_active >= 0 || !device || !cmd)
+  if (!FrameMeter::Get().On() || g_active >= 0 || !device || !cmd)
     return;
   if (!g_checked) {
     g_checked = true;
     g_supported = SupportsTimestamps(device);
     if (!g_supported)
-      FrameMeterGpuUnavailable();
+      FrameMeter::Get().GPUUnavailable();
   }
   if (!g_supported)
     return;
@@ -161,7 +161,7 @@ void GpuTimerCollect(u32 fenceSlot) {
       return;
     }
     if (ns > 0.0)
-      FrameMeterGpuTime(ns * 1e-6);
+      FrameMeter::Get().GPUTime(ns * 1e-6);
   }
 }
 

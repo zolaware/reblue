@@ -59,7 +59,19 @@ public:
   bool IsClosing() const { return state_ == State::CLOSING; }
   u32 TaskAddr() const { return task_.Address(); }
 
+  static constexpr const char *kDiaryDir = "d2anime\\camp\\dia\\";
+
+  // Serves the generated CSVs from the stock d2anime\camp\dia\ directory, so
+  // their relative references resolve like the disc's own siblings'. Never torn
+  // down: the Encyclopedia row and its Items pane twin are drawn from the same
+  // mount and outlive the viewer. Safe to call twice, and it has to be:
+  // re-adding a mount invalidates the VFS directory index, which costs a full
+  // walk to rebuild.
+  static void RegisterVFS();
+
 private:
+  static inline bool registered_ = false;
+
   void ResetViewer();
   void Transition(State next);
   void StartOutro();
@@ -84,13 +96,5 @@ private:
   D2AnimeTask task_;
   AnimeMenu list_menu_;
 };
-
-// Serves the generated CSVs from the stock d2anime\camp\dia\ directory, so
-// their relative references resolve like the disc's own siblings'. Never torn
-// down: the Encyclopedia row and its Items pane twin are drawn from the same
-// mount and outlive the viewer. Safe to call twice, and it has to be: re-adding
-// a mount invalidates the VFS directory index, which costs a full walk to
-// rebuild.
-void RegisterAchievementsVFS();
 
 } // namespace bd::engine

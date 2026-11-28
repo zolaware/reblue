@@ -102,9 +102,8 @@ void MiniMapMarkers::Draw(const MiniMapTask &miniMap) {
     return;
   const Vec3 player = leader.Position();
 
-  const float rot = (db.TexRot() + db.OffsetRot()) * kDegToRad;
-  const float cosA = std::cos(rot);
-  const float sinA = std::sin(rot);
+  const MapRotation rotation =
+      MapRotation::FromDegrees(db.TexRot() + db.OffsetRot());
   const float spanX = db.TexW() / db.DispW() * kCompassHalf / db.ScaleX();
   const float spanY = db.TexH() / db.DispH() * kCompassHalf / db.ScaleZ();
 
@@ -132,19 +131,19 @@ void MiniMapMarkers::Draw(const MiniMapTask &miniMap) {
     quads.alpha = u32(rim * fade * 255.0f);
     onArrow = onArrow || dist < kArrowCover;
 
-    DrawMarkerShape(quads, mk.kind, compassX + dx * cosA + dy * sinA,
-                    compassY - dx * sinA + dy * cosA, MarkerPulse(mk),
-                    kMarkerHalf);
+    float turnedX = 0.0f;
+    float turnedY = 0.0f;
+    rotation.Turn(dx, dy, turnedX, turnedY);
+    DrawMarkerShape(quads, mk.kind, compassX + turnedX, compassY + turnedY,
+                    MarkerPulse(mk), kMarkerHalf);
   }
 
   if (!onArrow)
     return;
-  const float heading = (db.TexRot() + db.PlyRot()) * kDegToRad +
-                        leader.Rotation()[1] - kHalfPi;
+  const float heading =
+      MapRotation::Heading(db.TexRot() + db.PlyRot(), leader.Rotation()[1]);
   PrimSelectTexture(kChromeArrow, miniMap.ChromeTexAddress());
-  const u32 tint = kCompassArrowColor.ToARGB8();
-  const u32 arrow =
-      (u32(f32(tint >> 24) * fade) << 24) | (tint & 0x00FFFFFFu);
+  const u32 arrow = ColorV::ScaleAlpha(kCompassArrowColor.ToARGB8(), fade);
   PrimDrawRectRotated(compassX, compassY, kCompassArrowZ, kMarkerSize,
                       kMarkerSize, heading, arrow);
 }

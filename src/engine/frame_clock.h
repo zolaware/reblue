@@ -13,6 +13,8 @@
 
 namespace bd::engine {
 
+inline constexpr double kTickSeconds = 1.0 / 30.0;
+
 void Advance();
 
 // Latched once per frame by Advance, since the hooks ask on every draw.

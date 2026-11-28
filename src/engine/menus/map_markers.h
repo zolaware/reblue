@@ -9,6 +9,9 @@
  */
 #pragma once
 
+#include <cmath>
+#include <numbers>
+
 #include <rex/ui/style.h>
 #include <rex/types.h>
 
@@ -39,7 +42,7 @@ constexpr float kSolidV = 0.390625f;
 // within a band that stops short of the player.
 constexpr float kMarkerZStep = 0.0001f;
 constexpr float kMarkerZFloor = kPlayerZ + 0.01f;
-constexpr float kSqrtHalf = 0.70710678f; // cos and sin of the turned quad
+constexpr float kSqrtHalf = std::numbers::sqrt2_v<float> / 2.0f;
 
 constexpr rex::ui::Color kDotItem = rex::ui::Color::FromARGB8(0xFFFFD24Au);
 constexpr rex::ui::Color kDotGold = rex::ui::Color::FromARGB8(0xFFFFA02Au);
@@ -53,8 +56,24 @@ constexpr rex::ui::Color kDotBarrier = rex::ui::Color::FromARGB8(0xFFC08CFFu);
 
 constexpr rex::ui::Color kOpaqueWhite = rex::ui::colors::kWhite;
 
-constexpr float kDegToRad = 0.017453292f;
-constexpr float kHalfPi = 1.5707964f;
+struct MapRotation {
+  f32 cosA, sinA;
+
+  static MapRotation FromDegrees(f32 degrees) {
+    const f32 radians = degrees * (std::numbers::pi_v<f32> / 180.0f);
+    return {std::cos(radians), std::sin(radians)};
+  }
+
+  void Turn(f32 x, f32 y, f32 &outX, f32 &outY) const {
+    outX = x * cosA + y * sinA;
+    outY = -x * sinA + y * cosA;
+  }
+
+  static f32 Heading(f32 mapDegrees, f32 yaw) {
+    return mapDegrees * (std::numbers::pi_v<f32> / 180.0f) + yaw -
+           std::numbers::pi_v<f32> / 2.0f;
+  }
+};
 
 // The game's native world map icon sheets.
 struct IconSheet {
@@ -63,9 +82,25 @@ struct IconSheet {
   u32 texH;
 };
 
-extern IconSheet g_targetSheet;
-extern IconSheet g_target03Sheet;
-extern IconSheet *const kIconSheets[2];
+class MapIcons {
+public:
+  static MapIcons &Get();
+
+  IconSheet &Target() { return target_; }
+  IconSheet &Target03() { return target03_; }
+
+  // Polls the marker icon sheets once per engine frame. It cannot run from the
+  // world map screen's own update: closing that screen sets bit 2 of its task
+  // flags, and bdSceneTreeUpdate skips a task carrying it, so the screen is
+  // asleep for the whole time the player is in the field.
+  void Tick();
+
+private:
+  MapIcons();
+
+  IconSheet target_;
+  IconSheet target03_;
+};
 
 // Matching the stock L_wrmap.csv marker dimensions.
 constexpr float kMarkerHalf = 8.0f;        // 16x16 on the map

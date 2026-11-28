@@ -47,6 +47,19 @@ public:
   AnimeMenu() = default;
   explicit AnimeMenu(u32 address) : Task(address) {}
 
+  struct Cell {
+    int row;
+    int col;
+    int index;
+  };
+
+  struct Scrollbar {
+    bool vertical;
+    f32 x, y, w, h;
+    f32 trackStart, trackLen;
+    f32 thumbStart, thumbLen;
+  };
+
   // The engine's own answer to which menu is taking input, copied from
   // AnimeMenu_CheckConfirmInput at 0x8217F128. AnimeMenu_BuildInputBitmask at
   // 0x8217FBE0 leads with the same test and writes an empty bitmask without
@@ -104,6 +117,21 @@ public:
   u32 GridCols() const;
 
   u32 Orientation() const;
+
+  bool RowMajor() const;
+  f32 RowStride() const;
+  f32 ColStride() const;
+  int RowLength() const;
+  int WindowRows() const;
+
+  int SlotOf(int index) const;
+  int IndexOf(int slot) const;
+
+  bool CellAt(f32 x, f32 y, Cell &out) const;
+
+  bool ScrollbarAt(int pages, Scrollbar &out) const;
+
+  int RowEdgeDirection() const;
 
   // Sixteen bits wide, not thirty-two: AnimeMenu_Update loads it with
   // lhz r30, 0xD0(r31) at 0x8217E32C.

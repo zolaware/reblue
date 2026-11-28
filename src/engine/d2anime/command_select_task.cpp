@@ -12,8 +12,8 @@
 #include <rex/types.h>
 
 #include "core/memory_helpers.h"
-#include "engine/d2anime/anime_hittest.h"
 #include "engine/d2anime/anime_menu.h"
+#include "engine/d2anime/anime_mouse.h"
 
 namespace bd::engine {
 
@@ -287,7 +287,7 @@ int CommandSelectTask::RowEdgeDirection() const {
 
   f32 x = 0.0f;
   f32 y = 0.0f;
-  if (!CursorInMenuSpace(x, y))
+  if (!MenuMouse::CursorInMenuSpace(x, y))
     return 0;
 
   const auto *window = mem::try_at<const CmdSelectWindow_t>(u32(self->window));

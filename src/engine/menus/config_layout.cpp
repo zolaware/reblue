@@ -11,6 +11,7 @@
 #include <format>
 
 #include "engine/glyph_set.h"
+#include "gpu/gpu.h"
 
 namespace bd::engine {
 
@@ -23,6 +24,9 @@ constexpr int kHeaderPri = 4;
 constexpr int kSectionFontW = 19, kSectionFontH = 25;
 
 constexpr int kBindPanelPri = 4;
+
+static_assert(kScreenW == int(gpu::kDesignCanvasWidth) &&
+              kScreenH == int(gpu::kDesignCanvasHeight));
 
 constexpr int kBindTabPri = 3;
 constexpr int kBindTabFontW = 14, kBindTabFontH = 18;
@@ -76,9 +80,10 @@ constexpr int kPadCapH = 20;
 
 } // namespace
 
-SectionTemplate::SectionTemplate() : RowTemplate(110, 121, 150, kSectionRowH) {
+SectionTemplate::SectionTemplate()
+    : RowTemplate(kRowTemplateX, kRowTemplateY, 150, kSectionRowH) {
   name.set("Section");
-  wndType.set("BTN01_OF");
+  wndType.set(kWndBtnOff);
 }
 
 // Always drawn, unlike the content rows which fade with their list.
@@ -99,9 +104,10 @@ AnimeMessage SectionTemplate::rowLabel() const {
 
 ListItemTemplate::ListItemTemplate(const char *defaultName, int rowWidth,
                                    int checkX)
-    : ToggleRowTemplate(110, 121, rowWidth, 45), checkX_(checkX) {
+    : ToggleRowTemplate(kRowTemplateX, kRowTemplateY, rowWidth, kConfigRowH),
+      checkX_(checkX) {
   name.set(defaultName);
-  wndType.set("BTN01_OF");
+  wndType.set(kWndBtnOff);
   chkOn.set(1.0);
 }
 
@@ -126,18 +132,17 @@ void ListItemTemplate::buildValue(CsvBuilder &b) {
                    .tag = kCheckStates[i].tag});
 }
 
+void DetailPaneTemplate::EmitPane(CsvBuilder &b) {
+  b.vars(labelColor).blank().comment(kColsPos).pos(pos_).blank();
+}
+
 void DlcDetailTemplate::build(CsvBuilder &b) {
   b.comment("variable definitions").vars(start, alpha).blank();
   for (const auto &line : descLines)
     b.var(line);
-  b.blank()
-      .vars(labelColor, valueColor)
-      .blank()
-      .comment(kColsPos)
-      .pos(pos_)
-      .blank()
-      .comment("metadata")
-      .comment(kColsMessage);
+  b.blank();
+  EmitPane(b);
+  b.comment("metadata").comment(kColsMessage);
   for (int i = 0; i < kDescLines; ++i)
     b.message(PanelLine(10 + 20 * i, descLines[i].name()));
   PanelDivider(b, 75);
@@ -163,13 +168,9 @@ void DetailTemplate::build(CsvBuilder &b) {
       .blank();
   for (const auto &line : descLines)
     b.var(line);
-  b.blank()
-      .vars(labelColor, valueColor)
-      .blank()
-      .comment(kColsPos)
-      .pos(pos_)
-      .blank()
-      .comment("preview image")
+  b.blank();
+  EmitPane(b);
+  b.comment("preview image")
       .comment(kColsTex)
       .tex(AnimeTex{.frameStart = hasPreview.name(),
                     .posRef = "pos",
@@ -197,7 +198,7 @@ void SettingItemTemplate::declareVars(CsvBuilder &b) {
         FloatV{"HdrVis", -1.0}, StringV{"Hdr", ""});
     for (const auto &opt : kSettingOptVars)
         b.vars(FloatV{opt.vis, -1.0}, StringV{opt.name, ""},
-            StringV{opt.wnd, "BTN01_OF"}, FloatV{opt.dim, 255.0});
+            StringV{opt.wnd, kWndBtnOff}, FloatV{opt.dim, 255.0});
     b.vars(FloatV{"SldVis", -1.0}, FloatV{"SldFill", 0.0},
         FloatV{"SldRate", 0.0}, FloatV{ "SldThumbTravel", 0.0 }, StringV{"SldVal", ""});
 }
@@ -295,7 +296,7 @@ void SettingItemTemplate::buildValue(CsvBuilder &b) {
   b.comment("slider: background window + camp bar track + rate-scaled fill + thumb + value text")
       .window(AnimeWindow{.frameStart = "SldVis",
                           .posRef = "pos",
-                          .wndTypeLiteral = "BTN01_ON",
+                          .wndTypeLiteral = kWndBtnOn,
                           .alpha = 128,
                           .offsetX = kSldX,
                           .offsetY = kSldY,
@@ -464,10 +465,6 @@ void KeybindItemTemplate::buildValue(CsvBuilder &b) {
       .blank();
 
   const int padCapX = ChipX(kBindPadChip) + (kChipW - kPadCapW) / 2;
-  const std::string pu0 = std::format("{}.x", kKeybindPadUvVar);
-  const std::string pv0 = std::format("{}.y", kKeybindPadUvVar);
-  const std::string pu1 = std::format("{}.w", kKeybindPadUvVar);
-  const std::string pv1 = std::format("{}.h", kKeybindPadUvVar);
   b.comment("controller glyph, in place of the text on the controller chip")
       .tex(AnimeTex{.frameStart = kKeybindPadCapVar,
                     .posRef = "pos",
@@ -477,10 +474,10 @@ void KeybindItemTemplate::buildValue(CsvBuilder &b) {
                     .h = kPadCapH,
                     .priority = 1,
                     .file = kHelpSheetTex,
-                    .u0Expr = pu0.c_str(),
-                    .v0Expr = pv0.c_str(),
-                    .u1Expr = pu1.c_str(),
-                    .v1Expr = pv1.c_str(),
+                    .u0Expr = kKeybindPadUvFields.u0,
+                    .v0Expr = kKeybindPadUvFields.v0,
+                    .u1Expr = kKeybindPadUvFields.u1,
+                    .v1Expr = kKeybindPadUvFields.v1,
                     .alphaExpr = "Dim"})
       .blank();
 
@@ -490,14 +487,6 @@ void KeybindItemTemplate::buildValue(CsvBuilder &b) {
     const std::string r = std::format("{}.r", slot.colorVar);
     const std::string g = std::format("{}.g", slot.colorVar);
     const std::string bl = std::format("{}.b", slot.colorVar);
-    const std::string u0 = std::format("{}.x", slot.uvVar);
-    const std::string v0 = std::format("{}.y", slot.uvVar);
-    const std::string u1 = std::format("{}.w", slot.uvVar);
-    const std::string v1 = std::format("{}.h", slot.uvVar);
-    const std::string m0 = std::format("{}.x", slot.modUvVar);
-    const std::string n0 = std::format("{}.y", slot.modUvVar);
-    const std::string m1 = std::format("{}.w", slot.modUvVar);
-    const std::string n1 = std::format("{}.h", slot.modUvVar);
     // A bare cap centers alone, a modifier pair centers as a unit.
     const int capX = x + kChipW / 2 - kKeyCapW / 2;
     const int modX = x + (kChipW - kKeyModCapW - kKeyPairGap - kKeyCapW) / 2;
@@ -534,10 +523,10 @@ void KeybindItemTemplate::buildValue(CsvBuilder &b) {
                       .h = kKeyCapH,
                       .priority = 1,
                       .file = kHelpSheetTex,
-                      .u0Expr = u0.c_str(),
-                      .v0Expr = v0.c_str(),
-                      .u1Expr = u1.c_str(),
-                      .v1Expr = v1.c_str(),
+                      .u0Expr = slot.uvFields.u0,
+                      .v0Expr = slot.uvFields.v0,
+                      .u1Expr = slot.uvFields.u1,
+                      .v1Expr = slot.uvFields.v1,
                       .alphaExpr = "Dim"})
         .tex(AnimeTex{.frameStart = slot.pairVar,
                       .posRef = "pos",
@@ -547,10 +536,10 @@ void KeybindItemTemplate::buildValue(CsvBuilder &b) {
                       .h = kKeyCapH,
                       .priority = 1,
                       .file = kHelpSheetTex,
-                      .u0Expr = m0.c_str(),
-                      .v0Expr = n0.c_str(),
-                      .u1Expr = m1.c_str(),
-                      .v1Expr = n1.c_str(),
+                      .u0Expr = slot.modUvFields.u0,
+                      .v0Expr = slot.modUvFields.v0,
+                      .u1Expr = slot.modUvFields.u1,
+                      .v1Expr = slot.modUvFields.v1,
                       .alphaExpr = "Dim"})
         .tex(AnimeTex{.frameStart = slot.pairVar,
                       .posRef = "pos",
@@ -560,10 +549,10 @@ void KeybindItemTemplate::buildValue(CsvBuilder &b) {
                       .h = kKeyCapH,
                       .priority = 1,
                       .file = kHelpSheetTex,
-                      .u0Expr = u0.c_str(),
-                      .v0Expr = v0.c_str(),
-                      .u1Expr = u1.c_str(),
-                      .v1Expr = v1.c_str(),
+                      .u0Expr = slot.uvFields.u0,
+                      .v0Expr = slot.uvFields.v0,
+                      .u1Expr = slot.uvFields.u1,
+                      .v1Expr = slot.uvFields.v1,
                       .alphaExpr = "Dim"});
   }
 }
@@ -605,11 +594,11 @@ void ConfigLayout::SetListCount(AnimeMenuWidget &list, size_t count,
   }
 
   const int rows = static_cast<int>(std::min(count, kMaxVisibleRows));
-  list.h = rows * 45 + 20;
+  list.h = rows * kConfigRowH + kConfigListPad;
   list.rows = rows;
   list.defaultItem = 0;
   list.itemOnType = "FRAME01";
-  list.itemOffType = "BTN01_OF";
+  list.itemOffType = kWndBtnOff;
   list.templateCSV = tpl;
 }
 
@@ -630,7 +619,7 @@ void ConfigLayout::SetLanguageCount(size_t count) {
 // mod list's, so the list runs to the same depth a settings page does.
 void ConfigLayout::SetAchievementCount(size_t count) {
   const int rows = static_cast<int>(std::min(count, kMaxSettingsRows));
-  achvList.h = rows * achvList.itemH + 20;
+  achvList.h = rows * achvList.itemH + kConfigListPad;
   achvList.rows = rows;
   achvList.defaultItem = 0;
 }
@@ -639,7 +628,7 @@ void ConfigLayout::SetSettingsCounts(
     const size_t (&pageCounts)[kSettingsSectionCount], int bindRows) {
   for (int p = 0; p < kSettingsSectionCount; ++p) {
     const int n = static_cast<int>(std::min(pageCounts[p], kMaxSettingsRows));
-    settingsList[p].h = n * kSettingRowH + 20;
+    settingsList[p].h = n * kSettingRowH + kConfigListPad;
     settingsList[p].rows = n;
     // Entry data is added per row at discovery, so a page longer than the
     // window scrolls the way the mod list does.
@@ -649,7 +638,7 @@ void ConfigLayout::SetSettingsCounts(
   const int rows = std::clamp(bindRows, 1, kKeybindMaxRows);
   bindList.h = rows * kKeybindRowH;
   bindList.rows = rows;
-  bindList.defaultItem = rows * 2;
+  bindList.defaultItem = rows * kBindGridCols;
 }
 
 void ConfigLayout::build(CsvBuilder &b) {
@@ -660,7 +649,7 @@ void ConfigLayout::build(CsvBuilder &b) {
     int x;
     const char *var;
   } kHeaders[] = {{105, hdrSections.name()},
-                  {325, hdrMods.name()},
+                  {kConfigListX, hdrMods.name()},
                   {815, hdrDetails.name()}};
 
   // The two rules bracketing the content area.
@@ -685,18 +674,10 @@ void ConfigLayout::build(CsvBuilder &b) {
   // Centered on the 1280-wide screen, clear of the tenth list row above and,
   // on its second line, of the footer divider at 612.
   const auto rowDesc = [](int y, const char *var) {
-    return AnimeMessageAbs{.frameStart = "start",
-                           .x = 640,
-                           .y = y,
-                           .fontW = 15,
-                           .fontH = 19,
-                           .priority = 4,
-                           .alpha = 200,
-                           .r = 190,
-                           .g = 190,
-                           .b = 190,
-                           .contentVar = var,
-                           .posType = "center"};
+    AnimeMessageAbs m = DescLine(kScreenW / 2, y, var);
+    m.priority = 4;
+    m.posType = "center";
+    return m;
   };
 
   // Each content list, in the order the CSV declares them. The sidebar closes
@@ -735,7 +716,7 @@ void ConfigLayout::build(CsvBuilder &b) {
                             .h = 2000,
                             .priority = 5,
                             .wndTypeVar = nullptr,
-                            .wndTypeLiteral = "BTN01_OF",
+                            .wndTypeLiteral = kWndBtnOff,
                             .alpha = 255,
                             .r = 40,
                             .g = 0,
@@ -753,7 +734,7 @@ void ConfigLayout::build(CsvBuilder &b) {
                               .contentVar = h.var});
 
   b.blank().comment("binding screen column panels").comment(kColsFrame);
-  for (int c = 0; c < 2; ++c)
+  for (int c = 0; c < kBindGridCols; ++c)
     b.frame(AnimeFrame{.frameStart = kbChromeVis.name(),
                        .x = kKeybindGridX + c * kKeybindColStride -
                             kKeybindPanelPad,
@@ -854,7 +835,7 @@ void ConfigLayout::build(CsvBuilder &b) {
       b.frame(AnimeFrame{.frameStart = "start",
                          .x = 0,
                          .y = y,
-                         .w = 1280,
+                         .w = kScreenW,
                          .h = kRuleH,
                          .priority = 4,
                          .alphaRef = "alpha-127",
@@ -866,8 +847,8 @@ void ConfigLayout::build(CsvBuilder &b) {
       // Where the game rests its own screen title, in L_cfg01 and at the end
       // of M_top_cfg's fly-in alike: clear of the icon at 115,35.
       .message(AnimeMessageAbs{.frameStart = "start",
-                               .x = 180,
-                               .y = 45,
+                               .x = kCampTitleX,
+                               .y = kCampTitleY,
                                .fontW = 43,
                                .fontH = 48,
                                .priority = 0,
@@ -887,7 +868,9 @@ void ConfigLayout::build(CsvBuilder &b) {
       .message(rowDesc(590, rowDesc1.name()))
       .message(rowDesc(583, rowDescC.name()))
       .blank()
-      .setVal("cfg_icon.pos", "115,35,64,64,0")
+      .setVal("cfg_icon.pos", std::format("{},{},{},{},0", kCampIconX,
+                                          kCampIconY, kCampIconSize,
+                                          kCampIconSize))
       .blank();
 
   // Both surfaces draw the same five prompts. The camp screen's own band

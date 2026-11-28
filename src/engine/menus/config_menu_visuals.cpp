@@ -12,7 +12,7 @@
 #include "core/logging.h"
 #include "core/settings_model.h"
 #include "core/text_wrap.h"
-#include "engine/achievements/achievement_list.h"
+#include "engine/achievements/achievements.h"
 #include "engine/d2anime/anime_mouse.h"
 #include "engine/d2anime/d2anime.h"
 #include "engine/game_options.h"
@@ -52,7 +52,7 @@ double DimFor(bool disabled) { return disabled ? kDimAlpha : kFullAlpha; }
 } // namespace
 
 void ConfigMenu::UpdateDetailPanel(int index) {
-  const auto &info = ModAt(index);
+  const auto &info = vfs::VFS::Get().Mods().At(static_cast<size_t>(index));
 
   task_.SetFloat("detail.start", 1.0);
   task_.SetText("detail.Author", info.author.empty()
@@ -83,7 +83,7 @@ void ConfigMenu::HideDetailPanel() {
 }
 
 void ConfigMenu::UpdateDLCDetail(int index) {
-  auto &dlc = DLC();
+  auto &dlc = vfs::VFS::Get().DLC();
   if (index < 0 || index >= static_cast<int>(dlc.Count()))
     return;
 
@@ -139,7 +139,7 @@ void ConfigMenu::SetRowDesc(const std::string &text) {
 }
 
 void ConfigMenu::UpdateAchvRowDesc(int cursor) {
-  const auto &rows = GetAchievementList();
+  const auto &rows = Achievements::Get().Rows();
   SetRowDesc(cursor >= 0 && cursor < static_cast<int>(rows.size())
                  ? rows[cursor].desc
                  : std::string());
@@ -158,7 +158,7 @@ void ConfigMenu::UpdateFooter() {
                                                 : "footer.exit"});
     break;
   case State::MODLIST:
-    if (ModCount() == 0)
+    if (vfs::VFS::Get().Mods().Count() == 0)
       SetFooter({.b = "footer.back",
                  .back = "footer.install",
                  .backBind = Action::InstallContent});
@@ -173,7 +173,7 @@ void ConfigMenu::UpdateFooter() {
                  .backBind = Action::InstallContent});
     break;
   case State::DLCLIST:
-    if (DlcCount() == 0)
+    if (vfs::VFS::Get().DLC().Count() == 0)
       SetFooter({.b = "footer.back",
                  .back = "footer.install_dlc",
                  .backBind = Action::InstallContent});
@@ -263,16 +263,16 @@ void ConfigMenu::PopulateNames() {
   // the sidebar previews as much as for the one this menu has entered.
   const State content = ContentState();
   if (content == State::MODLIST || content == State::REORDER) {
-    const size_t modCount = ModCount();
+    const size_t modCount = vfs::VFS::Get().Mods().Count();
     modlist_menu_.ForEachSlot([&](int, int i, AnimeData vb) {
       if (i < static_cast<int>(modCount))
-        vb.SetText("Name", ModAt(i).name);
+        vb.SetText("Name", vfs::VFS::Get().Mods().At(static_cast<size_t>(i)).name);
       else
         vb.SetText("Name", modCount == 0 ? i18n::Text("menu.list.no_mods")
                                          : std::string());
     });
   } else if (content == State::DLCLIST) {
-    auto &dlc = DLC();
+    auto &dlc = vfs::VFS::Get().DLC();
     dlclist_menu_.ForEachSlot([&](int, int i, AnimeData vb) {
       if (i < static_cast<int>(dlc.Count()))
         vb.SetText("Name", dlc.At(static_cast<size_t>(i)).display_name);
@@ -305,8 +305,9 @@ void ConfigMenu::RefreshModVisuals() {
   const u32 enColor = modlist_menu_.EnableColor();
   const u32 disColor = modlist_menu_.DisableColor();
 
-  modlist_menu_.ForEachRow(ModCount(), [&](int slot, int i, AnimeData vb) {
-    const bool enabled = ModIsEnabled(i);
+  modlist_menu_.ForEachRow(vfs::VFS::Get().Mods().Count(), [&](int slot, int i, AnimeData vb) {
+    const bool enabled =
+        vfs::VFS::Get().Mods().IsEnabled(static_cast<size_t>(i));
     const bool carried = state_ == State::REORDER && i == reorder_origin_;
     modlist_menu_.SetToggleRow(
         slot, vb, enabled,
@@ -318,7 +319,7 @@ void ConfigMenu::RefreshDLCVisuals() {
   const u32 enColor = dlclist_menu_.EnableColor();
   const u32 disColor = dlclist_menu_.DisableColor();
 
-  dlclist_menu_.ForEachRow(DLC().Count(), [&](int slot, int i, AnimeData vb) {
+  dlclist_menu_.ForEachRow(vfs::VFS::Get().DLC().Count(), [&](int slot, int i, AnimeData vb) {
     const bool enabled = IsDLCEnabled(i);
     dlclist_menu_.SetToggleRow(slot, vb, enabled,
                                enabled ? enColor : disColor);
@@ -389,7 +390,7 @@ void ConfigMenu::RefreshSettingsVisuals() {
       const auto &opt = kSettingOptVars[0];
       vb.SetFloat(opt.vis, 1.0);
       vb.SetText(opt.name, i18n::Text("footer.configure"));
-      vb.SetString(opt.wnd, "BTN01_OF");
+      vb.SetString(opt.wnd, kWndBtnOff);
       vb.SetFloat(opt.dim, DimFor(disabled));
       return;
     }
@@ -413,7 +414,7 @@ void ConfigMenu::RefreshSettingsVisuals() {
       }
       vb.SetFloat(opt.vis, 1.0);
       vb.SetText(opt.name, SettingsOptionText(page, i, k));
-      vb.SetString(opt.wnd, (!disabled && k == sel) ? "BTN01_ON" : "BTN01_OF");
+      vb.SetString(opt.wnd, (!disabled && k == sel) ? kWndBtnOn : kWndBtnOff);
       vb.SetFloat(opt.dim,
                   DimFor(disabled || SettingsOptionDisabled(page, i, k)));
     }
@@ -442,7 +443,7 @@ void ConfigMenu::RefreshKeybindVisuals() {
   auto &layout = GetLayout();
   for (int page = 0; page < kBindPageCount; ++page) {
     layout.kbTabLabel[page].set(BindPageLabel(page));
-    layout.kbTabWnd[page].set(page == bind_page_ ? "BTN01_ON" : "BTN01_OF");
+    layout.kbTabWnd[page].set(page == bind_page_ ? kWndBtnOn : kWndBtnOff);
   }
 
   const std::string keysCaption = i18n::Text("settings.binds.keys");
@@ -464,11 +465,11 @@ void ConfigMenu::RefreshKeybindVisuals() {
     if (!row)
       vb.SetString("WndType", "NOWINDOW");
 
-    const auto setUv = [&](const char *uvVar, const UVRect &r) {
-      vb.SetFloat(std::format("{}.x", uvVar).c_str(), r.u0);
-      vb.SetFloat(std::format("{}.y", uvVar).c_str(), r.v0);
-      vb.SetFloat(std::format("{}.w", uvVar).c_str(), r.u1);
-      vb.SetFloat(std::format("{}.h", uvVar).c_str(), r.v1);
+    const auto setUv = [&](const HelpUv &fields, const UVRect &r) {
+      vb.SetFloat(fields.u0, r.u0);
+      vb.SetFloat(fields.v0, r.v0);
+      vb.SetFloat(fields.u1, r.u1);
+      vb.SetFloat(fields.v1, r.v1);
     };
 
     for (int chip = 0; chip < KeybindItemTemplate::kChipCount; ++chip) {
@@ -488,7 +489,7 @@ void ConfigMenu::RefreshKeybindVisuals() {
       const bool selected =
           !fixed && gridSlot == selRow && chip == selChip;
       const std::string token = BindChipToken(entry, chip);
-      vb.SetString(vars.wndVar, on || selected ? "BTN01_ON" : "BTN01_OF");
+      vb.SetString(vars.wndVar, on || selected ? kWndBtnOn : kWndBtnOff);
       vb.SetColor(vars.colorVar,
                   (on ? kHighlightYellow
                       : fixed ? kFixedGray : rex::ui::colors::kWhite)
@@ -508,7 +509,7 @@ void ConfigMenu::RefreshKeybindVisuals() {
         UVRect uv;
         if (source && source->type == SourceKind::kPadButton &&
             Glyphs::Get().PadButtonUV(source->code, uv)) {
-          setUv(kKeybindPadUvVar, uv);
+          setUv(kKeybindPadUvFields, uv);
           vb.SetFloat(kKeybindPadCapVar, 1.0);
           vb.SetText(vars.textVar, "");
         } else {
@@ -529,9 +530,9 @@ void ConfigMenu::RefreshKeybindVisuals() {
       vb.SetFloat(vars.capVar, key >= 0 && mod < 0 ? 1.0 : -1.0);
       vb.SetFloat(vars.pairVar, key >= 0 && mod >= 0 ? 1.0 : -1.0);
       if (key >= 0) {
-        setUv(vars.uvVar, Glyphs::KeyArtUV(key));
+        setUv(vars.uvFields, Glyphs::KeyArtUV(key));
         if (mod >= 0)
-          setUv(vars.modUvVar, Glyphs::ModifierArtUV(mod));
+          setUv(vars.modUvFields, Glyphs::ModifierArtUV(mod));
       }
     }
   });

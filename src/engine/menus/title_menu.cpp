@@ -12,7 +12,6 @@
 #include "core/i18n.h"
 #include "core/logging.h"
 #include <rex/app/app.h>
-#include "engine/d2anime/anime_hittest.h"
 #include "engine/d2anime/anime_input.h"
 #include "engine/d2anime/anime_mouse.h"
 #include "engine/d2anime/d2anime.h"
@@ -23,7 +22,6 @@
 #include "engine/menus/config_menu_data.h"
 #include "engine/menus/title_task.h"
 #include "engine/menus/update_prompt.h"
-#include "core/cvar_table.h"
 #include "engine/settings.h"
 #include "engine/sfx.h"
 #include "engine/visual_render.h"
@@ -167,7 +165,7 @@ constexpr int kNoRow = -1;
 int PointerRow() {
   f32 x = 0.0f;
   f32 y = 0.0f;
-  if (!bd::engine::CursorInMenuSpace(x, y))
+  if (!bd::engine::MenuMouse::CursorInMenuSpace(x, y))
     return kNoRow;
 
   const float centerX = bd::gpu::kDesignCanvasWidth * 0.5f;
@@ -223,9 +221,7 @@ void HoverTitleRows(bd::engine::TitleTask title) {
   // else publishes it here, since these rows are not an AnimeMenu, which left
   // escape reading as the field's camp button and the arrow keys as the right
   // stick on the one screen that is nothing but a menu.
-  bd::engine::MenuMouse::Get().MarkInputOwned(bd::engine::InputOwner::Menu);
-
-  if (!bd::engine::MenuMouse::Get().PointerActive())
+  if (!bd::engine::MenuMouse::Get().Claim(bd::engine::InputOwner::Menu, false))
     return;
 
   const int row = PointerRow();
@@ -235,8 +231,8 @@ void HoverTitleRows(bd::engine::TitleTask title) {
   const bool moved = state == TitleTaskState::Menu
                          ? HoverMenuRow(title, row)
                          : HoverPick(title, state, row);
-  if (moved && bd::cvars::Get().mouse_cursor_sfx.Get())
-    sfx::Play(sfx::kCursor);
+  if (moved)
+    bd::engine::MenuMouse::Get().PlayCursorMove();
 }
 
 // Text top-left sits kTextCursorOffset above the cursor strip center.

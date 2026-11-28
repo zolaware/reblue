@@ -7,8 +7,7 @@
  */
 #include "engine/menus/achievements_layout.h"
 
-#include "engine/achievements/achievement_icon_tex.h"
-#include "engine/achievements/achievement_list.h"
+#include "engine/achievements/achievements.h"
 
 #include <algorithm>
 #include <format>
@@ -91,7 +90,7 @@ void AchievementRowTemplate::buildValue(CsvBuilder &b) {
                    .offsetY = CenterY(kIconSize),
                    .w = kIconSize,
                    .h = kIconSize,
-                   .file = kAchievementIconAtlasRef,
+                   .file = Achievements::kIconAtlasRef,
                    .tag = kCheckStates[i].tag,
                    .priorityExpr = kIconPri,
                    .u0Expr = iconU0.name(),
@@ -102,7 +101,7 @@ void AchievementRowTemplate::buildValue(CsvBuilder &b) {
 }
 
 void AchievementRowTemplate::PopulateNames(const AnimeMenu &menu) {
-  const auto &rows = GetAchievementList();
+  const auto &rows = Achievements::Get().Rows();
   menu.ForEachSlot([&](int, int i, AnimeData vb) {
     if (i < 0 || i >= static_cast<int>(rows.size())) {
       vb.SetText("Name", std::string());
@@ -115,8 +114,8 @@ void AchievementRowTemplate::PopulateNames(const AnimeMenu &menu) {
 }
 
 void AchievementRowTemplate::RefreshVisuals(AnimeMenu menu, f32 fade) {
-  SyncAchievementIconAtlas();
-  const auto &rows = GetAchievementList();
+  Achievements::Get().SyncIconAtlas();
+  const auto &rows = Achievements::Get().Rows();
   const u32 enColor = menu.EnableColor();
   const u32 disColor = menu.DisableColor();
 
@@ -128,9 +127,7 @@ void AchievementRowTemplate::RefreshVisuals(AnimeMenu menu, f32 fade) {
     // which SetToggleRow writes, pick between the full-alpha and the dimmed
     // copy of the same cell.
     const u32 color = unlocked ? enColor : disColor;
-    const u32 alpha = static_cast<u32>(((color >> 24) & 0xFF) * fade);
-    menu.SetToggleRow(slot, vb, unlocked,
-                      (color & 0x00FFFFFFu) | (alpha << 24));
+    menu.SetToggleRow(slot, vb, unlocked, ColorV::ScaleAlpha(color, fade));
 
     vb.SetFloat("RowAlpha", kRowAlpha * fade);
     vb.SetFloat("IconAlpha", kIconAlpha * fade);
@@ -138,7 +135,7 @@ void AchievementRowTemplate::RefreshVisuals(AnimeMenu menu, f32 fade) {
     vb.SetFloat("LineAlpha", kLineAlpha * fade);
 
     // An achievement with no icon takes a transparent cell.
-    const AchievementIconUv uv = AchievementIconUVFor(rows[i].id);
+    const AchievementIconUv uv = Achievements::Get().IconUV(rows[i].id);
     vb.SetFloat("IconU0", uv.u0);
     vb.SetFloat("IconV0", uv.v0);
     vb.SetFloat("IconU1", uv.u1);
@@ -162,18 +159,9 @@ void AchievementsLayout::build(CsvBuilder &b) {
   // a column of left-aligned rows and reads as misaligned rather than as a
   // caption.
   const auto rowDesc = [this](int y, const char *var) {
-    return AnimeMessageAbs{.frameStart = "start",
-                           .x = kListX,
-                           .y = y,
-                           .fontW = 15,
-                           .fontH = 19,
-                           .priority = 1,
-                           .alpha = 200,
-                           .r = 190,
-                           .g = 190,
-                           .b = 190,
-                           .contentVar = var,
-                           .alphaExpr = descAlpha.name()};
+    AnimeMessageAbs m = DescLine(kListX, y, var);
+    m.alphaExpr = descAlpha.name();
+    return m;
   };
 
   b.comment("variable definitions").vars(start, alpha);
@@ -187,15 +175,15 @@ void AchievementsLayout::build(CsvBuilder &b) {
 
   b.comment("screen title")
       .tex(AnimeTexAbs{.frameStart = "start",
-                       .x = 115,
-                       .y = 35,
-                       .w = 64,
-                       .h = 64,
+                       .x = kCampIconX,
+                       .y = kCampIconY,
+                       .w = kCampIconSize,
+                       .h = kCampIconSize,
                        .uv = kWholeTexture,
                        .file = "res\\icon_diary"})
       .message(AnimeMessageAbs{.frameStart = "start",
-                               .x = 180,
-                               .y = 45,
+                               .x = kCampTitleX,
+                               .y = kCampTitleY,
                                .fontW = 38,
                                .fontH = 48,
                                .priority = 0,
@@ -226,7 +214,7 @@ void AchievementsLayout::build(CsvBuilder &b) {
     const bool selected = row == kAchievementsRow;
     b.window(AnimeWindow{.frameStart = "start",
                          .posRef = kRowPos[row],
-                         .wndTypeLiteral = selected ? "BTN01_ON" : "BTN01_OF",
+                         .wndTypeLiteral = selected ? kWndBtnOn : kWndBtnOff,
                          .alpha = selected ? 255 : 128,
                          .offsetY = kRowWndDY});
   }
@@ -261,10 +249,10 @@ void AchievementsLayout::build(CsvBuilder &b) {
   b.blank()
       .comment(kColsFrame)
       .frame(AnimeFrame{.frameStart = "start",
-                        .x = 594,
-                        .y = 116,
+                        .x = kDividerX,
+                        .y = kDividerY,
                         .w = 2,
-                        .h = 479,
+                        .h = kDividerH,
                         .priority = 4,
                         .alphaRef = "alpha-127",
                         .tag = "#line"})
@@ -344,7 +332,7 @@ void AchievementsTransitionLayout::build(CsvBuilder &b) {
                            .w = kCellW,
                            .h = kCellH,
                            .priority = kStripPri,
-                           .wndTypeLiteral = selected ? "BTN01_ON" : "BTN01_OF",
+                           .wndTypeLiteral = selected ? kWndBtnOn : kWndBtnOff,
                            .alpha = selected ? 255 : 128},
                k);
     });
@@ -430,9 +418,9 @@ void AchievementsTransitionLayout::build(CsvBuilder &b) {
                                   {Key::Hold, "0", kTailHold, 255}};
 
   b.comment("the 'Items' header and its icon fading out");
-  fadeMsg(kFadeOut, kTitleX, kTitleY, 43, 48, kOldTitle);
+  fadeMsg(kFadeOut, kCampTitleX, kCampTitleY, 43, 48, kOldTitle);
   b.blank();
-  fadeTex(kFadeOut, kTitleIconX, kTitleIconY, kTitleIconW, kOldTitleIcon);
+  fadeTex(kFadeOut, kCampIconX, kCampIconY, kCampIconSize, kOldTitleIcon);
   b.blank();
 
   b.comment("the top screen's 'Category' heading goes with it");
@@ -497,7 +485,7 @@ void AchievementsTransitionLayout::build(CsvBuilder &b) {
   b.blank();
 
   b.comment("this screen's own title, fading in behind a shrinking icon");
-  fadeMsg(kFadeIn, kTitleX, kTitleY, 38, 48, title.name());
+  fadeMsg(kFadeIn, kCampTitleX, kCampTitleY, 38, 48, title.name());
   b.blank();
 
   // The icon does not just fade: it starts oversized and off the top and
@@ -509,9 +497,9 @@ void AchievementsTransitionLayout::build(CsvBuilder &b) {
     int interval, x, y, size, alpha;
   } titleIcon[] = {
       {Key::Start, "10", 8, 70, -10, 153, 0},
-      {Key::To, "", 0, kTitleIconX, kTitleIconY, kTitleIconW, 255},
-      {Key::Hold, "0", 1, kTitleIconX, kTitleIconY, kTitleIconW, 255},
-      {Key::Hold, "0", kTailHold, kTitleIconX, kTitleIconY, kTitleIconW, 255},
+      {Key::To, "", 0, kCampIconX, kCampIconY, kCampIconSize, 255},
+      {Key::Hold, "0", 1, kCampIconX, kCampIconY, kCampIconSize, 255},
+      {Key::Hold, "0", kTailHold, kCampIconX, kCampIconY, kCampIconSize, 255},
   };
   for (const auto &s : titleIcon)
     b.tex(AnimeTexAbs{.frameStart = s.frameStart,
@@ -558,7 +546,7 @@ void AchievementsRowLayout::build(CsvBuilder &b) {
                            .w = kCellW,
                            .h = kCellH,
                            .priority = kStripPri,
-                           .wndTypeLiteral = "BTN01_OF",
+                           .wndTypeLiteral = kWndBtnOff,
                            .alpha = s.alpha * 128 / 255},
                s.key);
     for (const auto &s : chain)
@@ -644,7 +632,7 @@ void AchievementsPreviewLayout::build(CsvBuilder &b) {
                        .w = kCellW,
                        .h = kCellH,
                        .priority = kStripPri,
-                       .wndTypeLiteral = "BTN01_OF",
+                       .wndTypeLiteral = kWndBtnOff,
                        .alphaExpr = kPaneWindowAlpha});
   b.blank();
 

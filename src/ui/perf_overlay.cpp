@@ -28,10 +28,10 @@ constexpr ImU32 kHitch = IM_COL32(255, 110, 110, 230);
 
 ImU32 BoundColor(bd::FrameBound bound) {
   switch (bound) {
-  case bd::FrameBound::Gpu:
+  case bd::FrameBound::GPU:
     return IM_COL32(255, 150, 90, 230);
-  case bd::FrameBound::CpuMain:
-  case bd::FrameBound::CpuRender:
+  case bd::FrameBound::CPUMain:
+  case bd::FrameBound::CPURender:
     return IM_COL32(120, 200, 255, 230);
   default:
     return kDim;
@@ -51,11 +51,13 @@ PerfOverlay::PerfOverlay(rex::ui::IUISystem &) {}
 PerfOverlay::~PerfOverlay() = default;
 
 bool PerfOverlay::Draw(ImGuiIO &io) {
-  if (!bd::FrameMeterOn())
+  if (!bd::FrameMeter::Get().On())
     return true;
-  const bd::FrameMeterSnapshot s = bd::FrameMeterRead();
-  if (!s.valid)
+  const std::optional<bd::FrameMeter::Sample> sample =
+      bd::FrameMeter::Get().Read();
+  if (!sample)
     return true;
+  const bd::FrameMeter::Sample &s = *sample;
 
   ImGui::SetNextWindowPos(ImVec2(io.DisplaySize.x - kPad, kPad),
                           ImGuiCond_Always, ImVec2(1.0f, 0.0f));

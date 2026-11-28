@@ -28,7 +28,6 @@
 #include "engine/gimmicks.h"
 #include "engine/glyph_set.h"
 #include "engine/guest_texlist.h"
-#include "engine/menus/local_map.h"
 #include "engine/menus/local_map_layout.h"
 #include "engine/menus/map_markers.h"
 #include "engine/menus/mechatt_map_main_task.h"
@@ -423,9 +422,7 @@ void AreaMap::SyncPrompts(bool available) {
   // The caps live in this layout's own vars, so a rebind or a device switch
   // reaches here rather than in the uv. bag the parse snapshotted.
   if (prompts_.IsReady()) {
-    const u32 gen = Glyphs::Get().Generation();
-    if (gen != glyphGen_) {
-      glyphGen_ = gen;
+    if (Glyphs::Get().Changed(glyphGen_)) {
       for (const PromptGlyph &g : kPromptGlyphs)
         Glyphs::Get().PushChordCap(prompts_, g.posVar, g.uv, g.action);
     }
@@ -566,11 +563,9 @@ void AreaMap::Draw(const MechattMapMainTask &screen) {
   const u32 floorTex = prim ? u32(prim->texture) : 0;
   const gpu::TextureContent content = FloorContent(db, floorTex);
 
-  const f32 rot = db.TexRot() * kDegToRad;
-  const float cosA = std::cos(rot);
-  const float sinA = std::sin(rot);
-  const float absCos = std::fabs(cosA);
-  const float absSin = std::fabs(sinA);
+  const MapRotation rotation = MapRotation::FromDegrees(db.TexRot());
+  const float absCos = std::fabs(rotation.cosA);
+  const float absSin = std::fabs(rotation.sinA);
 
   const f32 artW = db.TexW() * content.Width();
   const f32 artH = db.TexH() * content.Height();
@@ -602,8 +597,11 @@ void AreaMap::Draw(const MechattMapMainTask &screen) {
   // Screen space from the map's own, matching XMMatrixRotationY on the row
   // vector bdMatrixRotateAxis hands the compass.
   const auto place = [&](float x, float y, float *outX, float *outY) {
-    *outX = centerX + x * cosA + y * sinA;
-    *outY = centerY - x * sinA + y * cosA;
+    float turnedX = 0.0f;
+    float turnedY = 0.0f;
+    rotation.Turn(x, y, turnedX, turnedY);
+    *outX = centerX + turnedX;
+    *outY = centerY + turnedY;
   };
   // The body draws at half alpha and ramps to nothing at the left and right
   // edges. The engine 2D path has no gradient of its own, so the ramp is three
@@ -697,7 +695,7 @@ void AreaMap::Draw(const MechattMapMainTask &screen) {
 
   // PlyRot defaults to OffSet.rot, which the map is not turned by.
   const float heading =
-      db.TexRot() * kDegToRad + leader.Rotation()[1] - kHalfPi;
+      MapRotation::Heading(db.TexRot(), leader.Rotation()[1]);
   PrimSelectTexture(kChromeArrow, miniMap.ChromeTexAddress());
   PrimDrawRectRotated(markerX, markerY, kPlayerZ, kMarkerSize, kMarkerSize,
                       heading, kOpaqueWhite.ToARGB8());
@@ -716,15 +714,6 @@ void RestoreMapCrossfade(const MechattMapMainTask &screen) {
 }
 
 } // namespace
-
-void AreaMapTick() {
-  // Nothing loads while the markers are off, so a session that never turns them
-  // on never pays for the sheets.
-  if (!bd::cvars::Get().map_gimmick_markers.Get())
-    return;
-  for (IconSheet *sheet : kIconSheets)
-    sheet->list.Poll();
-}
 
 } // namespace bd::engine
 

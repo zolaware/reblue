@@ -17,6 +17,7 @@
 #include <vector>
 
 #include <rex/types.h>
+#include <rex/ui/style.h>
 
 namespace bd::engine {
 
@@ -65,6 +66,10 @@ public:
   u32 argb() const {
     return (u32(value_.a) << 24) | (u32(value_.r) << 16) |
            (u32(value_.g) << 8) | u32(value_.b);
+  }
+  static u32 ScaleAlpha(u32 argb, f32 fade) {
+    const rex::ui::Color c = rex::ui::Color::FromARGB8(argb);
+    return c.WithAlpha(c.a * fade).ToARGB8();
   }
   void set(u8 r, u8 g, u8 b, u8 a = 255) { value_ = {r, g, b, a}; }
   void set(u32 argb) {
@@ -129,6 +134,9 @@ struct UVRect {
 // from every directory and is the only spelling here.
 inline constexpr const char *kHelpSheetTex = ":d2anime\\res\\cmn_help_menue";
 
+inline constexpr const char *kWndBtnOn = "BTN01_ON";
+inline constexpr const char *kWndBtnOff = "BTN01_OF";
+
 struct HelpUv {
   const char *u0, *v0, *u1, *v1;
 };
@@ -160,6 +168,8 @@ struct PromptGlyph {
   HelpUv uv;          // its four fields, as the tex rows reference them
   Action action;      // the bind this cap stands for
 };
+
+#define BD_VAR_UV(var) { var ".x", var ".y", var ".w", var ".h" }
 
 struct AnimeMessage {
   const char *frameStart; // float var name gating visibility (e.g. "start")
@@ -446,7 +456,12 @@ public:
     (RegisterVar(vs), ...);
   }
 
+  static constexpr int kCampTitleX = 180, kCampTitleY = 45;
+  static constexpr int kCampIconX = 115, kCampIconY = 35, kCampIconSize = 64;
+
 protected:
+  static AnimeMessageAbs DescLine(int x, int y, const char *var);
+
   std::vector<AnimeVarRef> vars_;
 };
 

@@ -37,7 +37,6 @@ constexpr int kFloorIconX = 900;
 // the count line's bottom at 93, the title's ten above it. The longest name
 // the game ships is 36 characters ("Nene's Fortress - 4F Machine Chamber"),
 // so fontW 26 puts its right edge near x 1120.
-constexpr int kTitleX = 180;
 constexpr int kTitleY = 27;
 constexpr int kTitleFontW = 26;
 constexpr int kTitleFontH = 30;
@@ -56,8 +55,6 @@ constexpr int kLegendLabelFontW = 14;
 constexpr int kLegendLabelFontH = 18;
 constexpr int kLegendLabelYOffset = 9;
 constexpr int kLegendLabelAlpha = 128; // the stock column's gray
-
-constexpr const char *kHelpTex = ":d2anime\\res\\cmn_help_menue";
 
 constexpr const char *kCompassTex = ":d2anime\\res\\wrp_direct";
 constexpr int kCompassRoseX = 930; // posx(-160) + 1090
@@ -104,7 +101,7 @@ void Icon(CsvBuilder &b, const char *flag, int x, const PromptGlyph &glyph) {
                                    .w = kIconSize,
                                    .h = kIconSize,
                                    .priority = 0,
-                                   .file = kHelpTex,
+                                   .file = kHelpSheetTex,
                                    .helpUv = &glyph.uv},
                        glyph.posVar);
 }
@@ -242,14 +239,14 @@ std::string BuildLocalMapPromptCSV() {
                      .priority = kHeaderLinePri,
                      .alphaRef = kHeaderLineAlpha});
   b.message(AnimeMessageAbs{.frameStart = kPromptAreaFlg,
-                            .x = kTitleX,
+                            .x = AnimeLayout::kCampTitleX,
                             .y = kTitleY,
                             .fontW = kTitleFontW,
                             .fontH = kTitleFontH,
                             .priority = 0,
                             .contentVar = kPromptTitleLabel});
   b.message(AnimeMessageAbs{.frameStart = kPromptAreaFlg,
-                            .x = kTitleX,
+                            .x = AnimeLayout::kCampTitleX,
                             .y = kCountY,
                             .fontW = kCountFontW,
                             .fontH = kCountFontH,

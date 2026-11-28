@@ -18,7 +18,6 @@
 
 #include "core/memory_helpers.h"
 #include "engine/battle_task.h"
-#include "engine/d2anime/anime_hittest.h"
 #include "engine/d2anime/anime_input.h"
 #include "engine/d2anime/anime_mouse.h"
 #include "engine/visual_render.h"
@@ -97,16 +96,12 @@ void UpdateBattleTargetHover(u32 taskVA) {
   if (mode == 0 || mode == kShapeEverything)
     return;
 
-  if (PadMovedTarget()) {
-    MenuMouse::Get().SetMouseHasCursor(false);
-    return;
-  }
-  if (!MenuMouse::Get().PointerActive())
+  if (!MenuMouse::Get().Claim(InputOwner::BattleTarget, PadMovedTarget()))
     return;
 
   f32 pointerX = 0.0f;
   f32 pointerY = 0.0f;
-  if (!CursorInMenuSpace(pointerX, pointerY))
+  if (!MenuMouse::CursorInMenuSpace(pointerX, pointerY))
     return;
 
   const u32 slot = static_cast<u32>(selection->commandSlot);

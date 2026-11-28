@@ -10,46 +10,91 @@
  */
 #pragma once
 
+#include <atomic>
+#include <mutex>
+#include <optional>
+
 #include <rex/types.h>
 
 namespace bd {
 
 inline constexpr u32 kFrameMeterGraphPoints = 120;
 
-enum class FrameBound : u8 { None, CpuMain, CpuRender, Gpu };
+enum class FrameBound : u8 { None, CPUMain, CPURender, GPU };
 
-struct FrameMeterSnapshot {
-  bool valid = false;
-  f64 fps = 0.0;
-  f64 frameMs = 0.0;
-  f64 worstMs = 0.0;
-  f64 mainMs = 0.0;
-  f64 renderMs = 0.0;
-  f64 gpuMs = 0.0;
-  bool gpuAvailable = true;
-  FrameBound bound = FrameBound::None;
-  f32 graph[kFrameMeterGraphPoints] = {};
-  u32 graphCount = 0;
+class FrameMeter {
+public:
+  struct Sample {
+    f64 fps = 0.0;
+    f64 frameMs = 0.0;
+    f64 worstMs = 0.0;
+    f64 mainMs = 0.0;
+    f64 renderMs = 0.0;
+    f64 gpuMs = 0.0;
+    bool gpuAvailable = true;
+    FrameBound bound = FrameBound::None;
+    f32 graph[kFrameMeterGraphPoints] = {};
+    u32 graphCount = 0;
+  };
+
+  static FrameMeter &Get();
+
+  bool On() const;
+
+  void TickBegin();
+  void TickEnd();
+
+  void RenderBegin();
+  void RenderEnd();
+
+  void GPUTime(f64 ms);
+  void GPUUnavailable();
+
+  void Present();
+
+  std::optional<Sample> Read() const;
+
+private:
+  static constexpr u32 kHistory = 1024;
+
+  struct HistoryEntry {
+    u64 ns;
+    f32 ms;
+  };
+
+  FrameMeter() = default;
+  FrameMeter(const FrameMeter &) = delete;
+  FrameMeter &operator=(const FrameMeter &) = delete;
+
+  void ResetAccumulators();
+
+  std::atomic<u64> tickStartNs_{0};
+  std::atomic<u64> tickNs_{0};
+  std::atomic<u32> tickCount_{0};
+  std::atomic<u64> renderNs_{0};
+  std::atomic<u32> renderCount_{0};
+  std::atomic<u64> gpuNs_{0};
+  std::atomic<u32> gpuCount_{0};
+  std::atomic<bool> gpuUnavailable_{false};
+
+  // The present thread owns everything up to the snapshot, so only the snapshot
+  // needs the lock.
+  bool wasOn_ = false;
+  u64 lastNs_ = 0;
+  u64 windowStartNs_ = 0;
+  u32 windowFrames_ = 0;
+  f32 ring_[kFrameMeterGraphPoints] = {};
+  u32 ringHead_ = 0;
+  u32 ringCount_ = 0;
+  HistoryEntry history_[kHistory] = {};
+  u32 historyHead_ = 0;
+  u32 historyCount_ = 0;
+
+  mutable std::mutex snapshotMutex_;
+  Sample snapshot_;
+  bool snapshotValid_ = false;
 };
 
-bool FrameMeterOn();
-
-// Main thread: the 30 Hz logic tick, from the start of the step to the end of
-// the last call in the tick block.
-void FrameMeterTickBegin();
-void FrameMeterTickEnd();
-
-// Render thread: the draw recording, which excludes its waits.
-void FrameMeterRenderBegin();
-void FrameMeterRenderEnd();
-
-void FrameMeterGpuTime(f64 ms);
-void FrameMeterGpuUnavailable();
-
-// Once per presented frame, after the frame's fence wait.
-void FrameMeterPresent();
-
-FrameMeterSnapshot FrameMeterRead();
 const char *ToString(FrameBound bound);
 
 } // namespace bd

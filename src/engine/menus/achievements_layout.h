@@ -44,6 +44,8 @@ struct EncyclopediaGeometry {
   static constexpr int kTopCellX = 700, kTopIconX = 701, kTopLabelX = 749;
   static constexpr int kSubCellX = 289, kSubIconX = 290, kSubLabelX = 338;
 
+  static constexpr int kDividerX = 594, kDividerY = 116, kDividerH = 479;
+
   static constexpr int kCellY = 172, kIconY = 171, kLabelY = 179;
   // The icons are the one part of the strip the disc does not step evenly:
   // 171, then 220, 270, 320, 370. L_dia.csv, all five S_dia_top_*.csv and
@@ -84,7 +86,7 @@ public:
   // CSV carries one geometry, so each gets its own instance.
   AchievementRowTemplate(int rowW, int rowH, int scoreX)
       : ToggleRowTemplate(0, 0, rowW, rowH, kRowPri), scoreX_(scoreX) {
-    wndType.set("BTN01_OF");
+    wndType.set(kWndBtnOff);
   }
 
   // What a fully faded-in row draws at. RefreshVisuals scales all three by the
@@ -194,8 +196,8 @@ public:
                        .itemW = AchievementRowTemplate::kScreenRowW,
                        .itemH = AchievementRowTemplate::kScreenRowH,
                        .itemAlpha = 128,
-                       .itemOnType = "BTN01_ON",
-                       .itemOffType = "BTN01_OF",
+                       .itemOnType = kWndBtnOn,
+                       .itemOffType = kWndBtnOff,
                        .rows = 0,
                        .cols = 1,
                        .defaultItem = 0,
@@ -292,9 +294,6 @@ private:
   // Where L_dia.csv puts what this screen replaces.
   static constexpr int kOldDividerX = 526, kOldDividerY = 115;
   static constexpr int kOldDividerH = 487;
-  static constexpr int kDividerX = 594, kDividerY = 116, kDividerH = 479;
-  static constexpr int kTitleX = 180, kTitleY = 45;
-  static constexpr int kTitleIconX = 115, kTitleIconY = 35, kTitleIconW = 64;
   static constexpr const char *kOldTitle = "cmp_str.CMP_S0006";
   static constexpr const char *kOldTitleIcon =
       ":d2anime\\camp\\itm\\res\\icon_item";

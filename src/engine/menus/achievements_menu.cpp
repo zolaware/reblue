@@ -10,8 +10,7 @@
 #include "core/i18n.h"
 #include "core/logging.h"
 #include "core/text_wrap.h"
-#include "engine/achievements/achievement_icon_tex.h"
-#include "engine/achievements/achievement_list.h"
+#include "engine/achievements/achievements.h"
 #include "engine/menus/achievements_layout.h"
 #include "engine/sfx.h"
 
@@ -45,21 +44,21 @@ constexpr float kFadeFrames = 6.0f;
 
 } // namespace
 
-void RegisterAchievementsVFS() {
+void AchievementsMenu::RegisterVFS() {
   // Exactly once per process: FileSystem::Add bumps the overlay revision, and
   // the next engine directory enumeration then rebuilds the whole index (120k
   // keys across the shipped packs), costing a second at the Encyclopedia open.
   // Nothing is lost by registering once, since the providers below run at read
   // time, so each CSV is regenerated from its live layout object every time.
-  static bool registered = false;
-  if (registered)
+  if (registered_)
     return;
 
   // One VFS key per icon, so the catalog has to be known here. Two of the three
   // callers reach this before anything reads the list, and an empty catalog
   // means the runtime is not up yet, so leave it unregistered and retry.
-  const auto &rows = GetAchievementList().empty() ? RefreshAchievementList()
-                                                  : GetAchievementList();
+  const auto &rows = Achievements::Get().Rows().empty()
+                         ? Achievements::Get().Reload()
+                         : Achievements::Get().Rows();
   if (rows.empty()) {
     REXBD_WARN("achv catalog empty, deferring VFS registration");
     return;
@@ -68,7 +67,7 @@ void RegisterAchievementsVFS() {
   // Served from the stock Encyclopedia directory so the screen's relative
   // references, dia_str_xx.u16 and res\icon_* and the row template, resolve the
   // same way the disc's own sibling CSVs do.
-  LayoutMount mount("d2anime\\camp\\dia\\");
+  LayoutMount mount(kDiaryDir);
   mount.Add("l_dia_ach.csv", &AchievementsLayout::Get())
       .Add("s_dia_top_ach.csv", &AchievementsTransitionLayout::Get())
       .Add("l_dia_ach_row.csv", &AchievementRowTemplate::Screen())
@@ -78,14 +77,14 @@ void RegisterAchievementsVFS() {
   // Beside every CSV that draws it, since a tex path resolves against the CSV
   // that names it. Decoded on first read, so this costs nothing until a list
   // is opened.
-  for (const auto &dir : kAchievementIconDirs)
-    mount.AddRaw(AchievementIconAtlasVFSKey(dir), [] {
-      const std::vector<u8> *blob = GetAchievementIconAtlas();
+  for (const auto &dir : Achievements::kIconDirs)
+    mount.AddRaw(Achievements::IconKey(dir), [] {
+      const std::vector<u8> *blob = Achievements::Get().IconAtlas();
       return blob ? *blob : std::vector<u8>();
     });
 
   mount.Publish(kMenuMount);
-  registered = true;
+  registered_ = true;
 }
 
 void AchievementsMenu::Preload(const Task &parent) {
@@ -97,17 +96,18 @@ void AchievementsMenu::Preload(const Task &parent) {
     // widget, and the transition names our own strip row.
     i18n::SyncLocale();
 
-    const auto &rows = RefreshAchievementList();
+    const auto &rows = Achievements::Get().Reload();
     AchievementsLayout::Get().SetRowCount(rows.size());
 
     auto &intro = AchievementsTransitionLayout::Get();
     intro.title.set(i18n::Text("achv.title"));
     intro.rowLabel.set(i18n::Text("achv.entry"));
 
-    RegisterAchievementsVFS();
+    RegisterVFS();
 
-    intro_ = D2AnimeTask::Load(parent, "d2anime\\camp\\dia\\s_dia_top_ach.csv",
-                               D2AnimeTask::Reveal::Held);
+    intro_ = D2AnimeTask::Load(
+        parent, (std::string(kDiaryDir) + "s_dia_top_ach.csv").c_str(),
+        D2AnimeTask::Reveal::Held);
     if (!intro_) {
       REXBD_WARN("achv transition load failed, the screen will pop in");
     } else {
@@ -118,8 +118,9 @@ void AchievementsMenu::Preload(const Task &parent) {
     }
   }
 
-  task_ = D2AnimeTask::Load(parent, "d2anime\\camp\\dia\\l_dia_ach.csv",
-                            D2AnimeTask::Reveal::Held);
+  task_ = D2AnimeTask::Load(
+      parent, (std::string(kDiaryDir) + "l_dia_ach.csv").c_str(),
+      D2AnimeTask::Reveal::Held);
   if (!task_) {
     REXBD_ERROR("achv LoadAsync failed");
     intro_.Kill();
@@ -132,7 +133,7 @@ void AchievementsMenu::Preload(const Task &parent) {
   // Decoded here rather than on the frame the list first draws: the row
   // template names the atlas, so 49 PNG decodes plus a 512x1024 tiling pass
   // would otherwise hit the handover from the transition.
-  GetAchievementIconAtlas();
+  Achievements::Get().IconAtlas();
 
   REXBD_DEBUG("achv preloaded: list 0x{:08X}, transition 0x{:08X}",
            task_.Address(), intro_.Address());
@@ -262,7 +263,7 @@ bool AchievementsMenu::DiscoverMenu() {
   // RebuildVisibleItems and UpdateTemplateVisuals both run later in the same
   // engine pass, so a row scrolled into view would draw one frame in
   // EnableColor first.
-  const auto &rows = GetAchievementList();
+  const auto &rows = Achievements::Get().Rows();
   for (size_t i = 0; i < rows.size(); ++i)
     list_menu_.AddEntryData(static_cast<int>(i), rows[i].unlocked);
 
@@ -280,9 +281,7 @@ void AchievementsMenu::Transition(State next) {
   // screen's sixth row uses.
   layout.rowLabel.set(i18n::Text("achv.entry"));
 
-  const AchievementSummary s = GetAchievementSummary();
-  layout.summary.set(std::format("{} / {}   {}G / {}G", s.unlocked, s.total,
-                                 s.earnedScore, s.totalScore));
+  layout.summary.set(Achievements::Get().SummaryLine());
 
   if (state_ == State::FADE_IN) {
     // Shown here for the first time: Create hides it so it can parse behind
@@ -307,7 +306,7 @@ void AchievementsMenu::RefreshVisuals() {
 }
 
 void AchievementsMenu::UpdateRowDesc(int cursor) {
-  const auto &rows = GetAchievementList();
+  const auto &rows = Achievements::Get().Rows();
   auto &layout = AchievementsLayout::Get();
 
   const auto lines = bd::WrapTwoLines(

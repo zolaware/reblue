@@ -25,58 +25,59 @@ constexpr std::string_view kSaveMountPath = "\\Saves";
 constexpr std::string_view kSaveSymlink = "save:";
 constexpr std::string_view kSaveFileName = "savegame.dat";
 
-rex::filesystem::IFileSystem *g_fs = nullptr;
-std::filesystem::path
-    g_saves_root; // decoupled save root (default <install_root>/saves)
-
-std::filesystem::path SlotDir(std::string_view slot) {
-  return g_saves_root / std::filesystem::path(std::string(slot));
-}
-
 } // namespace
 
-void MountSaves(rex::filesystem::IFileSystem *fs,
-                    const std::filesystem::path &saves_root) {
-  if (g_fs)
+SaveStore &SaveStore::Get() {
+  static SaveStore instance;
+  return instance;
+}
+
+std::filesystem::path SaveStore::SlotDir(std::string_view slot) const {
+  return root_ / std::filesystem::path(std::string(slot));
+}
+
+void SaveStore::Init(rex::filesystem::IFileSystem *fs,
+                     const std::filesystem::path &root) {
+  if (fs_)
     return;
   if (!fs) {
     REXBD_ERROR("savestore no file system to mount on");
     return;
   }
 
-  g_saves_root = saves_root;
+  root_ = root;
   std::error_code ec;
-  std::filesystem::create_directories(g_saves_root, ec);
+  std::filesystem::create_directories(root_, ec);
   if (ec) {
-    REXBD_ERROR("savestore cannot create saves root '{}': {}",
-             g_saves_root.string(), ec.message());
+    REXBD_ERROR("savestore cannot create saves root '{}': {}", root_.string(),
+             ec.message());
     return;
   }
 
   using rex::filesystem::MountFlags;
   auto mounted = fs->Mount({std::string(kSaveMountPath),
                             rex::filesystem::ProviderType::kHostDirectory,
-                            g_saves_root,
+                            root_,
                             MountFlags::kWritable});
   if (!mounted) {
     REXBD_ERROR("savestore mount failed: {}", mounted.error().message);
     return;
   }
-  g_fs = fs;
-  REXBD_INFO("savestore mounted save: -> {}", g_saves_root.string());
+  fs_ = fs;
+  REXBD_INFO("savestore mounted save: -> {}", root_.string());
 }
 
-void SetCurrentSaveSlot(std::string_view slot) {
-  if (!g_fs)
+void SaveStore::SetCurrent(std::string_view slot) {
+  if (!fs_)
     return;
   std::string target = std::string(kSaveMountPath) + "\\" + std::string(slot);
   // Link keeps the first link with a name, so drop the old one first.
-  (void)g_fs->Unlink(kSaveSymlink);
-  if (auto linked = g_fs->Link(kSaveSymlink, target); !linked)
+  (void)fs_->Unlink(kSaveSymlink);
+  if (auto linked = fs_->Link(kSaveSymlink, target); !linked)
     REXBD_ERROR("savestore link failed: {}", linked.error().message);
 }
 
-bool CreateSaveSlotDir(std::string_view slot) {
+bool SaveStore::Create(std::string_view slot) {
   std::error_code ec;
   std::filesystem::create_directories(SlotDir(slot), ec);
   if (ec) {
@@ -87,18 +88,17 @@ bool CreateSaveSlotDir(std::string_view slot) {
   return true;
 }
 
-bool SaveSlotExists(std::string_view slot) {
+bool SaveStore::Exists(std::string_view slot) const {
   std::error_code ec;
   return std::filesystem::exists(SlotDir(slot) / kSaveFileName, ec);
 }
 
-std::vector<std::string> ListSaveSlots() {
+std::vector<std::string> SaveStore::Slots() const {
   std::vector<std::string> slots;
-  if (g_saves_root.empty())
+  if (root_.empty())
     return slots;
   std::error_code ec;
-  for (const auto &entry :
-       std::filesystem::directory_iterator(g_saves_root, ec)) {
+  for (const auto &entry : std::filesystem::directory_iterator(root_, ec)) {
     if (!entry.is_directory(ec))
       continue;
     if (!std::filesystem::exists(entry.path() / kSaveFileName, ec))

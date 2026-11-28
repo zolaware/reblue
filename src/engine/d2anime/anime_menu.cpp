@@ -15,7 +15,7 @@
 #include "core/guest_vector.h"
 #include "core/memory_helpers.h"
 #include "engine/d2anime/anime_data.h"
-#include "engine/d2anime/anime_hittest.h"
+#include "engine/d2anime/anime_mouse.h"
 #include "engine/d2anime/d2anime_task.h"
 
 REX_IMPORT(__imp__AnimeMenu_attachToParent, MenuAttachToParent, void(u32));
@@ -73,7 +73,7 @@ struct AnimeMenu_t {
   // that halfword is not zero.
   /* 0x0D0 */ be_u16 scrollOffset;
   /* 0x0D2 */ u8 _pad0D2[0x02];
-  /* 0x0D4 */ be_u32 orientation; // zero is linear, non-zero a grid
+  /* 0x0D4 */ be_u32 orientation;
   /* 0x0D8 */ be_u32 activeFlag;
   /* 0x0DC */ u8 _pad0DC[0x04];
   /* 0x0E0 */ u8 inputBits; // MenuInput, rebuilt each frame while active
@@ -127,6 +127,19 @@ static_assert(offsetof(AnimeMenu_t, needsRebuild) == 0x16C);
 static_assert(offsetof(AnimeMenu_t, shoulderPageJump) == 0x170);
 
 std::unordered_set<u32> g_verticalOnlyMenus;
+
+// AnimeMenu_DrawScrollbar's own numbers: the track sits fifteen pixels clear of
+// the list, is ten wide, and never draws a thumb shorter than that.
+constexpr f32 kScrollbarGap = 15.0f;
+constexpr f32 kScrollbarWidth = 10.0f;
+
+// AnimeMenu_CalcItemPosition spreads the extent over the cell count rather than
+// packing cells at their own size, so a grid's stride is wider than its item.
+f32 Stride(f32 extent, f32 item, int count) {
+  if (count <= 1)
+    return item;
+  return item + (extent - item * f32(count)) / f32(count - 1);
+}
 
 } // namespace
 
@@ -381,12 +394,169 @@ void AnimeMenu::SetCursorIndex(int index) {
   MenuAnimateCursor(Address(), 0);
 }
 
+bool AnimeMenu::RowMajor() const { return Orientation() == 0; }
+
+f32 AnimeMenu::RowStride() const {
+  return Stride(ExtentH(), ItemH(), int(GridRows()));
+}
+
+f32 AnimeMenu::ColStride() const {
+  return Stride(ExtentW(), ItemW(), int(GridCols()));
+}
+
+int AnimeMenu::RowLength() const {
+  return RowMajor() ? int(GridCols()) : int(GridRows());
+}
+
+int AnimeMenu::WindowRows() const {
+  return RowMajor() ? int(GridRows()) : int(GridCols());
+}
+
+int AnimeMenu::SlotOf(int index) const {
+  return index - int(ScrollOffset()) * RowLength();
+}
+
+int AnimeMenu::IndexOf(int slot) const {
+  return slot + int(ScrollOffset()) * RowLength();
+}
+
+bool AnimeMenu::CellAt(f32 x, f32 y, Cell &out) const {
+  const int rows = int(GridRows());
+  const int cols = int(GridCols());
+  if (rows <= 0 || cols <= 0)
+    return false;
+
+  // PosX/PosY, not OriginX/OriginY. AnimeMenu_CalcChildTemplatePos places each
+  // drawn template at stride*index plus pos, while CalcItemPosition reports the
+  // cursor anchor, which sits a fixed offset away. The boxes on screen are the
+  // ones a pointer has to hit.
+  const f32 boxX = PosX();
+  const f32 boxY = PosY();
+  const f32 itemW = ItemW();
+  const f32 itemH = ItemH();
+  const f32 rowStride = RowStride();
+  const f32 colStride = ColStride();
+
+  const f32 localX = x - boxX;
+  const f32 localY = y - boxY;
+  if (localX < 0.0f || localY < 0.0f)
+    return false;
+
+  const int col = colStride > 0.0f ? int(localX / colStride) : 0;
+  const int row = rowStride > 0.0f ? int(localY / rowStride) : 0;
+  if (row >= rows || col >= cols)
+    return false;
+
+  if (localX - f32(col) * colStride > itemW)
+    return false;
+  if (localY - f32(row) * rowStride > itemH)
+    return false;
+
+  const int slot = RowMajor() ? row * cols + col : col * rows + row;
+  const int index = IndexOf(slot);
+  if (index < 0 || index >= EntryCount())
+    return false;
+
+  out.row = row;
+  out.col = col;
+  out.index = index;
+  return true;
+}
+
 bool AnimeMenu::PointerRowX(int &index, f32 &x) const {
-  return *this && MenuCellPointerX(*this, index, x);
+  if (!*this)
+    return false;
+  f32 pointerX = 0.0f;
+  f32 pointerY = 0.0f;
+  if (!MenuMouse::CursorInMenuSpace(pointerX, pointerY))
+    return false;
+
+  Cell cell{};
+  if (!CellAt(pointerX, pointerY, cell))
+    return false;
+
+  if (ItemW() <= 0.0f)
+    return false;
+
+  index = cell.index;
+  x = pointerX - PosX() - f32(cell.col) * ColStride();
+  return true;
 }
 
 bool AnimeMenu::RowPointerX(int index, f32 &x) const {
-  return *this && MenuRowPointerX(*this, index, x);
+  if (!*this)
+    return false;
+  f32 pointerX = 0.0f;
+  f32 pointerY = 0.0f;
+  if (!MenuMouse::CursorInMenuSpace(pointerX, pointerY))
+    return false;
+
+  const int cols = int(GridCols());
+  const int rows = int(GridRows());
+  if (ItemW() <= 0.0f || cols <= 0 || rows <= 0 || index < 0)
+    return false;
+
+  const int slot = SlotOf(index);
+  if (slot < 0)
+    return false;
+  const int col = RowMajor() ? slot % cols : slot / rows;
+  if (col >= cols)
+    return false;
+  x = pointerX - PosX() - f32(col) * ColStride();
+  return true;
+}
+
+bool AnimeMenu::ScrollbarAt(int pages, Scrollbar &out) const {
+  const int rows = int(GridRows());
+  const int cols = int(GridCols());
+  if (rows <= 0 || cols <= 0 || pages <= 1)
+    return false;
+
+  if (EntryCount() <= rows * cols)
+    return false;
+
+  const bool vertical = RowMajor();
+  const int visible = WindowRows();
+  out.vertical = vertical;
+  if (vertical) {
+    out.x = PosX() + ExtentW() + kScrollbarGap;
+    out.y = PosY();
+    out.w = kScrollbarWidth;
+    out.h = ExtentH();
+    out.trackStart = out.y;
+    out.trackLen = out.h;
+  } else {
+    out.x = PosX();
+    out.y = PosY() + ExtentH() + kScrollbarGap;
+    out.w = ExtentW();
+    out.h = kScrollbarWidth;
+    out.trackStart = out.x;
+    out.trackLen = out.w;
+  }
+
+  out.thumbLen = out.trackLen / (f32(pages) / f32(visible) + 1.0f);
+  if (out.thumbLen < kScrollbarWidth)
+    out.thumbLen = kScrollbarWidth;
+  out.thumbStart = out.trackStart + f32(ScrollOffset()) / f32(pages - 1) *
+                                        (out.trackLen - out.thumbLen);
+  return true;
+}
+
+int AnimeMenu::RowEdgeDirection() const {
+  f32 x = 0.0f;
+  f32 y = 0.0f;
+  if (!MenuMouse::CursorInMenuSpace(x, y))
+    return 0;
+
+  const f32 left = PosX();
+  const f32 top = PosY();
+  if (x < left || x > left + ExtentW())
+    return 0;
+  if (y < top)
+    return -1;
+  if (y > top + ExtentH())
+    return 1;
+  return 0;
 }
 
 void AnimeMenu::ForEachTemplate(std::function<void(int, AnimeData)> cb) const {
@@ -467,11 +637,7 @@ void AnimeMenu::GrowGridByOneRow() {
     return;
   const int rows = RowCount();
   const f32 itemH = ItemH();
-  const f32 extentH = ExtentH();
-  const f32 gap =
-      rows > 1 ? (extentH - itemH * static_cast<f32>(rows)) /
-                     static_cast<f32>(rows - 1)
-               : 0.0f;
+  const f32 gap = RowStride() - itemH;
 
   const int newRows = rows + 1;
   SetGridRows(static_cast<u32>(newRows));

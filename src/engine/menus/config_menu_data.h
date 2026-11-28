@@ -33,12 +33,6 @@ bool InstallDLC();
 bool RemoveMod(int index);
 bool DeleteDLC(int index);
 
-size_t ModCount();
-size_t DlcCount();
-const bd::vfs::ModPackage &ModAt(int index);
-bool ModIsEnabled(int index);
-bd::vfs::DLCCatalog &DLC();
-void RefreshDLC();
 void ToggleDLC(int index);
 bool IsDLCEnabled(int index);
 

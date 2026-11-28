@@ -41,6 +41,11 @@ inline constexpr const char* kSlideConfigTex =
 inline constexpr int kSectionRowH = 40;
 inline constexpr int kSectionRowGap = 6;
 
+inline constexpr int kConfigListX = 325, kConfigListY = 140,
+                     kConfigRowH = 45, kConfigListPad = 20;
+inline constexpr int kBindGridCols = 2;
+inline constexpr int kRowTemplateX = 110, kRowTemplateY = 121;
+
 // Sidebar button template (l_modmgr_section.csv). The cell fills the sidebar
 // row exactly: a shorter window leaves the engine cursor frame hanging past the
 // button edge, and a taller one overlaps the row below. The narrower cell (vs
@@ -71,38 +76,42 @@ private:
 
 class LanguageItemTemplate : public RowTemplate {
 public:
-  LanguageItemTemplate() : RowTemplate(110, 121, 470, 45) {
+  LanguageItemTemplate()
+      : RowTemplate(kRowTemplateX, kRowTemplateY, 470, kConfigRowH) {
     name.set("Language");
-    wndType.set("BTN01_OF");
+    wndType.set(kWndBtnOff);
   }
 };
 
 inline constexpr int kPanelTextFontW = 16;
 inline constexpr int kPanelTextW = 380;
 
-// DLC detail panel template (l_modmgr_dlcdetail.csv).
-class DlcDetailTemplate : public AnimeLayout {
+class DetailPaneTemplate : public AnimeLayout {
 public:
   FloatV start{"start", 1.0};
   FloatV alpha{"alpha", 255.0};
-
-  StringV descLines[3]{{"Desc0", ""}, {"Desc1", ""}, {"Desc2", ""}};
-  static constexpr int kDescLines =
-      static_cast<int>(std::extent_v<decltype(descLines)>);
-
   ColorV labelColor{"LabelColor", 255, 255, 255, 255};
-  ColorV valueColor{"ValueColor", 255, 255, 255, 255};
 
-  void build(CsvBuilder &b) override;
+protected:
+  void EmitPane(CsvBuilder &b);
 
 private:
   AnimePos pos_{"pos", 815, 140, 400, 450};
 };
 
+class DlcDetailTemplate : public DetailPaneTemplate {
+public:
+  StringV descLines[3]{{"Desc0", ""}, {"Desc1", ""}, {"Desc2", ""}};
+  static constexpr int kDescLines =
+      static_cast<int>(std::extent_v<decltype(descLines)>);
+
+  void build(CsvBuilder &b) override;
+};
+
 // Shown when no mods installed (l_modmgr_nodata.csv).
 class NodataTemplate : public RowTemplate {
 public:
-  NodataTemplate() : RowTemplate(110, 121, 420, 45) {}
+  NodataTemplate() : RowTemplate(kRowTemplateX, kRowTemplateY, 420, kConfigRowH) {}
 
 protected:
   bool hasWindow() const override { return false; }
@@ -110,10 +119,8 @@ protected:
 };
 
 // Detail panel template (l_modmgr_detail.csv).
-class DetailTemplate : public AnimeLayout {
+class DetailTemplate : public DetailPaneTemplate {
 public:
-  FloatV start{"start", 1.0};
-  FloatV alpha{"alpha", 255.0};
   FloatV hasPreview{"HasPreview", -1.0};
   StringV previewFile{"PreviewFile", kMarkConfigTex};
 
@@ -128,13 +135,7 @@ public:
   static constexpr int kDescLines =
       static_cast<int>(std::extent_v<decltype(descLines)>);
 
-  ColorV labelColor{"LabelColor", 255, 255, 255, 255};
-  ColorV valueColor{"ValueColor", 255, 255, 255, 255};
-
   void build(CsvBuilder &b) override;
-
-private:
-  AnimePos pos_{"pos", 815, 140, 400, 450};
 };
 
 // Per-option variable names of a settings row. The CSV declares them and
@@ -170,7 +171,9 @@ inline constexpr int kSettingsPageW = 920;
 // drives WndType for the full-row cursor highlight.
 class SettingItemTemplate : public RowTemplate {
 public:
-  SettingItemTemplate() : RowTemplate(110, 121, kSettingsPageW, kSettingRowH) {}
+  SettingItemTemplate()
+      : RowTemplate(kRowTemplateX, kRowTemplateY, kSettingsPageW,
+                    kSettingRowH) {}
 
   static constexpr int kMaxOpts = static_cast<int>(std::size(kSettingOptVars));
 
@@ -273,19 +276,23 @@ struct KeybindSlotVars {
   const char *comment;
   const char *wndVar, *wndDefault, *textVar, *colorVar;
   const char *capVar, *uvVar, *pairVar, *modUvVar;
+  HelpUv uvFields, modUvFields;
 };
 
 inline constexpr KeybindSlotVars kKeybindSlotVars[] = {
-    {"key button", "KeyWnd", "BTN01_OF", "Key", "KeyCol", "KeyCap", "KeyUv",
-     "KeyPair", "KeyModUv"},
+    {"key button", "KeyWnd", kWndBtnOff, "Key", "KeyCol", "KeyCap", "KeyUv",
+     "KeyPair", "KeyModUv", BD_VAR_UV("KeyUv"), BD_VAR_UV("KeyModUv")},
     {"second key button", "KeyWnd2", "NOWINDOW", "Key2", "KeyCol2", "KeyCap2",
-     "KeyUv2", "KeyPair2", "KeyModUv2"},
+     "KeyUv2", "KeyPair2", "KeyModUv2", BD_VAR_UV("KeyUv2"),
+     BD_VAR_UV("KeyModUv2")},
     {"third key button", "KeyWnd3", "NOWINDOW", "Key3", "KeyCol3", "KeyCap3",
-     "KeyUv3", "KeyPair3", "KeyModUv3"},
+     "KeyUv3", "KeyPair3", "KeyModUv3", BD_VAR_UV("KeyUv3"),
+     BD_VAR_UV("KeyModUv3")},
 };
 
 inline constexpr const char *kKeybindPadCapVar = "PadCap";
 inline constexpr const char *kKeybindPadUvVar = "PadUv";
+inline constexpr HelpUv kKeybindPadUvFields = BD_VAR_UV("PadUv");
 
 class KeybindItemTemplate : public RowTemplate {
 public:
@@ -356,12 +363,11 @@ public:
   // a uv. snapshot would go stale in front of the player. ConfigMenu rewrites
   // these on every glyph generation. Standalone only, like the icons.
   static constexpr FooterCap kFooterGlyphs[] = {
-      {"FtrAUv", {"FtrAUv.x", "FtrAUv.y", "FtrAUv.w", "FtrAUv.h"}},
-      {"FtrBUv", {"FtrBUv.x", "FtrBUv.y", "FtrBUv.w", "FtrBUv.h"}},
-      {"FtrXUv", {"FtrXUv.x", "FtrXUv.y", "FtrXUv.w", "FtrXUv.h"}},
-      {"FtrYUv", {"FtrYUv.x", "FtrYUv.y", "FtrYUv.w", "FtrYUv.h"}},
-      {"FtrBackUv",
-       {"FtrBackUv.x", "FtrBackUv.y", "FtrBackUv.w", "FtrBackUv.h"}},
+      {"FtrAUv", BD_VAR_UV("FtrAUv")},
+      {"FtrBUv", BD_VAR_UV("FtrBUv")},
+      {"FtrXUv", BD_VAR_UV("FtrXUv")},
+      {"FtrYUv", BD_VAR_UV("FtrYUv")},
+      {"FtrBackUv", BD_VAR_UV("FtrBackUv")},
   };
   // Yellow "Requires restart" footnote naming the color the restart-bound rows
   // are drawn in. Shown on settings pages that have one.
@@ -380,16 +386,12 @@ public:
   FloatV kbChromeVis{"KbChromeVis", -1.0};
 
   StringV kbTabLabel[kBindPageCount]{{"KbTab0", ""}, {"KbTab1", ""}};
-  StringV kbTabWnd[kBindPageCount]{{"KbTabWnd0", "BTN01_OF"},
-                                   {"KbTabWnd1", "BTN01_OF"}};
+  StringV kbTabWnd[kBindPageCount]{{"KbTabWnd0", kWndBtnOff},
+                                   {"KbTabWnd1", kWndBtnOff}};
 
   static constexpr PromptGlyph kTabGlyphs[] = {
-      {"KbTabLUv",
-       {"KbTabLUv.x", "KbTabLUv.y", "KbTabLUv.w", "KbTabLUv.h"},
-       Action::PrevPage},
-      {"KbTabRUv",
-       {"KbTabRUv.x", "KbTabRUv.y", "KbTabRUv.w", "KbTabRUv.h"},
-       Action::NextPage},
+      {"KbTabLUv", BD_VAR_UV("KbTabLUv"), Action::PrevPage},
+      {"KbTabRUv", BD_VAR_UV("KbTabRUv"), Action::NextPage},
   };
 
   static int BindTabAt(f32 x, f32 y);
@@ -442,7 +444,7 @@ public:
                               .itemH = kSectionRowH,
                               .itemAlpha = 128,
                               .itemOnType = "FRAME01",
-                              .itemOffType = "BTN01_OF",
+                              .itemOffType = kWndBtnOff,
                               .rows = kSectionCount,
                               .cols = 1,
                               .defaultItem = kSectionCount,
@@ -496,8 +498,8 @@ private:
 constexpr AnimeMenuWidget ConfigLayout::ItemList(const char *name, int width,
                                                  const char *tpl) {
   return {.name = name,
-          .x = 325,
-          .y = 140,
+          .x = kConfigListX,
+          .y = kConfigListY,
           .w = width,
           .h = 0,
           .priority = 3,
@@ -505,10 +507,10 @@ constexpr AnimeMenuWidget ConfigLayout::ItemList(const char *name, int width,
           .startCurY = 161,
           .curDir = "RIGHT",
           .itemW = width,
-          .itemH = 45,
+          .itemH = kConfigRowH,
           .itemAlpha = 128,
           .itemOnType = "FRAME01",
-          .itemOffType = "BTN01_OF",
+          .itemOffType = kWndBtnOff,
           .rows = 0,
           .cols = 1,
           .defaultItem = 0,
@@ -518,13 +520,13 @@ constexpr AnimeMenuWidget ConfigLayout::ItemList(const char *name, int width,
 constexpr AnimeMenuWidget ConfigLayout::PageList(const char *name,
                                                  const char *tpl) {
   return {.name = name,
-          .x = 325,
-          .y = 140,
+          .x = kConfigListX,
+          .y = kConfigListY,
           .w = kSettingsPageW,
           .h = 0,
           .priority = 3,
           .startCurX = 320,
-          .startCurY = 140 + kSettingRowH / 2,
+          .startCurY = kConfigListY + kSettingRowH / 2,
           .curDir = "RIGHT",
           .itemW = kSettingsPageW,
           .itemH = kSettingRowH,
@@ -551,9 +553,9 @@ constexpr AnimeMenuWidget ConfigLayout::BindList(const char *name) {
           .itemH = kKeybindRowH,
           .itemAlpha = 128,
           .itemOnType = "FRAME01",
-          .itemOffType = "BTN01_OF",
+          .itemOffType = kWndBtnOff,
           .rows = 0,
-          .cols = 2,
+          .cols = kBindGridCols,
           .defaultItem = 0,
           .templateCSV = "l_modmgr_keybind.csv"};
 }

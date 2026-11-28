@@ -78,7 +78,7 @@ u32 rex_XContentCreateWrapper_hook(u32 userIndex, u32 rootName, u32 contentData,
 
   std::string slot = content->GetFileName();
 
-  const bool exists = bd::engine::SaveSlotExists(slot);
+  const bool exists = bd::engine::SaveStore::Get().Exists(slot);
   const u32 requested = flags & kContentDispositionMask;
   u32 result = X_ERROR_INVALID_PARAMETER;
   u32 out_disposition = 0;
@@ -87,7 +87,7 @@ u32 rex_XContentCreateWrapper_hook(u32 userIndex, u32 rootName, u32 contentData,
   case ContentCreateDisposition::kCreateNew:
     if (exists) {
       result = X_ERROR_ALREADY_EXISTS;
-    } else if (bd::engine::CreateSaveSlotDir(slot)) {
+    } else if (bd::engine::SaveStore::Get().Create(slot)) {
       out_disposition = u32(XContentDisposition::kNew);
       result = X_ERROR_SUCCESS;
     } else {
@@ -96,7 +96,7 @@ u32 rex_XContentCreateWrapper_hook(u32 userIndex, u32 rootName, u32 contentData,
     break;
   case ContentCreateDisposition::kCreateAlways:
   case ContentCreateDisposition::kOpenAlways:
-    if (bd::engine::CreateSaveSlotDir(slot)) {
+    if (bd::engine::SaveStore::Get().Create(slot)) {
       out_disposition = u32(exists ? XContentDisposition::kExisting
                                    : XContentDisposition::kNew);
       result = X_ERROR_SUCCESS;
@@ -121,7 +121,7 @@ u32 rex_XContentCreateWrapper_hook(u32 userIndex, u32 rootName, u32 contentData,
   }
 
   if (result == X_ERROR_SUCCESS)
-    bd::engine::SetCurrentSaveSlot(slot);
+    bd::engine::SaveStore::Get().SetCurrent(slot);
   if (disposition)
     *disposition = out_disposition;
   return result;
@@ -141,8 +141,8 @@ u32 ContentTask__OnDeviceSelected_hook(u32 task) {
   if (!ct)
     return 0;
 
-  const u32 device_id = ct->DeviceId;
-  const std::vector<std::string> slots = bd::engine::ListSaveSlots();
+  const u32 device_id = ct->deviceId;
+  const std::vector<std::string> slots = bd::engine::SaveStore::Get().Slots();
   const u32 capacity = static_cast<u32>(std::size(ct->entries));
   u32 count = 0;
   for (const std::string &slot : slots) {
@@ -158,7 +158,7 @@ u32 ContentTask__OnDeviceSelected_hook(u32 task) {
   if (slots.size() > capacity)
     REXBD_WARN("{} save slots found, the load screen shows {}", slots.size(),
                capacity);
-  ct->Count = count;
+  ct->count = count;
   return 0;
 }
 REX_HOOK(ContentTask__OnDeviceSelected, ContentTask__OnDeviceSelected_hook);
@@ -166,16 +166,16 @@ REX_HOOK(ContentTask__OnDeviceSelected, ContentTask__OnDeviceSelected_hook);
 // ContentTask::CheckForAnySavedGame: returns whether any
 // saved-game content exists, and TitleTask__Update gates the "Load Game" entry
 // on it. Answer from the host save store (the XAM tree is empty). The original
-// SelectedUser == PrimaryUser guard is preserved for identical timing. Do NOT
-// call __imp__ (it would rescan the empty XAM tree). Same ListSaveSlots()
+// selectedUser == primaryUser guard is preserved for identical timing. Do NOT
+// call __imp__ (it would rescan the empty XAM tree). Same Slots()
 // source as OnDeviceSelected keeps this consistent with the enumerated slots.
 u32 ContentTask__CheckForAnySavedGame_hook(u32 task) {
   if (!task)
     return 0;
   auto *ct = bd::mem::at<bd::engine::ContentTask>(task);
-  if (!ct || u32(ct->SelectedUser) != u32(ct->PrimaryUser))
+  if (!ct || u32(ct->selectedUser) != u32(ct->primaryUser))
     return 0;
-  return bd::engine::ListSaveSlots().empty() ? 0 : 1;
+  return bd::engine::SaveStore::Get().Slots().empty() ? 0 : 1;
 }
 REX_HOOK(ContentTask__CheckForAnySavedGame,
          ContentTask__CheckForAnySavedGame_hook);

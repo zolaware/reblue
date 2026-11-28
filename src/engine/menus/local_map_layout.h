@@ -32,19 +32,11 @@ inline constexpr const char *kPromptFloorFlg = "FloorFlg";
 // never reach a uv. snapshot. local_map.cpp rewrites these on every glyph
 // generation.
 inline constexpr PromptGlyph kPromptGlyphs[] = {
-    {"OpenUv", {"OpenUv.x", "OpenUv.y", "OpenUv.w", "OpenUv.h"},
-     Action::AreaMap},
-    {"BackUv", {"BackUv.x", "BackUv.y", "BackUv.w", "BackUv.h"},
-     Action::AreaMap},
-    {"ZoomOutUv",
-     {"ZoomOutUv.x", "ZoomOutUv.y", "ZoomOutUv.w", "ZoomOutUv.h"},
-     Action::ZoomOut},
-    {"ZoomInUv",
-     {"ZoomInUv.x", "ZoomInUv.y", "ZoomInUv.w", "ZoomInUv.h"},
-     Action::ZoomIn},
-    {"FloorUv",
-     {"FloorUv.x", "FloorUv.y", "FloorUv.w", "FloorUv.h"},
-     Action::Count},
+    {"OpenUv", BD_VAR_UV("OpenUv"), Action::AreaMap},
+    {"BackUv", BD_VAR_UV("BackUv"), Action::AreaMap},
+    {"ZoomOutUv", BD_VAR_UV("ZoomOutUv"), Action::ZoomOut},
+    {"ZoomInUv", BD_VAR_UV("ZoomInUv"), Action::ZoomIn},
+    {"FloorUv", BD_VAR_UV("FloorUv"), Action::Count},
 };
 inline constexpr int kPromptGlyphOpen = 0;
 inline constexpr int kPromptGlyphBack = 1;

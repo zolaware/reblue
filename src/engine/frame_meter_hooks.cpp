@@ -17,13 +17,13 @@
 REX_DETOUR(bdSoundCueUpdate, void, (u32 context)) {
   original(context);
   if (context == 0)
-    bd::FrameMeterTickEnd();
+    bd::FrameMeter::Get().TickEnd();
 }
 
 // The draw recording. bdRenderStep has already passed its wait for DrawStart
 // and for device ownership when it calls this.
 REX_DETOUR(bdRenderFrame, void, (u32 renderer)) {
-  bd::FrameMeterRenderBegin();
+  bd::FrameMeter::Get().RenderBegin();
   original(renderer);
-  bd::FrameMeterRenderEnd();
+  bd::FrameMeter::Get().RenderEnd();
 }

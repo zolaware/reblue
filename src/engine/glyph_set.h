@@ -110,6 +110,13 @@ public:
   // linking it, so an already-parsed CSV cannot follow the bag.
   u32 Generation() const { return generation_; }
 
+  bool Changed(u32 &seen) const {
+    if (seen == generation_)
+      return false;
+    seen = generation_;
+    return true;
+  }
+
   // UV rect of the sheet cell showing one bind's art in the resolved set, or
   // the D-pad cross for Action::Count. What a re:Blue layout writes into its
   // own vars in place of the snapshot the parse took.

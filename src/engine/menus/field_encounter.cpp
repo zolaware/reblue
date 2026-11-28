@@ -11,14 +11,11 @@
 #include <rex/ppc/hook.h>
 #include <rex/types.h>
 
-#include "engine/d2anime/anime_hittest.h"
 #include "engine/d2anime/anime_input.h"
 #include "engine/d2anime/anime_mouse.h"
 #include "engine/input/input_sources.h"
 #include "engine/menus/field_encounter_menu.h"
-#include "core/cvar_table.h"
 #include "engine/settings.h"
-#include "engine/sfx.h"
 #include "reblue_init.h"
 
 namespace bd::engine {
@@ -36,8 +33,7 @@ bool PadMovedCursor() {
 // confirms the row the pointer had just moved to.
 void MoveCursor(FieldEncounterMenu menu, int to) {
   menu.SetCursor(u32(to));
-  if (bd::cvars::Get().mouse_cursor_sfx.Get())
-    sfx::Play(sfx::kCursor);
+  MenuMouse::Get().PlayCursorMove();
 }
 
 bool CrossStates(FieldEncounterMenu menu, FieldEncounterState to, int &cursor) {
@@ -100,7 +96,7 @@ void DriveEncounterMouse(FieldEncounterMenu menu) {
     return;
   f32 x = 0.0f;
   f32 y = 0.0f;
-  if (!CursorInMenuSpace(x, y))
+  if (!MenuMouse::CursorInMenuSpace(x, y))
     return;
   FieldEncounterState hitState = FieldEncounterState::EnemyList;
   int hit = menu.CursorAt(x, y, hitState);

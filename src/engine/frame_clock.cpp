@@ -18,15 +18,14 @@
 namespace bd::engine {
 namespace {
 
-constexpr double kTick = 1.0 / 30.0;
 constexpr double kMaxReportedDelta = 1.0 / 15.0;
-constexpr double kMaxBacklog = kTick * 4.0;
+constexpr double kMaxBacklog = kTickSeconds * 4.0;
 
 using Clock = std::chrono::steady_clock;
 
 double g_lastTime = 0.0;
 double g_frameTime = 0.0;
-double g_lastDelta = kTick;
+double g_lastDelta = kTickSeconds;
 double g_accum = 0.0;
 float g_alpha = 0.0f;
 bool g_tickDue = true;
@@ -82,7 +81,7 @@ void Advance() {
     return;
   }
   const double raw =
-      (g_lastTime > 0.0) ? std::max(now - g_lastTime, 0.0) : kTick;
+      (g_lastTime > 0.0) ? std::max(now - g_lastTime, 0.0) : kTickSeconds;
   g_lastTime = now;
   const double dt = SmoothDelta(std::min(raw, kMaxReportedDelta));
   g_lastDelta = dt;
@@ -94,10 +93,11 @@ void Advance() {
     g_accum = 0.0;
   } else {
     g_accum = std::min(g_accum + dt, kMaxBacklog);
-    g_tickDue = g_accum >= kTick;
+    g_tickDue = g_accum >= kTickSeconds;
     if (g_tickDue)
-      g_accum -= kTick;
-    g_alpha = static_cast<float>(std::clamp(g_accum / kTick, 0.0, 0.9999));
+      g_accum -= kTickSeconds;
+    g_alpha =
+        static_cast<float>(std::clamp(g_accum / kTickSeconds, 0.0, 0.9999));
   }
 
   if (g_tickDue)
@@ -108,7 +108,7 @@ namespace {
 
 struct RenderClock {
   double time = 0.0;
-  double delta = kTick;
+  double delta = kTickSeconds;
   float alpha = 0.0f;
   bool tickDue = true;
   u64 tick = 0;

@@ -49,7 +49,7 @@
 #include "engine/glyph_set.h"
 #include "engine/iss_event.h"
 #include "engine/menus/camp_settings.h"
-#include "engine/menus/local_map.h"
+#include "engine/menus/map_markers.h"
 #include "engine/mouse_cursor.h"
 #include "engine/ply_task.h"
 #include "engine/script_window.h"
@@ -3456,7 +3456,7 @@ REX_MIDASM_RETURN_IF(bdInputSystemUpdateSkip, ()) {
   bd::engine::Glyphs::Get().Tick();
   bd::engine::D2AnimeTask::Tick();
   bd::engine::CampSettings::Get().Tick();
-  bd::engine::AreaMapTick();
+  bd::engine::MapIcons::Get().Tick();
   return false;
 }
 REX_MIDASM_AT(bdInputSystemUpdateSkip, 0x82131D90, before);

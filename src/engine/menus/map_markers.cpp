@@ -11,14 +11,27 @@
 #include <chrono>
 #include <cmath>
 
+#include "core/cvar_table.h"
 #include "engine/frame_clock.h"
+#include "engine/settings.h"
 
 namespace bd::engine {
 
-IconSheet g_targetSheet{{"d2anime\\res\\", {"wrp_target"}}, 128, 128};
-IconSheet g_target03Sheet{{"d2anime\\res\\", {"wrp_target03"}}, 128, 128};
+MapIcons::MapIcons()
+    : target_{{"d2anime\\res\\", {"wrp_target"}}, 128, 128},
+      target03_{{"d2anime\\res\\", {"wrp_target03"}}, 128, 128} {}
 
-IconSheet *const kIconSheets[2] = {&g_targetSheet, &g_target03Sheet};
+MapIcons &MapIcons::Get() {
+  static MapIcons instance;
+  return instance;
+}
+
+void MapIcons::Tick() {
+  if (!bd::cvars::Get().map_gimmick_markers.Get())
+    return;
+  target_.list.Poll();
+  target03_.list.Poll();
+}
 
     namespace {
 
@@ -31,13 +44,13 @@ constexpr UVRect kUvWrpHatenaSmall = {0.0f, 0.5f, 0.5f, 1.0f};
         constexpr u32 kRgbMask = 0x00FFFFFFu;
         // A quad below this costs a draw and shows nothing.
         constexpr u32 kFaintAlpha = 10;
-        constexpr float kPi = 3.14159265f;
 
         // 42 ticks is 1.4 seconds at 30Hz. The two spreads turn a marker's world
         // position into its place in that period, so a field of them ripples rather
         // than blinking in lockstep.
         constexpr float kPulsePeriodSeconds = 1.4f;
-        constexpr float kPulsePeriodTicks = 42.0f;
+        constexpr float kPulsePeriodTicks =
+            static_cast<float>(kPulsePeriodSeconds / kTickSeconds);
         constexpr float kPulseSpreadX = 0.013f;
         constexpr float kPulseSpreadZ = 0.019f;
 
@@ -62,8 +75,7 @@ constexpr UVRect kUvWrpHatenaSmall = {0.0f, 0.5f, 0.5f, 1.0f};
         const float s = turned ? kSqrtHalf : 0.0f;
   const float xs[4] = {-halfW, -halfW, halfW, halfW};
   const float ys[4] = {-halfH, halfH, halfH, -halfH};
-        const u32 a = ((color >> 24) * alpha) / 255u;
-        const u32 shaded = (a << 24) | (color & kRgbMask);
+        const u32 shaded = ColorV::ScaleAlpha(color, alpha / 255.0f);
 
         PrimBegin(kTexturedQuad2D, z);
         PrimSetTexture(0, texture);
@@ -77,8 +89,7 @@ constexpr UVRect kUvWrpHatenaSmall = {0.0f, 0.5f, 0.5f, 1.0f};
 
     void QuadWriter::DrawIcon(u32 tex, float cx, float cy, float halfW, float halfH,
                           const UVRect &uv, u32 color) {
-        const u32 a = ((color >> 24) * alpha) / 255u;
-        const u32 shaded = (a << 24) | (color & kRgbMask);
+        const u32 shaded = ColorV::ScaleAlpha(color, alpha / 255.0f);
 
         PrimBegin(kTexturedQuad2D, z);
         PrimSetTexture(0, tex);
@@ -121,9 +132,9 @@ constexpr UVRect kUvWrpHatenaSmall = {0.0f, 0.5f, 0.5f, 1.0f};
         constexpr float kFallEnd = 0.28f;
 
         if (u < kRiseEnd)
-            return 0.5f - 0.5f * std::cos(u / kRiseEnd * kPi);
+            return 0.5f - 0.5f * std::cos(u / kRiseEnd * std::numbers::pi_v<float>);
         if (u < kFallEnd)
-            return 0.5f + 0.5f * std::cos((u - kRiseEnd) / (kFallEnd - kRiseEnd) * kPi);
+            return 0.5f + 0.5f * std::cos((u - kRiseEnd) / (kFallEnd - kRiseEnd) * std::numbers::pi_v<float>);
         return 0.0f;
     }
 
@@ -139,7 +150,7 @@ constexpr UVRect kUvWrpHatenaSmall = {0.0f, 0.5f, 0.5f, 1.0f};
         const u32 white = kOpaqueWhite.ToARGB8() & kRgbMask;
 
         if (kind == GimmickKind::Chest) {
-            if (const u32 tex = g_targetSheet.list.Texture(0)) {
+            if (const u32 tex = MapIcons::Get().Target().list.Texture(0)) {
                 out.DrawIcon(tex, x, y, halfSize, halfSize, kUvWrpPnt);
                 // The glow rides over the colored pip in white, so the flash reads as a
                 // shine rather than a brighter chest.
@@ -148,7 +159,7 @@ constexpr UVRect kUvWrpHatenaSmall = {0.0f, 0.5f, 0.5f, 1.0f};
                         (flashAlpha << 24) | white);
                 return;
             }
-  } else if (const u32 tex = g_target03Sheet.list.Texture(0)) {
+  } else if (const u32 tex = MapIcons::Get().Target03().list.Texture(0)) {
             const u32 baseColor = DotColor(kind).ToARGB8() & kRgbMask;
             if (baseAlpha > kFaintAlpha)
                 out.DrawIcon(tex, x, y, halfSize, halfSize, kUvWrpHatenaSmall,

@@ -58,20 +58,20 @@ static_assert(offsetof(SaveBlock_t, config) == 0xAF4C);
 static_assert(offsetof(SaveBlock_t, ctlNormalType) == 0xB1AC);
 static_assert(offsetof(SaveBlock_t, ctlMechattType) == 0xB1B0);
 
-// ContentTask. OnDeviceSelected fills entries[]/Count, and
-// CheckForAnySavedGame reads the PrimaryUser/SelectedUser guard. Two save
+// ContentTask. OnDeviceSelected fills entries[]/count, and
+// CheckForAnySavedGame reads the primaryUser/selectedUser guard. Two save
 // blocks follow. The restore reads the second only when blockSelector is set,
 // and bdSaveBlockCapture always writes the second.
 struct ContentTask {
   /* 0x00000 */ u8 _pad00000[0xB4];
-  /* 0x000B4 */ be_u32 PrimaryUser; // primary controller user index
+  /* 0x000B4 */ be_u32 primaryUser;
   /* 0x000B8 */ u8 _pad000B8[0x04];
-  /* 0x000BC */ be_u32 SelectedUser; // == PrimaryUser once signed in
+  /* 0x000BC */ be_u32 selectedUser;
   /* 0x000C0 */ u8 _pad000C0[0xDC - 0xC0];
-  /* 0x000DC */ be_u32 DeviceId; // device the enumerator used
+  /* 0x000DC */ be_u32 deviceId;
   /* 0x000E0 */ u8 _pad000E0[0x118 - 0xE0];
   /* 0x00118 */ rex::kernel::XCONTENT_DATA entries[30];
-  /* 0x02530 */ be_u32 Count;
+  /* 0x02530 */ be_u32 count;
   /* 0x02534 */ u8 _pad02534[0x04];
   /* 0x02538 */ SaveBlock_t readBlock;
   /* 0x0D6EC */ u8 _pad0D6EC[0xD7A8 - 0x2538 - sizeof(SaveBlock_t)];
@@ -79,11 +79,11 @@ struct ContentTask {
   /* 0x1895C */ u8 _pad1895C[0x18A20 - 0xD7A8 - sizeof(SaveBlock_t)];
   /* 0x18A20 */ be_i32 blockSelector;
 };
-static_assert(offsetof(ContentTask, PrimaryUser) == 0xB4);
-static_assert(offsetof(ContentTask, SelectedUser) == 0xBC);
-static_assert(offsetof(ContentTask, DeviceId) == 0xDC);
+static_assert(offsetof(ContentTask, primaryUser) == 0xB4);
+static_assert(offsetof(ContentTask, selectedUser) == 0xBC);
+static_assert(offsetof(ContentTask, deviceId) == 0xDC);
 static_assert(offsetof(ContentTask, entries) == 0x118);
-static_assert(offsetof(ContentTask, Count) == 0x2530);
+static_assert(offsetof(ContentTask, count) == 0x2530);
 static_assert(offsetof(ContentTask, readBlock) == 0x2538);
 static_assert(offsetof(ContentTask, writeBlock) == 0xD7A8);
 static_assert(offsetof(ContentTask, blockSelector) == 0x18A20);

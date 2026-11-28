@@ -10,7 +10,7 @@
 #include "core/logging.h"
 #include "core/settings_model.h"
 #include "core/zip_unpack.h"
-#include "engine/achievements/achievement_list.h"
+#include "engine/achievements/achievements.h"
 #include "engine/menus/achievements_layout.h"
 #include "engine/menus/achievements_menu.h"
 #include "engine/menus/config_layout.h"
@@ -125,7 +125,7 @@ void RegisterVFS(ConfigMenu::Surface surface) {
   size_t dlcCount = vfs::VFS::Get().DLC().Count();
   s_config_layout.SetModCount(modCount);
   s_config_layout.SetDLCCount(dlcCount);
-  s_config_layout.SetAchievementCount(RefreshAchievementList().size());
+  s_config_layout.SetAchievementCount(Achievements::Get().Reload().size());
   RefreshLanguages();
   s_config_layout.SetLanguageCount(LanguageCount());
   // SettingsPage 0..kSettingsSectionCount-1 are the sidebar pages, in order.
@@ -156,7 +156,7 @@ void RegisterVFS(ConfigMenu::Surface surface) {
       .Add("l_modmgr_achv.csv", &AchievementRowTemplate::Config());
   // The row icons live on the achievement viewer's own mount, which the camp
   // screen would otherwise be the only thing to bring up.
-  RegisterAchievementsVFS();
+  AchievementsMenu::RegisterVFS();
 
   mount.Publish(kMenuMount);
   mods.MountPreviews();
@@ -397,22 +397,6 @@ bool DeleteDLC(int index) {
     s_dlc_changed = true;
   return ok;
 }
-
-size_t ModCount() { return vfs::VFS::Get().Mods().Count(); }
-
-size_t DlcCount() { return vfs::VFS::Get().DLC().Count(); }
-
-const vfs::ModPackage &ModAt(int index) {
-  return vfs::VFS::Get().Mods().At(static_cast<size_t>(index));
-}
-
-bool ModIsEnabled(int index) {
-  return vfs::VFS::Get().Mods().IsEnabled(static_cast<size_t>(index));
-}
-
-vfs::DLCCatalog &DLC() { return vfs::VFS::Get().DLC(); }
-
-void RefreshDLC() { vfs::VFS::Get().DLC().Reload(); }
 
 bool DlcChanged() { return s_dlc_changed; }
 

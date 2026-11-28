@@ -17,6 +17,7 @@
 #include "engine/menus/camp_item_main_task.h"
 
 #include <optional>
+#include <string>
 
 #include <rex/logging/log_category.h>
 #include <rex/ppc/context.h>
@@ -201,10 +202,13 @@ REX_MIDASM_BRANCH(bdEncyclopediaAchievementsUpdateHook, (PPCRegister &r31, PPCRe
   }
 
   if (!s_row_added && menu) {
-    bd::engine::RegisterAchievementsVFS();
+    bd::engine::AchievementsMenu::RegisterVFS();
 
     s_row_task = bd::engine::D2AnimeTask::Load(
-        s_enc_task, "d2anime\\camp\\dia\\l_dia_ach_tab.csv",
+        s_enc_task,
+        (std::string(bd::engine::AchievementsMenu::kDiaryDir) +
+         "l_dia_ach_tab.csv")
+            .c_str(),
         bd::engine::D2AnimeTask::Reveal::Held);
     if (!s_row_task)
       REXBD_ERROR("encyclopedia sixth row Load failed");
@@ -269,9 +273,12 @@ REX_MIDASM_HOOK(bdCampEncyclopediaPreviewHook, (PPCRegister &r31)) {
     return;
 
   if (!s_preview_task) {
-    bd::engine::RegisterAchievementsVFS();
+    bd::engine::AchievementsMenu::RegisterVFS();
     s_preview_task = bd::engine::D2AnimeTask::Load(
-        s_item_task, "d2anime\\camp\\dia\\l_dia_ach_prev.csv",
+        s_item_task,
+        (std::string(bd::engine::AchievementsMenu::kDiaryDir) +
+         "l_dia_ach_prev.csv")
+            .c_str(),
         bd::engine::D2AnimeTask::Reveal::Held);
     if (!s_preview_task) {
       REXBD_ERROR("encyclopedia preview row Load failed");

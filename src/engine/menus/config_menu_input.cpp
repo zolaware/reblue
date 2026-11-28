@@ -11,7 +11,6 @@
 #include "core/i18n.h"
 #include "core/logging.h"
 #include "core/settings_model.h"
-#include "engine/d2anime/anime_hittest.h"
 #include "engine/d2anime/anime_mouse.h"
 #include "engine/d2anime/d2anime.h"
 #include "engine/sfx.h"
@@ -354,10 +353,9 @@ void ConfigMenu::HandleSettings() {
 }
 
 int ConfigMenu::FirstBindSlot() const {
-  constexpr int kCols = 2;
-  const int slots = BindGridRows() * kCols;
-  for (int col = 0; col < kCols; ++col)
-    for (int slot = col; slot < slots; slot += kCols)
+  const int slots = BindGridRows() * kBindGridCols;
+  for (int col = 0; col < kBindGridCols; ++col)
+    for (int slot = col; slot < slots; slot += kBindGridCols)
       if (BindAt(slot).Bindable())
         return slot;
   return 0;
@@ -386,7 +384,7 @@ bool ConfigMenu::HandleBindTabs() {
     return true;
   }
   f32 x = 0.0f, y = 0.0f;
-  if (!MenuMouse::Get().MouseHasCursor() || !CursorInMenuSpace(x, y))
+  if (!MenuMouse::Get().MouseHasCursor() || !MenuMouse::CursorInMenuSpace(x, y))
     return false;
   const int tab = ConfigLayout::BindTabAt(x, y);
   if (tab < 0 || !CheckAction(Action::Confirm))
@@ -400,19 +398,18 @@ bool ConfigMenu::SkipBindSpacer() {
   if (BindAt(slot).Bindable())
     return false;
 
-  constexpr int kCols = 2;
-  const int slots = BindGridRows() * kCols;
+  const int slots = BindGridRows() * kBindGridCols;
   const int delta = slot - last_bind_slot_;
   int to = -1;
-  if (delta != 0 && delta % kCols == 0) {
-    int step = delta > 0 ? kCols : -kCols;
-    if (std::abs(delta) > kCols)
+  if (delta != 0 && delta % kBindGridCols == 0) {
+    int step = delta > 0 ? kBindGridCols : -kBindGridCols;
+    if (std::abs(delta) > kBindGridCols)
       step = -step;
     for (int s = slot + step; s >= 0 && s < slots && to < 0; s += step)
       if (BindAt(s).Bindable())
         to = s;
   } else {
-    for (int d = kCols; d < slots && to < 0; d += kCols) {
+    for (int d = kBindGridCols; d < slots && to < 0; d += kBindGridCols) {
       if (slot - d >= 0 && BindAt(slot - d).Bindable())
         to = slot - d;
       else if (slot + d < slots && BindAt(slot + d).Bindable())
@@ -444,13 +441,12 @@ void ConfigMenu::HandleKeybinds() {
   }
 
   if (const BindEntry at = BindAt(cursor); step != 0 && at.Bindable()) {
-    constexpr int kCols = 2;
     const int chip = SelectableChip(at, bind_chip_ + step, step);
     const int target = cursor + step;
     if (chip >= 0) {
       bind_chip_ = chip;
       sfx::Play(sfx::kCursor);
-    } else if ((cursor % kCols == 0) == (step > 0) &&
+    } else if ((cursor % kBindGridCols == 0) == (step > 0) &&
                BindAt(target).Bindable()) {
       list.SetCursorIndex(target);
       cursor = target;
@@ -512,12 +508,12 @@ void ConfigMenu::HandleKeybinds() {
 }
 
 void ConfigMenu::HandleModlist() {
-  if (CheckAction(Action::Confirm) && ModCount() > 0) {
+  if (CheckAction(Action::Confirm) && vfs::VFS::Get().Mods().Count() > 0) {
     Transition(State::REORDER);
     return;
   }
 
-  if (CheckAction(Action::ToggleContent) && ModCount() > 0) {
+  if (CheckAction(Action::ToggleContent) && vfs::VFS::Get().Mods().Count() > 0) {
     const int cursor = modlist_menu_.CursorIndex();
     FlipMod(cursor);
     dirty_ = true;
@@ -525,7 +521,7 @@ void ConfigMenu::HandleModlist() {
     return;
   }
 
-  if (CheckAction(Action::DeleteContent) && ModCount() > 0) {
+  if (CheckAction(Action::DeleteContent) && vfs::VFS::Get().Mods().Count() > 0) {
     delete_index_ = modlist_menu_.CursorIndex();
     delete_kind_ = DeleteKind::Mod;
     Transition(State::CONFIRM_DELETE);
@@ -549,7 +545,7 @@ void ConfigMenu::HandleModlist() {
 }
 
 void ConfigMenu::HandleDLCList() {
-  if (CheckAction(Action::ToggleContent) && DlcCount() > 0) {
+  if (CheckAction(Action::ToggleContent) && vfs::VFS::Get().DLC().Count() > 0) {
     const int cursor = dlclist_menu_.CursorIndex();
     ToggleDLC(cursor);
     RefreshDLCVisuals();
@@ -557,7 +553,7 @@ void ConfigMenu::HandleDLCList() {
     return;
   }
 
-  if (CheckAction(Action::DeleteContent) && DlcCount() > 0) {
+  if (CheckAction(Action::DeleteContent) && vfs::VFS::Get().DLC().Count() > 0) {
     delete_index_ = dlclist_menu_.CursorIndex();
     delete_kind_ = DeleteKind::DLC;
     Transition(State::CONFIRM_DELETE);

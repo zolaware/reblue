@@ -95,7 +95,7 @@ CustomAchievement *Find(u32 id) {
 }
 
 void Unlock(u32 id) {
-  Achievements::Register();
+  Achievements::Get().Register();
   CustomAchievement *a = Find(id);
   if (!a || !a->registered || a->done)
     return;
@@ -136,9 +136,12 @@ void EvaluateStageTriggered() {
 
 } // namespace
 
+Achievements &Achievements::Get() {
+  static Achievements instance;
+  return instance;
+}
+
 void Achievements::Register() {
-  for (const EmbeddedAsset &icon : EmbeddedGroup("achievements"))
-    rex::ppc::RegisterEmbeddedMetadataAsset(icon.name, icon.data, icon.size);
   rex::kernel::TitleRuntime *runtime = REX_RUNTIME();
   if (!runtime) {
     REXBD_WARN("achv runtime not ready, catalog registration deferred");
@@ -160,13 +163,16 @@ void Achievements::Register() {
 }
 
 void Achievements::Init() {
-  Events::Subscribe<SaveLoaded>([](const SaveLoaded &) {
+  for (const EmbeddedAsset &icon : EmbeddedGroup("achievements"))
+    rex::ppc::RegisterEmbeddedMetadataAsset(icon.name, icon.data, icon.size);
+
+  Events::Subscribe<SaveLoaded>([this](const SaveLoaded &) {
     Register();
     EvaluateStageTriggered();
     EvaluateLevelTriggered();
   });
 
-  Events::Subscribe<StageLoaded>([](const StageLoaded &e) {
+  Events::Subscribe<StageLoaded>([this](const StageLoaded &e) {
     Register();
     // e.script, never the ScriptManTask's own: the engine appends the
     // incoming Script at the tail of its chain, so the root still resolves the

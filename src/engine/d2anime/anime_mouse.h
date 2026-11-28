@@ -53,6 +53,12 @@ public:
   // to. The battle's target step is the case.
   void MarkInputOwned(InputOwner owner) { owned_ |= OwnerBit(owner); }
 
+  bool Claim(InputOwner owner, bool padMoved);
+
+  void PlayCursorMove() const;
+
+  static bool CursorInMenuSpace(f32 &x, f32 &y);
+
   // A list whose entries are not all selectable installs this and the pointer
   // refuses to park on one it rejects. The settings pages are the case: their
   // section titles are entries so they scroll with the rows they title.

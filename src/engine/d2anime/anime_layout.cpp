@@ -96,7 +96,7 @@ CsvBuilder &CsvBuilder::window(const AnimeWindow &w, Key k) {
   } else {
     const char *wndType =
         w.wndTypeVar ? w.wndTypeVar
-                     : (w.wndTypeLiteral ? w.wndTypeLiteral : "BTN01_OF");
+                     : (w.wndTypeLiteral ? w.wndTypeLiteral : kWndBtnOff);
     std::string yf =
         w.yExpr ? std::string(w.yExpr) : std::format("{}", w.y);
     line(std::format("{},{},{},{},{},{},{},{},{},{},{}",
@@ -291,6 +291,20 @@ CsvBuilder &CsvBuilder::comment(const std::string &text) {
 CsvBuilder &CsvBuilder::blank() {
   csv_ += "\r\n";
   return *this;
+}
+
+AnimeMessageAbs AnimeLayout::DescLine(int x, int y, const char *var) {
+  return AnimeMessageAbs{.frameStart = "start",
+                         .x = x,
+                         .y = y,
+                         .fontW = 15,
+                         .fontH = 19,
+                         .priority = 1,
+                         .alpha = 200,
+                         .r = 190,
+                         .g = 190,
+                         .b = 190,
+                         .contentVar = var};
 }
 
 std::string AnimeLayout::ToCSV() {

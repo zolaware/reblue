@@ -317,7 +317,7 @@ void Video::Present(GuestTexture *frontBuffer) {
   const u32 reclaimed = s.frame.load(std::memory_order_relaxed);
   s.frame_present_committed = true;
   REX_PROFILE_FRAME();
-  FrameMeterPresent();
+  FrameMeter::Get().Present();
   if (rex::gpu::IGraphicsSystem *graphics = bd::platform::Graphics())
     graphics->ReportFrame();
   Video::SyncBackBufferSizeLocked();

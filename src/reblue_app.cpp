@@ -162,7 +162,7 @@ rex::Result<void> ReblueApp::OnInit() {
   bd::engine::Bindings::Get().ReportParseErrors();
   bd::engine::GameOptions::Get().Init();
 
-  bd::engine::Achievements::Init();
+  bd::engine::Achievements::Get().Init();
   bd::engine::Gimmicks::Get().Init();
 
   REXBD_INFO("re:Blue v" REBLUE_VERSION_STRING " [" REXGLUE_BUILD_CONFIG
@@ -699,8 +699,8 @@ rex::Result<void> ReblueApp::OnTitleLaunch(rex::kernel::TitleRuntime &title) {
   // the guest's own downloadable-content load.
   bd::platform::Updates::Get().Init(install_root_);
 
-  bd::engine::MountSaves(&title.GetFileSystem(),
-                         ResolveSavesRoot(profile_root));
+  bd::engine::SaveStore::Get().Init(&title.GetFileSystem(),
+                                    ResolveSavesRoot(profile_root));
 
   if (bd::cvars::Get().devmode.Get())
     bd::vfs::VFS::Get().PrepareDevWriteDirs();

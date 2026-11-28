@@ -7,12 +7,12 @@
 #include <atomic>
 #include <chrono>
 #include <cmath>
+#include <numbers>
 
 #include <rex/ppc/hook.h>
 #include <rex/types.h>
 #include <rex/ppc/midasm.h>
 
-#include "engine/d2anime/anime_hittest.h"
 #include "engine/d2anime/anime_mouse.h"
 #include "engine/guest_prim.h"
 #include "engine/guest_texlist.h"
@@ -53,8 +53,6 @@ constexpr f32 kOuterTurnDegrees = -712.0f;
 constexpr f32 kInnerTurnDegrees = -356.0f;
 constexpr f32 kOuterDegreesPerSecond = kOuterTurnDegrees / kSpinSeconds;
 constexpr f32 kInnerDegreesPerSecond = kInnerTurnDegrees / kSpinSeconds;
-constexpr f32 kDegToRad = 0.017453292f;
-constexpr f32 kTwoPi = 6.2831855f;
 
 // Brighter than the stock cursor, which leans on a pulsing ring stack and a
 // pair of screen-spanning crosshair lines this one drops. A pointer that has to
@@ -112,7 +110,9 @@ f32 SpinSeconds() {
 // restarting the tween snaps it by the remainder: 8 degrees on the outer ring
 // every six seconds, 4 on the inner. Same rates, no seam.
 f32 SpinAngle(f32 seconds, f32 degreesPerSecond) {
-  return std::fmod(seconds * degreesPerSecond * kDegToRad, kTwoPi);
+  return std::fmod(seconds * degreesPerSecond *
+                       (std::numbers::pi_v<f32> / 180.0f),
+                   std::numbers::pi_v<f32> * 2.0f);
 }
 
 void DrawMouseCursor() {
@@ -124,7 +124,7 @@ void DrawMouseCursor() {
   // logic last stepped.
   f32 x = 0.0f;
   f32 y = 0.0f;
-  if (!CursorInMenuSpace(x, y))
+  if (!MenuMouse::CursorInMenuSpace(x, y))
     return;
 
   const f32 seconds = SpinSeconds();

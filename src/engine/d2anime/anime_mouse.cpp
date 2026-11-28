@@ -13,7 +13,6 @@
 #include <rex/ppc/midasm.h>
 #include <rex/types.h>
 
-#include "engine/d2anime/anime_hittest.h"
 #include "engine/d2anime/anime_input.h"
 #include "engine/d2anime/anime_menu.h"
 #include "engine/d2anime/command_select_task.h"
@@ -24,6 +23,7 @@
 #include "core/cvar_table.h"
 #include "engine/settings.h"
 #include "engine/virtual_buttons.h"
+#include "gpu/gpu.h"
 #include "platform/platform.h"
 #include "reblue_init.h"
 
@@ -64,10 +64,7 @@ bool ReadAnimeMenu(const AnimeMenu &menu, ListState &out) {
   out.focused = menu.HasFocus();
   out.entries = menu.EntryCount();
   out.cursor = menu.CursorIndex();
-  // Row-major numbers the rows a column apart, column-major numbers them
-  // adjacently, which is the same split AnimeMenu_IndexToGridCoord makes at
-  // +0xD4.
-  out.rowStep = menu.Orientation() == 0 ? int(menu.GridCols()) : 1;
+  out.rowStep = menu.RowMajor() ? int(menu.GridCols()) : 1;
   return true;
 }
 
@@ -98,6 +95,63 @@ bool MenuMouse::MouseHasCursor() const {
 }
 
 bool MenuMouse::PointerActive() const { return MouseHasCursor(); }
+
+bool MenuMouse::Claim(InputOwner owner, bool padMoved) {
+  MarkInputOwned(owner);
+  if (padMoved) {
+    mouseHasCursor_ = false;
+    return false;
+  }
+  return PointerActive();
+}
+
+void MenuMouse::PlayCursorMove() const {
+  if (bd::cvars::Get().mouse_cursor_sfx.Get())
+    sfx::Play(sfx::kCursor);
+}
+
+bool MenuMouse::CursorInMenuSpace(f32 &x, f32 &y) {
+  const auto pointer = bd::platform::HID().GetPointer();
+  if (!pointer.has_position)
+    return false;
+  const f32 wx = pointer.x;
+  const f32 wy = pointer.y;
+
+  const f32 winW = f32(pointer.window_width);
+  const f32 winH = f32(pointer.window_height);
+  if (winW <= 0.0f || winH <= 0.0f)
+    return false;
+
+  // The window is not the picture. Present blits the composite into the
+  // aspect-fit rect of Output::RenderAspect and leaves bars around it, so a
+  // pointer has to come back through the same rect the picture went out
+  // through. Identical at 16:9, where the fit is the whole window.
+  u32 fitW = u32(winW);
+  u32 fitH = u32(winH);
+  i32 offX = 0;
+  i32 offY = 0;
+  bd::gpu::Output::ComputeFit(u32(winW), u32(winH),
+                                   bd::gpu::Output::RenderAspect(), fitW, fitH,
+                                   offX, offY);
+  if (!fitW || !fitH)
+    return false;
+
+  x = (wx - f32(offX)) * bd::gpu::kDesignCanvasWidth / f32(fitW);
+  y = (wy - f32(offY)) * bd::gpu::kDesignCanvasHeight / f32(fitH);
+
+  // FitDesignCanvasVertices scales every 2D draw about the canvas center to
+  // reach a render rect of another ratio, so undo that scale to return to
+  // the coordinates the menu was authored in. Both scales are 1 at 16:9.
+  const f32 scaleX = bd::gpu::Output::DesignScaleX();
+  const f32 scaleY = bd::gpu::Output::DesignScaleY();
+  if (scaleX <= 0.0f || scaleY <= 0.0f)
+    return false;
+  constexpr f32 kCenterX = bd::gpu::kDesignCanvasWidth * 0.5f;
+  constexpr f32 kCenterY = bd::gpu::kDesignCanvasHeight * 0.5f;
+  x = kCenterX + (x - kCenterX) / scaleX;
+  y = kCenterY + (y - kCenterY) / scaleY;
+  return true;
+}
 
 int MenuMouse::TakeWheelDetents() {
   const int detents = wheel_;
@@ -139,8 +193,8 @@ void MenuMouse::Observe(u32 menuVA) {
   if (!CursorInMenuSpace(x, y))
     return;
 
-  MenuCell cell{};
-  if (!MenuCellAt(menu, x, y, cell) || !RowSelectable(menuVA, cell.index))
+  AnimeMenu::Cell cell{};
+  if (!menu.CellAt(x, y, cell) || !RowSelectable(menuVA, cell.index))
     return;
 
   if (cell.index == menu.CursorIndex())
@@ -196,7 +250,7 @@ void MenuMouse::EdgeScroll(u32 va, bool commandSelect) {
       dir = CommandSelectTask(va).RowEdgeDirection();
     } else {
       AnimeMenu menu(va);
-      dir = menu ? CursorRowEdgeDirection(menu) : 0;
+      dir = menu ? menu.RowEdgeDirection() : 0;
     }
   }
 
@@ -319,8 +373,8 @@ void MenuMouse::ScrollbarDrag(u32 va) {
   }
 
   const int pages = int(MenuScrollPageCount(target));
-  MenuScrollbar bar{};
-  if (!MenuScrollbarAt(menu, pages, bar)) {
+  AnimeMenu::Scrollbar bar{};
+  if (!menu.ScrollbarAt(pages, bar)) {
     dragList_.Reset();
     return;
   }
@@ -370,9 +424,8 @@ void MenuMouse::ApplyScroll(u32 va, int offset) {
   // One scroll step is a whole row of the grid, and the window is however many
   // of those rows fit, which is the same split AnimeMenu_setSelectedIndex makes
   // off the orientation.
-  const bool rowMajor = menu.Orientation() == 0;
-  const int rowLen = rowMajor ? int(menu.GridCols()) : int(menu.GridRows());
-  const int window = rowMajor ? int(menu.GridRows()) : int(menu.GridCols());
+  const int rowLen = menu.RowLength();
+  const int window = menu.WindowRows();
   const int entries = menu.EntryCount();
   if (rowLen <= 0 || window <= 0 || entries <= 0)
     return;
@@ -395,8 +448,7 @@ void MenuMouse::ApplyScroll(u32 va, int offset) {
   // put it rather than scrolling the least it can to reach the row.
   menu.SetScrollOffset(u16(offset));
   MenuSetSelectedIndex(va, u32(index), kScrollToShow);
-  if (bd::cvars::Get().mouse_cursor_sfx.Get())
-    sfx::Play(sfx::kCursor);
+  PlayCursorMove();
 }
 
 void MenuMouse::Apply(u32 va, int index, bool commandSelect) {
@@ -412,8 +464,7 @@ void MenuMouse::Apply(u32 va, int index, bool commandSelect) {
     CmdSelectSetSelection(va, u32(index), kCursorSlide);
   else
     MenuSetSelectedIndex(va, u32(index), kScrollToShow);
-  if (bd::cvars::Get().mouse_cursor_sfx.Get())
-    sfx::Play(sfx::kCursor);
+  PlayCursorMove();
 }
 
 void MenuMouse::BeginFrame() {

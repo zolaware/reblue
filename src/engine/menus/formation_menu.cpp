@@ -13,12 +13,9 @@
 #include <rex/ppc/hook.h>
 #include <rex/types.h>
 
-#include "engine/d2anime/anime_hittest.h"
 #include "engine/d2anime/anime_mouse.h"
 #include "engine/game.h"
 #include "engine/menus/camp_rank_main_task.h"
-#include "engine/sfx.h"
-#include "core/cvar_table.h"
 #include "engine/settings.h"
 #include "reblue_init.h"
 
@@ -118,8 +115,7 @@ void MoveCursor(CampRankMainTask task, int row, int col) {
     task.SetCurrentMember(member);
     RankUpdateCursorPosName(task.Address());
   }
-  if (bd::cvars::Get().mouse_cursor_sfx.Get())
-    sfx::Play(sfx::kCursor);
+  MenuMouse::Get().PlayCursorMove();
 }
 
 // Runs before the handler, so a click hits the cell the pointer is over
@@ -136,13 +132,7 @@ void HoverFormationCells(u32 taskVA) {
   // formation grid is taking menu input, which nothing else on this screen
   // publishes, and it is what lets escape cancel here and hands the mouse back
   // from camera look for as long as the screen is up.
-  MenuMouse::Get().MarkInputOwned(InputOwner::Menu);
-
-  if (PadIsSteering()) {
-    MenuMouse::Get().SetMouseHasCursor(false);
-    return;
-  }
-  if (!MenuMouse::Get().PointerActive())
+  if (!MenuMouse::Get().Claim(InputOwner::Menu, PadIsSteering()))
     return;
 
   const int count = int(task.ActiveCount());
@@ -151,7 +141,7 @@ void HoverFormationCells(u32 taskVA) {
 
   f32 x = 0.0f;
   f32 y = 0.0f;
-  if (!CursorInMenuSpace(x, y))
+  if (!MenuMouse::CursorInMenuSpace(x, y))
     return;
 
   const int row = y < kRowDividerY ? 1 : 0;

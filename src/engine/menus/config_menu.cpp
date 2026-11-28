@@ -13,7 +13,7 @@
 #include "core/logging.h"
 #include "core/memory_helpers.h"
 #include "core/settings_model.h"
-#include "engine/achievements/achievement_list.h"
+#include "engine/achievements/achievements.h"
 #include "engine/d2anime/anime_mouse.h"
 #include "engine/d2anime/d2anime.h"
 #include "engine/input/binding_registry.h"
@@ -407,10 +407,10 @@ bool ConfigMenu::DiscoverMenus() {
   }
 
   bind_menu_.SetVerticalOnly(true);
-  modlist_menu_.SeedEntries(ModCount());
-  dlclist_menu_.SeedEntries(DlcCount());
+  modlist_menu_.SeedEntries(vfs::VFS::Get().Mods().Count());
+  dlclist_menu_.SeedEntries(vfs::VFS::Get().DLC().Count());
   langlist_menu_.SeedEntries(LanguageCount());
-  achvlist_menu_.SeedEntries(GetAchievementList().size());
+  achvlist_menu_.SeedEntries(Achievements::Get().Rows().size());
   for (int p = 0; p < kSettingsSectionCount; ++p)
     settings_menus_[p].SeedEntries(
         SettingsSlotCount(static_cast<SettingsPage>(p)));
@@ -418,7 +418,7 @@ bool ConfigMenu::DiscoverMenus() {
   REXBD_DEBUG("config discovered menus: section=0x{:08X} modlist=0x{:08X} "
            "dlclist=0x{:08X} ({}mods, {}dlc)",
            section_menu_.Address(), modlist_menu_.Address(),
-           dlclist_menu_.Address(), ModCount(), DlcCount());
+           dlclist_menu_.Address(), vfs::VFS::Get().Mods().Count(), vfs::VFS::Get().DLC().Count());
 
   return true;
 }
@@ -538,7 +538,7 @@ void ConfigMenu::Transition(State next) {
 
   case State::MODLIST:
     HideDLCDetail();
-    if (ModCount() == 0) {
+    if (vfs::VFS::Get().Mods().Count() == 0) {
       modlist_menu_.SetActive(false);
       HideDetailPanel();
       SetHeaders("", "", "");
@@ -555,8 +555,8 @@ void ConfigMenu::Transition(State next) {
   case State::DLCLIST:
     HideDetailPanel();
     // Re-scanned on the way in, whichever way in it was.
-    RefreshDLC();
-    if (DlcCount() == 0) {
+    vfs::VFS::Get().DLC().Reload();
+    if (vfs::VFS::Get().DLC().Count() == 0) {
       dlclist_menu_.SetActive(false);
       HideDLCDetail();
       SetHeaders("", "", "");
@@ -630,15 +630,14 @@ void ConfigMenu::Transition(State next) {
     break;
 
   case State::ACHVLIST: {
-    RefreshAchievementList();
+    Achievements::Get().Reload();
     open(achvlist_menu_);
     HideDetailPanel();
     HideDLCDetail();
     RefreshAchvVisuals();
-    const AchievementSummary s = GetAchievementSummary();
+    const AchievementSummary s = Achievements::Get().Summary();
     SetHeaders("", i18n::Text("menu.header.achievements"),
-               std::format("{} / {}   {}G / {}G", s.unlocked, s.total,
-                           s.earnedScore, s.totalScore));
+               Achievements::Get().SummaryLine());
     PopulateNames();
     REXBD_DEBUG("config state -> ACHVLIST ({}/{})", s.unlocked, s.total);
     break;
@@ -699,7 +698,7 @@ void ConfigMenu::Transition(State next) {
     std::string name;
     switch (delete_kind_) {
     case DeleteKind::DLC: {
-      auto &dlc = DLC();
+      auto &dlc = vfs::VFS::Get().DLC();
       if (delete_index_ >= 0 &&
           delete_index_ < static_cast<int>(dlc.Count()))
         name = dlc.At(static_cast<size_t>(delete_index_)).display_name;
@@ -709,7 +708,7 @@ void ConfigMenu::Transition(State next) {
       name = LanguageName(delete_index_);
       break;
     case DeleteKind::Mod:
-      name = ModAt(delete_index_).name;
+      name = vfs::VFS::Get().Mods().At(static_cast<size_t>(delete_index_)).name;
       break;
     }
     confirm_popup_.Create(task_, i18n::Fmt("menu.confirm.delete", name).c_str(),
@@ -759,10 +758,10 @@ void ConfigMenu::EnforceActiveFlags() {
     break;
   case State::MODLIST:
   case State::REORDER:
-    ActivateOnly(ModCount() > 0 ? &modlist_menu_ : nullptr);
+    ActivateOnly(vfs::VFS::Get().Mods().Count() > 0 ? &modlist_menu_ : nullptr);
     break;
   case State::DLCLIST:
-    ActivateOnly(DlcCount() > 0 ? &dlclist_menu_ : nullptr);
+    ActivateOnly(vfs::VFS::Get().DLC().Count() > 0 ? &dlclist_menu_ : nullptr);
     break;
   case State::LANGLIST:
     ActivateOnly(LanguageCount() > 0 ? &langlist_menu_ : nullptr);
@@ -821,9 +820,7 @@ void ConfigMenu::Update(PPCContext &ctx) {
   // The footer caps live in the layout's own vars (see kFooterGlyphs), so a
   // rebind made on the keybind page reaches this very screen's footer.
   if (task_ && MenusReady()) {
-    const u32 gen = Glyphs::Get().Generation();
-    if (gen != glyph_gen_) {
-      glyph_gen_ = gen;
+    if (Glyphs::Get().Changed(glyph_gen_)) {
       const Glyphs &glyphs = Glyphs::Get();
       for (size_t i = 0; i < kFooterCaps; ++i) {
         const FooterCap &cap = ConfigLayout::kFooterGlyphs[i];
@@ -875,7 +872,7 @@ void ConfigMenu::Update(PPCContext &ctx) {
     break;
   case State::MODLIST:
     RefreshModVisuals();
-    cursor_.Poll(modlist_menu_, ModCount(),
+    cursor_.Poll(modlist_menu_, vfs::VFS::Get().Mods().Count(),
                  [&](int c) { UpdateDetailPanel(c); });
     break;
   case State::REORDER:
@@ -883,7 +880,7 @@ void ConfigMenu::Update(PPCContext &ctx) {
     break;
   case State::DLCLIST:
     RefreshDLCVisuals();
-    cursor_.Poll(dlclist_menu_, DlcCount(), [&](int c) { UpdateDLCDetail(c); });
+    cursor_.Poll(dlclist_menu_, vfs::VFS::Get().DLC().Count(), [&](int c) { UpdateDLCDetail(c); });
     break;
   case State::LANGLIST:
     cursor_.Poll(langlist_menu_, LanguageCount(), [&](int c) {

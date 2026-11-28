@@ -26,7 +26,7 @@ REX_DETOUR(bdMainGameStep, void, (u32 step)) {
   bd::engine::CutscenePause::Get().Poll();
   bd::engine::Game::Get().RunTasks(bd::engine::StepPhase::Before);
   if (bd::engine::TickDue())
-    bd::FrameMeterTickBegin();
+    bd::FrameMeter::Get().TickBegin();
   original(step);
   bd::engine::Game::Get().RunTasks(bd::engine::StepPhase::After);
   bd::engine::RunDispatch();
