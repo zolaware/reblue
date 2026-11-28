@@ -94,6 +94,26 @@ void RebuildSwapChain(VideoState &s) {
     Output::Recompute();
 }
 
+bool SubmitAndPresentLocked(VideoState &s, u32 texture_index) {
+  const u32 cur = s.frame.load(std::memory_order_relaxed);
+  s.command_lists[cur]->end();
+  s.command_list_open = false;
+
+  const plume::RenderCommandList *lists[] = {s.command_lists[cur].get()};
+  plume::RenderCommandSemaphore *waits[] = {s.acquire_semaphores[cur].get()};
+  plume::RenderCommandSemaphore *signals[] = {
+      s.render_semaphores[texture_index].get()};
+  {
+    REX_PROFILE_SCOPE("Submit");
+    s.queue->executeCommandLists(lists, 1, waits, 1, signals, 1,
+                                 s.fences[cur].get());
+  }
+  s.command_list_submitted[cur] = true;
+  ApplyVsync(s);
+  REX_PROFILE_SCOPE("PresentSwap");
+  return s.swap_chain->present(texture_index, signals, 1);
+}
+
 GuestTexture *SelectPresentSource(VideoState &s, GuestTexture *frontBuffer) {
   GuestTexture *last_rt = s.last_drawn_rt;
   GuestTexture *rt = (s.back_buffer_surface && last_rt == s.back_buffer_surface)
@@ -285,26 +305,9 @@ void Video::Present(GuestTexture *frontBuffer) {
 
   const u32 cur = s.frame.load(std::memory_order_relaxed);
   GpuTimerEnd(s.command_list, cur);
-  s.command_lists[cur]->end();
-  s.command_list_open = false;
-
-  const plume::RenderCommandList *lists[] = {s.command_lists[cur].get()};
-  plume::RenderCommandSemaphore *waits[] = {s.acquire_semaphores[cur].get()};
-  plume::RenderCommandSemaphore *signals[] = {
-      s.render_semaphores[texture_index].get()};
-  {
-    REX_PROFILE_SCOPE("Submit");
-    s.queue->executeCommandLists(lists, 1, waits, 1, signals, 1,
-                                 s.fences[cur].get());
-  }
-  s.command_list_submitted[cur] = true;
-  ApplyVsync(s);
-  {
-    REX_PROFILE_SCOPE("PresentSwap");
-    if (!s.swap_chain->present(texture_index, signals, 1)) {
-      if (!CheckDeviceRemoved("swapchain present"))
-        s.resize_requested.store(true, std::memory_order_release);
-    }
+  if (!SubmitAndPresentLocked(s, texture_index)) {
+    if (!CheckDeviceRemoved("swapchain present"))
+      s.resize_requested.store(true, std::memory_order_release);
   }
   {
     REX_PROFILE_SCOPE("WaitFence");
@@ -352,13 +355,7 @@ void Video::PresentOverlayFrame() {
   const bool resize_requested =
       s.resize_requested.exchange(false, std::memory_order_acq_rel);
   if (s.swap_chain->needsResize() || resize_requested) {
-    WaitSubmittedLists(s);
-    s.framebuffers.clear();
-    if (!s.swap_chain->resize() || !BuildFramebuffers(s) ||
-        !BuildPresentSemaphores(s)) {
-      if (s.swap_chain->getWidth() && s.swap_chain->getHeight())
-        REXBD_ERROR("Swap chain resize failed");
-    }
+    RebuildSwapChain(s);
   }
   if (s.framebuffers.empty())
     return;
@@ -396,19 +393,8 @@ void Video::PresentOverlayFrame() {
       plume::RenderBarrierStage::GRAPHICS,
       plume::RenderTextureBarrier(back, plume::RenderTextureLayout::PRESENT));
 
-  s.command_lists[cur]->end();
-  s.command_list_open = false;
-  const plume::RenderCommandList *lists[] = {s.command_lists[cur].get()};
-  plume::RenderCommandSemaphore *waits[] = {s.acquire_semaphores[cur].get()};
-  plume::RenderCommandSemaphore *signals[] = {
-      s.render_semaphores[texture_index].get()};
-  s.queue->executeCommandLists(lists, 1, waits, 1, signals, 1,
-                               s.fences[cur].get());
-  s.command_list_submitted[cur] = true;
-  ApplyVsync(s);
-  if (!s.swap_chain->present(texture_index, signals, 1)) {
+  if (!SubmitAndPresentLocked(s, texture_index))
     CheckDeviceRemoved("swapchain present (overlay)");
-  }
   AdvanceAndWaitReused(s);
   const u32 reclaimed = s.frame.load(std::memory_order_relaxed);
   lock.unlock();

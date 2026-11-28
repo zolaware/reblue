@@ -241,11 +241,13 @@ void SubmitOpenListLocked(VideoState &s) {
 }
 
 void WaitSubmittedLists(VideoState &s) {
+  if (!s.queue)
+    return;
   for (u32 i = 0; i < kNumFrames; ++i) {
-    if (s.command_list_submitted[i]) {
-      s.queue->waitForCommandFence(s.fences[i].get());
-      s.command_list_submitted[i] = false;
-    }
+    if (!s.command_list_submitted[i] || !s.fences[i])
+      continue;
+    s.queue->waitForCommandFence(s.fences[i].get());
+    s.command_list_submitted[i] = false;
   }
 }
 

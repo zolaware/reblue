@@ -733,14 +733,7 @@ void Video::Shutdown() {
 
   // The drain proper. Same wait the resize path uses, over every slot with work
   // outstanding, so nothing is still executing when the process dies.
-  if (s.queue) {
-    for (u32 i = 0; i < kNumFrames; ++i) {
-      if (!s.command_list_submitted[i] || !s.fences[i])
-        continue;
-      s.queue->waitForCommandFence(s.fences[i].get());
-      s.command_list_submitted[i] = false;
-    }
-  }
+  WaitSubmittedLists(s);
 
   // Released while the device is still alive, so the surface goes back to the
   // compositor before the process dies. Everything else is left for process
