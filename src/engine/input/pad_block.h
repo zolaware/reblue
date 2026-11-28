@@ -36,4 +36,15 @@ static_assert(offsetof(PadBlock_t, released) == 0x14);
 static_assert(offsetof(PadBlock_t, repeat) == 0x18);
 static_assert(offsetof(PadBlock_t, analog) == 0x1C);
 
+// The engine's attract-mode pad log stores each poll as the block's leading
+// bytes, up to the end of the analog words.
+constexpr size_t kPadLogRecordSize =
+    offsetof(PadBlock_t, analog) + sizeof(PadBlock_t::analog);
+static_assert(kPadLogRecordSize == 0x2C);
+
+struct PadLogRecord_t {
+  /* 0x00 */ u8 bytes[kPadLogRecordSize];
+};
+static_assert(sizeof(PadLogRecord_t) == kPadLogRecordSize);
+
 } // namespace bd::engine

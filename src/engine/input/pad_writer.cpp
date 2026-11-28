@@ -1,5 +1,8 @@
+#include <cstring>
+
 #include <rex/ppc/hook.h>
 #include <rex/kernel/memory_view.h>
+#include <rex/kernel/types/memory.h>
 #include <rex/types.h>
 
 #include "core/cvar_table.h"
@@ -19,6 +22,8 @@ namespace bd::engine {
 namespace addr {
 REX_GUEST_GLOBAL(PadBlock_t, kPadZeroBlock, 0x82DDA768);
 REX_GUEST_GLOBAL(be_u32, kAttractMode, 0x82DDA860);
+// The log vector's base is one word lower, at 0x82DDA868.
+REX_GUEST_GLOBAL(rex::kernel::GuestVector<PadLogRecord_t>, kPadLog, 0x82DDA86C);
 } // namespace addr
 
 namespace {
@@ -164,7 +169,7 @@ void WritePadZero(bool route) {
   }
 
   const u32 attract = mem::global_load(addr::kAttractMode);
-  if (attract == kAttractRecord || attract == kAttractReplay)
+  if (attract == kAttractReplay)
     return;
 
   InputSources::Get().Sample(addr::kPadZeroBlock.GetAddress());
@@ -204,6 +209,23 @@ void WritePadZero(bool route) {
   pad->disconnectEdge = 0;
 }
 
+// The engine logged this poll before reblue wrote the block.
+void RewriteLastPadLogRecord() {
+  if (mem::global_load(addr::kAttractMode) != kAttractRecord)
+    return;
+
+  const auto view = mem::view();
+  const auto *log = view ? addr::kPadLog.TryGetHost(*view) : nullptr;
+  const auto *pad = view ? addr::kPadZeroBlock.TryGetHost(*view) : nullptr;
+  if (!log || !pad || log->empty())
+    return;
+
+  auto *last =
+      mem::try_at<PadLogRecord_t>(log->GetAddress(log->size() - 1));
+  if (last)
+    std::memcpy(last->bytes, pad, kPadLogRecordSize);
+}
+
 } // namespace
 
 } // namespace bd::engine
@@ -212,4 +234,5 @@ REX_DETOUR(bdPadInputPoll, void, ()) {
   const bool route = bd::cvars::Get().input_bindings.Get();
   original();
   bd::engine::WritePadZero(route);
+  bd::engine::RewriteLastPadLogRecord();
 }
