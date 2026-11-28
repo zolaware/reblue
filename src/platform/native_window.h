@@ -9,6 +9,8 @@
  */
 #pragma once
 
+#include <optional>
+
 #include <plume_render_interface.h>
 #include <rex/platform/native_window.h>
 
@@ -18,7 +20,7 @@ struct NativeWindow;
 
 namespace bd::platform {
 
-bool GetNativeRenderWindow(const rex::NativeWindow &native,
-                           plume::RenderWindow &out);
+std::optional<plume::RenderWindow>
+ToRenderWindow(const rex::NativeWindow &native);
 
 } // namespace bd::platform

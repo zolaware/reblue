@@ -13,6 +13,7 @@
 #include <optional>
 #include <vector>
 
+#include <rex/bit.h>
 #include <rex/types.h>
 
 #include "engine/object.h"
@@ -40,16 +41,15 @@ enum class CharaStatus : u32 {
   kKnockedOut = 0x400,
 };
 
+} // namespace bd::engine
+
+template <>
+inline constexpr bool rex::is_flags_enum<bd::engine::CharaStatus> = true;
+
+namespace bd::engine {
+
 // A resistance at or above this value makes the matching status unappliable.
 inline constexpr u32 kResistImmune = 100;
-
-inline constexpr u32 StatusBit(CharaStatus bit) {
-  return static_cast<u32>(bit);
-}
-
-inline bool HasStatus(u32 status_flags, CharaStatus bit) {
-  return (status_flags & StatusBit(bit)) != 0;
-}
 
 inline const char *ToString(CharaStatus bit) {
   switch (bit) {

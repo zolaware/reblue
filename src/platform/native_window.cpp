@@ -25,14 +25,13 @@ namespace bd::platform {
 
 #if defined(_WIN32)
 
-bool GetNativeRenderWindow(const rex::NativeWindow &native,
-                           plume::RenderWindow &out) {
+std::optional<plume::RenderWindow>
+ToRenderWindow(const rex::NativeWindow &native) {
   if (native.type != rex::NativeWindow::Type::kWin32 || !native.window) {
     REXBD_ERROR("Window has no native HWND yet");
-    return false;
+    return std::nullopt;
   }
-  out = static_cast<plume::RenderWindow>(native.window);
-  return true;
+  return static_cast<plume::RenderWindow>(native.window);
 }
 
 #elif defined(__APPLE__)
@@ -113,29 +112,31 @@ ConfigureMoltenVKAndReexec(int /*argc*/, char **argv) {
 
 } // namespace
 
-bool GetNativeRenderWindow(const rex::NativeWindow &native,
-                           plume::RenderWindow &out) {
+std::optional<plume::RenderWindow>
+ToRenderWindow(const rex::NativeWindow &native) {
   if (native.type != rex::NativeWindow::Type::kCocoa || !native.window ||
       !native.layer) {
     REXBD_ERROR(
         "Window exposed no NSWindow/CAMetalLayer for the Metal surface");
-    return false;
+    return std::nullopt;
   }
+  plume::RenderWindow out{};
   out.window = native.window;
   out.view = native.layer;
-  return true;
+  return out;
 }
 
 #else
 
-bool GetNativeRenderWindow(const rex::NativeWindow &native,
-                           plume::RenderWindow &out) {
+std::optional<plume::RenderWindow>
+ToRenderWindow(const rex::NativeWindow &native) {
+  plume::RenderWindow out{};
   out = static_cast<SDL_Window *>(native.sdl);
   if (!out) {
     REXBD_ERROR("No SDL window available for the Vulkan surface");
-    return false;
+    return std::nullopt;
   }
-  return true;
+  return out;
 }
 
 #endif

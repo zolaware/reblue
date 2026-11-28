@@ -5,9 +5,11 @@
 #pragma once
 
 #include <cstddef>
+#include <memory>
 #include <string>
 
 #include <rex/types.h>
+#include <rex/hid/binding.h>
 #include <rex/input_keys.h>
 
 namespace bd::platform {
@@ -37,21 +39,28 @@ inline constexpr VK kBindableKeys[] = {
 inline constexpr size_t kBindableKeyCount =
     sizeof(kBindableKeys) / sizeof(kBindableKeys[0]);
 
+class KeyCapture {
+public:
+  static KeyCapture &Get();
 
-// Drops the capture before the input system goes away.
-void ShutdownKeyCapture();
+  void Begin();
 
-void SetCapturePadButtons(u32 buttons);
+  // The next input as binding text ("Space", "Shift+W", "LMB", "WheelUp",
+  // "PadA"), or empty while none. Reported once released, so a key still down
+  // cannot re-fire the row just bound. Escape held or both triggers cancel,
+  // because nothing is reserved. Ends the capture on a hit.
+  std::string Poll();
 
-// Snapshot current key state. Keys already held are ignored until released.
-void BeginKeyCapture();
+  bool WasCanceled();
+  void SetPadButtons(u32 buttons);
 
-// The next input as binding text ("Space", "Shift+W", "LMB", "WheelUp",
-// "PadA"), or empty while none. Reported once released, so a key still down
-// cannot re-fire the row just bound. Escape held or both triggers cancel,
-// because nothing is reserved. Ends the capture on a hit.
-std::string PollKeyCapture();
+  // Drops the capture before the input system goes away.
+  void Shutdown();
 
-bool KeyCaptureCanceled();
+private:
+  rex::hid::IKeyCapture &Capture();
+
+  std::unique_ptr<rex::hid::IKeyCapture> capture_;
+};
 
 } // namespace bd::platform

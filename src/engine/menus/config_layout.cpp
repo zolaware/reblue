@@ -558,7 +558,7 @@ void KeybindItemTemplate::buildValue(CsvBuilder &b) {
 }
 
 ConfigLayout::ConfigLayout() {
-  for (int p = 0; p < kSettingsSectionCount; ++p)
+  for (int p = 0; p < kSettingsPageCount; ++p)
     settingsList[p] = PageList(kSettingsListNames[p], "l_modmgr_setting.csv");
 }
 
@@ -625,8 +625,8 @@ void ConfigLayout::SetAchievementCount(size_t count) {
 }
 
 void ConfigLayout::SetSettingsCounts(
-    const size_t (&pageCounts)[kSettingsSectionCount], int bindRows) {
-  for (int p = 0; p < kSettingsSectionCount; ++p) {
+    const size_t (&pageCounts)[kSettingsPageCount], int bindRows) {
+  for (int p = 0; p < kSettingsPageCount; ++p) {
     const int n = static_cast<int>(std::min(pageCounts[p], kMaxSettingsRows));
     settingsList[p].h = n * kSettingRowH + kConfigListPad;
     settingsList[p].rows = n;

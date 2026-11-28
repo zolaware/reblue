@@ -27,7 +27,7 @@
 #include "vfs/access_log.h"
 #include "vfs/file_system.h"
 #include "vfs/vfs.h"
-#include "platform/host_ui.h"
+#include "platform/platform.h"
 
 namespace {
 

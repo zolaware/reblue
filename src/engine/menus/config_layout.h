@@ -9,7 +9,7 @@
  */
 #pragma once
 
-#include "core/settings_model.h"
+#include "engine/menus/settings_model.h"
 #include "engine/d2anime/d2anime.h"
 
 #include <iterator>
@@ -416,7 +416,7 @@ public:
       static_cast<int>(std::size(kSectionKeys));
 
   // Engine names of the per-page settings menus, indexed by SettingsPage.
-  static constexpr const char *kSettingsListNames[kSettingsSectionCount] = {
+  static constexpr const char *kSettingsListNames[kSettingsPageCount] = {
       "GameplayList", "DisplayList", "GraphicsList", "AudioList",
       "ControlsList"};
 
@@ -462,7 +462,7 @@ public:
 
   // One list per settings page, beside the always-visible sidebar. Filled by
   // the constructor so the page names have a single spelling.
-  AnimeMenuWidget settingsList[kSettingsSectionCount]{};
+  AnimeMenuWidget settingsList[kSettingsPageCount]{};
 
   // Read-only achievement list, same full-width geometry as a settings page.
   AnimeMenuWidget achvList = PageList("AchvList", "l_modmgr_achv.csv");
@@ -477,7 +477,7 @@ public:
   void SetDLCCount(size_t count);
   void SetLanguageCount(size_t count);
   void SetAchievementCount(size_t count);
-  void SetSettingsCounts(const size_t (&pageCounts)[kSettingsSectionCount],
+  void SetSettingsCounts(const size_t (&pageCounts)[kSettingsPageCount],
                          int bindRows);
 
   void build(CsvBuilder &b) override;

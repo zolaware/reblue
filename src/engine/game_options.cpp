@@ -12,6 +12,7 @@
 #include <rex/ppc/hook.h>
 #include <rex/kernel/memory_view.h>
 #include <rex/kernel/title_runtime.h>
+#include <rex/path_settings.h>
 #include <rex/setting.h>
 
 #include "core/logging.h"
@@ -25,7 +26,6 @@
 #include "engine/save/save_types.h"
 #include "engine/visual_render.h"
 #include "platform/platform.h"
-#include "platform/host_ui.h"
 
 REX_IMPORT(__imp__bdSoundStartWithVolume, SoundStartWithVolume, u32(u32, f64));
 
@@ -239,11 +239,6 @@ void PushToEngine() {
 
 } // namespace
 
-bool GameOptionsResolved() {
-  const rex::kernel::TitleRuntime *title = REX_RUNTIME();
-  return title && title->IsRunning();
-}
-
 GameOptions &GameOptions::Get() {
   static GameOptions s;
   return s;
@@ -332,7 +327,7 @@ void GameOptions::RunAppliers() {
 void GameOptions::Flush() {
   if (!dirty_)
     return;
-  if (auto saved = bd::SaveConfig(bd::platform::ConfigFilePath()); !saved)
+  if (auto saved = bd::SaveConfig(REX_PATHS().config_file.Get()); !saved)
     REXBD_WARN("config save failed: {}", saved.error().message);
   dirty_ = false;
 }

@@ -13,30 +13,29 @@
 #include "platform/hid.h"
 
 namespace bd::platform {
-namespace {
 
-// Must not outlive the input system, so ShutdownKeyCapture drops it.
-std::unique_ptr<rex::hid::IKeyCapture> g_capture;
-
-rex::hid::IKeyCapture &Capture() {
-  if (!g_capture)
-    g_capture = HID().CreateKeyCapture({});
-  return *g_capture;
+KeyCapture &KeyCapture::Get() {
+  static KeyCapture instance;
+  return instance;
 }
 
-} // namespace
+rex::hid::IKeyCapture &KeyCapture::Capture() {
+  if (!capture_)
+    capture_ = HID().CreateKeyCapture({});
+  return *capture_;
+}
 
-void ShutdownKeyCapture() { g_capture.reset(); }
+void KeyCapture::Shutdown() { capture_.reset(); }
 
-void SetCapturePadButtons(u32 buttons) { Capture().SetPadButtons(buttons); }
+void KeyCapture::SetPadButtons(u32 buttons) { Capture().SetPadButtons(buttons); }
 
-void BeginKeyCapture() { Capture().Begin(); }
+void KeyCapture::Begin() { Capture().Begin(); }
 
-std::string PollKeyCapture() {
+std::string KeyCapture::Poll() {
   const auto source = Capture().Poll();
   return source ? bd::platform::HID().InputSourceToString(*source) : std::string();
 }
 
-bool KeyCaptureCanceled() { return Capture().WasCanceled(); }
+bool KeyCapture::WasCanceled() { return Capture().WasCanceled(); }
 
 } // namespace bd::platform

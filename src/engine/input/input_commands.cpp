@@ -1,14 +1,15 @@
 #include <string>
 #include <string_view>
 
+#include <rex/path_settings.h>
+
 #include "core/cvar_table.h"
 
 #include "core/logging.h"
-#include "core/settings_model.h"
+#include "engine/menus/settings_model.h"
 #include "engine/input/action_state.h"
 #include "engine/input/binding_registry.h"
 #include "engine/input/button_map.h"
-#include "platform/hid.h"
 #include "engine/input/input_sources.h"
 #include "platform/platform.h"
 
@@ -41,7 +42,7 @@ void bd::commands::InputResetBinds(std::string_view args) {
 
   bool changed = false;
   if (name.empty()) {
-    changed = bd::ResetAllKeybinds();
+    changed = bd::engine::BindEntry::ResetAll();
   } else {
     int found = -1;
     for (int i = 0; i < bd::engine::kActionCount; ++i) {
@@ -61,7 +62,7 @@ void bd::commands::InputResetBinds(std::string_view args) {
     REXBD_INFO("input {} already at its default", what);
     return;
   }
-  if (auto saved = bd::SaveConfig(bd::platform::ConfigFilePath()); !saved) {
+  if (auto saved = bd::SaveConfig(REX_PATHS().config_file.Get()); !saved) {
     REXBD_WARN("input {} reset but the config save failed: {}", what,
                saved.error().message);
     return;

@@ -20,7 +20,7 @@
 #include "core/logging.h"
 #include "engine/events.h"
 #include "engine/game.h"
-#include "platform/host_ui.h"
+#include "platform/platform.h"
 
 namespace bd::engine {
 

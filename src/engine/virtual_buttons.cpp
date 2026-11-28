@@ -24,72 +24,11 @@ namespace bd::engine {
 
 namespace {
 
-constexpr InputOwner kOwnerPrecedence[] = {
-    InputOwner::Capture,
-    InputOwner::Minigame,
-    InputOwner::Event,
-    InputOwner::MessWin,
-    InputOwner::Mechat,
-    InputOwner::BattleTarget,
-    InputOwner::Encounter,
-    InputOwner::Map,
-    InputOwner::ConfigBinds,
-    InputOwner::ConfigMods,
-    InputOwner::ConfigDLC,
-    InputOwner::ConfigLanguages,
-    InputOwner::Config,
-    InputOwner::CampTop,
-    InputOwner::Menu,
-    InputOwner::ScriptWindow,
-    InputOwner::Battle,
-};
-
-constexpr OwnerMask kMenuOwners =
-    LiveIn(InputOwner::Menu, InputOwner::Encounter, InputOwner::BattleTarget);
-
-std::atomic<InputOwner> g_inputOwner{InputOwner::Field};
-std::atomic<bool> g_menuOwnsInput{false};
-std::atomic<bool> g_padSawInput{false};
 std::atomic<int> g_hostPointerClaims{0};
 
 } // namespace
 
-void PadInputSeen() { g_padSawInput.store(true, std::memory_order_relaxed); }
-
-bool TakePadInputSeen() {
-  return g_padSawInput.exchange(false, std::memory_order_relaxed);
-}
-
-InputOwner ActiveInputOwner() {
-  return g_inputOwner.load(std::memory_order_relaxed);
-}
-
-void PublishInputOwner(OwnerMask marked) {
-  OwnerMask live = marked;
-  if (IssEvent::AnyPlaying())
-    live |= OwnerBit(InputOwner::Event);
-  if (CampMainTask::Get().TopMenu().IsVisible())
-    live |= OwnerBit(InputOwner::CampTop);
-  if (Game::Get().BattleCameraTask())
-    live |= OwnerBit(InputOwner::Battle);
-
-  InputOwner owner = InputOwner::Field;
-  for (const InputOwner candidate : kOwnerPrecedence) {
-    if (live & OwnerBit(candidate)) {
-      owner = candidate;
-      break;
-    }
-  }
-  g_inputOwner.store(owner, std::memory_order_relaxed);
-  g_menuOwnsInput.store((marked & kMenuOwners) != 0,
-                        std::memory_order_relaxed);
-}
-
-bool MenuOwnsInput() {
-  return g_menuOwnsInput.load(std::memory_order_relaxed);
-}
-
-bool HostOverlayOwnsPointer() {
+bool HostPointerClaim::Held() {
   return g_hostPointerClaims.load(std::memory_order_relaxed) > 0;
 }
 
@@ -99,11 +38,6 @@ HostPointerClaim::HostPointerClaim() {
 
 HostPointerClaim::~HostPointerClaim() {
   g_hostPointerClaims.fetch_sub(1, std::memory_order_relaxed);
-}
-
-void UpdateMouseLook() {
-  platform::SetLookActive(InputSources::Get().MouseEnabled() &&
-                          !MenuOwnsInput() && !HostOverlayOwnsPointer());
 }
 
 } // namespace bd::engine
@@ -118,6 +52,6 @@ REX_DETOUR(bdInputCheckButton, u32, (u32 inputMgr, u32 padIndex, u32 button)) {
     return 0;
   }
   if (pressed != 0 && !bd::engine::InputActions::Get().Forced())
-    bd::engine::PadInputSeen();
+    bd::engine::InputSources::Get().MarkPadInputSeen();
   return pressed;
 }

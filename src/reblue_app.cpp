@@ -49,12 +49,9 @@
 #include "core/logging.h"
 #include "core/settings.h"
 #include "core/settings_migration.h"
-#include "core/settings_model.h"
 #include "engine/engine.h"
 #include "generated/reblue_init.h"
 #include "gpu/gpu.h"
-#include "gpu/host_heap.h"
-#include "gpu/pipeline/pso_precache.h"
 #include "installer/installer.h"
 #include "platform/platform.h"
 #include "vfs/vfs.h"
@@ -195,7 +192,7 @@ rex::Result<void> ReblueApp::OnInit() {
   rex::ui::IUISystem &ui = GetUI();
   bd::ui::PauseOverlay::InitFonts(&ui.GetFonts());
 #ifdef REBLUE_BUILD_INSTALLER
-  bd::installer::InitInstallerFonts(&ui.GetFonts());
+  bd::installer::InstallerWizard::InitFonts(&ui.GetFonts());
 #endif
   bd::ui::Theme::Apply(ui.GetStyle());
   bd::ui::Theme::ApplyImGui(ui.GetImGuiStyle());
@@ -330,7 +327,7 @@ rex::Result<void> ReblueApp::OnConfigure(rex::SettingsRegistry &settings) {
       REXBD_WARN("default title.game_root not applied: {}", set.error().message);
   }
   bd::SettingsMigration::RewriteFile(profile_cfg);
-  bd::platform::SetProfileContext(active_profile_);
+  bd::platform::WarmReboot::Get().SetProfile(active_profile_);
 
 #if defined(_WIN32)
   const auto program_dir = rex::platform::GetExecutableFolder();
@@ -347,7 +344,7 @@ rex::Result<void> ReblueApp::OnConfigure(rex::SettingsRegistry &settings) {
 #endif
 
 #if !defined(_WIN32) && !defined(__APPLE__)
-  bd::platform::ClearReplacedFiles(install_root_);
+  bd::platform::Updates::ClearReplaced(install_root_);
 #else
   // A build-dir exe run against this install is not part of it, so swapping
   // release binaries in under it would strand the debugger on the wrong image.
@@ -356,9 +353,9 @@ rex::Result<void> ReblueApp::OnConfigure(rex::SettingsRegistry &settings) {
   if (program_dir == install_root_)
 #endif
   {
-    bd::platform::ClearReplacedFiles(install_root_);
-    if (bd::platform::InstallStagedUpdate(install_root_)) {
-      rex::app::RequestRestart(bd::platform::ProfileArgs());
+    bd::platform::Updates::ClearReplaced(install_root_);
+    if (bd::platform::Updates::InstallStaged(install_root_)) {
+      rex::app::RequestRestart(bd::platform::WarmReboot::Get().Args());
       return rex::Ok();
     }
   }
@@ -547,8 +544,8 @@ void ReblueApp::RunHandoff() {
   if (!handoff_exe_)
     return;
   std::vector<std::string> args;
-  if (auto profile = bd::platform::ProfileArgs(); !profile[1].empty())
-    args = std::move(profile);
+  if (!bd::platform::WarmReboot::Get().Profile().empty())
+    args = bd::platform::WarmReboot::Get().Args();
   if (auto launched = rex::platform::Relaunch(*handoff_exe_, args,
                                               handoff_exe_->parent_path());
       !launched) {
@@ -594,7 +591,7 @@ void ReblueApp::FinishInstaller(bool completed,
                  "\n\nNothing was recorded, so a retry starts over.",
          .buttons = {"Retry", "Quit"}});
     if (answer && *answer == 0) {
-      rex::app::RequestRestart(bd::platform::ProfileArgs());
+      rex::app::RequestRestart(bd::platform::WarmReboot::Get().Args());
       return;
     }
     rex::app::RequestShutdown(1);
@@ -611,7 +608,7 @@ void ReblueApp::FinishInstaller(bool completed,
   profile_root_ = install_root_ / "profiles" / active_profile_;
   std::error_code ec;
   std::filesystem::create_directories(profile_root_, ec);
-  bd::platform::SetProfileContext(active_profile_);
+  bd::platform::WarmReboot::Get().SetProfile(active_profile_);
 
   // Nothing else writes this file before the guest boots. A profile config that
   // was not the one loaded this session is read back first, so saving keeps the
@@ -633,9 +630,9 @@ void ReblueApp::FinishInstaller(bool completed,
     // After the load, not before: it would otherwise put back whatever the
     // rows held when the wizard opened.
     for (const auto &pick : choices.settings) {
-      const int row = bd::SettingsFindRow(pick.page, pick.label);
+      const int row = bd::engine::SettingsFindRow(pick.page, pick.label);
       if (row >= 0)
-        bd::SetSelectedOption(pick.page, row, pick.option);
+        bd::engine::SetSelectedOption(pick.page, row, pick.option);
     }
     if (choices.update_check.has_value())
       (void)bd::cvars::Get().update_check.Set(rex::SettingLayer::kRuntime,
@@ -665,7 +662,7 @@ void ReblueApp::FinishInstaller(bool completed,
 
   // The roots below the profile are startup settings, so the boot that follows
   // reads them from the install record instead of this one patching them in.
-  rex::app::RequestRestart(bd::platform::ProfileArgs());
+  rex::app::RequestRestart(bd::platform::WarmReboot::Get().Args());
 }
 #endif // REBLUE_BUILD_INSTALLER
 
@@ -882,13 +879,11 @@ void ReblueApp::OnShutdown() {
   bd::engine::GameOptions::Get().Shutdown();
   bd::gpu::Output::Shutdown();
   ui_listener_guard_.Reset();
-  bd::platform::ShutdownKeyCapture();
-  bd::engine::Bindings::Get().Unregister();
+  bd::platform::KeyCapture::Get().Shutdown();
+  bd::engine::Bindings::Get().Shutdown();
   bd::vfs::VFS::Get().Prefetch().Shutdown();
   bd::vfs::VFS::Get().Log().Shutdown();
   bd::gpu::Video::BeginShutdown();
-  bd::gpu::FlushPSOCapture();
-  bd::gpu::StopPSOPrecache();
   bd::gpu::Video::Shutdown();
   bd::platform::Systems::Get().Shutdown();
   bd::gpu::HostHeap::Get().Shutdown();

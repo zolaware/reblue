@@ -9,7 +9,7 @@
 
 #include <atomic>
 
-#include "platform/host_ui.h"
+#include "platform/platform.h"
 
 namespace bd::platform {
 namespace {

@@ -408,7 +408,8 @@ u32 Chara::StatusFlags() const {
 }
 
 bool Chara::HasStatus(CharaStatus bit) const {
-  return engine::HasStatus(StatusFlags(), bit);
+  const auto status = static_cast<CharaStatus>(StatusFlags());
+  return rex::HasFlags(status, bit);
 }
 
 u32 Chara::StatusResist(CharaResist which) const {

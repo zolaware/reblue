@@ -209,7 +209,7 @@ int Bindings::Slot(Action action) const {
   return set_ && i >= 0 && i < kActionCount ? slot_[i] : -1;
 }
 
-void Bindings::Unregister() {
+void Bindings::Shutdown() {
   if (!set_)
     return;
   set_->Unregister();

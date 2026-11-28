@@ -8,7 +8,7 @@
 
 #include <rex/kernel/title_runtime.h>
 
-#include "platform/host_ui.h"
+#include "platform/platform.h"
 
 namespace bd::audio {
 

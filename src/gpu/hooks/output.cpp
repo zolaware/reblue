@@ -11,15 +11,14 @@
 #include "gpu/output.h"
 
 #include <cmath>
+#include <numbers>
 
 #include <rex/ppc/hook.h>
 #include <rex/ppc/context.h>
 #include <rex/types.h>
 #include <rex/ppc/midasm.h>
 
-#include "engine/camera_view.h"
 #include "engine/engine.h"
-#include "engine/free_dfs_task.h"
 #include "gpu/d3d.h"
 #include "gpu/device.h"
 #include "core/cvar_table.h"
@@ -37,6 +36,20 @@ using bd::gpu::Output;
 namespace {
 
 constexpr f32 kViewFitSlack = 8.0f;
+
+// The field of view the game frames itself at, horizontal degrees at 16:9.
+// bdCameraInit seeds every camera with 3*pi/20 of vertical view, 27 degrees,
+// which is this across that ratio. bd_fov_offset moves off it, and 0 keeps it.
+constexpr i32 kAuthoredFOVDegrees = 46;
+
+f64 FOVTanScale() {
+  const i32 offset = bd::cvars::Get().fov_offset.Get();
+  if (offset == 0)
+    return 1.0;
+  constexpr f64 kHalfDegreesToRadians = std::numbers::pi / 360.0;
+  return std::tan((kAuthoredFOVDegrees + offset) * kHalfDegreesToRadians) /
+         std::tan(kAuthoredFOVDegrees * kHalfDegreesToRadians);
+}
 
 // An authored sequence sizes its screen-covering effect quads to just span the
 // fov the game frames itself at, so a wider frame leaves them short of the
@@ -71,7 +84,7 @@ REX_MIDASM_HOOK(bdProjectionAspectHook, (PPCRegister &fov_half, PPCRegister &asp
     return;
 
   double tan_scale =
-      AuthoredFraming() ? 1.0 : bd::gpu::GetFOVTanScale();
+      AuthoredFraming() ? 1.0 : FOVTanScale();
   const double target = bd::gpu::Output::ProjectionAspect();
   if (std::fabs(target - kDesignCanvasAspect) > kDesignCanvasAspectEpsilon) {
     aspect.f64 = target;

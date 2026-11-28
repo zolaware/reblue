@@ -6,6 +6,7 @@
  *            See LICENSE file in the project root for full license text.
  */
 #include "gpu/native_texture_mirror.h"
+#include "gpu/native_texture.h"
 
 #include <algorithm>
 #include <cstring>
@@ -401,7 +402,7 @@ GuestTexture *GetOrCreateNativeMirror(u32 guest_va, u32 name_va) {
     // From the bdAllocRenderBuffer hook a hit means the engine re-malloc'd a
     // freed texture struct at this VA: the previous occupant was released via
     // the preload table path (hcgTextureListRelease) that we do not hook,
-    // leaving this mirror stale. From NativeTextureReplace it is the rewritten
+    // leaving this mirror stale. From NativeTexture::Replace it is the rewritten
     // payload wanting a fresh mirror. Either way, evict and rebuild.
     g_pending_native_destroy[Video::RetireSlot("native mirror")].push_back(
         std::move(it->second));
@@ -467,7 +468,7 @@ GuestTexture *GetOrCreateNativeMirror(u32 guest_va, u32 name_va) {
   auto stored = std::unique_ptr<GuestTexture>(tex);
   GuestTexture *raw = stored.get();
   g_native_mirrors.emplace(guest_va, std::move(stored));
-  // A rebuild through NativeTextureReplace passes no name and keeps the entry
+  // A rebuild through NativeTexture::Replace passes no name and keeps the entry
   // the allocation registered, sequence included.
   if (name_va) {
     const std::string name = bd::mem::cstr(name_va);
@@ -574,20 +575,27 @@ void EvictNativeTexture(u32 guest_va) {
   g_native_names.erase(guest_va);
 }
 
-std::vector<NativeTextureRef> NativeTexturesByName(std::string_view name) {
+std::vector<NativeTexture> NativeTexture::Named(std::string_view name) {
   const std::string wanted = NormalizeTextureName(name);
-  std::vector<NativeTextureRef> out;
+  std::vector<NativeTexture> out;
   std::lock_guard<std::mutex> lock(g_mirror_mutex);
   for (const auto &[va, entry] : g_native_names) {
     if (entry.name == wanted)
-      out.push_back({va, entry.seq});
+      out.push_back(NativeTexture(va, entry.seq));
   }
   return out;
 }
 
-bool NativeTextureReplace(u32 guest_va, const u8 *blob, size_t size) {
-  if (!blob || size < 2048u)
+NativeTexture::operator bool() const {
+  std::lock_guard<std::mutex> lock(g_mirror_mutex);
+  const auto it = g_native_names.find(address_);
+  return it != g_native_names.end() && it->second.seq == sequence_;
+}
+
+bool NativeTexture::Replace(std::span<const u8> blob) const {
+  if (blob.size() < 2048u || !*this)
     return false;
+  const u32 guest_va = address_;
   xe::TextureFetch fetch;
   if (!ReadFetch(guest_va, fetch))
     return false;
@@ -596,7 +604,7 @@ bool NativeTextureReplace(u32 guest_va, const u8 *blob, size_t size) {
 
   u32 blobFc[6];
   for (int i = 0; i < 6; ++i)
-    blobFc[i] = rex::memory::load_and_swap<u32>(blob + 4u + 28u + u32(i) * 4u);
+    blobFc[i] = rex::memory::load_and_swap<u32>(blob.data() + 4u + 28u + u32(i) * 4u);
   xe::TextureFetch blobFetch;
   std::memcpy(&blobFetch, blobFc, sizeof(blobFetch));
 
@@ -613,8 +621,8 @@ bool NativeTextureReplace(u32 guest_va, const u8 *blob, size_t size) {
   const MirrorLayout L = MakeLayout(fetch);
   const size_t payload =
       size_t(L.aligned_w) * size_t(L.aligned_h) * size_t(L.bytes_per_block);
-  const u32 blobPayload = rex::memory::load_and_swap<u32>(blob);
-  if (blobPayload != payload || size < 2048u + payload) {
+  const u32 blobPayload = rex::memory::load_and_swap<u32>(blob.data());
+  if (blobPayload != payload || blob.size() < 2048u + payload) {
     REXBD_WARN("native texture replace refused va=0x{:08X}: payload {} vs {}",
             guest_va, blobPayload, payload);
     return false;
@@ -623,7 +631,7 @@ bool NativeTextureReplace(u32 guest_va, const u8 *blob, size_t size) {
   auto *dst = bd::mem::at<u8>(fetch.base_address << 12);
   if (!dst)
     return false;
-  std::memcpy(dst, blob + 2048, payload);
+  std::memcpy(dst, blob.data() + 2048, payload);
   return GetOrCreateNativeMirror(guest_va) != nullptr;
 }
 

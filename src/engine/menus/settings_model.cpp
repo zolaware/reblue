@@ -1,5 +1,5 @@
 /**
- * @file    core/settings_model.cpp
+ * @file    engine/menus/settings_model.cpp
  * @brief   Config menu row model implementation.
  *
  * @copyright Copyright (c) 2026 Tom Clay <tomc@tctechstuff.com>
@@ -7,12 +7,12 @@
  * @license   BSD 3-Clause License
  *            See LICENSE file in the project root for full license text.
  */
-#include "core/settings_model.h"
+#include "engine/menus/settings_model.h"
 #include "core/i18n.h"
 #include "core/logging.h"
 #include "core/cvar_table.h"
 #include "core/settings.h"
-#include "core/settings_rows.h"
+#include "engine/menus/settings_rows.h"
 
 #include <algorithm>
 #include <array>
@@ -26,11 +26,13 @@
 #include <vector>
 
 
-#include "engine/engine.h"
+#include "engine/input/actions.h"
+#include "engine/input/binding_registry.h"
+#include "engine/language.h"
 #include "platform/platform.h"
 #include "ui/ui.h"
 
-namespace bd {
+namespace bd::engine {
 namespace {
 
 // An empty key stays empty: that is how a row with no hint is spelled.
@@ -643,7 +645,7 @@ int NextEnabledOption(const SettingRow &s, int cur, int dir) {
   int next = cur;
   for (int i = 0; i < o.count; ++i) {
     next += dir;
-    if (s.sliderUi) {
+    if (s.ui == RowUi::SliderSteps) {
       // Stepped sliders clamp at the ends instead of wrapping.
       if (next < 0 || next >= o.count)
         return cur;
@@ -656,6 +658,10 @@ int NextEnabledOption(const SettingRow &s, int cur, int dir) {
       return next;
   }
   return cur;
+}
+
+std::string BindRowLabel(engine::Action action) {
+  return Localized(engine::Describe(action).labelKey);
 }
 
 bool SetOverlayBind(const BindEntry &entry, const engine::Source &source,
@@ -760,17 +766,17 @@ std::string SettingsValueText(SettingsPage page, int index) {
   if (!InRange(page, index))
     return "";
   const SettingRow &s = At(page, index);
-  if (s.kind == SettingKind::Slider) {
+  if (s.ui == RowUi::Slider) {
     char buf[32];
     std::snprintf(buf, sizeof(buf), s.sfmt, CurrentNum(s));
     return buf;
   }
-  if (s.kind == SettingKind::Action)
+  if (s.ui == RowUi::Action)
     return "";
   return OptionLabel(OptsOf(s).opts[CurrentIndex(s)]);
 }
 
-int BindGridRows() {
+int BindEntry::GridRows() {
   size_t rows = 0;
   for (int page = 0; page < kBindPageCount; ++page)
     for (const auto &column : BindPageAt(page))
@@ -778,13 +784,13 @@ int BindGridRows() {
   return static_cast<int>(rows);
 }
 
-std::string BindPageLabel(int page) {
+std::string BindEntry::PageLabel(int page) {
   if (page < 0 || page >= kBindPageCount)
     return {};
   return Localized(kBindPageLabelKeys[page]);
 }
 
-BindEntry BindGridEntry(int page, int slot) {
+BindEntry BindEntry::At(int page, int slot) {
   if (slot < 0)
     return {};
   const auto &column =
@@ -793,62 +799,57 @@ BindEntry BindGridEntry(int page, int slot) {
   return row < column.size() ? column[row] : BindEntry{};
 }
 
-std::string BindEntryLabel(const BindEntry &entry) {
-  switch (entry.cell) {
+std::string BindEntry::Label() const {
+  switch (cell) {
   case BindCell::Header:
-    return Localized(BindSectionKey(entry.context));
+    return Localized(BindSectionKey(context));
   case BindCell::Button:
-    return BindRowLabel(entry.action);
+    return BindRowLabel(action);
   case BindCell::AxisKey:
     for (const AxisKeyLabel &label : kAxisKeyLabels) {
-      if (label.action == entry.action && label.direction == entry.direction)
+      if (label.action == action && label.direction == direction)
         return Localized(label.key);
     }
-    return i18n::Fmt(kAxisDirectionKeys[entry.direction],
-                     BindRowLabel(entry.action));
+    return i18n::Fmt(kAxisDirectionKeys[direction], BindRowLabel(action));
   case BindCell::Overlay:
-    return Localized(OverlayOf(entry)->labelKey);
+    return Localized(OverlayOf(*this)->labelKey);
   default:
     return {};
   }
 }
 
-std::string BindRowLabel(engine::Action action) {
-  return Localized(engine::Describe(action).labelKey);
-}
-
-std::string BindChipToken(const BindEntry &entry, int chip) {
-  if (const OverlayBind *bind = OverlayOf(entry)) {
+std::string BindEntry::ChipToken(int chip) const {
+  if (const OverlayBind *bind = OverlayOf(*this)) {
     const auto source = OverlaySource(*bind);
     return chip == 0 && source ? SourceText(&*source) : std::string();
   }
   const std::vector<engine::Source> sources =
-      engine::Bindings::Get().Sources(entry.action);
-  if (entry.cell == BindCell::AxisKey && chip == kBindPadChip) {
+      engine::Bindings::Get().Sources(action);
+  if (cell == BindCell::AxisKey && chip == kBindPadChip) {
     for (const engine::Source &source : sources) {
       if (source.type != engine::SourceKind::kPadAxes)
         continue;
       const bool left = source.code == u16(rex::PadAxes::kLeft);
       return std::string(left ? "LStick" : "RStick") +
-             kStickDirectionNames[entry.direction];
+             kStickDirectionNames[direction];
     }
     return {};
   }
-  const int at = ChipSource(entry, chip);
+  const int at = ChipSource(*this, chip);
   if (at < 0)
     return {};
   return bd::platform::HID().InputSourceToString(sources[static_cast<size_t>(at)]);
 }
 
-std::string BindChipLegend(const BindEntry &entry, int chip) {
-  const std::string token = BindChipToken(entry, chip);
+std::string BindEntry::ChipLegend(int chip) const {
+  const std::string token = ChipToken(chip);
   return token.empty() ? std::string() : KeyDisplay(token);
 }
 
-bool BindChipFixed(const BindEntry &entry, int chip) {
-  switch (entry.cell) {
+bool BindEntry::ChipFixed(int chip) const {
+  switch (cell) {
   case BindCell::Button:
-    return chip == kBindPadChip && engine::Describe(entry.action).fixedPad;
+    return chip == kBindPadChip && engine::Describe(action).fixedPad;
   case BindCell::AxisKey:
     return chip == kBindPadChip;
   case BindCell::Overlay:
@@ -858,23 +859,13 @@ bool BindChipFixed(const BindEntry &entry, int chip) {
   }
 }
 
-bool BindChipAccepts(int chip, const std::string &token) {
+bool BindEntry::ChipAccepts(int chip, const std::string &token) {
   const auto source = bd::platform::HID().ParseInputSource(token);
   return source && (chip == kBindPadChip) == PadSource(*source);
 }
 
 RowUi SettingsRowUi(SettingsPage page, int index) {
-  if (!InRange(page, index))
-    return RowUi::Buttons;
-  const SettingRow &s = At(page, index);
-  switch (s.kind) {
-  case SettingKind::Slider:
-    return RowUi::Slider;
-  case SettingKind::Action:
-    return RowUi::Action;
-  default:
-    return s.sliderUi ? RowUi::SliderSteps : RowUi::Buttons;
-  }
+  return InRange(page, index) ? At(page, index).ui : RowUi::Buttons;
 }
 
 SettingAction SettingsRowAction(SettingsPage page, int index) {
@@ -915,9 +906,12 @@ std::string SettingsOptionText(SettingsPage page, int index, int option) {
 }
 
 int SettingsSelectedOption(SettingsPage page, int index) {
-  if (!InRange(page, index) || At(page, index).kind != SettingKind::Buttons)
+  if (!InRange(page, index))
     return 0;
-  return CurrentIndex(At(page, index));
+  const SettingRow &s = At(page, index);
+  if (s.ui == RowUi::Slider || s.ui == RowUi::Action)
+    return 0;
+  return CurrentIndex(s);
 }
 
 bool SettingsOptionDisabled(SettingsPage page, int index, int option) {
@@ -934,13 +928,13 @@ double SettingsSliderFraction(SettingsPage page, int index) {
   if (!InRange(page, index))
     return 0.0;
   const SettingRow &s = At(page, index);
-  if (s.kind == SettingKind::Buttons && s.sliderUi) {
+  if (s.ui == RowUi::SliderSteps) {
     const int count = OptsOf(s).count;
     if (count < 2)
       return 0.0;
     return static_cast<double>(CurrentIndex(s)) / (count - 1);
   }
-  if (s.kind != SettingKind::Slider || s.smax <= s.smin)
+  if (s.ui != RowUi::Slider || s.smax <= s.smin)
     return 0.0;
   double f = (CurrentNum(s) - s.smin) / (s.smax - s.smin);
   return f < 0.0 ? 0.0 : (f > 1.0 ? 1.0 : f);
@@ -950,24 +944,24 @@ double SettingsSliderMin(SettingsPage page, int index) {
   if (!InRange(page, index))
     return 0.0;
   const SettingRow &s = At(page, index);
-  return s.kind == SettingKind::Slider ? s.smin : 0.0;
+  return s.ui == RowUi::Slider ? s.smin : 0.0;
 }
 
 double SettingsSliderMax(SettingsPage page, int index) {
   if (!InRange(page, index))
     return 0.0;
   const SettingRow &s = At(page, index);
-  return s.kind == SettingKind::Slider ? s.smax : 0.0;
+  return s.ui == RowUi::Slider ? s.smax : 0.0;
 }
 
 bool CycleSetting(SettingsPage page, int index, int dir) {
   if (!InRange(page, index))
     return false;
   const SettingRow &s = At(page, index);
-  if (s.kind == SettingKind::Action || SettingsDisabled(page, index))
+  if (s.ui == RowUi::Action || SettingsDisabled(page, index))
     return false;
 
-  if (s.kind == SettingKind::Slider) {
+  if (s.ui == RowUi::Slider) {
     double cur = CurrentNum(s);
     double next = cur + (dir > 0 ? s.sstep : -s.sstep);
     if (next < s.smin)
@@ -991,7 +985,8 @@ bool SetSelectedOption(SettingsPage page, int index, int option) {
   if (!InRange(page, index))
     return false;
   const SettingRow &s = At(page, index);
-  if (s.kind != SettingKind::Buttons || SettingsDisabled(page, index))
+  if (s.ui == RowUi::Slider || s.ui == RowUi::Action ||
+      SettingsDisabled(page, index))
     return false;
   const RowOpts o = OptsOf(s);
   if (option < 0 || option >= o.count)
@@ -1005,7 +1000,7 @@ bool SetSliderValue(SettingsPage page, int index, double value) {
   if (!InRange(page, index))
     return false;
   const SettingRow &s = At(page, index);
-  if (s.kind != SettingKind::Slider || SettingsDisabled(page, index))
+  if (s.ui != RowUi::Slider || SettingsDisabled(page, index))
     return false;
   double next = value;
   if (next < s.smin)
@@ -1015,11 +1010,11 @@ bool SetSliderValue(SettingsPage page, int index, double value) {
   return WriteSlider(s, next);
 }
 
-bool SetBindChip(const BindEntry &entry, int chip, const std::string &token,
-                 std::string *removed) {
+bool BindEntry::SetChip(int chip, const std::string &token,
+                        std::string *removed) const {
   if (removed)
     removed->clear();
-  if (chip < 0 || chip >= kBindChipCount || BindChipFixed(entry, chip))
+  if (chip < 0 || chip >= kBindChipCount || ChipFixed(chip))
     return false;
 
   const auto parsed = bd::platform::HID().ParseInputSource(token);
@@ -1028,23 +1023,22 @@ bool SetBindChip(const BindEntry &entry, int chip, const std::string &token,
     return false;
   }
   engine::Source source = *parsed;
-  if (entry.cell == BindCell::Overlay)
-    return SetOverlayBind(entry, source, removed);
+  if (cell == BindCell::Overlay)
+    return SetOverlayBind(*this, source, removed);
   engine::Bindings &binds = engine::Bindings::Get();
-  const std::vector<engine::Action> others =
-      binds.Conflicts(entry.action, source);
+  const std::vector<engine::Action> others = binds.Conflicts(action, source);
   if (PadSource(source) &&
       std::ranges::any_of(others, [](engine::Action other) {
         return engine::Describe(other).fixedPad;
       }))
     return false;
   const int overlay = PadSource(source) ? -1 : OverlayHolding(source, -1);
-  if (entry.cell == BindCell::AxisKey)
-    source.axis_slot = rex::hid::GetAxisSlot(static_cast<u8>(entry.direction),
+  if (cell == BindCell::AxisKey)
+    source.axis_slot = rex::hid::GetAxisSlot(static_cast<u8>(direction),
                                             static_cast<u8>(chip));
 
-  const int at = ChipSource(entry, chip);
-  const auto held = binds.Sources(entry.action);
+  const int at = ChipSource(*this, chip);
+  const auto held = binds.Sources(action);
   const std::vector<engine::Source> current(held.begin(), held.end());
   std::vector<engine::Source> updated;
   bool placed = false;
@@ -1059,12 +1053,12 @@ bool SetBindChip(const BindEntry &entry, int chip, const std::string &token,
   if (!placed)
     updated.push_back(source);
 
-  if (!binds.SetSources(entry.action, updated)) {
+  if (!binds.SetSources(action, updated)) {
     REXBD_WARN("config failed to bind {} to {}", token,
-            engine::ToString(entry.action));
+            engine::ToString(action));
     return false;
   }
-  REXBD_DEBUG("config {} chip {} = {}", engine::ToString(entry.action), chip,
+  REXBD_DEBUG("config {} chip {} = {}", engine::ToString(action), chip,
            token);
   for (const engine::Action other : others) {
     RemoveSource(other, source);
@@ -1078,48 +1072,21 @@ bool SetBindChip(const BindEntry &entry, int chip, const std::string &token,
   return true;
 }
 
-bool ClearBindChip(const BindEntry &entry, int chip) {
-  if (entry.cell == BindCell::Overlay)
-    return chip == 0 && ClearOverlayBind(entry);
-  const int at = ChipSource(entry, chip);
-  if (at < 0 || BindChipFixed(entry, chip))
+bool BindEntry::ClearChip(int chip) const {
+  if (cell == BindCell::Overlay)
+    return chip == 0 && ClearOverlayBind(*this);
+  const int at = ChipSource(*this, chip);
+  if (at < 0 || ChipFixed(chip))
     return false;
   engine::Bindings &binds = engine::Bindings::Get();
-  const auto held = binds.Sources(entry.action);
+  const auto held = binds.Sources(action);
   std::vector<engine::Source> kept(held.begin(), held.end());
   kept.erase(kept.begin() + at);
-  REXBD_DEBUG("config {} chip {} cleared", engine::ToString(entry.action), chip);
-  return binds.SetSources(entry.action, kept);
+  REXBD_DEBUG("config {} chip {} cleared", engine::ToString(action), chip);
+  return binds.SetSources(action, kept);
 }
 
-bool ClearBindEntry(const BindEntry &entry) {
-  if (entry.cell == BindCell::Overlay)
-    return ClearOverlayBind(entry);
-  engine::Bindings &binds = engine::Bindings::Get();
-  const auto held = binds.Sources(entry.action);
-  std::vector<engine::Source> kept(held.begin(), held.end());
-  switch (entry.cell) {
-  case BindCell::Button:
-    std::erase_if(kept, [&](const engine::Source &s) {
-      return !BindChipFixed(entry, PadSource(s) ? kBindPadChip : 0);
-    });
-    break;
-  case BindCell::AxisKey:
-    std::erase_if(kept, [&](const engine::Source &s) {
-      return s.axis_slot != 0 &&
-             rex::hid::GetAxisDirection(s.axis_slot) == entry.direction;
-    });
-    break;
-  default:
-    return false;
-  }
-  if (kept.size() == binds.Sources(entry.action).size())
-    return false;
-  REXBD_DEBUG("config {} cleared", BindEntryLabel(entry));
-  return binds.SetSources(entry.action, kept);
-}
-
-bool ResetAllKeybinds() {
+bool BindEntry::ResetAll() {
   bool any = false;
   for (const auto &page : kBindPages)
     for (const BindColumnSpec column : page)
@@ -1130,4 +1097,4 @@ bool ResetAllKeybinds() {
   return any;
 }
 
-} // namespace bd
+} // namespace bd::engine

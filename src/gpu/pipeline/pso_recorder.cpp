@@ -45,7 +45,7 @@
 #include "gpu/pipeline/pso_predictor.h"
 #include "gpu/shaders/shader_cache.h"
 #include "gpu/vertex_declaration.h"
-#include "platform/host_ui.h"
+#include "platform/platform.h"
 
 namespace bd::gpu {
 

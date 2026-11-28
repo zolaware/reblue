@@ -1,5 +1,5 @@
 /**
- * @file    core/settings_model.h
+ * @file    engine/menus/settings_model.h
  * @brief   Config menu row model: pages, rows, options and their bindings.
  *
  * @copyright Copyright (c) 2026 Tom Clay <tomc@tctechstuff.com>
@@ -15,11 +15,9 @@
 #include <rex/types.h>
 
 namespace bd::engine {
+
 enum class Action : int;
 enum class ActionContext : u8;
-} // namespace bd::engine
-
-namespace bd {
 
 enum class SettingsPage : int {
   Gameplay = 0,
@@ -29,8 +27,6 @@ enum class SettingsPage : int {
   Controls = 4,
 };
 inline constexpr int kSettingsPageCount = 5;
-inline constexpr int kSettingsSectionCount = 5; // pages shown in the sidebar
-
 
 // How a row is rendered and driven.
 enum class RowUi : int {
@@ -125,6 +121,19 @@ struct BindEntry {
     return cell == BindCell::Button || cell == BindCell::AxisKey ||
            cell == BindCell::Overlay;
   }
+
+  static int GridRows();
+  static std::string PageLabel(int page);
+  static BindEntry At(int page, int slot);
+  static bool ChipAccepts(int chip, const std::string &token);
+  static bool ResetAll();
+
+  std::string Label() const;
+  std::string ChipToken(int chip) const;
+  std::string ChipLegend(int chip) const;
+  bool ChipFixed(int chip) const;
+  bool SetChip(int chip, const std::string &token, std::string *removed) const;
+  bool ClearChip(int chip) const;
 };
 
 inline constexpr int kBindKeyChips = 2;
@@ -133,21 +142,4 @@ inline constexpr int kBindChipCount = kBindKeyChips + 1;
 
 inline constexpr int kBindPageCount = 2;
 
-int BindGridRows();
-std::string BindPageLabel(int page);
-BindEntry BindGridEntry(int page, int slot);
-std::string BindEntryLabel(const BindEntry &entry);
-std::string BindRowLabel(engine::Action action);
-
-std::string BindChipToken(const BindEntry &entry, int chip);
-std::string BindChipLegend(const BindEntry &entry, int chip);
-bool BindChipFixed(const BindEntry &entry, int chip);
-bool BindChipAccepts(int chip, const std::string &token);
-
-bool SetBindChip(const BindEntry &entry, int chip, const std::string &token,
-                 std::string *removed);
-bool ClearBindChip(const BindEntry &entry, int chip);
-bool ClearBindEntry(const BindEntry &entry);
-bool ResetAllKeybinds();
-
-} // namespace bd
+} // namespace bd::engine

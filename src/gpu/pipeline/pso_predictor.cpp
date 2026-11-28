@@ -22,7 +22,7 @@
 
 #include "core/logging.h"
 #include "core/memory_helpers.h"
-#include "engine/visual_object.h"
+#include "engine/engine.h"
 #include "gpu/device.h"
 #include "gpu/format.h"
 #include "gpu/host_resource_heap.h"

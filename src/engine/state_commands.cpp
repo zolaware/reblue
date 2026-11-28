@@ -11,6 +11,7 @@
 #include <string_view>
 #include <vector>
 
+#include <rex/kernel/title_runtime.h>
 #include <rex/string/text.h>
 
 #include "core/cvar_table.h"
@@ -43,8 +44,9 @@ std::optional<std::vector<long>> ParseInts(std::string_view args) {
 // " [poison, petrify]", or empty when nothing is set.
 std::string StatusNames(u32 flags) {
   std::string out;
+  const auto status = static_cast<bd::engine::CharaStatus>(flags);
   for (const auto bit : bd::engine::kCharaStatusBits) {
-    if (!bd::engine::HasStatus(flags, bit))
+    if (!rex::HasFlags(status, bit))
       continue;
     out += out.empty() ? " [" : ", ";
     out += bd::engine::ToString(bit);
@@ -472,7 +474,8 @@ void bd::commands::GameSetItem(std::string_view args) {
 
 
 void bd::commands::GameOptionsDump(std::string_view) {
-  if (!bd::engine::GameOptionsResolved()) {
+  const rex::kernel::TitleRuntime *title = REX_RUNTIME();
+  if (!title || !title->IsRunning()) {
     REXBD_WARN("game config globals unavailable");
     return;
   }

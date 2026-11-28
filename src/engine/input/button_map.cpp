@@ -13,7 +13,7 @@
 #include "core/memory_helpers.h"
 #include "engine/input/binding_registry.h"
 #include "gpu/gpu.h"
-#include "platform/host_ui.h"
+#include "platform/platform.h"
 
 namespace bd::engine {
 

@@ -16,19 +16,20 @@ namespace bd::engine {
 void LiveTextureStamp::Sync(
     const char *name, u32 generation,
     const std::function<std::vector<u8>()> &compose) {
-  const std::vector<gpu::NativeTextureRef> refs =
-      gpu::NativeTexturesByName(name);
+  const std::vector<gpu::NativeTexture> textures =
+      gpu::NativeTexture::Named(name);
 
   for (auto it = stamped_.begin(); it != stamped_.end();) {
     const bool live = std::any_of(
-        refs.begin(), refs.end(),
-        [&](const gpu::NativeTextureRef &r) { return r.seq == it->first; });
+        textures.begin(), textures.end(), [&](const gpu::NativeTexture &t) {
+          return t.Sequence() == it->first;
+        });
     it = live ? std::next(it) : stamped_.erase(it);
   }
 
   std::vector<u8> blob;
-  for (const gpu::NativeTextureRef &ref : refs) {
-    const auto it = stamped_.find(ref.seq);
+  for (const gpu::NativeTexture &texture : textures) {
+    const auto it = stamped_.find(texture.Sequence());
     if (it != stamped_.end() && it->second == generation)
       continue;
     if (blob.empty()) {
@@ -39,8 +40,8 @@ void LiveTextureStamp::Sync(
     // Recorded even when the replace is refused: a geometry mismatch means the
     // instance was not loaded from this provider's art, and asking again next
     // tick cannot change that.
-    gpu::NativeTextureReplace(ref.va, blob.data(), blob.size());
-    stamped_[ref.seq] = generation;
+    texture.Replace(blob);
+    stamped_[texture.Sequence()] = generation;
   }
 }
 

@@ -25,7 +25,7 @@
 #include <rex/types.h>
 
 #include "core/logging.h"
-#include "platform/host_ui.h"
+#include "platform/platform.h"
 #include "core/cvar_table.h"
 
 namespace bd::gpu {

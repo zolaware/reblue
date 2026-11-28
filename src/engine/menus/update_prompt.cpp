@@ -207,7 +207,7 @@ bool UpdatePrompt::Hold(const Task &parent) {
       notice_.Show(host_, i18n::Text("update.prompt.staged"));
       phase_.store(Phase::kAppStaged);
       // The swap runs at startup, so the restart is what applies it.
-      bd::platform::RequestWarmReboot();
+      bd::platform::WarmReboot::Get().Request();
       return true;
     }
     const auto lines = AnimeData::WrapText(

@@ -10,7 +10,7 @@
 #include "engine/menus/config_menu.h"
 #include "core/i18n.h"
 #include "core/logging.h"
-#include "core/settings_model.h"
+#include "engine/menus/settings_model.h"
 #include "engine/d2anime/anime_mouse.h"
 #include "engine/d2anime/d2anime.h"
 #include "engine/sfx.h"
@@ -35,7 +35,7 @@ namespace {
 
 int SelectableChip(const BindEntry &entry, int chip, int step) {
   for (int c = chip; c >= 0 && c < kBindChipCount; c += step) {
-    if (!BindChipFixed(entry, c))
+    if (!entry.ChipFixed(c))
       return c;
   }
   return -1;
@@ -343,7 +343,7 @@ void ConfigMenu::HandleSettings() {
 }
 
 int ConfigMenu::FirstBindSlot() const {
-  const int slots = BindGridRows() * kBindGridCols;
+  const int slots = BindEntry::GridRows() * kBindGridCols;
   for (int col = 0; col < kBindGridCols; ++col)
     for (int slot = col; slot < slots; slot += kBindGridCols)
       if (BindAt(slot).Bindable())
@@ -388,7 +388,7 @@ bool ConfigMenu::SkipBindSpacer() {
   if (BindAt(slot).Bindable())
     return false;
 
-  const int slots = BindGridRows() * kBindGridCols;
+  const int slots = BindEntry::GridRows() * kBindGridCols;
   const int delta = slot - last_bind_slot_;
   int to = -1;
   if (delta != 0 && delta % kBindGridCols == 0) {
@@ -454,7 +454,7 @@ void ConfigMenu::HandleKeybinds() {
     hoverChip = KeybindItemTemplate::ChipAt(hoverX);
   const BindEntry hovered = BindAt(hoverRow);
   const bool hovering = hovered.Bindable() && hoverChip >= 0;
-  if (hovering && !BindChipFixed(hovered, hoverChip))
+  if (hovering && !hovered.ChipFixed(hoverChip))
     bind_chip_ = hoverChip;
 
   if (HandleBindTabs())
@@ -468,14 +468,14 @@ void ConfigMenu::HandleKeybinds() {
     const BindEntry entry = BindAt(slot);
     if (!entry.Bindable())
       return;
-    if (BindChipFixed(entry, chip)) {
+    if (entry.ChipFixed(chip)) {
       sfx::Play(sfx::kDisabled);
       return;
     }
     capture_slot_ = slot;
     capture_chip_ = chip;
     conflict_shown_ = false;
-    bd::platform::BeginKeyCapture();
+    bd::platform::KeyCapture::Get().Begin();
     Transition(State::KeybindCapture);
     return;
   }
@@ -483,7 +483,7 @@ void ConfigMenu::HandleKeybinds() {
   if (CheckAction(Action::ClearBinding)) {
     const BindEntry &entry = hovering ? hovered : current;
     const int chip = hovering ? hoverChip : bind_chip_;
-    if (entry.Bindable() && ClearBindChip(entry, chip))
+    if (entry.Bindable() && entry.ClearChip(chip))
       MarkSettingsDirty(false);
     return;
   }
@@ -702,13 +702,13 @@ void ConfigMenu::HandleLangNotice() {
 }
 
 void ConfigMenu::HandleKeybindCapture() {
-  const std::string token = bd::platform::PollKeyCapture();
+  const std::string token = bd::platform::KeyCapture::Get().Poll();
   if (!token.empty()) {
     const BindEntry entry = BindAt(capture_slot_);
     std::string conflict;
-    if (!BindChipAccepts(capture_chip_, token)) {
+    if (!BindEntry::ChipAccepts(capture_chip_, token)) {
       sfx::Play(sfx::kDisabled);
-    } else if (SetBindChip(entry, capture_chip_, token, &conflict)) {
+    } else if (entry.SetChip(capture_chip_, token, &conflict)) {
       MarkSettingsDirty(false);
       conflict_shown_ = !conflict.empty();
       conflict_label_ = std::move(conflict);
@@ -719,7 +719,7 @@ void ConfigMenu::HandleKeybindCapture() {
     return;
   }
 
-  if (bd::platform::KeyCaptureCanceled()) {
+  if (bd::platform::KeyCapture::Get().WasCanceled()) {
     capture_slot_ = -1;
     capture_chip_ = -1;
     Transition(State::Keybinds);
@@ -803,13 +803,13 @@ void ConfigMenu::HandleConfirmReboot() {
   confirm_popup_.Kill();
 
   if (confirmed) {
-    // Persist mod changes before the relaunch. RequestWarmReboot saves the
+    // Persist mod changes before the relaunch. WarmReboot::Request saves the
     // cvars, and DLC is already on disk.
     if (dirty_) {
       SaveAndReload();
       dirty_ = false;
     }
-    bd::platform::RequestWarmReboot();
+    bd::platform::WarmReboot::Get().Request();
     REXBD_DEBUG("config reboot confirmed");
   } else {
     REXBD_DEBUG("config reboot declined");
@@ -828,7 +828,7 @@ void ConfigMenu::HandleConfirmResetBinds() {
   confirm_popup_.Kill();
 
   if (confirmed) {
-    if (ResetAllKeybinds())
+    if (BindEntry::ResetAll())
       MarkSettingsDirty(false);
     REXBD_DEBUG("config binds reset to defaults");
   } else {

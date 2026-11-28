@@ -1,5 +1,5 @@
 /**
- * @file    core/settings_rows.h
+ * @file    engine/menus/settings_rows.h
  * @brief   The row tables behind the config menu: what a row is, and how one
  *          binds to the value it shows.
  *
@@ -10,11 +10,9 @@
  */
 #pragma once
 
-#include "core/settings_model.h"
+#include "engine/menus/settings_model.h"
 
-namespace bd {
-
-enum class SettingKind { Buttons, Slider, Action };
+namespace bd::engine {
 
 // The rows whose options are not known at compile time: Language narrows to
 // what the install declared, VoiceLanguage to the voice tracks it carries.
@@ -49,20 +47,17 @@ struct SettingRow {
   const char *group = nullptr;
   const char *desc = nullptr;
   SettingBinding binding;
-  SettingKind kind = SettingKind::Buttons;
-  const SettingOption *options = nullptr; // kind == Buttons
-  int count = 0;                   // kind == Buttons
+  RowUi ui = RowUi::Buttons;
+  const SettingOption *options = nullptr; // Buttons and SliderSteps
+  int count = 0;                   // Buttons and SliderSteps
   bool restart = false;
-  double smin = 0, smax = 0, sstep = 0; // kind == Slider
+  double smin = 0, smax = 0, sstep = 0; // Slider
   const char *sfmt = "%.2f";            // slider value/write format
-  bool sliderUi = false;   // Buttons row rendered as a stepped slider
   bool windowedGated = false;
   // Grays out one option while the row itself stays active. Cycling steps over
   // a grayed-out option rather than stopping on it.
   bool (*optionDisabled)(const SettingOption &) = nullptr;
   SettingSpecial special = SettingSpecial::None;
-  // The value is one of the stock game options, so it participates in the
-  // per-save override.
   // The disc does not have this row at all. The guest's own removal pass is
   // Camp__Config__MainTask__BuildRows and these predicates mirror its
   // conditions.
@@ -79,4 +74,4 @@ struct SettingsPageTable {
 // The rows of one page, in sidebar order.
 const SettingsPageTable &SettingsRowTable(SettingsPage page);
 
-} // namespace bd
+} // namespace bd::engine

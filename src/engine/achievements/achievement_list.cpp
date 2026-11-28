@@ -15,7 +15,7 @@
 #include <rex/xam/achievement_manager.h>
 
 #include "core/logging.h"
-#include "platform/host_ui.h"
+#include "platform/platform.h"
 
 namespace bd::engine {
 

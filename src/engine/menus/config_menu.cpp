@@ -12,7 +12,7 @@
 #include "core/i18n.h"
 #include "core/logging.h"
 #include "core/memory_helpers.h"
-#include "core/settings_model.h"
+#include "engine/menus/settings_model.h"
 #include "engine/achievements/achievements.h"
 #include "engine/d2anime/anime_mouse.h"
 #include "engine/d2anime/d2anime.h"
@@ -28,6 +28,7 @@
 
 #include <algorithm>
 
+#include <rex/path_settings.h>
 #include <rex/ppc/call.h>
 #include <rex/platform/process.h>
 #include <rex/ppc/hook.h>
@@ -136,7 +137,7 @@ std::array<AnimeMenu *, ConfigMenu::kMenuCount> ConfigMenu::Menus() {
   std::array<AnimeMenu *, kMenuCount> all = {
       &section_menu_,  &modlist_menu_,  &dlclist_menu_,
       &langlist_menu_, &achvlist_menu_, &bind_menu_};
-  for (int p = 0; p < kSettingsSectionCount; ++p)
+  for (int p = 0; p < kSettingsPageCount; ++p)
     all[kFixedMenus + p] = &settings_menus_[p];
   return all;
 }
@@ -181,16 +182,16 @@ const char *ConfigMenu::DeleteKindName(DeleteKind kind) {
 }
 
 ConfigMenu::State ConfigMenu::SectionState(int cursor) const {
-  if (cursor >= 0 && cursor < kSettingsSectionCount)
+  if (cursor >= 0 && cursor < kSettingsPageCount)
     return State::Settings;
   // In-game shows the settings pages alone, so there is nothing past them.
   if (surface_ == Surface::InGame)
     return State::Section;
-  if (cursor == kSettingsSectionCount)
+  if (cursor == kSettingsPageCount)
     return State::ModList;
-  if (cursor == kSettingsSectionCount + 1)
+  if (cursor == kSettingsPageCount + 1)
     return State::DLCList;
-  if (cursor == kSettingsSectionCount + 2)
+  if (cursor == kSettingsPageCount + 2)
     return State::LangList;
   return State::AchvList;
 }
@@ -382,7 +383,7 @@ void ConfigMenu::Create(Task parent, Surface surface, PPCFunc *parentUpdate) {
   // told not to park on one. Cleared in Destroy, since the filter outlives the
   // menu otherwise.
   MenuMouse::Get().SetRowFilter([this](u32 listVA, int index) {
-    for (int p = 0; p < kSettingsSectionCount; ++p) {
+    for (int p = 0; p < kSettingsPageCount; ++p) {
       if (settings_menus_[p].Address() != listVA)
         continue;
       return SettingsSlotToRow(static_cast<SettingsPage>(p), index) >= 0;
@@ -431,7 +432,7 @@ void ConfigMenu::MarkSettingsDirty(bool restartBound) {
 void ConfigMenu::FlushSettings() {
   if (!settings_dirty_)
     return;
-  if (auto saved = bd::SaveConfig(bd::platform::ConfigFilePath()); !saved)
+  if (auto saved = bd::SaveConfig(REX_PATHS().config_file.Get()); !saved)
     REXBD_WARN("config save failed: {}", saved.error().message);
   settings_dirty_ = false;
 }
@@ -460,7 +461,7 @@ void ConfigMenu::Dismiss() {
 
 AnimeMenu &ConfigMenu::CurrentSettingsList() {
   int page = static_cast<int>(settings_page_);
-  if (page < 0 || page >= kSettingsSectionCount)
+  if (page < 0 || page >= kSettingsPageCount)
     page = 0;
   return settings_menus_[page];
 }
@@ -476,7 +477,7 @@ bool ConfigMenu::DiscoverMenus() {
   dlclist_menu_ = task_.FindMenu("DlcList");
   langlist_menu_ = task_.FindMenu("LangList");
   achvlist_menu_ = task_.FindMenu("AchvList");
-  for (int p = 0; p < kSettingsSectionCount; ++p)
+  for (int p = 0; p < kSettingsPageCount; ++p)
     settings_menus_[p] = task_.FindMenu(ConfigLayout::kSettingsListNames[p]);
   bind_menu_ = task_.FindMenu(GetLayout().bindList.name);
 
@@ -490,7 +491,7 @@ bool ConfigMenu::DiscoverMenus() {
   dlclist_menu_.SeedEntries(vfs::VFS::Get().DLC().Count());
   langlist_menu_.SeedEntries(LanguageCount());
   achvlist_menu_.SeedEntries(Achievements::Get().Rows().size());
-  for (int p = 0; p < kSettingsSectionCount; ++p)
+  for (int p = 0; p < kSettingsPageCount; ++p)
     settings_menus_[p].SeedEntries(
         SettingsSlotCount(static_cast<SettingsPage>(p)));
 
@@ -737,7 +738,7 @@ void ConfigMenu::EnterKeybindCapture() {
   SetKeybindChrome(capture_chip_ == kBindPadChip ? "menu.hint.capture_pad"
                                                  : "menu.hint.capture");
   REXBD_DEBUG("config state -> KEYBIND_CAPTURE ({} chip {})",
-              BindEntryLabel(BindAt(capture_slot_)), capture_chip_);
+              BindAt(capture_slot_).Label(), capture_chip_);
 }
 
 void ConfigMenu::EnterReorder() {
@@ -867,7 +868,7 @@ void ConfigMenu::Update(PPCContext &ctx) {
               Source{.type = SourceKind::kPadButton, .code = id}))
         buttons |= 1u << id;
     }
-    bd::platform::SetCapturePadButtons(buttons);
+    bd::platform::KeyCapture::Get().SetPadButtons(buttons);
   }
 
   // Ahead of the handlers, so a click made as the pointer crosses between the

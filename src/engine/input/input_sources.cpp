@@ -102,7 +102,7 @@ bool IsMouse(const Source &source) {
 }
 
 bool MouseTaken(const Source &source) {
-  return IsMouse(source) && HostOverlayOwnsPointer();
+  return IsMouse(source) && HostPointerClaim::Held();
 }
 
 int PadAxisBase(const Source &source) {
@@ -116,6 +116,14 @@ int PadAxisBase(const Source &source) {
 InputSources &InputSources::Get() {
   static InputSources instance;
   return instance;
+}
+
+void InputSources::MarkPadInputSeen() {
+  padInputSeen_.store(true, std::memory_order_relaxed);
+}
+
+bool InputSources::TakePadInputSeen() {
+  return padInputSeen_.exchange(false, std::memory_order_relaxed);
 }
 
 void InputSources::Sample(u32 padBlock) {

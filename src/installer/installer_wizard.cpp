@@ -24,10 +24,9 @@
 #include "core/i18n.h"
 #include "core/logging.h"
 #include "core/settings.h"
-#include "core/settings_model.h"
 #include "embedded.h"
+#include "engine/engine.h"
 #include "platform/platform.h"
-#include "ui/theme.h"
 #include "ui/ui.h"
 #include "vfs/vfs.h"
 
@@ -77,7 +76,7 @@ void PathLine(const std::string &text, bool dim) {
 }
 } // namespace
 
-void InitInstallerFonts(ImFontAtlas *atlas) {
+void InstallerWizard::InitFonts(ImFontAtlas *atlas) {
   g_body_font = bd::ui::Theme::LoadFont(atlas, 18.0f);
   g_title_font = bd::ui::Theme::LoadFont(atlas, 40.0f);
   g_path_font = bd::ui::Theme::LoadFont(atlas, 13.0f);
@@ -161,8 +160,7 @@ void InstallerWizard::AddSource(const std::filesystem::path &file) {
     if (discs_[i].Filled())
       continue;
     discs_[i].source = file;
-    discs_[i].fingerprint = DiscFingerprint(
-        image->ContentSize(), image->container(), *root, i + 1);
+    discs_[i].fingerprint = image->Fingerprint(i + 1);
     discs_[i].languages = vfs::BootLanguages::FromDisc(image->container(), *root);
     Join(added, kDiscLabels[i]);
   }
@@ -736,11 +734,13 @@ void InstallerWizard::DrawOptions() {
 
   SectionHeader(i18n::Text("installer.section.display").c_str());
   if (BeginRows("##display_rows")) {
-    DrawSettingRow(SettingsPage::Display,
+    DrawSettingRow(engine::SettingsPage::Display,
                    "settings.display.display_mode.label");
-    DrawSettingRow(SettingsPage::Display, "settings.display.resolution.label");
-    DrawSettingRow(SettingsPage::Display, "settings.display.window_size.label");
-    DrawSettingRow(SettingsPage::Display,
+    DrawSettingRow(engine::SettingsPage::Display,
+                   "settings.display.resolution.label");
+    DrawSettingRow(engine::SettingsPage::Display,
+                   "settings.display.window_size.label");
+    DrawSettingRow(engine::SettingsPage::Display,
                    "settings.display.aspect_ratio.label");
     ImGui::EndTable();
   }
@@ -748,10 +748,11 @@ void InstallerWizard::DrawOptions() {
   ImGui::Dummy(ImVec2(0, 6));
   SectionHeader(i18n::Text("installer.section.graphics").c_str());
   if (BeginRows("##graphics_rows")) {
-    DrawSettingRow(SettingsPage::Graphics,
+    DrawSettingRow(engine::SettingsPage::Graphics,
                    "settings.graphics.quality_preset.label");
-    DrawSettingRow(SettingsPage::Graphics, "settings.graphics.msaa.label");
-    DrawSettingRow(SettingsPage::Graphics,
+    DrawSettingRow(engine::SettingsPage::Graphics,
+                   "settings.graphics.msaa.label");
+    DrawSettingRow(engine::SettingsPage::Graphics,
                    "settings.graphics.supersampling.label");
     ImGui::EndTable();
   }
@@ -761,22 +762,26 @@ void InstallerWizard::DrawOptions() {
   DrawFooter();
 }
 
-void InstallerWizard::DrawSettingRow(SettingsPage page, const char *label) {
-  const int row = bd::SettingsFindRow(page, label);
+void InstallerWizard::DrawSettingRow(engine::SettingsPage page,
+                                     const char *label) {
+  const int row = engine::SettingsFindRow(page, label);
   if (row < 0)
     return;
   OptionRow(
-      bd::SettingsLabel(page, row).c_str(), bd::SettingsOptionCount(page, row),
-      bd::SettingsSelectedOption(page, row),
-      [page, row](int i) { return bd::SettingsOptionText(page, row, i); },
-      [page, row](int i) { return bd::SettingsOptionDisabled(page, row, i); },
+      engine::SettingsLabel(page, row).c_str(),
+      engine::SettingsOptionCount(page, row),
+      engine::SettingsSelectedOption(page, row),
+      [page, row](int i) { return engine::SettingsOptionText(page, row, i); },
+      [page, row](int i) {
+        return engine::SettingsOptionDisabled(page, row, i);
+      },
       [this, page, row, label](int i) {
-        if (bd::SetSelectedOption(page, row, i))
+        if (engine::SetSelectedOption(page, row, i))
           RecordPick(page, label, i);
       });
 }
 
-void InstallerWizard::RecordPick(SettingsPage page, const char *label,
+void InstallerWizard::RecordPick(engine::SettingsPage page, const char *label,
                                  int option) {
   // One entry per row, appended where the newest pick is: a preset writes the
   // rows below it, so replaying in the order they were picked is what keeps a

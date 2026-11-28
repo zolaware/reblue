@@ -10,24 +10,25 @@
  */
 #pragma once
 
-#include <filesystem>
 #include <string>
 #include <vector>
 
 namespace bd::platform {
 
-// The config file the SDK loaded, app.config_file.
-std::filesystem::path ConfigFilePath();
+class WarmReboot {
+public:
+  static WarmReboot &Get();
 
-// So warm reboot re-passes --bd.profile to the fresh instance. Call once
-// during path setup.
-void SetProfileContext(std::string profile_name);
+  void SetProfile(std::string name);
+  const std::string &Profile() const;
+  std::vector<std::string> Args() const;
 
-// Saves the config and requests a restart with the active profile. Callable
-// from any thread.
-void RequestWarmReboot();
+  // Saves the config and requests a restart with the active profile. Callable
+  // from any thread.
+  void Request() const;
 
-// The arguments that select the active profile in a new process.
-std::vector<std::string> ProfileArgs();
+private:
+  std::string profile_;
+};
 
 } // namespace bd::platform

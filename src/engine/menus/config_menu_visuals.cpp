@@ -10,7 +10,7 @@
 #include "engine/menus/config_menu.h"
 #include "core/i18n.h"
 #include "core/logging.h"
-#include "core/settings_model.h"
+#include "engine/menus/settings_model.h"
 #include "engine/achievements/achievements.h"
 #include "engine/d2anime/anime_mouse.h"
 #include "engine/d2anime/d2anime.h"
@@ -22,7 +22,7 @@
 #include "engine/menus/config_menu_data.h"
 #include "core/cvar_table.h"
 #include "engine/settings.h"
-#include "platform/hid.h"
+#include "platform/platform.h"
 
 #include <algorithm>
 
@@ -438,7 +438,7 @@ void ConfigMenu::RefreshKeybindVisuals() {
 
   auto &layout = GetLayout();
   for (int page = 0; page < kBindPageCount; ++page) {
-    layout.kbTabLabel[page].set(BindPageLabel(page));
+    layout.kbTabLabel[page].set(BindEntry::PageLabel(page));
     layout.kbTabWnd[page].set(page == bind_page_ ? kWndBtnOn : kWndBtnOff);
   }
 
@@ -452,10 +452,10 @@ void ConfigMenu::RefreshKeybindVisuals() {
 
     vb.SetFloat("RowVis", row ? 1.0 : -1.0);
     vb.SetFloat("HdrVis", header ? 1.0 : -1.0);
-    vb.SetText("Hdr", header ? BindEntryLabel(entry) : std::string());
+    vb.SetText("Hdr", header ? entry.Label() : std::string());
     vb.SetText("HdrKeys", header ? keysCaption : std::string());
     vb.SetText("HdrPad", header ? padCaption : std::string());
-    vb.SetText("Name", row ? BindEntryLabel(entry) : std::string());
+    vb.SetText("Name", row ? entry.Label() : std::string());
     vb.SetFloat("Dim", DimFor(false));
     vb.SetFloat(kKeybindPadCapVar, -1.0);
     if (!row)
@@ -481,10 +481,10 @@ void ConfigMenu::RefreshKeybindVisuals() {
 
       const bool on = state_ == State::KeybindCapture &&
                       gridSlot == capture_slot_ && chip == capture_chip_;
-      const bool fixed = BindChipFixed(entry, chip);
+      const bool fixed = entry.ChipFixed(chip);
       const bool selected =
           !fixed && gridSlot == selRow && chip == selChip;
-      const std::string token = BindChipToken(entry, chip);
+      const std::string token = entry.ChipToken(chip);
       vb.SetString(vars.wndVar, on || selected ? kWndBtnOn : kWndBtnOff);
       vb.SetColor(vars.colorVar,
                   (on ? kHighlightYellow
@@ -509,7 +509,7 @@ void ConfigMenu::RefreshKeybindVisuals() {
           vb.SetFloat(kKeybindPadCapVar, 1.0);
           vb.SetText(vars.textVar, "");
         } else {
-          vb.SetText(vars.textVar, BindChipLegend(entry, chip));
+          vb.SetText(vars.textVar, entry.ChipLegend(chip));
         }
         continue;
       }
@@ -522,7 +522,7 @@ void ConfigMenu::RefreshKeybindVisuals() {
         if (mod < 0)
           key = -1;
       }
-      vb.SetText(vars.textVar, key < 0 ? BindChipLegend(entry, chip) : "");
+      vb.SetText(vars.textVar, key < 0 ? entry.ChipLegend(chip) : "");
       vb.SetFloat(vars.capVar, key >= 0 && mod < 0 ? 1.0 : -1.0);
       vb.SetFloat(vars.pairVar, key >= 0 && mod >= 0 ? 1.0 : -1.0);
       if (key >= 0) {

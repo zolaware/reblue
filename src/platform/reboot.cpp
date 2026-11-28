@@ -20,28 +20,24 @@
 #include <rex/path_settings.h>
 
 namespace bd::platform {
-namespace {
 
-std::string g_active_profile;
-
-} // namespace
-
-std::filesystem::path ConfigFilePath() {
-  return REX_PATHS().config_file.Get();
+WarmReboot &WarmReboot::Get() {
+  static WarmReboot instance;
+  return instance;
 }
 
-void SetProfileContext(std::string profile_name) {
-  g_active_profile = std::move(profile_name);
-}
+void WarmReboot::SetProfile(std::string name) { profile_ = std::move(name); }
 
-void RequestWarmReboot() {
-  if (auto saved = bd::SaveConfig(ConfigFilePath()); !saved)
+const std::string &WarmReboot::Profile() const { return profile_; }
+
+void WarmReboot::Request() const {
+  if (auto saved = bd::SaveConfig(REX_PATHS().config_file.Get()); !saved)
     REXBD_WARN("config save failed: {}", saved.error().message);
-  rex::app::RequestRestart(ProfileArgs());
+  rex::app::RequestRestart(Args());
 }
 
-std::vector<std::string> ProfileArgs() {
-  return {"--bd.profile", g_active_profile};
+std::vector<std::string> WarmReboot::Args() const {
+  return {"--bd.profile", profile_};
 }
 
 } // namespace bd::platform

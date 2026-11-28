@@ -8,7 +8,7 @@
 #include "engine/menus/config_menu_data.h"
 #include "core/i18n.h"
 #include "core/logging.h"
-#include "core/settings_model.h"
+#include "engine/menus/settings_model.h"
 #include "core/zip_unpack.h"
 #include "engine/achievements/achievements.h"
 #include "engine/menus/achievements_layout.h"
@@ -101,7 +101,7 @@ void ConfigMenu::Mount() {
   // Restart-bound rows stay listed in-game, grayed rather than hidden, so
   // both surfaces show the same pages.
   SettingsDisableRestartRows(inGame);
-  s_config_layout.SetSectionCount(inGame ? kSettingsSectionCount
+  s_config_layout.SetSectionCount(inGame ? kSettingsPageCount
                                          : ConfigLayout::kSectionCount);
   s_config_layout.SetStandalone(!inGame);
 
@@ -114,13 +114,13 @@ void ConfigMenu::Mount() {
   s_config_layout.SetAchievementCount(Achievements::Get().Reload().size());
   RefreshLanguages();
   s_config_layout.SetLanguageCount(LanguageCount());
-  // SettingsPage 0..kSettingsSectionCount-1 are the sidebar pages, in order.
+  // SettingsPage 0..kSettingsPageCount-1 are the sidebar pages, in order.
   // Slots, not rows: a page's section titles are drawn as list entries of
   // their own.
-  size_t pageSlots[kSettingsSectionCount];
-  for (int p = 0; p < kSettingsSectionCount; ++p)
+  size_t pageSlots[kSettingsPageCount];
+  for (int p = 0; p < kSettingsPageCount; ++p)
     pageSlots[p] = SettingsSlotCount(static_cast<SettingsPage>(p));
-  s_config_layout.SetSettingsCounts(pageSlots, BindGridRows());
+  s_config_layout.SetSettingsCounts(pageSlots, BindEntry::GridRows());
 
   // Providers run per read, so each CSV reflects the layout state at that
   // moment. Nothing here needs re-registering when the data behind it changes.

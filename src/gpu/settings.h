@@ -23,11 +23,6 @@ enum class AspectMode : i32 {
   Stretch = 6,
 };
 
-// The field of view the game frames itself at, horizontal degrees at 16:9.
-// bdCameraInit seeds every camera with 3*pi/20 of vertical view, 27 degrees,
-// which is this across that ratio. bd_fov_offset moves off it, and 0 keeps it.
-inline constexpr i32 kAuthoredFOVDegrees = 46;
-
 enum class BloomQuality : i32 {
   Low = 0,
   Medium = 1,
@@ -111,15 +106,5 @@ inline constexpr PresetBundle kDefaultSettings =
 
 bool IsVsyncEnabled();
 bool SetVsync(bool on);
-
-f64 GetFOVTanScale();
-
-BloomQuality GetBloomQuality();
-ReflectionQuality GetReflectionQuality();
-
-QualityPreset GetPreset();
-bool SetPreset(QualityPreset preset);
-
-bool SetShadowQuality(f64 distance, i32 dimension);
 
 } // namespace bd::gpu

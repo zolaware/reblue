@@ -57,7 +57,8 @@ bool BloomQualityChanged(u32 owner) {
   static std::unordered_map<u32, bd::gpu::BloomQuality> applied;
   static u32 seen = 0;
   ClearOnStageChange(applied, seen);
-  const bd::gpu::BloomQuality quality = bd::gpu::GetBloomQuality();
+  const bd::gpu::BloomQuality quality =
+      static_cast<bd::gpu::BloomQuality>(bd::cvars::Get().bloom_quality.Get());
   auto &entry = applied.try_emplace(owner, quality).first->second;
   if (entry == quality)
     return false;
@@ -73,7 +74,8 @@ void InvalidatePoolKeys(u32 owner, const u32 (&slots)[2]) {
 }
 
 f64 BloomTargetScale() {
-  switch (bd::gpu::GetBloomQuality()) {
+  switch (static_cast<bd::gpu::BloomQuality>(
+      bd::cvars::Get().bloom_quality.Get())) {
   case bd::gpu::BloomQuality::Low:
     return 0.5;
   case bd::gpu::BloomQuality::Medium:
@@ -169,7 +171,8 @@ REX_MIDASM_HOOK(bdReflectionResolutionScaleHook,
   u32 width = stock;
 
   const bd::gpu::ReflectionQuality quality =
-      bd::gpu::GetReflectionQuality();
+      static_cast<bd::gpu::ReflectionQuality>(
+          bd::cvars::Get().reflection_quality.Get());
   if (quality != bd::gpu::ReflectionQuality::Low) {
     const f64 rate = quality == bd::gpu::ReflectionQuality::High
                          ? bd::gpu::SceneRenderScale()

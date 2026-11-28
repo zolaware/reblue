@@ -15,11 +15,6 @@
 
 namespace bd::engine {
 
-// True once the engine address space exists. Every accessor below reads as zero
-// before that, and reads the engine's defaults between then and
-// bdGameConfigInit.
-bool GameOptionsResolved();
-
 // The integer options come first. MusicVolume and everything after it hold f64.
 enum class Option : u32 {
   MsgSpeed,
@@ -44,6 +39,8 @@ enum class Option : u32 {
 template <Option O>
 using OptionValue = std::conditional_t<(O >= Option::MusicVolume), f64, i32>;
 
+// Every accessor reads as zero before the engine address space exists, and
+// reads the engine's defaults between then and bdGameConfigInit.
 class GameOptions {
 public:
   static GameOptions &Get();

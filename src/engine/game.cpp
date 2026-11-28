@@ -14,7 +14,7 @@
 #include "core/guest_global.h"
 #include "core/memory_helpers.h"
 #include "engine/state_layout.h"
-#include "platform/host_ui.h"
+#include "platform/platform.h"
 
 namespace bd::engine {
 

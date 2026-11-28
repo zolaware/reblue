@@ -39,22 +39,20 @@ std::string DiscMarker(int disc_number) {
   return "bd_disc_" + std::to_string(disc_number) + ".xml";
 }
 
-} // namespace
-
 bool ValidateDisc(const rex::filesystem::IContainerImage &container,
                   const rex::filesystem::ContainerNode &root, int disc_number) {
   return FindEntry(container, root, DiscMarker(disc_number)) != nullptr;
 }
 
-std::string DiscFingerprint(size_t content_size,
-                            const rex::filesystem::IContainerImage &container,
-                            const rex::filesystem::ContainerNode &root,
-                            int disc_number) {
+} // namespace
+
+std::string DiscImage::Fingerprint(int disc_number) const {
   size_t marker_size = 0;
-  if (const auto *entry = FindEntry(container, root, DiscMarker(disc_number));
+  if (const auto *entry = FindEntry(*container_, *Root(disc_number),
+                                    DiscMarker(disc_number));
       entry != nullptr)
     marker_size = entry->info.size;
-  return std::to_string(content_size) + ":" + std::to_string(marker_size);
+  return std::to_string(content_size_) + ":" + std::to_string(marker_size);
 }
 
 DiscImage::DiscImage(std::unique_ptr<rex::filesystem::IContainerImage> container,

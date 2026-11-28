@@ -9,10 +9,10 @@
  */
 #pragma once
 
-#include "core/settings_model.h"
+#include "engine/menus/settings_model.h"
 #include "engine/d2anime/d2anime.h"
 #include "engine/input/actions.h"
-#include "installer/language_job.h"
+#include "installer/installer.h"
 
 #include <array>
 #include <initializer_list>
@@ -147,7 +147,7 @@ private:
   void HandleKeybinds();
   bool SkipBindSpacer();
   BindEntry BindAt(int slot) const {
-    return BindGridEntry(bind_page_, slot);
+    return BindEntry::At(bind_page_, slot);
   }
   int FirstBindSlot() const;
   void ShowBindPage(int page);
@@ -249,7 +249,7 @@ private:
   AnimeMenu &CurrentSettingsList();
 
   static constexpr size_t kFixedMenus = 6;
-  static constexpr size_t kMenuCount = kSettingsSectionCount + kFixedMenus;
+  static constexpr size_t kMenuCount = kSettingsPageCount + kFixedMenus;
   std::array<AnimeMenu *, kMenuCount> Menus();
 
   State state_ = State::Init;
@@ -274,7 +274,7 @@ private:
   AnimeMenu langlist_menu_;
   AnimeMenu achvlist_menu_;
   AnimeMenu bind_menu_;
-  AnimeMenu settings_menus_[kSettingsSectionCount];
+  AnimeMenu settings_menus_[kSettingsPageCount];
 
   SettingsPage settings_page_ = SettingsPage::Gameplay;
   int capture_slot_ = -1;

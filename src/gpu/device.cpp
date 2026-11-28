@@ -47,13 +47,13 @@
 #include "gpu/host_heap.h"
 #include "gpu/host_resource_heap.h"
 #include "gpu/output.h"
+#include "gpu/pipeline/pso_precache.h"
 #include "gpu/pipeline/pso_recorder.h"
 #include "gpu/pipeline/vulkan_pipeline_cache.h"
 #include "core/cvar_table.h"
 #include "gpu/settings.h"
 #include "gpu/surface_registry.h"
 #include "platform/platform.h"
-#include "platform/host_ui.h"
 
 namespace plume {
 #if defined(REBLUE_D3D12)
@@ -330,8 +330,9 @@ bool Video::CreateHostDevice(const rex::NativeWindow &window, u32 window_w,
 
   if (!s.device) { // pre-Runtime path: no guest memory required
     Output::Init(window_w, window_h);
-    plume::RenderWindow render_window{};
-    if (!bd::platform::GetNativeRenderWindow(window, render_window)) {
+    const std::optional<plume::RenderWindow> render_window =
+        bd::platform::ToRenderWindow(window);
+    if (!render_window) {
       return false;
     }
 
@@ -413,7 +414,7 @@ bool Video::CreateHostDevice(const rex::NativeWindow &window, u32 window_w,
 
     // kNumFrames + 1: a flip model swapchain needs one back buffer beyond the
     // frames in flight so acquiring N+1 never waits on scanout.
-    plume::RenderSwapChainDesc desc(render_window,
+    plume::RenderSwapChainDesc desc(*render_window,
                                     plume::RenderFormat::B8G8R8A8_UNORM,
                                     kNumFrames + 1, false, kNumFrames);
     s.swap_chain = s.queue->createSwapChain(desc);
@@ -696,6 +697,9 @@ void Video::BeginShutdown() {
 }
 
 void Video::Shutdown() {
+  FlushPSOCapture();
+  StopPSOPrecache();
+
   auto &s = state();
 
 #if !defined(REBLUE_D3D12)

@@ -91,7 +91,7 @@ public:
 
   // Downloads the build this platform's manifest entry names and verifies it,
   // on its own thread. Windows and macOS unpack it to <install>/.update for
-  // InstallStagedUpdate to put in place on the next launch. Linux renames the
+  // InstallStaged to put in place on the next launch. Linux renames the
   // downloaded AppImage over the running one, so the restart alone applies it.
   // The progress and the outcome are read back below rather than handed to a
   // callback, so nothing that raised this has to outlive it.
@@ -112,6 +112,16 @@ public:
   // Bytes transferred and the total the server named, 0 when it named none.
   u64 ApplyBytesDone() const;
   u64 ApplyBytesTotal() const;
+
+  // Installs a staged update over the install root, then clears the staging
+  // tree. True if files were replaced, meaning this process is now stale and
+  // must restart into what it just wrote. Call before anything opens the files
+  // under the install root. Either every file swaps or none does.
+  static bool InstallStaged(const std::filesystem::path &install_root);
+
+  // Removes predecessors retained during the previous successful install, and
+  // retries on a later launch whatever is still locked.
+  static void ClearReplaced(const std::filesystem::path &install_root);
 
 private:
   Updates() = default;
@@ -143,15 +153,5 @@ private:
   std::jthread check_thread_;
   std::jthread apply_thread_;
 };
-
-// Installs a staged update over the install root, then clears the staging
-// tree. True if files were replaced, meaning this process is now stale and
-// must restart into what it just wrote. Call before anything opens the files
-// under the install root. Either every file swaps or none does.
-bool InstallStagedUpdate(const std::filesystem::path &install_root);
-
-// Deletes predecessors retained during the previous successful install, and
-// retries on a later launch whatever is still locked.
-void ClearReplacedFiles(const std::filesystem::path &install_root);
 
 } // namespace bd::platform

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <atomic>
 #include <mutex>
 #include <vector>
 
@@ -31,6 +32,12 @@ public:
 
   u32 PadHeld() const { return padHeld_; }
 
+  // Records that the engine pad reported a press this frame, and reads that
+  // back draining. True for a key the MnK driver turned into pad state too, so
+  // a caller telling the devices apart has to test the keyboard first.
+  void MarkPadInputSeen();
+  bool TakePadInputSeen();
+
 private:
   InputSources() = default;
 
@@ -43,6 +50,7 @@ private:
   std::vector<Source> pendingTaps_;
   std::vector<Source> taps_;
   u64 sampledTick_ = 0;
+  std::atomic<bool> padInputSeen_{false};
 };
 
 } // namespace bd::engine

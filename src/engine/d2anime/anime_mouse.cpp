@@ -16,8 +16,11 @@
 #include "engine/d2anime/anime_input.h"
 #include "engine/d2anime/anime_menu.h"
 #include "engine/d2anime/command_select_task.h"
+#include "engine/game.h"
 #include "engine/input/action_state.h"
 #include "engine/input/input_sources.h"
+#include "engine/iss_event.h"
+#include "engine/menus/camp_main_task.h"
 #include "engine/script_window.h"
 #include "engine/sfx.h"
 #include "core/cvar_table.h"
@@ -83,7 +86,63 @@ bool ReadList(u32 va, bool commandSelect, ListState &out) {
                        : ReadAnimeMenu(AnimeMenu(va), out);
 }
 
+constexpr InputOwner kOwnerPrecedence[] = {
+    InputOwner::Capture,
+    InputOwner::Minigame,
+    InputOwner::Event,
+    InputOwner::MessWin,
+    InputOwner::Mechat,
+    InputOwner::BattleTarget,
+    InputOwner::Encounter,
+    InputOwner::Map,
+    InputOwner::ConfigBinds,
+    InputOwner::ConfigMods,
+    InputOwner::ConfigDLC,
+    InputOwner::ConfigLanguages,
+    InputOwner::Config,
+    InputOwner::CampTop,
+    InputOwner::Menu,
+    InputOwner::ScriptWindow,
+    InputOwner::Battle,
+};
+
+constexpr OwnerMask kMenuOwners =
+    LiveIn(InputOwner::Menu, InputOwner::Encounter, InputOwner::BattleTarget);
+
 } // namespace
+
+InputOwner MenuMouse::Owner() const {
+  return owner_.load(std::memory_order_relaxed);
+}
+
+void MenuMouse::PublishOwner(OwnerMask marked) {
+  OwnerMask live = marked;
+  if (IssEvent::AnyPlaying())
+    live |= OwnerBit(InputOwner::Event);
+  if (CampMainTask::Get().TopMenu().IsVisible())
+    live |= OwnerBit(InputOwner::CampTop);
+  if (Game::Get().BattleCameraTask())
+    live |= OwnerBit(InputOwner::Battle);
+
+  InputOwner owner = InputOwner::Field;
+  for (const InputOwner candidate : kOwnerPrecedence) {
+    if (live & OwnerBit(candidate)) {
+      owner = candidate;
+      break;
+    }
+  }
+  owner_.store(owner, std::memory_order_relaxed);
+  menuOwnsInput_.store((marked & kMenuOwners) != 0, std::memory_order_relaxed);
+}
+
+bool MenuMouse::MenuOwnsInput() const {
+  return menuOwnsInput_.load(std::memory_order_relaxed);
+}
+
+void MenuMouse::UpdateMouseLook() {
+  platform::SetLookActive(InputSources::Get().MouseEnabled() &&
+                          !MenuOwnsInput() && !HostPointerClaim::Held());
+}
 
 MenuMouse &MenuMouse::Get() {
   static MenuMouse s;
@@ -351,7 +410,7 @@ void MenuMouse::ScrollbarDrag(u32 va) {
   const bool down =
       InputSources::Get().MouseEnabled() &&
       platform::HID().IsButtonDown(rex::MouseButton::kLeft) &&
-      !HostOverlayOwnsPointer();
+      !HostPointerClaim::Held();
   const bool pressed = down && !buttonWasDown_;
   buttonWasDown_ = down;
   if (!down) {
@@ -468,7 +527,7 @@ void MenuMouse::Apply(u32 va, int index, bool commandSelect) {
 }
 
 void MenuMouse::BeginFrame() {
-  PublishInputOwner(owned_);
+  PublishOwner(owned_);
   owned_ = 0;
 
   const AnimeMenu focusedMenu = focusedMenu_;
@@ -485,7 +544,7 @@ void MenuMouse::BeginFrame() {
   if (!mouse)
     mouseHasCursor_ = false;
   if (platform::HID().TakePointerMoved() && mouse &&
-      !HostOverlayOwnsPointer()) {
+      !HostPointerClaim::Held()) {
     // While the wheel guard stands, only a deliberate move reclaims the
     // cursor for hover, the pixel of drift a wheel spin causes does not.
     constexpr f32 kWheelReclaimPx = 12.0f;

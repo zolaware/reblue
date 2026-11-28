@@ -4,58 +4,15 @@
  *            All rights reserved.
  * @license   BSD 3-Clause - see LICENSE
  */
-#include "audio/audio_debug.h"
-
 #include "core/cvar_table.h"
 #include "core/logging.h"
-#include "core/memory_helpers.h"
 
 #include <mutex>
 #include <unordered_map>
 
 #include <rex/ppc/hook.h>
 #include <rex/logging/log_category.h>
-#include <rex/kernel/memory_view.h>
 #include <rex/types.h>
-
-namespace bd::audio {
-namespace {
-
-// Engine sound debug globals (retail-present, drawn by the Mindows debug text
-// path).
-struct SoundDebugGlobals_t {
-  be_u32 cue_monitor_mode; // 0/1/2
-  be_u32 peak_meter;       // output peak-meter overlay enable
-  be_u32 peak_meter_db;    // peak-meter dB readout enable
-};
-static_assert(offsetof(SoundDebugGlobals_t, cue_monitor_mode) == 0x00);
-static_assert(offsetof(SoundDebugGlobals_t, peak_meter) == 0x04);
-static_assert(offsetof(SoundDebugGlobals_t, peak_meter_db) == 0x08);
-static_assert(sizeof(SoundDebugGlobals_t) == 0x0C);
-
-REX_GUEST_GLOBAL(SoundDebugGlobals_t, kSoundDebugGlobals, 0x82DC9820);
-
-} // namespace
-
-void ApplyAudioDebugPokes() {
-  const auto view = mem::view();
-  auto *g = view ? kSoundDebugGlobals.TryGetHost(*view) : nullptr;
-  if (!g)
-    return;
-  const auto &cvars = bd::cvars::Get();
-  if (!cvars.devmode.Get()) {
-    g->cue_monitor_mode = 0;
-    g->peak_meter = 0;
-    g->peak_meter_db = 0;
-    return;
-  }
-  const i32 peak = cvars.audio_peak.Get();
-  g->cue_monitor_mode = static_cast<u32>(cvars.audio_debug.Get());
-  g->peak_meter = peak >= 1 ? 1u : 0u;
-  g->peak_meter_db = peak >= 2 ? 1u : 0u;
-}
-
-} // namespace bd::audio
 
 // bdSoundBankPlayCue(bank, cueIndex, mode, param, cb) -> cue handle (0 = fail,
 // otherwise the cue slot's serial). Cue names appear in the on-screen cue

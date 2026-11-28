@@ -58,7 +58,7 @@
 #include "engine/virtual_buttons.h"
 #include "engine/visual_object.h"
 #include "gpu/gpu.h"
-#include "platform/host_ui.h"
+#include "platform/platform.h"
 
 namespace {
 
@@ -3451,7 +3451,7 @@ REX_MIDASM_RETURN_IF(bdInputSystemUpdateSkip, ()) {
   if (!bd::engine::TickDue())
     return !bd::engine::CutscenePause::Get().Frozen();
   bd::engine::MenuMouse::Get().BeginFrame();
-  bd::engine::UpdateMouseLook();
+  bd::engine::MenuMouse::Get().UpdateMouseLook();
   bd::engine::MouseCursorTick();
   bd::engine::Glyphs::Get().Tick();
   bd::engine::D2AnimeTask::Tick();

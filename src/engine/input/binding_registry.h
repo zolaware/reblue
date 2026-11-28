@@ -28,7 +28,7 @@ public:
   // the values a config file or the command line carried for them until then,
   // and the set reads them here.
   void Register();
-  void Unregister();
+  void Shutdown();
 
   // Seeds bind.* from the retired hid.keybind_* cvars and the controller type.
   // It reads the shipped button rows out of guest memory, so it runs once the

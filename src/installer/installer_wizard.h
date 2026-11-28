@@ -25,21 +25,22 @@ struct ImTextureData;
 
 #include <rex/ui/ui_system.h>
 
-#include "core/settings_model.h"
 #include "installer/disc_install.h"
 #include "installer/install_registry.h"
 #include "vfs/vfs.h"
 
 struct ImFontAtlas;
 
-namespace bd::installer {
+namespace bd::engine {
+enum class SettingsPage : int;
+} // namespace bd::engine
 
-void InitInstallerFonts(ImFontAtlas *atlas);
+namespace bd::installer {
 
 // A row the options page set, named by its catalog key rather than its index
 // so the replay finds it wherever the row sits.
 struct SettingPick {
-  SettingsPage page;
+  engine::SettingsPage page;
   const char *label;
   int option;
 };
@@ -59,6 +60,8 @@ struct WizardChoices {
 
 class InstallerWizard : public rex::ui::DialogBase {
 public:
+  static void InitFonts(ImFontAtlas *atlas);
+
   // completed=true: install finished, cfg valid. completed=false: cancel/error.
   using CompletionCallback = std::function<void(
       bool completed, const InstallConfig &cfg, const WizardChoices &choices)>;
@@ -86,8 +89,8 @@ private:
   void DrawPreferences();
   void DrawFooter();
   // Draws the config menu's own row, found by its catalog key.
-  void DrawSettingRow(SettingsPage page, const char *label);
-  void RecordPick(SettingsPage page, const char *label, int option);
+  void DrawSettingRow(engine::SettingsPage page, const char *label);
+  void RecordPick(engine::SettingsPage page, const char *label, int option);
   void DrawInstalling();
   void DrawRebuildingIndex();
   void DrawDone();

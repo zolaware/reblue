@@ -70,7 +70,7 @@ bool UpdatePromptDialog::Draw(ImGuiIO &) {
       // The swap runs at startup, so the restart is what applies it.
       if (!reboot_requested_) {
         reboot_requested_ = true;
-        bd::platform::RequestWarmReboot();
+        bd::platform::WarmReboot::Get().Request();
       }
       return true;
     }

@@ -7,6 +7,7 @@
 #include "engine/glyph_set.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -895,8 +896,8 @@ void Glyphs::Tick() {
 
   // Drained every tick whether or not it is read, so a press made while the
   // keyboard was also busy cannot claim the next quiet frame.
-  const bool pad = TakePadInputSeen();
-  const InputSources &in = InputSources::Get();
+  InputSources &in = InputSources::Get();
+  const bool pad = in.TakePadInputSeen();
   const bool keyboard =
       (in.KeyboardEnabled() && platform::HID().IsAnyKeyDown()) ||
       (in.MouseEnabled() && platform::HID().IsAnyButtonDown());

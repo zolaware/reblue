@@ -460,7 +460,7 @@ void RetireFiles(const fs::path &install_root,
 
 } // namespace
 
-bool InstallStagedUpdate(const fs::path &install_root) {
+bool Updates::InstallStaged(const fs::path &install_root) {
   std::error_code ec;
   const auto staging = install_root / kStagingDir;
   if (!fs::exists(staging / kReadyMarker, ec))
@@ -552,7 +552,7 @@ bool InstallStagedUpdate(const fs::path &install_root) {
   return true;
 }
 
-void ClearReplacedFiles(const fs::path &install_root) {
+void Updates::ClearReplaced(const fs::path &install_root) {
   const auto list_path = install_root / kReplacedList;
   auto entries = ReadReplacedList(list_path);
   RetireFiles(install_root, kRetiredFiles, {}, entries);
@@ -604,7 +604,7 @@ bool MoveTree(const fs::path &from, const fs::path &to, std::error_code &ec) {
 
 } // namespace
 
-bool InstallStagedUpdate(const fs::path &install_root) {
+bool Updates::InstallStaged(const fs::path &install_root) {
   std::error_code ec;
   const auto staging = install_root / kStagingDir;
   if (!fs::exists(staging / kReadyMarker, ec))
@@ -653,7 +653,7 @@ bool InstallStagedUpdate(const fs::path &install_root) {
   return true;
 }
 
-void ClearReplacedFiles(const fs::path &install_root) {
+void Updates::ClearReplaced(const fs::path &install_root) {
   const auto list_path = install_root / kReplacedBundles;
   const auto entries = ReadReplacedList(list_path);
   if (entries.empty())
@@ -670,12 +670,12 @@ void ClearReplacedFiles(const fs::path &install_root) {
   WriteReplacedList(list_path, pending);
 }
 #else
-bool InstallStagedUpdate(const std::filesystem::path &install_root) {
+bool Updates::InstallStaged(const std::filesystem::path &install_root) {
   (void)install_root;
   return false;
 }
 
-void ClearReplacedFiles(const std::filesystem::path &install_root) {
+void Updates::ClearReplaced(const std::filesystem::path &install_root) {
   (void)install_root;
   const auto appimage = RunningAppImage();
   if (appimage.empty())

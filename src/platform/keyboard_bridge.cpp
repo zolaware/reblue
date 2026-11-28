@@ -5,7 +5,9 @@
 #include "platform/keyboard_bridge.h"
 
 #include <atomic>
+#include <cstddef>
 
+#include <rex/kernel/memory_view.h>
 #include <rex/kernel/title_runtime.h>
 #include <rex/input_keys.h>
 
@@ -16,7 +18,26 @@ namespace bd::platform {
 
 using VK = rex::VirtualKey;
 
-inline constexpr VK kPolledKeys[] = {
+namespace {
+
+struct GuestKeyEntry {
+  be_u16 charCode; // +0x00
+  u16 _pad02;      // +0x02
+  be_u16 vkCode;   // +0x04
+  u16 _pad06;      // +0x06
+  u8 modifiers;    // +0x08
+  u8 _pad09[9];    // +0x09
+};
+static_assert(offsetof(GuestKeyEntry, charCode) == 0x00);
+static_assert(offsetof(GuestKeyEntry, vkCode) == 0x04);
+static_assert(offsetof(GuestKeyEntry, modifiers) == 0x08);
+static_assert(sizeof(GuestKeyEntry) == 0x12);
+
+namespace addr {
+REX_GUEST_GLOBAL(GuestKeyEntry, kGuestKeyBuffer, 0x82DDA6F0);
+} // namespace addr
+
+constexpr VK kPolledKeys[] = {
     VK::kReturn,   VK::kEscape,    VK::kTab,      VK::kBack,
     VK::kSpace,    VK::kUp,        VK::kDown,     VK::kLeft,
     VK::kRight,    VK::kPrior,     VK::kNext,     VK::kHome,
@@ -40,10 +61,8 @@ inline constexpr VK kPolledKeys[] = {
     VK::kLWin,     VK::kRWin,
 };
 
-inline constexpr size_t kPolledKeyCount =
+constexpr size_t kPolledKeyCount =
     sizeof(kPolledKeys) / sizeof(kPolledKeys[0]);
-
-namespace {
 
 using Mods = rex::KeyModifiers;
 
@@ -140,14 +159,19 @@ void ClearGuestEntry(GuestKeyEntry *entry) {
 
 } // namespace
 
+Mindows &Mindows::Get() {
+  static Mindows instance;
+  return instance;
+}
+
 // Write the next queued key press into the guest buffer. Edge-detected so
 // held keys don't repeat every frame.
-void PollKeyboardToGuest(bool publish) {
+void Mindows::PollKeyboard(bool publish) {
   if (!bd::mem::memory())
     return;
 
   const auto view = bd::mem::view();
-  auto *entry = view ? kGuestKeyBuffer.TryGetHost(*view) : nullptr;
+  auto *entry = view ? addr::kGuestKeyBuffer.TryGetHost(*view) : nullptr;
   if (!entry)
     return;
 
@@ -182,11 +206,21 @@ void PollKeyboardToGuest(bool publish) {
   }
 }
 
-void SetMindowsVisible(bool visible) {
+void Mindows::PressKey(u8 charCode, u8 modifiers) {
+  auto *entry =
+      bd::mem::try_at<GuestKeyEntry>(addr::kGuestKeyBuffer.GetAddress());
+  if (!entry)
+    return;
+  entry->charCode = charCode;
+  entry->vkCode = 0;
+  entry->modifiers = modifiers;
+}
+
+void Mindows::SetVisible(bool visible) {
   g_mindowsVisible.store(visible, std::memory_order_relaxed);
 }
 
-std::span<const rex::InputSource> MindowsKeys() {
+std::span<const rex::InputSource> Mindows::Keys() const {
   if (!g_mindowsVisible.load(std::memory_order_relaxed))
     return {};
   return kMindowsKeys;

@@ -23,7 +23,7 @@
 #include <rex/ui/ui_system.h>
 
 #include "core/cvar_table.h"
-#include "gpu/imgui_overlay_drawer.h"
+#include "gpu/gpu.h"
 
 #include "installer/installer.h"
 #include "ui/ui.h"

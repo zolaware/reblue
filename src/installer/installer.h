@@ -11,6 +11,7 @@
 #pragma once
 
 #include "installer/install_registry.h"
+#include "installer/language_job.h"
 #include "installer/self_install.h"
 
 #ifdef REBLUE_BUILD_INSTALLER

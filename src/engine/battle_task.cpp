@@ -102,7 +102,7 @@ constexpr size_t kMembersPerGroup = 2;
 // the flag word itself passes a status around as its index.
 constexpr u32 kStatusIndexKnockedOut = 10;
 static_assert(1u << kStatusIndexKnockedOut ==
-              StatusBit(CharaStatus::kKnockedOut));
+              static_cast<u32>(CharaStatus::kKnockedOut));
 
 // Read by the console and the state readers off the engine thread, so the
 // address and the step it was taken in move together in one word.

@@ -9,7 +9,7 @@
 #include "engine/input/binding_registry.h"
 #include "engine/input/dispatch.h"
 #include "engine/input/input_sources.h"
-#include "engine/virtual_buttons.h"
+#include "engine/d2anime/anime_mouse.h"
 #include "platform/platform.h"
 
 namespace bd::engine {
@@ -48,8 +48,8 @@ void InputActions::Resolve() {
   for (int i = 0; i < kActionCount; ++i)
     prevHeld_[i] = held_[i];
 
-  const std::span<const Source> mindows = platform::MindowsKeys();
-  const OwnerMask owner = OwnerBit(ActiveInputOwner());
+  const std::span<const Source> mindows = platform::Mindows::Get().Keys();
+  const OwnerMask owner = OwnerBit(MenuMouse::Get().Owner());
   Source consumed[kMaxConsumed];
   int consumedCount = 0;
   for (int i = 0; i < kActionCount; ++i) {

@@ -21,6 +21,7 @@
 #include <toml++/toml.h>
 
 #include "engine/engine.h"
+#include "engine/game_text.h"
 #include "platform/platform.h"
 #include "vfs/vfs.h"
 

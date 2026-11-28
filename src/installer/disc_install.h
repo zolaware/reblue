@@ -77,14 +77,6 @@ struct InstallProgress {
   }
 };
 
-bool ValidateDisc(const rex::filesystem::IContainerImage &container,
-                  const rex::filesystem::ContainerNode &root, int disc_number);
-
-std::string DiscFingerprint(size_t content_size,
-                            const rex::filesystem::IContainerImage &container,
-                            const rex::filesystem::ContainerNode &root,
-                            int disc_number);
-
 class DiscImage {
 public:
   static std::unique_ptr<DiscImage> Open(const std::filesystem::path &file);
@@ -98,6 +90,8 @@ public:
   }
   const rex::filesystem::IContainerImage &container() const { return *container_; }
   size_t ContentSize() const { return content_size_; }
+
+  std::string Fingerprint(int disc_number) const;
 
 private:
   std::unique_ptr<rex::filesystem::IContainerImage> container_;

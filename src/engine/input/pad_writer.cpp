@@ -15,7 +15,7 @@
 #include "engine/input/button_map.h"
 #include "engine/input/input_sources.h"
 #include "engine/input/pad_block.h"
-#include "engine/virtual_buttons.h"
+#include "engine/d2anime/anime_mouse.h"
 
 namespace bd::engine {
 
@@ -61,7 +61,7 @@ bool g_driving = false;
 PadWords ResolveWords() {
   const ButtonMap &map = ButtonMap::Get();
   const InputActions &actions = InputActions::Get();
-  const InputOwner active = ActiveInputOwner();
+  const InputOwner active = MenuMouse::Get().Owner();
   const OwnerMask owner = OwnerBit(active);
   PadWords out;
   for (int i = 0; i < kActionCount; ++i) {
@@ -90,7 +90,7 @@ bool DrivesAxis(const Source &source) {
 
 AxisState ResolveAxes() {
   const InputActions &actions = InputActions::Get();
-  const InputOwner active = ActiveInputOwner();
+  const InputOwner active = MenuMouse::Get().Owner();
   const OwnerMask owner = OwnerBit(active);
   AxisState out;
   for (int i = 0; i < kActionCount; ++i) {

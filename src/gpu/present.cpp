@@ -31,7 +31,7 @@
 #include "gpu/output.h"
 #include "core/cvar_table.h"
 #include "gpu/settings.h"
-#include "platform/host_ui.h"
+#include "platform/platform.h"
 
 namespace bd::gpu {
 

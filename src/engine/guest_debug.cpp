@@ -7,15 +7,17 @@
  *            All rights reserved.
  * @license   BSD 3-Clause - see LICENSE
  */
-#include "audio/audio.h"
 #include "core/cvar_table.h"
 #include "core/logging.h"
 #include "core/memory_helpers.h"
 #include "core/parse.h"
 #include "core/settings.h"
-#include "engine/engine.h"
+#include "engine/config.h"
+#include "engine/cutscene_pause.h"
+#include "engine/frame_clock.h"
+#include "engine/game.h"
+#include "engine/game_options.h"
 #include "engine/settings.h"
-#include "platform/keyboard_bridge.h"
 #include "platform/platform.h"
 
 #include <cstddef>
@@ -34,7 +36,25 @@
 
 namespace bd::engine {
 
+namespace {
+
+// Engine sound debug globals (retail-present, drawn by the Mindows debug text
+// path).
+struct SoundDebugGlobals_t {
+  be_u32 cue_monitor_mode; // 0/1/2
+  be_u32 peak_meter;       // output peak-meter overlay enable
+  be_u32 peak_meter_db;    // peak-meter dB readout enable
+};
+static_assert(offsetof(SoundDebugGlobals_t, cue_monitor_mode) == 0x00);
+static_assert(offsetof(SoundDebugGlobals_t, peak_meter) == 0x04);
+static_assert(offsetof(SoundDebugGlobals_t, peak_meter_db) == 0x08);
+static_assert(sizeof(SoundDebugGlobals_t) == 0x0C);
+
+} // namespace
+
 namespace addr {
+
+REX_GUEST_GLOBAL(SoundDebugGlobals_t, kSoundDebugGlobals, 0x82DC9820);
 
 // Return addresses of callers that use the compiled-out printf as a plain
 // return-1 function, the last being the error task's own call.
@@ -109,6 +129,25 @@ bool IsFormatAddress(u32 fmt, u32 sp) {
   return fmt >= sp && fmt - sp < addr::kStackWindow;
 }
 
+// Reapplied every frame, since engine init can rewrite the globals.
+void ApplyAudioDebugPokes() {
+  const auto view = bd::mem::view();
+  auto *g = view ? addr::kSoundDebugGlobals.TryGetHost(*view) : nullptr;
+  if (!g)
+    return;
+  const auto &cvars = bd::cvars::Get();
+  if (!cvars.devmode.Get()) {
+    g->cue_monitor_mode = 0;
+    g->peak_meter = 0;
+    g->peak_meter_db = 0;
+    return;
+  }
+  const i32 peak = cvars.audio_peak.Get();
+  g->cue_monitor_mode = static_cast<u32>(cvars.audio_debug.Get());
+  g->peak_meter = peak >= 1 ? 1u : 0u;
+  g->peak_meter_db = peak >= 2 ? 1u : 0u;
+}
+
 } // namespace
 
 void Game::ToggleMindows() {
@@ -159,13 +198,8 @@ void PressRequestedPadLogKey() {
     return;
   if (press->slot)
     Config::Get().SetPadLogSlot(*press->slot);
-  auto *entry = bd::mem::try_at<bd::platform::GuestKeyEntry>(
-      bd::platform::kGuestKeyBuffer.GetAddress());
-  if (!entry)
-    return;
-  entry->charCode = press->key;
-  entry->vkCode = 0;
-  entry->modifiers = kPadLogModifiers;
+  bd::platform::Mindows::Get().PressKey(static_cast<u8>(press->key),
+                                        kPadLogModifiers);
 }
 
 rex::ScopeGuard g_devmodeWatch;
@@ -263,13 +297,13 @@ REX_MIDASM_AT(bdPostConfigInitHook, 0x820CE730, after);
 // devmode to keep stray keystrokes out of the engine. While the Mindows overlay
 // is hidden the bridge forwards nothing.
 REX_MIDASM_HOOK(bdKeyboardPollHook, ()) {
-  bd::audio::ApplyAudioDebugPokes();
+  bd::engine::ApplyAudioDebugPokes();
   const bool devmode = bd::cvars::Get().devmode.Get();
   const auto &game = bd::engine::Game::Get();
-  bd::platform::SetMindowsVisible(devmode && game.IsReady() &&
-                                   !game.MindowsHidden());
+  bd::platform::Mindows::Get().SetVisible(devmode && game.IsReady() &&
+                                          !game.MindowsHidden());
   if (devmode)
-    bd::platform::PollKeyboardToGuest(
+    bd::platform::Mindows::Get().PollKeyboard(
         bd::engine::TickDue() || bd::engine::CutscenePause::Get().Frozen());
 }
 REX_MIDASM_AT(bdKeyboardPollHook, 0x82126B04, before);

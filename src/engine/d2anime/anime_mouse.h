@@ -8,6 +8,7 @@
  */
 #pragma once
 
+#include <atomic>
 #include <functional>
 
 #include <rex/types.h>
@@ -39,6 +40,14 @@ public:
   // Once per engine frame from bdInputSystemUpdate. Publishes the input
   // owner, then applies whatever the previous frame observed.
   void BeginFrame();
+
+  InputOwner Owner() const;
+
+  // True while a d2anime menu has input focus. Published by the AnimeMenu_Update
+  // hook.
+  bool MenuOwnsInput() const;
+
+  void UpdateMouseLook();
 
   // Whether the pointer, rather than the pad, currently owns the cursor. The
   // pad takes it back through the setter.
@@ -109,12 +118,16 @@ private:
   static constexpr int kEdgeScrollDelay = 10;
   static constexpr int kEdgeScrollInterval = 3;
 
+  void PublishOwner(OwnerMask marked);
+
   MenuMouse() = default;
   MenuMouse(const MenuMouse &) = delete;
   MenuMouse &operator=(const MenuMouse &) = delete;
 
   RowFilter rowFilter_;
   OwnerMask owned_ = 0;
+  std::atomic<InputOwner> owner_{InputOwner::Field};
+  std::atomic<bool> menuOwnsInput_{false};
   bool mouseHasCursor_ = false;
   int wheel_ = 0;
 
