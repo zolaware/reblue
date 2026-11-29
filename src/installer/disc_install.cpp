@@ -16,6 +16,7 @@
 #include <rex/string/text.h>
 
 #include <array>
+#include <exception>
 #include <map>
 #include <set>
 #include <string_view>
@@ -410,6 +411,24 @@ void RebuildPackIndex(const fs::path &game_data_dest,
                            bd::CacheRootFor(game_data_dest.parent_path()));
 }
 
+template <typename F> std::thread Guarded(InstallProgress &progress, F body) {
+  return std::thread([&progress, body = std::move(body)]() mutable {
+    std::string what;
+    try {
+      body();
+      return;
+    } catch (const std::exception &e) {
+      what = e.what();
+    } catch (...) {
+      what = "unknown";
+    }
+    REXBD_ERROR("Installer thread stopped on an exception: {}", what);
+    progress.SetError(i18n::Fmt("installer.error.exception", what));
+    progress.failed.store(true);
+    progress.complete.store(true);
+  });
+}
+
 } // namespace
 
 std::thread
@@ -417,7 +436,7 @@ Installer::RunAsync(const std::array<fs::path, kDiscCount> &sources,
                     const fs::path &game_data_dest, bool repair,
                     const InstallSelection &selection,
                     InstallProgress &progress) {
-  return std::thread([sources, game_data_dest, repair, selection, &progress]() {
+  return Guarded(progress, [sources, game_data_dest, repair, selection, &progress]() {
     std::map<fs::path, std::unique_ptr<DiscImage>> images;
     DiscRoots roots{};
     if (!OpenRoots(sources, images, roots, progress)) {
@@ -554,7 +573,7 @@ std::thread Installer::AddLanguagesAsync(
     const std::array<fs::path, kDiscCount> &sources,
     const fs::path &game_data_dest, const InstallSelection &selection,
     InstallProgress &progress) {
-  return std::thread([sources, game_data_dest, selection, &progress]() {
+  return Guarded(progress, [sources, game_data_dest, selection, &progress]() {
     std::map<fs::path, std::unique_ptr<DiscImage>> images;
     DiscRoots roots{};
     if (!OpenRoots(sources, images, roots, progress)) {
@@ -634,7 +653,7 @@ std::thread Installer::AddLanguagesAsync(
 std::thread Installer::RemoveLanguageAsync(const fs::path &game_data_dest,
                                            const std::string &lang,
                                            InstallProgress &progress) {
-  return std::thread([game_data_dest, lang, &progress]() {
+  return Guarded(progress, [game_data_dest, lang, &progress]() {
     const auto files = vfs::BootLanguages::Files(lang);
     const std::array<fs::path, 3> targets = {game_data_dest / files.pack,
                                              game_data_dest / files.memory,
