@@ -130,6 +130,8 @@ public:
                                  Tier tier = Tier::Overlay) const;
   std::optional<ReadResult> Read(const Key &key,
                                  Tier tier = Tier::Overlay) const;
+  // Read the installed game files without consulting generated or mod mounts.
+  std::optional<ReadResult> ReadShipped(const Key &key) const;
 
   // Names one level below 'dir' (empty for the root), pooled across every
   // mount of both tiers and sorted. A name held by two mounts appears once.

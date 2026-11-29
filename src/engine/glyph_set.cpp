@@ -35,6 +35,7 @@
 #include "engine/d2anime/anime_mount.h"
 #include "engine/d2anime/anime_mouse.h"
 #include "engine/d2anime/d2anime_task.h"
+#include "engine/guest_texture.h"
 #include "engine/input/actions.h"
 #include "engine/input/binding_registry.h"
 #include "engine/input/input_sources.h"
@@ -164,48 +165,6 @@ constexpr u32 kBlockEdge = 4;
 u32 Expand565(u16 c, int shift, int bits) {
   const u32 v = (c >> shift) & ((1u << bits) - 1u);
   return v * 255u / ((1u << bits) - 1u);
-}
-
-// One DXT5 block, already in little-endian order, into a 4x4 RGBA patch.
-void DecodeBC3Block(const u8 *block, u8 *dst, u32 dstPitchPx) {
-  u8 alpha[8] = {block[0], block[1]};
-  if (alpha[0] > alpha[1]) {
-    for (int i = 0; i < 6; ++i)
-      alpha[2 + i] = u8(((6 - i) * alpha[0] + (i + 1) * alpha[1]) / 7);
-  } else {
-    for (int i = 0; i < 4; ++i)
-      alpha[2 + i] = u8(((4 - i) * alpha[0] + (i + 1) * alpha[1]) / 5);
-    alpha[6] = 0;
-    alpha[7] = 255;
-  }
-  u64 alphaBits = 0;
-  for (int i = 0; i < 6; ++i)
-    alphaBits |= u64(block[2 + i]) << (8 * i);
-
-  const u16 c0 = u16(block[8] | (block[9] << 8));
-  const u16 c1 = u16(block[10] | (block[11] << 8));
-  const u32 colorBits = u32(block[12]) | (u32(block[13]) << 8) |
-                        (u32(block[14]) << 16) | (u32(block[15]) << 24);
-  u32 color[4][3];
-  for (int ch = 0; ch < 3; ++ch) {
-    constexpr int kShift[3] = {11, 5, 0};
-    constexpr int kBits[3] = {5, 6, 5};
-    const u32 a = Expand565(c0, kShift[ch], kBits[ch]);
-    const u32 b = Expand565(c1, kShift[ch], kBits[ch]);
-    color[0][ch] = a;
-    color[1][ch] = b;
-    color[2][ch] = (2 * a + b) / 3;
-    color[3][ch] = (a + 2 * b) / 3;
-  }
-
-  for (u32 t = 0; t < kBlockEdge * kBlockEdge; ++t) {
-    u8 *px = dst + (size_t(t / kBlockEdge) * dstPitchPx + t % kBlockEdge) * 4;
-    const u32 *rgb = color[(colorBits >> (2 * t)) & 3];
-    px[0] = u8(rgb[0]);
-    px[1] = u8(rgb[1]);
-    px[2] = u8(rgb[2]);
-    px[3] = alpha[(alphaBits >> (3 * t)) & 7];
-  }
 }
 
 constexpr f32 kCapGap = 0.08f;
@@ -447,6 +406,51 @@ int PadGlyphIndex(Action action) {
 
 int PadSetCell(PadSet pad, int idx) {
   return kPadSetBase + static_cast<int>(pad) * kPadSetCells + idx;
+}
+
+struct GlyphSheet {
+  std::vector<u8> bytes;
+  CapBox xbox360Ink[Glyphs::kHelpCells]{};
+};
+
+const GlyphSheet &BaseSheet() {
+  static const auto sheet = [] {
+    constexpr auto embedded = bd::Embedded("glyphs/cmn_help_menue.dds");
+    GlyphSheet result;
+    auto &blob = result.bytes;
+    blob.assign(embedded.data, embedded.data + embedded.size);
+    if (blob.size() <= kSheetPayload)
+      return result;
+
+    constexpr u32 kStockCols = 4;
+    constexpr u32 kCell = Glyphs::kSheetCellPx;
+    constexpr u32 kStockWidth = kStockCols * kCell;
+    const auto stock = ReadShippedUiTexture(kSheetKey, kStockWidth, kStockWidth);
+    if (stock.empty()) {
+      REXBD_WARN("glyphs could not read the shipped Xbox 360 help sheet");
+      return result;
+    }
+
+    std::vector<u8> cell(size_t(kCell) * kCell * 4);
+    for (int i = 0; i < Glyphs::kHelpCells; ++i) {
+      const int x = kCells[i].padCell % kSheetCols;
+      const int y = kCells[i].padCell / kSheetCols;
+      for (u32 row = 0; row < kCell; ++row) {
+        const size_t src =
+            (size_t(y * kCell + row) * kStockWidth + x * kCell) * 4;
+        std::memcpy(cell.data() + size_t(row) * kCell * 4, stock.data() + src,
+                    kCell * 4);
+      }
+      const CapBox ink = CellInk(cell, kCell, 0);
+      if (ink.w && ink.h) {
+        WriteSheetCell(blob.data() + kSheetPayload, blob.size() - kSheetPayload,
+                       PadSetCell(PadSet::Xbox360, i), cell.data());
+        result.xbox360Ink[i] = ink;
+      }
+    }
+    return result;
+  }();
+  return sheet;
 }
 
 int PadArtCell(PadSet pad, int cellIndex) {
@@ -693,33 +697,8 @@ UVRect Glyphs::KeyArtUV(int keyIndex) {
 }
 
 std::vector<u8> Glyphs::SheetPixels() {
-  namespace tc = rex::xenos;
-  namespace tu = rex::xenos;
-  constexpr auto kSheet = bd::Embedded("glyphs/cmn_help_menue.dds");
-  if (kSheet.size <= kSheetPayload)
-    return {};
-  const u8 *src = kSheet.data + kSheetPayload;
-  const size_t bytes = kSheet.size - kSheetPayload;
-
-  constexpr u32 kWidth = kSheetCols * kSheetCellPx;
-  constexpr u32 kHeight = kSheetRows * kSheetCellPx;
-  std::vector<u8> rgba(size_t(kWidth) * kHeight * 4, 0);
-  for (u32 by = 0; by < kHeight / kBlockEdge; ++by) {
-    for (u32 bx = 0; bx < kWidth / kBlockEdge; ++bx) {
-      const i32 off = tu::GetTiledOffset2D(i32(bx), i32(by), kSheetBlockPitch,
-                                           kSheetBlockLog2);
-      if (off < 0 || size_t(off) + kSheetBlockBytes > bytes)
-        continue;
-      u8 block[kSheetBlockBytes];
-      tc::CopySwapBlock(rex::xenos::Endian::k8in16, block, src + off,
-                        kSheetBlockBytes);
-      DecodeBC3Block(
-          block,
-          rgba.data() + (size_t(by) * kBlockEdge * kWidth + bx * kBlockEdge) * 4,
-          kWidth);
-    }
-  }
-  return rgba;
+  return DecodeGuestUiTexture(BaseSheet().bytes, kSheetCols * kSheetCellPx,
+                              kSheetRows * kSheetCellPx);
 }
 
 int Glyphs::PadSheetCell(int padButton) const {
@@ -728,12 +707,21 @@ int Glyphs::PadSheetCell(int padButton) const {
 }
 
 bool Glyphs::PadButtonUV(int padButton, UVRect &uv) const {
-  const int cell = PadSheetCell(padButton);
-  if (cell < 0)
+  const int index = PadSetIndex(padButton);
+  if (index < 0)
     return false;
-  const UVRect c = CellRect(cell);
+  const UVRect c = CellRect(PadSetCell(pad_, index));
   const f32 w = c.u1 - c.u0;
   const f32 h = c.v1 - c.v0;
+  if (pad_ == PadSet::Xbox360 && index < kHelpCells) {
+    const CapBox &ink = BaseSheet().xbox360Ink[index];
+    if (ink.w && ink.h) {
+      uv = {c.u0 + w * ink.x / kCellPx, c.v0 + h * ink.y / kCellPx,
+            c.u0 + w * (ink.x + ink.w) / kCellPx,
+            c.v0 + h * (ink.y + ink.h) / kCellPx};
+      return true;
+    }
+  }
   uv = {c.u0 + kInkX0 * w, c.v0 + kInkY0 * h, c.u0 + kInkX1 * w,
         c.v0 + kInkY1 * h};
   return true;
@@ -778,13 +766,13 @@ void Glyphs::Apply() {
 }
 
 std::vector<u8> Glyphs::ComposeSheet() const {
-  constexpr auto kSheet = bd::Embedded("glyphs/cmn_help_menue.dds");
-  std::vector<u8> blob(kSheet.data, kSheet.data + kSheet.size);
+  const auto &sheet = BaseSheet().bytes;
+  auto blob = sheet;
   if (blob.size() <= kSheetPayload)
     return blob;
   const bool keyboard = resolved_ == GlyphSet::Keyboard;
   u8 *payload = blob.data() + kSheetPayload;
-  const u8 *src = kSheet.data + kSheetPayload;
+  const u8 *src = sheet.data() + kSheetPayload;
   const size_t bytes = blob.size() - kSheetPayload;
   for (int i = 0; i < kHelpCells; ++i) {
     const GlyphCell &c = kCells[i];

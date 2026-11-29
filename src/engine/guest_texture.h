@@ -7,6 +7,8 @@
  */
 #pragma once
 
+#include <span>
+#include <string_view>
 #include <vector>
 
 #include <rex/types.h>
@@ -23,5 +25,11 @@ namespace bd::engine {
 // content depends on runtime state can be composed where it is served.
 std::vector<u8> BuildGuestTexture(const std::vector<u8> &rgba, u32 width,
                                   u32 height);
+
+// Decode the base level of a tiled Xbox 360 UI texture to straight RGBA.
+std::vector<u8> DecodeGuestUiTexture(std::span<const u8> blob, u32 width,
+                                     u32 height);
+std::vector<u8> ReadShippedUiTexture(std::string_view key, u32 width,
+                                    u32 height);
 
 } // namespace bd::engine

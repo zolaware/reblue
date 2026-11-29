@@ -233,6 +233,12 @@ std::optional<ReadResult> FileSystem::ReadUnpatched(const Key &key,
   return std::nullopt;
 }
 
+std::optional<ReadResult> FileSystem::ReadShipped(const Key &key) const {
+  if (auto loose = ReadDisc(key))
+    return loose;
+  return ReadUnpatched(key, Tier::Fallback);
+}
+
 std::optional<ReadResult> FileSystem::ReadDisc(const Key &key) const {
   std::filesystem::path path;
   {

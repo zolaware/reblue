@@ -8,8 +8,10 @@
 #include "engine/prompt_textures.h"
 
 #include <algorithm>
+#include <cstring>
 #include <iterator>
 #include <mutex>
+#include <optional>
 #include <span>
 #include <vector>
 
@@ -56,6 +58,7 @@ constexpr float kPressedDim = 0.62f;
 
 struct PromptCell {
   Action action;
+  Button stockButton;
   bool pressed;
 };
 
@@ -80,27 +83,27 @@ struct PromptTex {
   u32 cellCount;
 };
 
-constexpr PromptCell kCellA[] = {{Action::Confirm, false}};
-constexpr PromptCell kCellAPsh[] = {{Action::Confirm, true}};
-constexpr PromptCell kCellB[] = {{Action::Cancel, false}};
-constexpr PromptCell kCellBPsh[] = {{Action::Cancel, true}};
-constexpr PromptCell kCellX[] = {{Action::Attack, false}};
-constexpr PromptCell kCellXPsh[] = {{Action::Attack, true}};
-constexpr PromptCell kCellQteX[] = {{Action::QteAction1, false}};
-constexpr PromptCell kCellQteXPsh[] = {{Action::QteAction1, true}};
-constexpr PromptCell kCellQteY[] = {{Action::QteAction2, false}};
-constexpr PromptCell kCellQteYPsh[] = {{Action::QteAction2, true}};
+constexpr PromptCell kCellA[] = {{Action::Confirm, Button::A, false}};
+constexpr PromptCell kCellAPsh[] = {{Action::Confirm, Button::A, true}};
+constexpr PromptCell kCellB[] = {{Action::Cancel, Button::B, false}};
+constexpr PromptCell kCellBPsh[] = {{Action::Cancel, Button::B, true}};
+constexpr PromptCell kCellX[] = {{Action::Attack, Button::X, false}};
+constexpr PromptCell kCellXPsh[] = {{Action::Attack, Button::X, true}};
+constexpr PromptCell kCellQteX[] = {{Action::QteAction1, Button::X, false}};
+constexpr PromptCell kCellQteXPsh[] = {{Action::QteAction1, Button::X, true}};
+constexpr PromptCell kCellQteY[] = {{Action::QteAction2, Button::Y, false}};
+constexpr PromptCell kCellQteYPsh[] = {{Action::QteAction2, Button::Y, true}};
 
 // The menu pager pair, LB then RB.
-constexpr PromptCell kCellsPager[] = {{Action::PrevPage, false},
-                                      {Action::NextPage, false}};
+constexpr PromptCell kCellsPager[] = {{Action::PrevPage, Button::LB, false},
+                                      {Action::NextPage, Button::RB, false}};
 
 // ic_btn's own pos rows, normal in the left column and pressed in the right:
 // posAnr and posApsh, then posBnr and posBpsh, the row kInteractRowButton
 // selects.
 constexpr PromptCell kCellsIcBtn[] = {
-    {Action::Confirm, false}, {Action::Confirm, true},
-    {Action::Interact, false}, {Action::Interact, true}};
+    {Action::Confirm, Button::A, false}, {Action::Confirm, Button::A, true},
+    {Action::Interact, Button::B, false}, {Action::Interact, Button::B, true}};
 
 constexpr u32 kInteractRowButton = u32(Button::B);
 
@@ -253,14 +256,18 @@ struct CapRef {
   u32 cell = 0;
 };
 
-// The cap of the pad button an action is bound to, in one pad's art. The face
-// and shoulder buttons come from the library at its larger size, everything
-// else from that pad's block on the glyph sheet.
-CapRef PadCap(Action action, u32 set) {
+std::optional<Button> BoundPadButton(Action action) {
   for (const Source &s : Bindings::Get().Sources(action)) {
-    if (s.type != SourceKind::kPadButton)
-      continue;
-    const auto button = static_cast<Button>(s.code);
+    if (s.type == SourceKind::kPadButton)
+      return static_cast<Button>(s.code);
+  }
+  return std::nullopt;
+}
+
+// Other pad sets use their larger face and shoulder art when available.
+CapRef PadCap(Button button, PadSet pad) {
+  if (pad != PadSet::Xbox360) {
+    const u32 set = u32(pad);
     switch (button) {
     case Button::A:
     case Button::B:
@@ -275,12 +282,11 @@ CapRef PadCap(Action action, u32 set) {
     default:
       break;
     }
-    const int cell = Glyphs::Get().PadSheetCell(int(s.code));
-    if (cell < 0)
-      return {};
-    return {Sheet(), u32(cell)};
   }
-  return {};
+  const int cell = Glyphs::Get().PadSheetCell(int(button));
+  if (cell < 0)
+    return {};
+  return {Sheet(), u32(cell)};
 }
 
 CapImage LibImage(const CapLibrary &lib, u32 cell) {
@@ -298,6 +304,39 @@ void DrawCaps(std::vector<u8> &dst, u32 dstW,
     DrawCapRow(caps.last(1), dst.data(), dstW, box, dim);
 }
 
+const std::vector<u8> &ShippedPixels(const PromptTex &tex) {
+  static std::optional<std::vector<u8>> cache[std::size(kTextures)];
+  auto &pixels = cache[&tex - kTextures];
+  if (!pixels) {
+    pixels = ReadShippedUiTexture(tex.key, tex.width, tex.height);
+    if (pixels->empty())
+      REXBD_WARN("prompts could not read shipped Xbox 360 art for '{}'", tex.key);
+  }
+  return *pixels;
+}
+
+// A rebound button can reuse a different cell in the same stock texture,
+// including its original pressed frame.
+bool CopyShippedCell(const PromptTex &tex, const std::vector<u8> &stock,
+                     std::vector<u8> &rgba, u32 target, Button button) {
+  for (u32 source = 0; source < tex.cellCount; ++source) {
+    if (tex.cells[source].stockButton != button ||
+        tex.cells[source].pressed != tex.cells[target].pressed)
+      continue;
+    const u32 w = tex.width / tex.cols;
+    const u32 h = tex.height / tex.rows;
+    for (u32 y = 0; y < h; ++y) {
+      const size_t from = (size_t(source / tex.cols * h + y) * tex.width +
+                           source % tex.cols * w) * 4;
+      const size_t to = (size_t(target / tex.cols * h + y) * tex.width +
+                         target % tex.cols * w) * 4;
+      std::memcpy(rgba.data() + to, stock.data() + from, w * 4);
+    }
+    return true;
+  }
+  return false;
+}
+
 std::vector<u8> Compose(const PromptTex &tex) {
   std::lock_guard lock(s_mutex);
   const CapLibrary *lib = Library();
@@ -305,6 +344,10 @@ std::vector<u8> Compose(const PromptTex &tex) {
     return {};
 
   const bool keyboard = Glyphs::Get().Resolved() == GlyphSet::Keyboard;
+  const PadSet pad = Glyphs::Get().Pad();
+  const auto *stock = !keyboard && pad == PadSet::Xbox360
+                          ? &ShippedPixels(tex)
+                          : nullptr;
   std::vector<u8> rgba(size_t(tex.width) * tex.height * 4, 0);
   const u32 cellW = tex.width / tex.cols;
   const u32 cellH = tex.height / tex.rows;
@@ -331,7 +374,12 @@ std::vector<u8> Compose(const PromptTex &tex) {
       DrawCaps(rgba, tex.width, {caps, count}, box, pressed);
       continue;
     }
-    const CapRef cap = PadCap(tex.cells[i].action, u32(Glyphs::Get().Pad()));
+    const auto button = BoundPadButton(tex.cells[i].action);
+    if (!button)
+      continue;
+    if (stock && !stock->empty() && CopyShippedCell(tex, *stock, rgba, i, *button))
+      continue;
+    const CapRef cap = PadCap(*button, pad);
     if (!cap.lib || cap.cell >= cap.lib->ink.size())
       continue;
     const CapImage image = LibImage(*cap.lib, cap.cell);
