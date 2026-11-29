@@ -236,9 +236,16 @@ constexpr SharedPair kSharedByDesign[] = {
     {Action::Zoom, Action::ZoomOut},
 };
 
-constexpr std::span<const SharedPair> kMayShare = {};
+// The minigames read a D-pad direction and the same stick direction as one
+// input, so WASD may drive Move and menu navigation together.
+constexpr SharedPair kMayShare[] = {
+    {Action::Move, Action::NavUp},
+    {Action::Move, Action::NavDown},
+    {Action::Move, Action::NavLeft},
+    {Action::Move, Action::NavRight},
+};
 
-constexpr size_t kMaxShares = 2;
+constexpr size_t kMaxShares = 4;
 
 struct ShareTable {
   std::string_view names[kActionCount][kMaxShares] = {};
