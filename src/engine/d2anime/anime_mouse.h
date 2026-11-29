@@ -66,6 +66,8 @@ public:
 
   void PlayCursorMove() const;
 
+  bool Moved(u32 menuVA) const { return movedMenu_.Is(menuVA); }
+
   static bool CursorInMenuSpace(f32 &x, f32 &y);
 
   // A list whose entries are not all selectable installs this and the pointer
@@ -136,6 +138,7 @@ private:
   AnimeMenu focusedMenu_;
   CommandSelectTask focusedSelect_;
   AnimeMenu pendingMenu_;
+  AnimeMenu movedMenu_;
   int pendingIndex_ = -1;
   CommandSelectTask pendingSelect_;
   int pendingSelectIndex_ = -1;

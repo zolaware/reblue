@@ -18,15 +18,30 @@
 
 #include "core/memory_helpers.h"
 #include "engine/chara.h"
+#include "engine/d2anime/anime_mouse.h"
 #include "engine/ene_pty_task.h"
 #include "engine/events.h"
 #include "engine/game.h"
 #include "engine/ply_task.h"
 #include "engine/script_man_task.h"
 
+REX_IMPORT(__imp__Btl__Result__CateUnlockTask__SetExplan, CateUnlockSetExplan,
+           void(u32));
+
 namespace bd::engine {
 
 namespace {
+
+struct CateUnlockTask_t {
+  /* 0x00 */ u8 unk_0x00[0x6C];
+  /* 0x6C */ be_u32 state;
+  /* 0x70 */ u8 unk_0x70[0x90 - 0x70];
+  /* 0x90 */ be_u32 classList;
+};
+static_assert(offsetof(CateUnlockTask_t, state) == 0x6C);
+static_assert(offsetof(CateUnlockTask_t, classList) == 0x90);
+
+constexpr u32 kCateUnlockPickingClass = 1;
 
 struct BattleMember_t {
   /* 0x00 */ u8 _pad00[0x18];
@@ -355,4 +370,16 @@ REX_DETOUR(Chara_AddStatus, void,
 REX_DETOUR(bdSummonPackLoad, void, (u32 scene)) {
   bd::engine::Events::Publish(bd::engine::SummonBegan{});
   original(scene);
+}
+
+// The engine rewrites the Explan description only from a pad Up or Down, so a
+// cursor the pointer moved leaves it stale.
+REX_DETOUR(Btl__Result__CateUnlockTask__Update, void, (u32 task)) {
+  original(task);
+  const auto *self = bd::mem::try_at<const bd::engine::CateUnlockTask_t>(task);
+  if (!self || self->state != bd::engine::kCateUnlockPickingClass)
+    return;
+  const u32 list = self->classList;
+  if (bd::engine::MenuMouse::Get().Moved(list))
+    CateUnlockSetExplan(task);
 }

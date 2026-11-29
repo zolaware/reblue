@@ -507,6 +507,7 @@ void MenuMouse::ApplyScroll(u32 va, int offset) {
   // put it rather than scrolling the least it can to reach the row.
   menu.SetScrollOffset(u16(offset));
   MenuSetSelectedIndex(va, u32(index), kScrollToShow);
+  movedMenu_ = menu;
   PlayCursorMove();
 }
 
@@ -519,16 +520,19 @@ void MenuMouse::Apply(u32 va, int index, bool commandSelect) {
       index >= list.entries || index == list.cursor)
     return;
 
-  if (commandSelect)
+  if (commandSelect) {
     CmdSelectSetSelection(va, u32(index), kCursorSlide);
-  else
+  } else {
     MenuSetSelectedIndex(va, u32(index), kScrollToShow);
+    movedMenu_ = AnimeMenu(va);
+  }
   PlayCursorMove();
 }
 
 void MenuMouse::BeginFrame() {
   PublishOwner(owned_);
   owned_ = 0;
+  movedMenu_.Reset();
 
   const AnimeMenu focusedMenu = focusedMenu_;
   const CommandSelectTask focusedSelect = focusedSelect_;

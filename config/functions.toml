@@ -831,6 +831,8 @@
 0x8225D3A8 = { name = "bdBattleChargeConstruct", size = 0x2E8 }
 0x82264C88 = { name = "bdBattleResultConstruct", size = 0x244 }
 0x8226A5F0 = { name = "bdBattleActionExecute", size = 0x374 }
+0x8226C4B8 = { name = "Btl__Result__CateUnlockTask__Update", size = 0x2AC }
+0x8226D180 = { name = "Btl__Result__CateUnlockTask__SetExplan", size = 0xF0 }
 0x8226DBE8 = { name = "bdBattleResultSkillGetConstruct", size = 0xD0 }
 0x8226F358 = { name = "bdPackSystemInit", size = 0x24C }
 0x8226F5A8 = { name = "bdIsWrittenFile", size = 0x90 }
