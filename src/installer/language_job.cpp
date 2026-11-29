@@ -71,6 +71,7 @@ LanguageAddResult LanguageJob::AddSources(std::string &detail) {
   const std::vector<std::filesystem::path> picked =
       chosen ? std::move(*chosen) : std::vector<std::filesystem::path>{};
 
+  std::string refused;
   for (const auto &file : picked) {
     auto image = DiscImage::Open(file);
     if (!image) {
@@ -82,6 +83,12 @@ LanguageAddResult LanguageJob::AddSources(std::string &detail) {
     for (int n = 1; n <= kDiscCount; ++n) {
       if (!image->Root(n))
         continue;
+      if (const auto refusal =
+              image->ReleaseRefusal(n, kLanguageSourceSectionDigests)) {
+        if (refused.empty())
+          refused = *refusal;
+        continue;
+      }
       carried = true;
       auto &slot = state_->sources[static_cast<size_t>(n - 1)];
       if (slot.empty())
@@ -94,6 +101,11 @@ LanguageAddResult LanguageJob::AddSources(std::string &detail) {
   if (picked.empty()) {
     ClearSources();
     return LanguageAddResult::Canceled;
+  }
+  if (!refused.empty()) {
+    ClearSources();
+    detail = refused;
+    return LanguageAddResult::Failed;
   }
 
   std::string missing;

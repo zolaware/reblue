@@ -10,14 +10,21 @@
 #include <rex/filesystem/file_system.h>
 #include <rex/filesystem/file_system_factory.h>
 #include <rex/filesystem/stfs.h>
+#include <rex/filesystem/xex.h>
 #include <rex/module.h>
 #include <rex/platform/file.h>
+#include <rex/kernel/module.h>
 #include <rex/kernel/types/content.h>
+#include <rex/kernel/types/xex.h>
 #include <rex/string/text.h>
 
+#include <algorithm>
 #include <array>
+#include <cstring>
 #include <exception>
+#include <format>
 #include <map>
+#include <optional>
 #include <set>
 #include <string_view>
 #include <utility>
@@ -45,7 +52,79 @@ bool ValidateDisc(const rex::filesystem::IContainerImage &container,
   return FindEntry(container, root, DiscMarker(disc_number)) != nullptr;
 }
 
+constexpr std::string_view kDefaultXEX = "default.xex";
+
+bool ReadExact(const rex::filesystem::IContainerImage &container,
+               const rex::filesystem::ContainerNode &node, std::span<u8> out) {
+  const auto read = container.Read(node, 0, out);
+  return read && *read == out.size();
+}
+
+std::optional<SectionDigest>
+ReadSectionDigest(const rex::filesystem::IContainerImage &container,
+                  const rex::filesystem::ContainerNode &root) {
+  const auto *node = FindEntry(container, root, kDefaultXEX);
+  if (!node || IsDirectory(*node))
+    return std::nullopt;
+
+  std::array<u8, sizeof(rex::kernel::XEXHeader)> fixed{};
+  if (!ReadExact(container, *node, fixed))
+    return std::nullopt;
+  const u32 header_size =
+      reinterpret_cast<const rex::kernel::XEXHeader *>(fixed.data())->header_size;
+  if (header_size > node->info.size)
+    return std::nullopt;
+  std::vector<u8> header(header_size);
+  if (!ReadExact(container, *node, header))
+    return std::nullopt;
+
+  auto *files = rex::AppInterfaces::Get<rex::filesystem::IFileSystemFactory>();
+  if (!files)
+    return std::nullopt;
+  const auto image = files->ParseXEX(header);
+  if (!image || (*image)->GetHeader().magic != rex::kernel::kXEX2Signature)
+    return std::nullopt;
+  const auto *security =
+      reinterpret_cast<const rex::kernel::XEXSecurityInfoHeader *>(
+          (*image)->GetHeaderBytes().data() +
+          (*image)->GetHeader().security_offset);
+  SectionDigest digest;
+  std::memcpy(digest.data(), security->section_digest, digest.size());
+  return digest;
+}
+
+std::string HexDigest(const SectionDigest &digest) {
+  std::string out;
+  for (const u8 byte : digest)
+    out += std::format("{:02x}", byte);
+  return out;
+}
+
 } // namespace
+
+std::optional<std::string>
+DiscImage::ReleaseRefusal(int disc_number,
+                          std::span<const SectionDigest> allowed) const {
+  const std::string name =
+      rex::string::PathToUTF8(container_->GetPath().filename());
+  const auto *root = Root(disc_number);
+  const auto digest =
+      root ? ReadSectionDigest(*container_, *root) : std::nullopt;
+  if (!digest) {
+    REXBD_ERROR("installer cannot read the {} header in {}", kDefaultXEX, name);
+    return std::string();
+  }
+  if (std::ranges::contains(allowed, *digest))
+    return std::nullopt;
+
+  REXBD_ERROR("installer refused {}, its {} section digest is {}", name,
+              kDefaultXEX, HexDigest(*digest));
+  return i18n::Text(*digest == kJapaneseReleaseSectionDigest
+                        ? "installer.error.japanese_release"
+                    : *digest == kAsianReleaseSectionDigest
+                        ? "installer.error.asian_release"
+                        : "installer.error.incompatible_disc");
+}
 
 std::string DiscImage::Fingerprint(int disc_number) const {
   size_t marker_size = 0;
@@ -190,6 +269,24 @@ bool OpenRoots(const std::array<fs::path, kDiscCount> &sources,
       progress.failed.store(true);
       return false;
     }
+  }
+  return true;
+}
+
+bool CheckReleases(const std::array<fs::path, kDiscCount> &sources,
+                   const std::map<fs::path, std::unique_ptr<DiscImage>> &images,
+                   std::span<const SectionDigest> allowed,
+                   InstallProgress &progress) {
+  for (int i = 0; i < kDiscCount; ++i) {
+    const auto refusal = images.at(sources[i])->ReleaseRefusal(i + 1, allowed);
+    if (!refusal)
+      continue;
+    progress.SetError(!refusal->empty()
+                          ? *refusal
+                          : i18n::Fmt("installer.error.open_source",
+                                      sources[i].filename().string(), i + 1));
+    progress.failed.store(true);
+    return false;
   }
   return true;
 }
@@ -439,7 +536,8 @@ Installer::RunAsync(const std::array<fs::path, kDiscCount> &sources,
   return Guarded(progress, [sources, game_data_dest, repair, selection, &progress, require_complete]() {
     std::map<fs::path, std::unique_ptr<DiscImage>> images;
     DiscRoots roots{};
-    if (!OpenRoots(sources, images, roots, progress)) {
+    if (!OpenRoots(sources, images, roots, progress) ||
+        !CheckReleases(sources, images, kGameInstallSectionDigests, progress)) {
       progress.complete.store(true);
       return;
     }
@@ -583,7 +681,9 @@ std::thread Installer::AddLanguagesAsync(
   return Guarded(progress, [sources, game_data_dest, selection, &progress]() {
     std::map<fs::path, std::unique_ptr<DiscImage>> images;
     DiscRoots roots{};
-    if (!OpenRoots(sources, images, roots, progress)) {
+    if (!OpenRoots(sources, images, roots, progress) ||
+        !CheckReleases(sources, images, kLanguageSourceSectionDigests,
+                       progress)) {
       progress.complete.store(true);
       return;
     }

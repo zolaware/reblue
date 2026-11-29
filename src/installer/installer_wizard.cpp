@@ -152,10 +152,17 @@ void InstallerWizard::AddSource(const std::filesystem::path &file) {
 
   std::string carried;
   std::string added;
+  std::string refused;
   for (int i = 0; i < kDiscCount; ++i) {
     auto *root = image->Root(i + 1);
     if (!root)
       continue;
+    if (const auto refusal =
+            image->ReleaseRefusal(i + 1, kGameInstallSectionDigests)) {
+      if (refused.empty())
+        refused = *refusal;
+      continue;
+    }
     Join(carried, kDiscLabels[i]);
     if (discs_[i].Filled())
       continue;
@@ -166,7 +173,9 @@ void InstallerWizard::AddSource(const std::filesystem::path &file) {
   }
   RefreshLanguageChoices();
 
-  if (carried.empty())
+  if (!refused.empty())
+    sources_status_ = refused;
+  else if (carried.empty())
     sources_status_ = i18n::Text("installer.status.not_blue_dragon");
   else if (added.empty())
     sources_status_ = i18n::Fmt("installer.status.already_added", carried);

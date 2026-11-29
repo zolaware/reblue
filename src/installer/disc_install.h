@@ -17,16 +17,41 @@
 #include <filesystem>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <set>
+#include <span>
 #include <string>
 #include <thread>
 #include <vector>
 
 #include <rex/filesystem/stfs.h>
+#include <rex/kernel/types/xex.h>
 
 namespace bd::installer {
 
 inline constexpr const char *kInstallMarker = "reblue_install.marker";
+
+using SectionDigest =
+    std::array<u8, sizeof(rex::kernel::XEXSecurityInfoHeader::section_digest)>;
+
+inline constexpr SectionDigest kWesternReleaseSectionDigest = {
+    0xF3, 0xB7, 0x0C, 0x4A, 0xBB, 0x3D, 0xB2, 0x2E, 0xD9, 0x45,
+    0x06, 0x9A, 0x37, 0xD4, 0x6D, 0x41, 0xD0, 0xF3, 0xD8, 0xEE};
+
+inline constexpr SectionDigest kJapaneseReleaseSectionDigest = {
+    0x68, 0x60, 0x3C, 0x33, 0x22, 0x99, 0xB5, 0xBC, 0x5C, 0xA1,
+    0x40, 0xA0, 0xBA, 0x69, 0xD3, 0x35, 0xE6, 0xDC, 0x51, 0x06};
+
+inline constexpr SectionDigest kAsianReleaseSectionDigest = {
+    0x7A, 0x17, 0x44, 0xCF, 0x88, 0xE2, 0xD8, 0x58, 0xA1, 0xC8,
+    0x3F, 0x4E, 0x28, 0xF6, 0x10, 0xE8, 0xE0, 0xFE, 0x8F, 0x74};
+
+inline constexpr std::array<SectionDigest, 1> kGameInstallSectionDigests = {
+    kWesternReleaseSectionDigest};
+
+// The Japanese release lays its discs out differently.
+inline constexpr std::array<SectionDigest, 2> kLanguageSourceSectionDigests = {
+    kWesternReleaseSectionDigest, kAsianReleaseSectionDigest};
 
 inline constexpr const char *kDiscLabels[kDiscCount] = {"DVD 1", "DVD 2",
                                                         "DVD 3"};
@@ -94,6 +119,11 @@ public:
   size_t ContentSize() const { return content_size_; }
 
   std::string Fingerprint(int disc_number) const;
+
+  // Nothing when the disc's default.xex is one of the allowed releases, else
+  // the refusal text, empty when default.xex cannot be read.
+  std::optional<std::string>
+  ReleaseRefusal(int disc_number, std::span<const SectionDigest> allowed) const;
 
 private:
   std::unique_ptr<rex::filesystem::IContainerImage> container_;

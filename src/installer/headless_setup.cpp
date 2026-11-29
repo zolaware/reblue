@@ -116,9 +116,14 @@ SelectAll(const std::array<fs::path, kDiscCount> &discs) {
   for (int i = 0; i < kDiscCount; ++i) {
     const std::unique_ptr<DiscImage> image = DiscImage::Open(discs[i]);
     const auto *root = image ? image->Root(i + 1) : nullptr;
-    if (!root) {
-      Fail(i18n::Fmt("installer.error.open_source",
-                     rex::string::PathToUTF8(discs[i].filename()), i + 1));
+    const auto refusal =
+        root ? image->ReleaseRefusal(i + 1, kGameInstallSectionDigests)
+             : std::nullopt;
+    if (!root || refusal) {
+      Fail(refusal && !refusal->empty()
+               ? *refusal
+               : i18n::Fmt("installer.error.open_source",
+                           rex::string::PathToUTF8(discs[i].filename()), i + 1));
       return std::nullopt;
     }
     found.push_back(vfs::BootLanguages::FromDisc(image->container(), *root));
