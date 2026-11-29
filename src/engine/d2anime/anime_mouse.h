@@ -88,6 +88,22 @@ public:
   // the grab, so the button layer swallows it for as long as this stands.
   bool DraggingScrollbar() const { return static_cast<bool>(dragList_); }
 
+  // The pointer's left button going down this tick, which is also a confirm.
+  // A screen with a surface beside its focused list reads it before the
+  // engine does. False once spent, for a press the scrollbar holds, and for a
+  // tick carrying a forced press.
+  bool Clicked() const;
+
+  // The click went to the caller's own surface. The engine reads the confirm
+  // as unpressed for the rest of the tick, and the action stays released
+  // until the button is let go.
+  void SpendClick();
+  bool ClickSpent() const { return clickSpent_; }
+
+  // Moves a focused list's cursor the way hover does. A list without focus is
+  // left alone.
+  void Select(const AnimeMenu &menu, int index);
+
   // Takes the cursor from hover the way a pad press does and anchors the
   // reclaim guard where the pointer sits: a spin jiggles the mouse a pixel or
   // two, which must not count as the deliberate move that hands hover it back.
@@ -154,6 +170,7 @@ private:
   Task dragList_;
   f32 dragGrab_ = 0.0f;
   bool buttonWasDown_ = false;
+  bool clickSpent_ = false;
 
   // Where the pointer sat when the wheel last scrolled, in window pixels.
   bool wheelGuard_ = false;

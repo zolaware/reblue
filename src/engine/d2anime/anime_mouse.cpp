@@ -380,6 +380,24 @@ void MenuMouse::WheelScroll(u32 va, int detents) {
   Apply(va, next, false);
 }
 
+bool MenuMouse::Clicked() const {
+  if (clickSpent_ || DraggingScrollbar() || HostPointerClaim::Held() ||
+      !PointerActive())
+    return false;
+  const InputActions &actions = InputActions::Get();
+  return actions.Pressed(Action::Confirm) && !actions.Forced() &&
+         platform::HID().IsButtonDown(rex::MouseButton::kLeft);
+}
+
+void MenuMouse::SpendClick() {
+  clickSpent_ = true;
+  InputActions::Get().Swallow(Action::Confirm);
+}
+
+void MenuMouse::Select(const AnimeMenu &menu, int index) {
+  Apply(menu.Address(), index, false);
+}
+
 void MenuMouse::ArmWheelGuard() {
   mouseHasCursor_ = false;
   const auto pointer = platform::HID().GetPointer();
@@ -530,6 +548,7 @@ void MenuMouse::Apply(u32 va, int index, bool commandSelect) {
 }
 
 void MenuMouse::BeginFrame() {
+  clickSpent_ = false;
   PublishOwner(owned_);
   owned_ = 0;
   movedMenu_.Reset();

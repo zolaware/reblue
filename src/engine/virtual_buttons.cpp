@@ -44,11 +44,12 @@ HostPointerClaim::~HostPointerClaim() {
 
 REX_DETOUR(bdInputCheckButton, u32, (u32 inputMgr, u32 padIndex, u32 button)) {
   const u32 pressed = original(inputMgr, padIndex, button);
-  // The click that holds a scrollbar is spent on the bar. Without this the
-  // screen behind it reads the same press as a confirm and acts on whichever
-  // row the cursor happens to hold.
+  // A click that holds a scrollbar or that a screen spent on its own surface
+  // is not a confirm. Without this the screen behind it reads the same press
+  // as one and acts on whichever row the cursor happens to hold.
+  const bd::engine::MenuMouse &mouse = bd::engine::MenuMouse::Get();
   if (button == u32(bd::engine::Button::A) &&
-      bd::engine::MenuMouse::Get().DraggingScrollbar()) {
+      (mouse.DraggingScrollbar() || mouse.ClickSpent())) {
     return 0;
   }
   if (pressed != 0 && !bd::engine::InputActions::Get().Forced())

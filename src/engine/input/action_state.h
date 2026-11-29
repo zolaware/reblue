@@ -14,6 +14,10 @@ public:
 
   void Force(Action action);
 
+  // Reads the action as released from now until every source bound to it lets
+  // go, so a press forced while the button is still down is a fresh edge.
+  void Swallow(Action action);
+
   // A press queued through Force is part of this frame's state. Nothing
   // physical stands behind it, so it must not read as the pad taking over.
   bool Forced() const { return anyForced_; }

@@ -1027,6 +1027,7 @@
 0x822EB840 = { name = "bdCampWarpLoad", size = 0x104 }
 0x822EBB28 = { name = "AnimeVar_Pos_dtor_2", size = 0xA8 }
 0x822EDA68 = { name = "bdCampReviewLoad", size = 0x104 }
+0x822EDF90 = { name = "Camp__Recover__MainTask__Update" }
 0x822F0D90 = { name = "bdCampDiaryLoad", size = 0x170 }
 0x822F14A8 = { name = "CampDiary__OpenSubScreen" }
 0x822F7258 = { name = "Camp_Shadow_BindSkillClassWindow" }

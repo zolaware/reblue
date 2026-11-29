@@ -193,6 +193,14 @@ void InputActions::Force(Action action) {
   forced_[static_cast<int>(action)] = true;
 }
 
+void InputActions::Swallow(Action action) {
+  if (!InRange(action))
+    return;
+  const int i = static_cast<int>(action);
+  held_[i] = false;
+  carried_[i] = true;
+}
+
 bool InputActions::Held(Action action) const {
   return InRange(action) && held_[static_cast<int>(action)];
 }
