@@ -14,6 +14,7 @@
 #include <rex/types.h>
 
 #include "engine/d2anime/d2anime_task.h"
+#include "engine/ply_task.h"
 #include "engine/task.h"
 
 namespace bd::engine {
@@ -27,6 +28,12 @@ public:
   D2AnimeTask Layout() const;
 };
 
+// Camp__MainTask__Update's state while the top menu holds the pad. The
+// leader cycle runs only in it.
+enum class CampMainState : u32 {
+  TopMenu = 1,
+};
+
 class CampMainTask : public Task {
 public:
   // The layouts bdCampMainTaskConstruct lists, in its order.
@@ -36,6 +43,12 @@ public:
   explicit CampMainTask(u32 address) : Task(address) {}
 
   static CampMainTask Get();
+
+  CampMainState State() const;
+
+  // The member whose row of the top menu's party list is under x, y, in menu
+  // space.
+  PlyTask PartyMemberAt(f32 x, f32 y) const;
 
   D2AnimeTask Layout(size_t i) const;
 

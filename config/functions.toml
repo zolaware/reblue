@@ -1013,6 +1013,7 @@
 0x822D69E8 = { name = "Camp__Config__MainTask__Update", size = 0x64 }
 0x822D6A50 = { name = "bdCampConfigSetState", size = 0x5AC }
 0x822D7728 = { name = "bdCampMainTaskConstruct", size = 0x3F4 }
+0x822D8238 = { name = "Camp__MainTask__Update" }
 0x822DAD50 = { name = "bdCampDataTaskConstruct", size = 0x458 }
 0x822DF550 = { name = "bdCampItemLoad", size = 0x128 }
 0x822E2A90 = { name = "bdCampEquipLoad", size = 0x104 }
