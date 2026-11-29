@@ -21,6 +21,7 @@
 #include "engine/menus/map_markers.h"
 #include "engine/mini_map_task.h"
 #include "core/cvar_table.h"
+#include "engine/script.h"
 #include "engine/settings.h"
 #include "gpu/gpu.h"
 
@@ -154,6 +155,12 @@ void MiniMapMarkers::Draw(const MiniMapTask &miniMap) {
 
 REX_DETOUR(MiniMapTask__DrawWidget, void, (u32 taskVA)) {
   const bd::engine::MiniMapTask miniMap(taskVA);
+  if (!bd::cvars::Get().show_custom_minimaps.Get()) {
+    const auto area = static_cast<bd::engine::AreaCategory>(miniMap.Category());
+    if (area == bd::engine::AreaCategory::Bg ||
+        area == bd::engine::AreaCategory::Bi)
+      return;
+  }
   original(taskVA);
   bd::engine::MiniMapMarkers::Get().Draw(miniMap);
 }
