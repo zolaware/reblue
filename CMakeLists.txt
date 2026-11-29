@@ -3,7 +3,7 @@
 # This file is yours to edit. 'rexglue migrate' will NOT overwrite it.
 
 cmake_minimum_required(VERSION 3.25)
-project(reblue VERSION 1.4.0 LANGUAGES C CXX)
+project(reblue VERSION 1.4.1 LANGUAGES C CXX)
 
 include(CMakeDependentOption)
 
