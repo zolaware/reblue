@@ -197,6 +197,16 @@
       "when": {"bd/hud_mode": "1"}
     },
     {
+      "id": "show_custom_minimaps",
+      "label": "Town & Indoor Minimaps",
+      "group": "Gameplay",
+      "choices": [
+        {"label": "Off", "set": {"bd/show_custom_minimaps": "false"}},
+        {"label": "On", "set": {"bd/show_custom_minimaps": "true"}}
+      ],
+      "defaults": {"bd/show_custom_minimaps": "true"}
+    },
+    {
       "id": "glyph_set",
       "label": "Prompt Icon Type",
       "group": "Gameplay",
