@@ -88,9 +88,9 @@ struct PresetBundle {
 inline constexpr PresetBundle kPresets[kQualityPresetCount] = {
     /* Low    */ {1, 0, 16, 1.0, 1024, BloomQuality::Low,
                   ReflectionQuality::Low},
-    /* Medium */ {1, 4, 16, 2.0, 4096, BloomQuality::Medium,
+    /* Medium */ {1, 4, 16, 3.0, 4096, BloomQuality::Medium,
                   ReflectionQuality::Medium},
-    /* High   */ {2, 4, 16, 2.0, 4096, BloomQuality::High,
+    /* High   */ {2, 4, 16, 3.0, 4096, BloomQuality::High,
                   ReflectionQuality::High},
     /* Ultra  */ {2, 8, 16, 4.0, 8192, BloomQuality::High,
                   ReflectionQuality::High},
