@@ -52,7 +52,7 @@ public:
   std::string Poll();
 
   bool WasCanceled();
-  void SetPadButtons(u32 buttons);
+  void SetPadButtons(rex::EnumSet<rex::PadInput> buttons);
 
   // Drops the capture before the input system goes away.
   void Shutdown();

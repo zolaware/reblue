@@ -862,11 +862,11 @@ void ConfigMenu::Update(PPCContext &ctx) {
   GetLayout().SyncVars(task_.AnimeData());
 
   if (state_ == State::Keybinds || state_ == State::KeybindCapture) {
-    u32 buttons = 0;
-    for (u16 id = 0; id < rex::kPadButtonCount; ++id) {
+    rex::EnumSet<rex::PadInput> buttons;
+    for (u16 id = 0; id < static_cast<u16>(rex::PadInput::kCount); ++id) {
       if (InputSources::Get().Active(
               Source{.type = SourceKind::kPadButton, .code = id}))
-        buttons |= 1u << id;
+        buttons |= {static_cast<rex::PadInput>(id)};
     }
     bd::platform::KeyCapture::Get().SetPadButtons(buttons);
   }

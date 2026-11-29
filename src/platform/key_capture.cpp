@@ -27,7 +27,9 @@ rex::hid::IKeyCapture &KeyCapture::Capture() {
 
 void KeyCapture::Shutdown() { capture_.reset(); }
 
-void KeyCapture::SetPadButtons(u32 buttons) { Capture().SetPadButtons(buttons); }
+void KeyCapture::SetPadButtons(rex::EnumSet<rex::PadInput> buttons) {
+  Capture().SetPadButtons(buttons);
+}
 
 void KeyCapture::Begin() { Capture().Begin(); }
 
