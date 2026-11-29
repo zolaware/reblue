@@ -31,6 +31,8 @@ set(reblue_d3d12_only
 set(reblue_installer_only
     installer/disc_install.cpp
     installer/disc_install.h
+    installer/headless_setup.cpp
+    installer/headless_setup.h
     installer/installer_wizard.cpp
     installer/installer_wizard.h
     installer/self_install.cpp

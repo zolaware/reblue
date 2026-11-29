@@ -435,8 +435,8 @@ std::thread
 Installer::RunAsync(const std::array<fs::path, kDiscCount> &sources,
                     const fs::path &game_data_dest, bool repair,
                     const InstallSelection &selection,
-                    InstallProgress &progress) {
-  return Guarded(progress, [sources, game_data_dest, repair, selection, &progress]() {
+                    InstallProgress &progress, bool require_complete) {
+  return Guarded(progress, [sources, game_data_dest, repair, selection, &progress, require_complete]() {
     std::map<fs::path, std::unique_ptr<DiscImage>> images;
     DiscRoots roots{};
     if (!OpenRoots(sources, images, roots, progress)) {
@@ -521,6 +521,13 @@ Installer::RunAsync(const std::array<fs::path, kDiscCount> &sources,
     progress.files_total.store(plan.items.size());
     progress.bytes_total.store(plan.total_bytes);
 
+    if (require_complete && missing) {
+      progress.SetError(i18n::Fmt("installer.error.discs_incomplete", missing));
+      progress.failed.store(true);
+      progress.complete.store(true);
+      return;
+    }
+
     REXBD_INFO("Install plan ({}): {} files, {} bytes to copy",
             repair ? "repair" : "full", plan.items.size(), plan.total_bytes);
     REXBD_INFO("  DVD1: {} files, DVD2: {} files, DVD3: {} files, missing: {}",
@@ -545,7 +552,7 @@ Installer::RunAsync(const std::array<fs::path, kDiscCount> &sources,
       return;
     }
 
-    const auto marker_path = game_data_dest / "reblue_install.marker";
+    const auto marker_path = game_data_dest / kInstallMarker;
     if (auto written = rex::platform::WriteHostFile(marker_path, "installed");
         !written) {
       REXBD_ERROR("Failed to write install marker at '{}': {}",

@@ -112,6 +112,9 @@ DESKTOP
 cp res/reblue.png "${APPDIR}/reblue.png"
 cp res/reblue.png "${APPDIR}/.DirIcon"
 
+# RecompLauncher reads its manifest from the AppDir root of the image.
+cp recomplauncher.json "${APPDIR}/recomplauncher.json"
+
 curl -fsSL -o "${STAGING}/appimagetool" \
   "https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-${APPIMAGE_ARCH}.AppImage"
 chmod +x "${STAGING}/appimagetool"

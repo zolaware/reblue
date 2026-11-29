@@ -215,6 +215,18 @@ foreach(target IN LISTS REBLUE_TARGETS)
         VERBATIM)
 endforeach()
 
+# RecompLauncher reads this beside the exe, so its "Add a build" works on the
+# build folder itself.
+if(WIN32)
+    foreach(target IN LISTS REBLUE_TARGETS)
+        add_custom_command(TARGET ${target} POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                "${CMAKE_CURRENT_SOURCE_DIR}/recomplauncher.json"
+                $<TARGET_FILE_DIR:${target}>
+            VERBATIM)
+    endforeach()
+endif()
+
 foreach(target IN LISTS REBLUE_D3D12_TARGETS)
     target_compile_definitions(${target} PRIVATE REBLUE_D3D12)
     target_link_libraries(${target} PRIVATE d3d12 dxgi Microsoft::DirectXShaderCompiler)
@@ -319,7 +331,13 @@ ${reblue_retired_files_cxx}
 };
 ")
 
-list(JOIN reblue_program_files "\n" reblue_program_files_txt)
+# The package also carries files the program never reads. They stay out of
+# kProgramFiles, where a missing one would fail a self-install.
+set(reblue_package_files ${reblue_program_files})
+if(WIN32)
+    list(APPEND reblue_package_files recomplauncher.json)
+endif()
+list(JOIN reblue_package_files "\n" reblue_program_files_txt)
 list(JOIN reblue_tracy_files "\n" reblue_tracy_txt)
 file(GENERATE OUTPUT "${CMAKE_BINARY_DIR}/packaging/program_files.txt"
      CONTENT "${reblue_program_files_txt}\n$<${REBLUE_PROFILING_ON}:${reblue_tracy_txt}\n>")

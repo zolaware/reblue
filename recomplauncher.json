@@ -1,0 +1,779 @@
+{
+  "$schema": "https://recomplauncher.com/schema/recomplauncher.json",
+  "format": 1,
+  "name": "re:Blue",
+  "inputs": [
+    {
+      "id": "disc1",
+      "label": "Disc 1",
+      "role": "disc",
+      "formats": [{"type": "file"}],
+      "check": {"ids": ["4D5307DF"]}
+    },
+    {
+      "id": "disc2",
+      "label": "Disc 2",
+      "role": "disc",
+      "formats": [{"type": "file"}],
+      "check": {"ids": ["4D5307DF"]}
+    },
+    {
+      "id": "disc3",
+      "label": "Disc 3",
+      "role": "disc",
+      "formats": [{"type": "file"}],
+      "check": {"ids": ["4D5307DF"]}
+    },
+    {
+      "id": "dlc1",
+      "label": "Ultra Hard Mod",
+      "role": "dlc",
+      "optional": true,
+      "formats": [{"type": "file"}],
+      "check": {"ids": ["4D5307DF"]}
+    },
+    {
+      "id": "dlc2",
+      "label": "Six Treasures",
+      "role": "dlc",
+      "optional": true,
+      "formats": [{"type": "file"}],
+      "check": {"ids": ["4D5307DF"]}
+    },
+    {
+      "id": "dlc3",
+      "label": "Shuffle Dungeon",
+      "role": "dlc",
+      "optional": true,
+      "formats": [{"type": "file"}],
+      "check": {"ids": ["4D5307DF"]}
+    }
+  ],
+  "prepare": {
+    "program": ["reblue.exe", "reblue.AppImage", "reblue.app"],
+    "args": [
+      "--prepare-content",
+      "--install-dir={install}",
+      "--disc1={input:disc1}",
+      "--disc2={input:disc2}",
+      "--disc3={input:disc3}",
+      "--dlc={input:dlc1}",
+      "--dlc={input:dlc2}",
+      "--dlc={input:dlc3}"
+    ],
+    "label": "Game files from your discs, and your DLC",
+    "done": ["{install}/game/reblue_install.marker", "{install}/game/.reblue-content"],
+    "keeps_copy": true
+  },
+  "start": {
+    "program": ["reblue.exe", "reblue.AppImage", "reblue.app"],
+    "args": ["--game_data_root={install}/game"]
+  },
+  "config": [{"id": "main", "format": "toml", "file": [{"path": "{install}/profiles/default/reblue.toml"}]}],
+  "settings": [
+    {
+      "id": "text_speed",
+      "label": "Text Display Speed",
+      "group": "Gameplay",
+      "choices": [
+        {"label": "Slow", "set": {"bd/opt_msg_speed": "0"}},
+        {"label": "Normal", "set": {"bd/opt_msg_speed": "1"}},
+        {"label": "Fast", "set": {"bd/opt_msg_speed": "2"}},
+        {"label": "Very Fast", "set": {"bd/opt_msg_speed": "3"}}
+      ],
+      "defaults": {"bd/opt_msg_speed": "2"}
+    },
+    {
+      "id": "text_size",
+      "label": "Text Size",
+      "help": "Used with Japanese, Korean and Chinese text.",
+      "group": "Gameplay",
+      "choices": [
+        {"label": "Small", "set": {"bd/opt_msg_size": "0"}},
+        {"label": "Normal", "set": {"bd/opt_msg_size": "1"}},
+        {"label": "Large", "set": {"bd/opt_msg_size": "2"}}
+      ],
+      "defaults": {"bd/opt_msg_size": "0"}
+    },
+    {
+      "id": "ruby",
+      "label": "Furigana",
+      "help": "Used with Japanese text.",
+      "group": "Gameplay",
+      "choices": [{"label": "Off", "set": {"bd/opt_ruby": "0"}}, {"label": "On", "set": {"bd/opt_ruby": "1"}}],
+      "defaults": {"bd/opt_ruby": "1"}
+    },
+    {
+      "id": "subtitles",
+      "label": "Subtitles",
+      "group": "Gameplay",
+      "choices": [
+        {"label": "Off", "set": {"bd/opt_subtitles": "0"}},
+        {"label": "On", "set": {"bd/opt_subtitles": "1"}}
+      ],
+      "defaults": {"bd/opt_subtitles": "1"}
+    },
+    {
+      "id": "ui_language",
+      "label": "UI Language",
+      "help": "A language your discs do not have shows in English.",
+      "group": "Gameplay",
+      "choices": [
+        {"label": "Auto", "set": {"bd/language": "\"auto\""}},
+        {"label": "English", "set": {"bd/language": "\"us\""}},
+        {"label": "Japanese", "set": {"bd/language": "\"jp\""}},
+        {"label": "German", "set": {"bd/language": "\"de\""}},
+        {"label": "French", "set": {"bd/language": "\"fr\""}},
+        {"label": "Spanish", "set": {"bd/language": "\"es\""}},
+        {"label": "Italian", "set": {"bd/language": "\"it\""}},
+        {"label": "Korean", "set": {"bd/language": "\"kr\""}},
+        {"label": "Chinese (Trad.)", "set": {"bd/language": "\"tw\""}},
+        {"label": "Chinese (Simp.)", "set": {"bd/language": "\"cn\""}},
+        {"label": "Portuguese", "set": {"bd/language": "\"po\""}}
+      ],
+      "defaults": {"bd/language": "\"auto\""}
+    },
+    {
+      "id": "disable_tutorials",
+      "label": "Disable Tutorials",
+      "group": "Gameplay",
+      "choices": [
+        {"label": "Off", "set": {"bd/disable_tutorials": "false"}},
+        {"label": "On", "set": {"bd/disable_tutorials": "true"}}
+      ],
+      "defaults": {"bd/disable_tutorials": "false"}
+    },
+    {
+      "id": "target_first",
+      "label": "Target First in Battle",
+      "group": "Gameplay",
+      "choices": [
+        {"label": "Lowest HP", "set": {"bd/opt_target_first": "0"}},
+        {"label": "Left", "set": {"bd/opt_target_first": "1"}},
+        {"label": "Center", "set": {"bd/opt_target_first": "2"}},
+        {"label": "Right", "set": {"bd/opt_target_first": "3"}}
+      ],
+      "defaults": {"bd/opt_target_first": "0"}
+    },
+    {
+      "id": "save_anywhere",
+      "label": "Save Anywhere",
+      "help": "Saving in the wrong place can leave the game soft locked.",
+      "group": "Gameplay",
+      "choices": [
+        {"label": "Off", "set": {"bd/save_anywhere": "false"}},
+        {"label": "On", "set": {"bd/save_anywhere": "true"}}
+      ],
+      "defaults": {"bd/save_anywhere": "false"}
+    },
+    {
+      "id": "map_gimmick_markers",
+      "label": "Show Collectible Markers",
+      "group": "Gameplay",
+      "choices": [
+        {"label": "Off", "set": {"bd/map_gimmick_markers": "false"}},
+        {"label": "On", "set": {"bd/map_gimmick_markers": "true"}}
+      ],
+      "defaults": {"bd/map_gimmick_markers": "false"}
+    },
+    {
+      "id": "hud",
+      "label": "Field HUD",
+      "group": "Gameplay",
+      "choices": [
+        {"label": "Off", "set": {"bd/hud_mode": "2"}},
+        {"label": "Auto-Hide", "set": {"bd/hud_mode": "1"}},
+        {"label": "On", "set": {"bd/hud_mode": "0"}}
+      ],
+      "defaults": {"bd/hud_mode": "0"}
+    },
+    {
+      "id": "hud_fade_delay",
+      "label": "HUD Fade Delay",
+      "help": "Seconds without a button press before the HUD fades.",
+      "group": "Gameplay",
+      "slider": {"key": "bd/hud_fade_delay", "min": 1, "max": 30, "step": 1, "format": "%.1f"},
+      "defaults": {"bd/hud_fade_delay": "5.0"},
+      "when": {"bd/hud_mode": "1"}
+    },
+    {
+      "id": "glyph_set",
+      "label": "Prompt Icon Type",
+      "group": "Gameplay",
+      "choices": [
+        {"label": "Auto", "set": {"bd/glyph_set": "0"}},
+        {"label": "Controller", "set": {"bd/glyph_set": "1"}},
+        {"label": "Keyboard", "set": {"bd/glyph_set": "2"}}
+      ],
+      "defaults": {"bd/glyph_set": "0"}
+    },
+    {
+      "id": "pad_glyphs",
+      "label": "Controller Icons",
+      "group": "Gameplay",
+      "choices": [
+        {"label": "Auto", "set": {"bd/glyph_pad": "-1"}},
+        {"label": "Xbox 360", "set": {"bd/glyph_pad": "0"}},
+        {"label": "Xbox", "set": {"bd/glyph_pad": "1"}},
+        {"label": "PlayStation", "set": {"bd/glyph_pad": "2"}},
+        {"label": "Switch", "set": {"bd/glyph_pad": "3"}},
+        {"label": "Steam Deck", "set": {"bd/glyph_pad": "4"}}
+      ],
+      "defaults": {"bd/glyph_pad": "-1"}
+    },
+    {
+      "id": "display_mode",
+      "label": "Display Mode",
+      "group": "Display",
+      "choices": [
+        {"label": "Windowed", "set": {"ui/fullscreen": "false", "ui/fullscreen_exclusive": "false"}},
+        {
+          "label": "Borderless",
+          "set": {"ui/fullscreen": "true", "ui/fullscreen_exclusive": "false"}
+        },
+        {"label": "Fullscreen", "set": {"ui/fullscreen": "true", "ui/fullscreen_exclusive": "true"}}
+      ],
+      "defaults": {"ui/fullscreen": "true", "ui/fullscreen_exclusive": "false"}
+    },
+    {
+      "id": "resolution",
+      "label": "Resolution",
+      "help": "The resolution the game draws at.",
+      "group": "Display",
+      "choices": [
+        {"label": "Auto", "set": {"ui/resolution": "\"\""}},
+        {"label": "1280x720", "set": {"ui/resolution": "\"1280x720\""}},
+        {"label": "1600x900", "set": {"ui/resolution": "\"1600x900\""}},
+        {"label": "1920x1080", "set": {"ui/resolution": "\"1920x1080\""}},
+        {"label": "2560x1440", "set": {"ui/resolution": "\"2560x1440\""}},
+        {"label": "3840x2160", "set": {"ui/resolution": "\"3840x2160\""}}
+      ],
+      "defaults": {"ui/resolution": "\"\""}
+    },
+    {
+      "id": "window_size",
+      "label": "Window Size",
+      "group": "Display",
+      "choices": [
+        {"label": "Auto", "set": {"ui/window_width": "0", "ui/window_height": "0"}},
+        {"label": "1280x720", "set": {"ui/window_width": "1280", "ui/window_height": "720"}},
+        {"label": "1600x900", "set": {"ui/window_width": "1600", "ui/window_height": "900"}},
+        {"label": "1920x1080", "set": {"ui/window_width": "1920", "ui/window_height": "1080"}},
+        {"label": "2560x1440", "set": {"ui/window_width": "2560", "ui/window_height": "1440"}},
+        {"label": "3840x2160", "set": {"ui/window_width": "3840", "ui/window_height": "2160"}}
+      ],
+      "defaults": {"ui/window_width": "0", "ui/window_height": "0"},
+      "when": {"ui/fullscreen": "false"}
+    },
+    {
+      "id": "aspect_ratio",
+      "label": "Aspect Ratio",
+      "group": "Display",
+      "choices": [
+        {"label": "Auto", "set": {"bd/aspect_ratio": "5"}},
+        {"label": "4:3", "set": {"bd/aspect_ratio": "1"}},
+        {"label": "16:10", "set": {"bd/aspect_ratio": "2"}},
+        {"label": "16:9", "set": {"bd/aspect_ratio": "0"}},
+        {"label": "21:9", "set": {"bd/aspect_ratio": "3"}},
+        {"label": "32:9", "set": {"bd/aspect_ratio": "4"}},
+        {"label": "Stretch", "set": {"bd/aspect_ratio": "6"}}
+      ],
+      "defaults": {"bd/aspect_ratio": "5"}
+    },
+    {
+      "id": "cursor_auto_hide",
+      "label": "Cursor Auto-Hide",
+      "help": "Seconds before an idle pointer hides. 0 never hides it.",
+      "group": "Display",
+      "slider": {"key": "ui/cursor_timeout", "min": 0, "max": 30, "step": 1, "format": "%.1f"},
+      "defaults": {"ui/cursor_timeout": "5.0"}
+    },
+    {
+      "id": "brightness",
+      "label": "Screen Brightness",
+      "group": "Display",
+      "choices": [
+        {"label": "0%", "set": {"bd/opt_brightness": "-1.0"}},
+        {"label": "10%", "set": {"bd/opt_brightness": "-0.8"}},
+        {"label": "20%", "set": {"bd/opt_brightness": "-0.6"}},
+        {"label": "30%", "set": {"bd/opt_brightness": "-0.4"}},
+        {"label": "40%", "set": {"bd/opt_brightness": "-0.2"}},
+        {"label": "50%", "set": {"bd/opt_brightness": "0.0"}},
+        {"label": "60%", "set": {"bd/opt_brightness": "0.2"}},
+        {"label": "70%", "set": {"bd/opt_brightness": "0.4"}},
+        {"label": "80%", "set": {"bd/opt_brightness": "0.6"}},
+        {"label": "90%", "set": {"bd/opt_brightness": "0.8"}},
+        {"label": "100%", "set": {"bd/opt_brightness": "1.0"}}
+      ],
+      "defaults": {"bd/opt_brightness": "0.0"}
+    },
+    {
+      "id": "fov",
+      "label": "Field of View",
+      "help": "Battles and events keep the game's own view.",
+      "group": "Display",
+      "choices": [
+        {"label": "45", "set": {"bd/fov_offset": "0"}},
+        {"label": "50", "set": {"bd/fov_offset": "5"}},
+        {"label": "55", "set": {"bd/fov_offset": "10"}},
+        {"label": "60", "set": {"bd/fov_offset": "15"}},
+        {"label": "65", "set": {"bd/fov_offset": "20"}},
+        {"label": "70", "set": {"bd/fov_offset": "25"}},
+        {"label": "75", "set": {"bd/fov_offset": "30"}},
+        {"label": "80", "set": {"bd/fov_offset": "35"}},
+        {"label": "85", "set": {"bd/fov_offset": "40"}},
+        {"label": "90", "set": {"bd/fov_offset": "45"}},
+        {"label": "95", "set": {"bd/fov_offset": "50"}},
+        {"label": "100", "set": {"bd/fov_offset": "55"}},
+        {"label": "105", "set": {"bd/fov_offset": "60"}},
+        {"label": "110", "set": {"bd/fov_offset": "65"}},
+        {"label": "115", "set": {"bd/fov_offset": "70"}},
+        {"label": "120", "set": {"bd/fov_offset": "75"}}
+      ],
+      "defaults": {"bd/fov_offset": "0"}
+    },
+    {
+      "id": "fps_limit",
+      "label": "FPS Limit",
+      "help": "Above 30 the game's 30 Hz motion is smoothed between frames.",
+      "group": "Display",
+      "choices": [
+        {"label": "30", "set": {"gpu/frame_limit": "30.0"}},
+        {"label": "60", "set": {"gpu/frame_limit": "60.0"}},
+        {"label": "90", "set": {"gpu/frame_limit": "90.0"}},
+        {"label": "120", "set": {"gpu/frame_limit": "120.0"}},
+        {"label": "Unlimited", "set": {"gpu/frame_limit": "0.0"}}
+      ],
+      "defaults": {"gpu/frame_limit": "0.0"}
+    },
+    {
+      "id": "vsync",
+      "label": "VSync",
+      "group": "Display",
+      "choices": [
+        {"label": "Off", "set": {"gpu/vsync": "false"}},
+        {"label": "On", "set": {"gpu/vsync": "true"}}
+      ],
+      "defaults": {"gpu/vsync": "true"}
+    },
+    {
+      "id": "msaa",
+      "label": "MSAA",
+      "help": "Smooths jagged edges on 3D models.",
+      "group": "Graphics",
+      "choices": [
+        {"label": "Off", "set": {"bd/msaa": "0"}},
+        {"label": "2x", "set": {"bd/msaa": "2"}},
+        {"label": "4x", "set": {"bd/msaa": "4"}},
+        {"label": "8x", "set": {"bd/msaa": "8"}}
+      ],
+      "defaults": {"bd/msaa": "4"}
+    },
+    {
+      "id": "supersampling",
+      "label": "Supersampling",
+      "help": "Renders at twice the resolution for a sharper image. Very demanding.",
+      "group": "Graphics",
+      "choices": [
+        {"label": "Off", "set": {"bd/supersampling": "1"}},
+        {"label": "On", "set": {"bd/supersampling": "2"}}
+      ],
+      "defaults": {"bd/supersampling": "1"}
+    },
+    {
+      "id": "anisotropic",
+      "label": "Anisotropic Filtering",
+      "help": "Keeps textures sharp at steep viewing angles.",
+      "group": "Graphics",
+      "choices": [
+        {"label": "Off", "set": {"bd/anisotropy": "0"}},
+        {"label": "On", "set": {"bd/anisotropy": "16"}}
+      ],
+      "defaults": {"bd/anisotropy": "16"}
+    },
+    {
+      "id": "shadow_quality",
+      "label": "Shadow Quality",
+      "help": "Shadow draw distance and sharpness. 1x matches the original game.",
+      "group": "Graphics",
+      "choices": [
+        {"label": "1x", "set": {"bd/shadow_distance": "1.0", "bd/shadow_dimension": "1024"}},
+        {"label": "2x", "set": {"bd/shadow_distance": "2.0", "bd/shadow_dimension": "2048"}},
+        {"label": "3x", "set": {"bd/shadow_distance": "3.0", "bd/shadow_dimension": "4096"}},
+        {"label": "4x", "set": {"bd/shadow_distance": "4.0", "bd/shadow_dimension": "8192"}}
+      ],
+      "defaults": {"bd/shadow_distance": "3.0", "bd/shadow_dimension": "4096"}
+    },
+    {
+      "id": "reflections",
+      "label": "Reflections",
+      "help": "Reflection resolution. Low matches the original game.",
+      "group": "Graphics",
+      "choices": [
+        {"label": "Low", "set": {"bd/reflection_quality": "0"}},
+        {"label": "Medium", "set": {"bd/reflection_quality": "1"}},
+        {"label": "High", "set": {"bd/reflection_quality": "2"}}
+      ],
+      "defaults": {"bd/reflection_quality": "1"}
+    },
+    {
+      "id": "bloom",
+      "label": "Bloom",
+      "help": "Bloom resolution. Medium matches the original game.",
+      "group": "Graphics",
+      "choices": [
+        {"label": "Low", "set": {"bd/bloom_quality": "0"}},
+        {"label": "Medium", "set": {"bd/bloom_quality": "1"}},
+        {"label": "High", "set": {"bd/bloom_quality": "2"}}
+      ],
+      "defaults": {"bd/bloom_quality": "1"}
+    },
+    {
+      "id": "depth_of_field",
+      "label": "Depth of Field",
+      "help": "Strength of the background blur. 0 turns it off.",
+      "group": "Graphics",
+      "slider": {"key": "bd/dof_strength", "min": 0, "max": 1, "step": 0.05, "format": "%.2f"},
+      "defaults": {"bd/dof_strength": "1.0"}
+    },
+    {
+      "id": "master_volume",
+      "label": "Master Volume",
+      "group": "Audio",
+      "slider": {"key": "apu/gain", "min": 0, "max": 2, "step": 0.05, "format": "%.2f"},
+      "defaults": {"apu/gain": "1.0"}
+    },
+    {
+      "id": "music",
+      "label": "Music",
+      "group": "Audio",
+      "slider": {"key": "bd/opt_music_volume", "min": -1.0, "max": 1.0, "step": 0.1, "format": "%.1f"},
+      "defaults": {"bd/opt_music_volume": "1.0"}
+    },
+    {
+      "id": "sound_effects",
+      "label": "Sound Effects",
+      "group": "Audio",
+      "slider": {"key": "bd/opt_se_volume", "min": -1.0, "max": 1.0, "step": 0.1, "format": "%.1f"},
+      "defaults": {"bd/opt_se_volume": "1.0"}
+    },
+    {
+      "id": "center_level",
+      "label": "Center Speaker",
+      "help": "5.1/7.1/Dolby Atmos Only",
+      "group": "Audio",
+      "slider": {"key": "apu/center", "min": 0, "max": 2, "step": 0.05, "format": "%.2f"},
+      "defaults": {"apu/center": "1.0"}
+    },
+    {
+      "id": "surround_level",
+      "label": "Rear Speakers",
+      "help": "5.1/7.1/Dolby Atmos Only",
+      "group": "Audio",
+      "slider": {"key": "apu/surround", "min": 0, "max": 2, "step": 0.05, "format": "%.2f"},
+      "defaults": {"apu/surround": "1.0"}
+    },
+    {
+      "id": "lfe_level",
+      "label": "Subwoofer",
+      "help": "5.1/7.1/Dolby Atmos Only",
+      "group": "Audio",
+      "slider": {"key": "apu/lfe", "min": 0, "max": 2, "step": 0.05, "format": "%.2f"},
+      "defaults": {"apu/lfe": "0.0"}
+    },
+    {
+      "id": "mute_unfocused",
+      "label": "Mute in Background",
+      "help": "Silences the game while its window is not in front.",
+      "group": "Audio",
+      "choices": [
+        {"label": "Off", "set": {"apu/mute_unfocused": "false"}},
+        {"label": "On", "set": {"apu/mute_unfocused": "true"}}
+      ],
+      "defaults": {"apu/mute_unfocused": "true"}
+    },
+    {
+      "id": "camera",
+      "label": "Camera",
+      "group": "Controls",
+      "choices": [
+        {"label": "Standard", "set": {"bd/opt_camera": "0"}},
+        {"label": "Invert", "set": {"bd/opt_camera": "1"}}
+      ],
+      "defaults": {"bd/opt_camera": "0"}
+    },
+    {
+      "id": "camera_speed",
+      "label": "Camera Speed",
+      "group": "Controls",
+      "slider": {"key": "bd/camera_speed", "min": 0.5, "max": 5.0, "step": 0.1, "format": "%.1f"},
+      "defaults": {"bd/camera_speed": "1.2"}
+    },
+    {
+      "id": "mouse_input",
+      "label": "Mouse Input",
+      "help": "Mouse look in the field and the pointer in menus.",
+      "group": "Controls",
+      "choices": [
+        {"label": "Off", "set": {"bd/mouse_input": "false"}},
+        {"label": "On", "set": {"bd/mouse_input": "true"}}
+      ],
+      "defaults": {"bd/mouse_input": "true"}
+    },
+    {
+      "id": "keyboard_input",
+      "label": "Keyboard Input",
+      "group": "Controls",
+      "choices": [
+        {"label": "Off", "set": {"bd/keyboard_input": "false"}},
+        {"label": "On", "set": {"bd/keyboard_input": "true"}}
+      ],
+      "defaults": {"bd/keyboard_input": "true"}
+    },
+    {
+      "id": "vibration",
+      "label": "Controller Vibration",
+      "group": "Controls",
+      "choices": [
+        {"label": "Off", "set": {"hid/vibration": "false"}},
+        {"label": "On", "set": {"hid/vibration": "true"}}
+      ],
+      "defaults": {"hid/vibration": "true"}
+    },
+    {
+      "id": "mouse_sensitivity",
+      "label": "Mouse Sensitivity",
+      "group": "Controls",
+      "slider": {"key": "hid/mnk_sensitivity", "min": 0.25, "max": 10, "step": 0.25, "format": "%.2f"},
+      "defaults": {"hid/mnk_sensitivity": "1.0"}
+    },
+    {
+      "id": "mouse_cursor_opacity",
+      "label": "Mouse Cursor Opacity",
+      "group": "Controls",
+      "slider": {"key": "bd/mouse_cursor_opacity", "min": 20, "max": 100, "step": 5, "format": "%d"},
+      "defaults": {"bd/mouse_cursor_opacity": "80"},
+      "when": {"bd/mouse_input": "true"}
+    },
+    {
+      "id": "mouse_cursor_sfx",
+      "label": "Mouse Cursor Sound",
+      "help": "Plays the cursor sound when the mouse moves to another row.",
+      "group": "Controls",
+      "choices": [
+        {"label": "Off", "set": {"bd/mouse_cursor_sfx": "false"}},
+        {"label": "On", "set": {"bd/mouse_cursor_sfx": "true"}}
+      ],
+      "defaults": {"bd/mouse_cursor_sfx": "true"}
+    },
+    {
+      "id": "binds_exploration",
+      "label": "Exploration",
+      "group": "Keybinds",
+      "bindings": {
+        "separator": ",",
+        "max": 3,
+        "actions": [
+          {"label": "Interact/OK", "key": "bind/interact", "pad": true},
+          {"label": "Dash Attack", "key": "bind/attack", "pad": true},
+          {"label": "Camp Menu", "key": "bind/main_menu", "pad": true},
+          {"label": "Field Menu", "key": "bind/field_menu", "pad": true},
+          {"label": "World Map", "key": "bind/world_map", "pad": true},
+          {"label": "Field Skill 1", "key": "bind/field_skill_1", "pad": true},
+          {"label": "Field Skill 2", "key": "bind/field_skill_2", "pad": true},
+          {"label": "Reset Camera", "key": "bind/reset_camera", "pad": true},
+          {"label": "Switch Target Side", "key": "bind/switch_side", "pad": true},
+          {"label": "Show Status", "key": "bind/show_status", "pad": true},
+          {"label": "Machine Gun", "key": "bind/machine_gun", "pad": true},
+          {"label": "Missile", "key": "bind/missile", "pad": true},
+          {"label": "Turn Left", "key": "bind/turn_left", "pad": true},
+          {"label": "Turn Right", "key": "bind/turn_right", "pad": true}
+        ],
+        "names": {
+          "Mouse Left": "LMB",
+          "Mouse Right": "RMB",
+          "Mouse Middle": "MMB",
+          "Mouse 4": "Mouse4",
+          "Mouse 5": "Mouse5",
+          "Wheel Up": "WheelUp",
+          "Wheel Down": "WheelDown",
+          "LB": "PadLB",
+          "RB": "PadRB",
+          "LT": "PadLT",
+          "RT": "PadRT",
+          "Start": "PadStart",
+          "Back": "PadBack",
+          "Cross": "PadA",
+          "Circle": "PadB",
+          "Square": "PadX",
+          "Triangle": "PadY"
+        }
+      },
+      "defaults": {
+        "bind/interact": "Return,LMB,PadA",
+        "bind/attack": "Space,RMB,PadX",
+        "bind/main_menu": "C,PadY",
+        "bind/field_menu": "F,PadRT",
+        "bind/world_map": "M,PadStart",
+        "bind/field_skill_1": "Q,PadRB",
+        "bind/field_skill_2": "E,PadLB",
+        "bind/reset_camera": "Z,PadLT",
+        "bind/switch_side": "C,PadY",
+        "bind/show_status": "E,PadLB",
+        "bind/machine_gun": "Space,LMB,PadA",
+        "bind/missile": "F,RMB,PadB",
+        "bind/turn_left": "E,PadLB,PadLT",
+        "bind/turn_right": "Q,PadRB,PadRT"
+      }
+    },
+    {
+      "id": "binds_menus",
+      "label": "Menus and System",
+      "group": "Keybinds",
+      "bindings": {
+        "separator": ",",
+        "max": 3,
+        "actions": [
+          {"label": "Confirm", "key": "bind/confirm", "pad": true},
+          {"label": "Cancel", "key": "bind/cancel", "pad": true},
+          {"label": "Navigate Up", "key": "bind/nav_up", "pad": true},
+          {"label": "Navigate Down", "key": "bind/nav_down", "pad": true},
+          {"label": "Navigate Left", "key": "bind/nav_left", "pad": true},
+          {"label": "Navigate Right", "key": "bind/nav_right", "pad": true},
+          {"label": "Next Page", "key": "bind/next_page", "pad": true},
+          {"label": "Previous Page", "key": "bind/prev_page", "pad": true},
+          {"label": "First Item", "key": "bind/first_item", "pad": true},
+          {"label": "Last Item", "key": "bind/last_item", "pad": true},
+          {"label": "Start", "key": "bind/start", "pad": true},
+          {"label": "Next Leader", "key": "bind/next_leader", "pad": true},
+          {"label": "Previous Leader", "key": "bind/prev_leader", "pad": true},
+          {"label": "Quit", "key": "bind/quit_menu", "pad": true},
+          {"label": "World Map Zoom", "key": "bind/zoom", "pad": true},
+          {"label": "Switch Map", "key": "bind/area_map", "pad": true},
+          {"label": "Area Map Zoom Out", "key": "bind/zoom_out", "pad": true},
+          {"label": "Area Map Zoom In", "key": "bind/zoom_in", "pad": true},
+          {"label": "Skip Scene", "key": "bind/skip_scene", "pad": true},
+          {"label": "Pause Minigame", "key": "bind/minigame_pause", "pad": true},
+          {"label": "Start Battle", "key": "bind/start_battle", "pad": true},
+          {"label": "QTE Action 1", "key": "bind/qte_action_1"},
+          {"label": "QTE Action 2", "key": "bind/qte_action_2"},
+          {"label": "Pause", "key": "bind/pause", "pad": true},
+          {"label": "Performance Overlay", "key": "bind/overlay"}
+        ],
+        "names": {
+          "Mouse Left": "LMB",
+          "Mouse Right": "RMB",
+          "Mouse Middle": "MMB",
+          "Mouse 4": "Mouse4",
+          "Mouse 5": "Mouse5",
+          "Wheel Up": "WheelUp",
+          "Wheel Down": "WheelDown",
+          "LB": "PadLB",
+          "RB": "PadRB",
+          "LT": "PadLT",
+          "RT": "PadRT",
+          "Start": "PadStart",
+          "Back": "PadBack",
+          "Cross": "PadA",
+          "Circle": "PadB",
+          "Square": "PadX",
+          "Triangle": "PadY"
+        }
+      },
+      "defaults": {
+        "bind/confirm": "Space,LMB,PadA",
+        "bind/cancel": "Escape,RMB,PadB",
+        "bind/nav_up": "Up,PadDUp,LStickUp",
+        "bind/nav_down": "Down,PadDDown,LStickDown",
+        "bind/nav_left": "Left,PadDLeft,LStickLeft",
+        "bind/nav_right": "Right,PadDRight,LStickRight",
+        "bind/next_page": "Q,PadRB",
+        "bind/prev_page": "E,PadLB",
+        "bind/first_item": "Z,Home,PadLT",
+        "bind/last_item": "F,End,PadRT",
+        "bind/start": "Return,PadStart",
+        "bind/next_leader": "Q,PadRB",
+        "bind/prev_leader": "E,PadLB",
+        "bind/quit_menu": "Tab,PadBack",
+        "bind/zoom": "E,WheelDown,PadLB",
+        "bind/area_map": "F,PadRT",
+        "bind/zoom_out": "E,WheelDown,PadLB",
+        "bind/zoom_in": "Q,WheelUp,PadRB",
+        "bind/skip_scene": "M,PadStart",
+        "bind/minigame_pause": "M,PadStart",
+        "bind/start_battle": "M,PadStart",
+        "bind/qte_action_1": "Q,PadX",
+        "bind/qte_action_2": "C,PadY",
+        "bind/pause": "P,PadX",
+        "bind/overlay": "F3"
+      }
+    },
+    {
+      "id": "binds_config",
+      "label": "re:Blue Menus",
+      "group": "Keybinds",
+      "advanced": true,
+      "bindings": {
+        "separator": ",",
+        "max": 3,
+        "actions": [
+          {"label": "Clear Binding", "key": "bind/clear_binding", "pad": true},
+          {"label": "Reset Defaults", "key": "bind/reset_defaults", "pad": true},
+          {"label": "Delete", "key": "bind/delete_content", "pad": true},
+          {"label": "Toggle", "key": "bind/toggle_content", "pad": true},
+          {"label": "Install", "key": "bind/install_content", "pad": true}
+        ],
+        "names": {
+          "Mouse Left": "LMB",
+          "Mouse Right": "RMB",
+          "Mouse Middle": "MMB",
+          "Mouse 4": "Mouse4",
+          "Mouse 5": "Mouse5",
+          "Wheel Up": "WheelUp",
+          "Wheel Down": "WheelDown",
+          "LB": "PadLB",
+          "RB": "PadRB",
+          "LT": "PadLT",
+          "RT": "PadRT",
+          "Start": "PadStart",
+          "Back": "PadBack",
+          "Cross": "PadA",
+          "Circle": "PadB",
+          "Square": "PadX",
+          "Triangle": "PadY"
+        }
+      },
+      "defaults": {
+        "bind/clear_binding": "Delete,PadX",
+        "bind/reset_defaults": "Tab,PadBack",
+        "bind/delete_content": "Delete,PadX",
+        "bind/toggle_content": "C,PadY",
+        "bind/install_content": "Tab,PadBack"
+      }
+    }
+  ],
+  "folders": {
+    "game": [{"path": "{install}/game"}],
+    "saves": [{"path": "{install}/profiles/default/saves"}],
+    "logs": [{"path": "{install}/logs"}]
+  },
+  "saves": [
+    "{install}/profiles/default/saves",
+    "{install}/profiles/default/achievements/4D5307DF.toml",
+    "{install}/profiles/default/reblue.toml",
+    "{install}/profiles/default/dlc_state.toml"
+  ],
+  "actions": [
+    {"id": "open_saves", "label": "Open Saves", "open": "saves"},
+    {"id": "open_logs", "label": "Open Logs", "open": "logs"}
+  ],
+  "exit_codes": {
+    "1": "re:Blue could not set the game up or start it. The last lines it printed say why.",
+    "2": "re:Blue was started with options it does not understand. Reinstall this release."
+  },
+  "system": {
+    "windows": {"version": "10", "graphics": {"d3d12": "12_0"}},
+    "linux": {"glibc": "2.39", "graphics": {"vulkan": "1.2"}},
+    "macos": {"version": "13.3", "graphics": {"vulkan": "1.2"}}
+  }
+}

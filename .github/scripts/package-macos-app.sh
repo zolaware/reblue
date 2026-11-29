@@ -253,12 +253,16 @@ codesign "${sign_args[@]}" --entitlements res/macos/reblue.entitlements "${MACOS
 codesign "${sign_args[@]}" --entitlements res/macos/reblue.entitlements "${APP_BUNDLE}"
 codesign --verify --deep --strict --verbose=2 "${APP_BUNDLE}"
 
-mkdir -p dist
-ditto -c -k --sequesterRsrc --keepParent "${APP_BUNDLE}" "dist/${OUT_FILE}"
+# RecompLauncher reads its manifest beside the app at the top of the zip.
+ZIP_STAGING="${STAGING}/zip"
+mkdir -p dist "${ZIP_STAGING}"
+mv "${APP_BUNDLE}" "${ZIP_STAGING}/reblue.app"
+cp recomplauncher.json "${ZIP_STAGING}/recomplauncher.json"
+ditto -c -k --sequesterRsrc "${ZIP_STAGING}" "dist/${OUT_FILE}"
 
 DMG_STAGING="${STAGING}/dmg"
 mkdir -p "${DMG_STAGING}"
-mv "${APP_BUNDLE}" "${DMG_STAGING}/reblue.app"
+mv "${ZIP_STAGING}/reblue.app" "${DMG_STAGING}/reblue.app"
 ln -s /Applications "${DMG_STAGING}/Applications"
 hdiutil create -quiet -ov -volname "reblue ${VERSION}" -srcfolder "${DMG_STAGING}" \
   -fs HFS+ -format UDZO -imagekey zlib-level=9 "dist/${DMG_FILE}"

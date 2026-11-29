@@ -12,6 +12,8 @@
 
 #include <filesystem>
 
+#include <rex/result.h>
+
 namespace bd {
 
 class SettingsMigration {
@@ -24,6 +26,10 @@ public:
   // The value steps, run against the registry once rex::Init has applied the
   // file.
   static void Apply();
+
+  // A config holding only this build's version stamp, so Apply runs no step
+  // over the values a launcher adds to it.
+  static rex::Result<void> WriteNewFile(const std::filesystem::path &file);
 };
 
 } // namespace bd

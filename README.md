@@ -3,6 +3,8 @@
   <a href="https://discord.gg/92MCyYDpuY">
     <img src="https://img.shields.io/badge/Discord-Join%20Server-5865F2?logo=discord&logoColor=white" alt="Discord">
   </a>
+  <br>
+  <a href="https://recomplauncher.com/game/reblue"><picture><source media="(prefers-color-scheme: dark)" srcset="https://recomplauncher.com/assets/press/launcher/badge-light.svg"><img alt="Get it on RecompLauncher" src="https://recomplauncher.com/assets/press/launcher/badge-dark.svg" height="32"></picture></a>
 </h1>
 
 > [!IMPORTANT]

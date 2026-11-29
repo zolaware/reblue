@@ -9,12 +9,14 @@
  */
 #pragma once
 
+#include <algorithm>
 #include <array>
 #include <filesystem>
 #include <memory>
 #include <optional>
 #include <span>
 #include <string>
+#include <string_view>
 #include <thread>
 
 #include <rex/cli.h>
@@ -44,6 +46,9 @@ public:
   // Shutdown released everything.
   void RunHandoff();
 
+  bool HeadlessSetupRequested() const;
+  void RunHeadlessSetup();
+
 protected:
   rex::AppSysRequirements GetRequirements() const override;
   rex::Result<void> OnConfigure(rex::SettingsRegistry &settings) override;
@@ -52,15 +57,27 @@ protected:
   void OnTitleExit(rex::kernel::TitleExitReason reason) override;
   void OnShutdown() override;
   void OnStop() override;
+  void ReportError(std::string_view message) override;
+  rex::platform::CrashReporterOptions GetCrashOptions() override;
   std::span<const rex::CLIAction> GetActions() const override;
   rex::Result<void> OnAction(const rex::CLIActionHit &hit) override;
   void OnUIEvent(const rex::ui::UIEvent &event) override;
   void OnInputEvent(rex::InputEvent &event) override;
 
 private:
-  static constexpr std::array<rex::CLIAction, 1> kActions = {REX_CLI_ACTION(
+  static constexpr rex::CLIAction kRepairAction = REX_CLI_ACTION(
       repair, "Open the installer wizard in repair mode on an existing install "
-              "to re-copy game files or add DLC, even when the install is valid")};
+              "to re-copy game files or add DLC, even when the install is valid");
+#ifdef REBLUE_BUILD_INSTALLER
+  static constexpr auto kActions = [] {
+    constexpr auto &setup = bd::installer::HeadlessSetup::kActions;
+    std::array<rex::CLIAction, 1 + setup.size()> actions{kRepairAction};
+    std::ranges::copy(setup, actions.begin() + 1);
+    return actions;
+  }();
+#else
+  static constexpr std::array<rex::CLIAction, 1> kActions = {kRepairAction};
+#endif
   bool repair_requested_ = false;
 
   // Paths for booting against a recorded install. One owner: a declined
@@ -127,7 +144,7 @@ private:
 #endif
 
   // Active profile, resolved once in OnConfigure from --bd.profile.
-  // profile_root_ = install_root_/"profiles"/active_profile_ = user_data_root.
+  // profile_root_ = ProfileRootFor(install_root_, active_profile_) = user_data_root.
   std::string active_profile_ = "default";
   std::filesystem::path install_root_;
   std::filesystem::path profile_root_;

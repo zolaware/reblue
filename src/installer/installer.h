@@ -16,5 +16,6 @@
 
 #ifdef REBLUE_BUILD_INSTALLER
 #include "installer/disc_install.h"
+#include "installer/headless_setup.h"
 #include "installer/installer_wizard.h"
 #endif

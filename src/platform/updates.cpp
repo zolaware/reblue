@@ -66,6 +66,11 @@ std::filesystem::path RunningAppImage() {
 }
 #endif
 
+bool StartedByLauncher() {
+  const auto value = rex::platform::GetEnvironmentValue("RECOMPLAUNCHER");
+  return value && *value == "1";
+}
+
 Updates::ApplyResult ToApplyResult(Package::Result result) {
   switch (result) {
   case Package::Result::kOk:
@@ -129,8 +134,12 @@ void Updates::Init(std::filesystem::path install_root) {
   const std::filesystem::path target =
       appimage.empty() ? std::filesystem::path{} : appimage.parent_path();
 #endif
-  can_apply_ = !target.empty() && rex::platform::IsDirectoryWritable(target);
-  if (!can_apply_)
+  const bool launcher = StartedByLauncher();
+  can_apply_ = !launcher && !target.empty() &&
+               rex::platform::IsDirectoryWritable(target);
+  if (launcher)
+    REXBD_INFO("Started by RecompLauncher, the update offer is off");
+  else if (!can_apply_)
     REXBD_INFO("Updates cannot be applied here, none will be offered");
 
   // This is the only watch on the channel, and a change function runs after
@@ -365,8 +374,9 @@ Updates::ApplyResult Updates::Apply() {
 
   std::error_code ec;
 #if defined(__APPLE__)
-  // ditto writes the bundle as the archive's one top-level entry, so this is
-  // both the "did it unpack" check and the "is it the mac artifact" check.
+  // The bundle is a top-level entry of the archive, beside recomplauncher.json,
+  // so this is both the "did it unpack" check and the "is it the mac artifact"
+  // check.
   if (!fs::exists(staging / "reblue.app" / "Contents" / "MacOS" / "reblue",
                   ec)) {
     REXBD_ERROR("Update archive holds no reblue.app");

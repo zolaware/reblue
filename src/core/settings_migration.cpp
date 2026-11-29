@@ -11,6 +11,7 @@
 #include "core/settings_migration.h"
 
 #include <filesystem>
+#include <format>
 #include <sstream>
 #include <string>
 #include <string_view>
@@ -201,6 +202,15 @@ void SettingsMigration::Apply() {
     }
   }
   CvarSet("bd.config_version", std::to_string(kConfigVersion));
+}
+
+rex::Result<void>
+SettingsMigration::WriteNewFile(const std::filesystem::path &file) {
+  const std::string_view name = bd::cvars::Get().config_version.GetName();
+  const size_t dot = name.rfind('.');
+  return rex::platform::WriteHostFile(
+      file, std::format("[{}]\n{} = {}\n", name.substr(0, dot),
+                        name.substr(dot + 1), kConfigVersion));
 }
 
 } // namespace bd

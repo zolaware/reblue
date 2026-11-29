@@ -11,6 +11,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <optional>
 #include <format>
 #include <string>
 
@@ -25,6 +26,7 @@
 #include <rex/ppc/hook.h>
 #include <rex/types.h>
 #include <rex/input_keys.h>
+#include <rex/platform/process.h>
 
 #include "core/logging.h"
 #include "core/memory_helpers.h"
@@ -463,8 +465,32 @@ constexpr f32 kInkY1 = f32(Glyphs::kInkY1Px) / kCellPx;
 constexpr f32 kModInkX0 = f32(Glyphs::kModInkX0Px) / kCellPx;
 constexpr f32 kModInkX1 = f32(Glyphs::kModInkX1Px) / kCellPx;
 
+// The pad family the player picked in RecompLauncher, which knows the pad
+// better than the host's brand guess.
+std::optional<PadSet> LauncherPadSet() {
+  static const std::optional<PadSet> pad = []() -> std::optional<PadSet> {
+    const auto value = rex::platform::GetEnvironmentValue("RECOMPLAUNCHER_PAD");
+    if (value == "xbox")
+      return PadSet::XboxSeries;
+    if (value == "playstation")
+      return PadSet::PlayStation;
+    return std::nullopt;
+  }();
+  return pad;
+}
+
+// Read from the environment rather than written to a setting, so the Big
+// Picture prompts last for this run and are never saved.
+bool LauncherBigPicture() {
+  static const bool on =
+      rex::platform::GetEnvironmentValue("RECOMPLAUNCHER_MODE") == "bigpicture";
+  return on;
+}
+
 // The connected pad's own art, for PadSet::Auto. A pad the host cannot place
 PadSet HostPadSet() {
+  if (const std::optional<PadSet> launcher = LauncherPadSet())
+    return *launcher;
   switch (platform::ConnectedPad()) {
   case platform::PadBrand::XboxSeries:
     return PadSet::XboxSeries;
@@ -882,6 +908,8 @@ void Glyphs::ComposeChordCell(u8 *payload, size_t bytes, int cell,
 }
 
 GlyphSet Glyphs::Wanted() const {
+  if (LauncherBigPicture())
+    return GlyphSet::Controller;
   const auto chosen = static_cast<GlyphSet>(bd::cvars::Get().glyph_set.Get());
   return chosen == GlyphSet::Auto ? lastDevice_ : chosen;
 }

@@ -43,6 +43,11 @@ std::filesystem::path CacheRootFor(const std::filesystem::path &root) {
                                : std::filesystem::path(override_path);
 }
 
+std::filesystem::path ProfileRootFor(const std::filesystem::path &root,
+                                     std::string_view profile) {
+  return root / "profiles" / rex::platform::SanitizeFolderName(profile);
+}
+
 std::filesystem::path AppRootFolder() {
   if (!g_app_root_override.empty())
     return g_app_root_override;

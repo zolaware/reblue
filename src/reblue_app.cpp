@@ -8,6 +8,7 @@
 #include "reblue_app.h"
 
 #include <chrono>
+#include <cstdio>
 #include <filesystem>
 #include <format>
 #include <future>
@@ -15,6 +16,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include <imgui.h>
@@ -70,8 +72,6 @@ ResolveSavesRoot(const std::filesystem::path &profile_root) {
 }
 
 constexpr u64 kLogDirBudget = u64(50) << 20;
-
-constexpr const char *kConfigFileName = "reblue.toml";
 
 constexpr bool kOfficialBuild = REBLUE_OFFICIAL_BUILD != 0;
 
@@ -140,15 +140,55 @@ ReblueApp::ReblueApp() : rex::app::TitleApp("reblue", kPPCImageConfig) {}
 ReblueApp::~ReblueApp() = default;
 
 rex::AppSysRequirements ReblueApp::GetRequirements() const {
+  if (HeadlessSetupRequested())
+    return {};
   // reblue renders natively, so it names no graphics family and no Xenos
   // provider loads.
   return {.graphics_family = rex::GraphicsFamily::kNone, .audio = true, .input = true, .ui = true};
+}
+
+bool ReblueApp::HeadlessSetupRequested() const {
+#ifdef REBLUE_BUILD_INSTALLER
+  return bd::installer::HeadlessSetup::IsRequested(GetCommandLine());
+#else
+  return false;
+#endif
+}
+
+void ReblueApp::RunHeadlessSetup() {
+#ifdef REBLUE_BUILD_INSTALLER
+  rex::app::RequestShutdown(static_cast<i32>(
+      bd::installer::HeadlessSetup::Run(GetCommandLine())));
+#endif
+}
+
+// Setup locks the console log off, so a failed Init would otherwise exit 1
+// with nothing for RecompLauncher to show.
+void ReblueApp::ReportError(std::string_view message) {
+  rex::app::TitleApp::ReportError(message);
+  if (!HeadlessSetupRequested())
+    return;
+  const std::string line = std::string(message) + "\n";
+  std::fputs(line.c_str(), stderr);
+  std::fflush(stderr);
+}
+
+// The crash reporter starts before the SDK reads ui.driver, so its headless
+// check still says a window is coming.
+rex::platform::CrashReporterOptions ReblueApp::GetCrashOptions() {
+  rex::platform::CrashReporterOptions options =
+      rex::app::TitleApp::GetCrashOptions();
+  if (HeadlessSetupRequested())
+    options.show_dialog = false;
+  return options;
 }
 
 // Runs once every provider is connected and the config file, the environment
 // and the command line are applied, so every setting reads its final value
 // here.
 rex::Result<void> ReblueApp::OnInit() {
+  if (HeadlessSetupRequested())
+    return rex::Ok();
   if (!location_warning_.empty())
     GetUI().ShowMessage(rex::MessageType::kWarning, "re:Blue",
                         location_warning_);
@@ -301,9 +341,22 @@ rex::Result<void> ReblueApp::OnConfigure(rex::SettingsRegistry &settings) {
   // Before an install exists the config lives in the app root, which is writable
   // user storage for a package. A completed install replaces this with the
   // selected profile path.
-  const std::filesystem::path config_file = bd::AppRootFolder() / kConfigFileName;
+  const std::filesystem::path config_file = bd::AppRootFolder() / bd::kConfigFileName;
   title("app.config_file", config_file.string());
   bd::SettingsMigration::RewriteFile(config_file);
+
+  // Locked so no config file brings a window back. A message box would stall
+  // setup with nobody to answer it, and console log lines would push the
+  // error out of the lines RecompLauncher shows.
+  if (HeadlessSetupRequested()) {
+    for (const auto &[name, value] :
+         {std::pair{"ui.driver", "none"}, std::pair{"hid.drivers", ""},
+          std::pair{"log.console", "false"}}) {
+      if (auto set = settings.SetText(rex::SettingLayer::kLock, name, value); !set)
+        REXBD_WARN("{} not locked: {}", name, set.error().message);
+    }
+    return rex::Ok();
+  }
 
   const std::filesystem::path game_root_arg(
       args.Get("game_data_root").value_or(""));
@@ -314,11 +367,11 @@ rex::Result<void> ReblueApp::OnConfigure(rex::SettingsRegistry &settings) {
   install_root_ = install->root;
   bd::SetAppRoot(install_root_);
   title("app.log_root", (bd::AppRootFolder() / "logs").string());
-  profile_root_ = install_root_ / "profiles" / active_profile_;
+  profile_root_ = bd::ProfileRootFor(install_root_, active_profile_);
   std::error_code ec;
   std::filesystem::create_directories(profile_root_, ec);
 
-  const auto profile_cfg = profile_root_ / kConfigFileName;
+  const auto profile_cfg = profile_root_ / bd::kConfigFileName;
   title("app.user_root", profile_root_.string());
   title("app.config_file", profile_cfg.string());
   title("app.cache_root", ResolveCacheRoot().string());
@@ -605,7 +658,7 @@ void ReblueApp::FinishInstaller(bool completed,
   for (int i = 0; i < bd::installer::kDiscCount; ++i)
     REXBD_INFO("  disc{} hash:     {}", i + 1, cfg.iso_fingerprints[i]);
 
-  profile_root_ = install_root_ / "profiles" / active_profile_;
+  profile_root_ = bd::ProfileRootFor(install_root_, active_profile_);
   std::error_code ec;
   std::filesystem::create_directories(profile_root_, ec);
   bd::platform::WarmReboot::Get().SetProfile(active_profile_);
@@ -615,7 +668,7 @@ void ReblueApp::FinishInstaller(bool completed,
   // settings it already held.
   if (choices.reset_config || !choices.settings.empty() ||
       choices.update_check.has_value()) {
-    const auto profile_cfg = profile_root_ / kConfigFileName;
+    const auto profile_cfg = profile_root_ / bd::kConfigFileName;
     if (choices.reset_config) {
       for (rex::SettingBase *setting : rex::GetSettingsRegistry().Enumerate()) {
         const std::string &name = setting->GetName();
@@ -872,6 +925,8 @@ void ReblueApp::OnStop() {
 }
 
 void ReblueApp::OnShutdown() {
+  if (HeadlessSetupRequested())
+    return;
   // The HTTP shutdown comes first so the joins do not wait on the network.
   bd::platform::HTTP::Shutdown();
   bd::platform::Updates::Get().Shutdown();
