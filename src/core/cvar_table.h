@@ -246,6 +246,9 @@ public:
   REX_SETTING(bool, mouse_cursor_sfx, true,
               "Play the cursor-move sound effect on a mouse-driven row "
               "change.");
+  REX_SETTING(bool, mouse_edge_scroll, true,
+              "Scroll a menu list when the pointer rests near its top or "
+              "bottom edge.");
   REX_SETTING(i32, mouse_cursor_opacity, 80,
               "Opacity of the drawn mouse pointer, in percent.",
               rex::Range{static_cast<f64>(bd::engine::kMouseCursorOpacityMin),

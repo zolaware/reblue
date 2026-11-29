@@ -605,7 +605,9 @@ void MenuMouse::BeginFrame() {
 
   // A command select covers whatever list is behind it, so it takes the
   // pointer whenever both are live.
-  if (focusedSelect)
+  if (!bd::cvars::Get().mouse_edge_scroll.Get())
+    EdgeScroll(0, false);
+  else if (focusedSelect)
     EdgeScroll(focusedSelect.Address(), true);
   else
     EdgeScroll(focusedMenu.Address(), false);
