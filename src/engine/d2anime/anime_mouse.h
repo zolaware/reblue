@@ -113,7 +113,7 @@ private:
   // Walks the focused list a row at a time while the pointer is held above or
   // below its rows, which reaches entries outside the scroll window.
   void EdgeScroll(u32 va, bool commandSelect);
-  void WheelScroll(u32 va, int detents);
+  void WheelScroll(u32 va, int detents, bool commandSelect);
 
   // Grabs the scrollbar the engine draws beside a list too long for its window,
   // and follows the pointer with it. The one motion neither hover nor the wheel

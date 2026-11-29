@@ -353,9 +353,9 @@ void MenuMouse::EdgeScroll(u32 va, bool commandSelect) {
   Apply(va, next, commandSelect);
 }
 
-void MenuMouse::WheelScroll(u32 va, int detents) {
+void MenuMouse::WheelScroll(u32 va, int detents, bool commandSelect) {
   ListState list{};
-  if (!ReadList(va, false, list) || !list.focused)
+  if (!ReadList(va, commandSelect, list) || !list.focused)
     return;
   if (list.entries <= 0 || list.rowStep <= 0)
     return;
@@ -377,7 +377,7 @@ void MenuMouse::WheelScroll(u32 va, int detents) {
     return;
 
   ArmWheelGuard();
-  Apply(va, next, false);
+  Apply(va, next, commandSelect);
 }
 
 bool MenuMouse::Clicked() const {
@@ -612,11 +612,16 @@ void MenuMouse::BeginFrame() {
   else
     EdgeScroll(focusedMenu.Address(), false);
 
-  // A spin walks the focused AnimeMenu directly. The command selects stay on
-  // their hover bands, and with no focused menu the detents stay banked for
-  // the area map's zoom.
-  if (wheel_ != 0 && !focusedSelect && focusedMenu) {
-    WheelScroll(focusedMenu.Address(), TakeWheelDetents());
+  // A spin walks the focused list directly. With none focused the detents
+  // stay banked for the area map's zoom.
+  if (wheel_ != 0 && (focusedSelect || focusedMenu)) {
+    if (focusedSelect) {
+      WheelScroll(focusedSelect.Address(), TakeWheelDetents(), true);
+      pendingSelect_.Reset();
+      pendingSelectIndex_ = -1;
+    } else {
+      WheelScroll(focusedMenu.Address(), TakeWheelDetents(), false);
+    }
     pendingMenu_.Reset();
     pendingIndex_ = -1;
   }
