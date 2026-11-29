@@ -335,6 +335,20 @@ std::span<const Source> Bindings::FrameSources(Action action) const {
   return frame_[(i < 0 || i >= kActionCount) ? 0 : size_t(i)];
 }
 
+bool Bindings::WheelBound(OwnerMask owners) const {
+  for (int i = 0; i < kActionCount; ++i) {
+    const Action action = static_cast<Action>(i);
+    const ActionDesc &desc = Describe(action);
+    if (desc.kind != ActionKind::Mapped || !(desc.owners & owners))
+      continue;
+    for (const Source &source : frame_[size_t(i)]) {
+      if (source.type == SourceKind::kMouseWheel)
+        return true;
+    }
+  }
+  return false;
+}
+
 void Bindings::Reload() {
   if (!set_)
     return;

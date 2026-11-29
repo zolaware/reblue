@@ -41,6 +41,10 @@ public:
   // thread only. Everything else calls Sources.
   std::span<const Source> FrameSources(Action action) const;
 
+  // Whether a mouse wheel direction is bound to a Mapped action live under
+  // owners. Reads the binds as of the last Reload, engine thread only.
+  bool WheelBound(OwnerMask owners) const;
+
   // Engine thread, once per frame. Copies the binds again when they changed.
   void Reload();
 

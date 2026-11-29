@@ -18,6 +18,7 @@
 #include "engine/d2anime/command_select_task.h"
 #include "engine/game.h"
 #include "engine/input/action_state.h"
+#include "engine/input/binding_registry.h"
 #include "engine/input/input_sources.h"
 #include "engine/iss_event.h"
 #include "engine/menus/camp_main_task.h"
@@ -613,9 +614,12 @@ void MenuMouse::BeginFrame() {
     EdgeScroll(focusedMenu.Address(), false);
 
   // A spin walks the focused list directly. With none focused the detents
-  // stay banked for the area map's zoom.
+  // stay banked for the area map's zoom. A wheel bound to a live action
+  // steps through that bind, so walking here as well would double it.
   if (wheel_ != 0 && (focusedSelect || focusedMenu)) {
-    if (focusedSelect) {
+    if (Bindings::Get().WheelBound(OwnerBit(Owner()))) {
+      TakeWheelDetents();
+    } else if (focusedSelect) {
       WheelScroll(focusedSelect.Address(), TakeWheelDetents(), true);
       pendingSelect_.Reset();
       pendingSelectIndex_ = -1;
