@@ -47,7 +47,7 @@ struct D2AnimeTask_t {
   /* 0x074 */ AnimeData_t animeData;
   /* 0x238 */ be_u32 loopFlag; // zero = one-shot, then finished
   /* 0x23C */ u8 _pad23C[0x08];
-  /* 0x244 */ rex::kernel::GuestVector<u32> menus; // vector<AnimeMenu*>
+  /* 0x244 */ rex::kernel::GuestStdVector<u32> menus; // vector<AnimeMenu*>
   /* 0x250 */ u8 _pad250[0x10];
   /* 0x260 */ be_u32 drawDirty; // ping-pong between Draw and PostUpdate
   /* 0x264 */ u8 _pad264[0x04];

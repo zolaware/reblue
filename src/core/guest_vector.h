@@ -1,6 +1,6 @@
 /**
  * @file    core/guest_vector.h
- * @brief   Element reads for rex::kernel::GuestVector that work on any thread.
+ * @brief   Element reads for rex::kernel::GuestStdVector that work on any thread.
  *
  * @copyright Copyright (c) 2026 Tom Clay <tomc@tctechstuff.com>
  *            All rights reserved.
@@ -22,8 +22,8 @@ namespace bd::mem {
 
 // Element index of a guest vector of scalars in host order. The fallback comes
 // back past the end, for a null vector, and when the element is unreadable.
-template <typename T>
-inline T vec_at(const rex::kernel::GuestVector<T> &vec, size_t index,
+template <typename T, rex::kernel::GuestStdVectorLayout L>
+inline T vec_at(const rex::kernel::GuestStdVector<T, L> &vec, size_t index,
                 T fallback = T{}) {
   const std::optional<rex::kernel::MemoryView> v = view();
   return v ? vec.TryGet(index, *v).value_or(fallback) : fallback;
