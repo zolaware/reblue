@@ -32,17 +32,16 @@ struct AnimeElement_t {
 static_assert(offsetof(AnimeElement_t, childAnime) == 0xC4);
 static_assert(offsetof(AnimeElement_t, timer) == 0xC8);
 
-// A GuestStdVector sits on its vector's _Myfirst, one word past the vector base.
-// The bases are AnimeChainNode +0x4C and AnimeData +0xBC and +0x174.
 struct AnimeChainNode_t {
-  /* 0x00 */ u8 _pad00[0x50];
-  /* 0x50 */ rex::kernel::GuestStdVector<rex::kernel::be_ptr<AnimeElement_t>> elements;
+  /* 0x00 */ u8 _pad00[0x4C];
+  /* 0x4C */ rex::kernel::GuestStdVector<rex::kernel::be_ptr<AnimeElement_t>,
+                                         rex::kernel::GuestStdVectorLayout::kWithAllocator> elements;
 };
-static_assert(offsetof(AnimeChainNode_t, elements) == 0x50);
+static_assert(offsetof(AnimeChainNode_t, elements) == 0x4C);
 
 struct AnimeData_t {
-  /* 0x000 */ u8 _pad000[0xC0];
-  /* 0x0C0 */ rex::kernel::GuestStdVector<u32> varTracks;
+  /* 0x000 */ u8 _pad000[0xBC];
+  /* 0x0BC */ rex::kernel::GuestStdVector<u32, rex::kernel::GuestStdVectorLayout::kWithAllocator> varTracks;
   /* 0x0CC */ u8 _pad0CC[0x138 - 0xCC];
   /* 0x138 */ be_f32 length;
   /* 0x13C */ be_i32 state;
@@ -51,17 +50,18 @@ struct AnimeData_t {
   /* 0x154 */ be_f32 speed;
   /* 0x158 */ u8 _pad158[0x160 - 0x158];
   /* 0x160 */ be_i32 childEnabled;
-  /* 0x164 */ u8 _pad164[0x178 - 0x164];
-  /* 0x178 */ rex::kernel::GuestStdVector<rex::kernel::be_ptr<AnimeChainNode_t>> activeChain;
+  /* 0x164 */ u8 _pad164[0x174 - 0x164];
+  /* 0x174 */ rex::kernel::GuestStdVector<rex::kernel::be_ptr<AnimeChainNode_t>,
+                                          rex::kernel::GuestStdVectorLayout::kWithAllocator> activeChain;
   /* 0x184 */ u8 _pad184[0x1C4 - 0x184];
 };
-static_assert(offsetof(AnimeData_t, varTracks) == 0x0C0);
+static_assert(offsetof(AnimeData_t, varTracks) == 0x0BC);
 static_assert(offsetof(AnimeData_t, length) == 0x138);
 static_assert(offsetof(AnimeData_t, state) == 0x13C);
 static_assert(offsetof(AnimeData_t, frame) == 0x150);
 static_assert(offsetof(AnimeData_t, speed) == 0x154);
 static_assert(offsetof(AnimeData_t, childEnabled) == 0x160);
-static_assert(offsetof(AnimeData_t, activeChain) == 0x178);
+static_assert(offsetof(AnimeData_t, activeChain) == 0x174);
 static_assert(sizeof(AnimeData_t) == 0x1C4);
 
 class AnimeData : public Object {

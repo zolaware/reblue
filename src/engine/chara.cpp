@@ -93,14 +93,12 @@ struct CharaBattleParams_t {
   /* 0xB0 */ be_u32 maxHP;
   /* 0xB4 */ be_u32 maxMP;
   /* 0xB8 */ u8 _padB8[0x18];
-  // Both containers carry a leading word before the pointer triple, so the
-  // vectors sit past the base addresses the engine passes around. Engine code
-  // hands a container helper params+0xD0 or params+0xE0 and the helper reads
-  // begin at +4.
-  /* 0xD0 */ be_u32 _timedHeader;
-  /* 0xD4 */ rex::kernel::GuestStdVector<CharaTimedEffect_t> timedEffects;
-  /* 0xE0 */ be_u32 _passiveHeader;
-  /* 0xE4 */ rex::kernel::GuestStdVector<CharaPassiveEffect_t> passiveEffects;
+  /* 0xD0 */ rex::kernel::GuestStdVector<
+      CharaTimedEffect_t, rex::kernel::GuestStdVectorLayout::kWithAllocator>
+      timedEffects;
+  /* 0xE0 */ rex::kernel::GuestStdVector<
+      CharaPassiveEffect_t, rex::kernel::GuestStdVectorLayout::kWithAllocator>
+      passiveEffects;
 };
 static_assert(sizeof(CharaBattleParams_t) == 0xF0);
 static_assert(offsetof(CharaBattleParams_t, statusResist) == 0x20);
@@ -114,8 +112,8 @@ static_assert(offsetof(CharaBattleParams_t, maxHP) == 0xB0);
 static_assert(offsetof(CharaBattleParams_t, maxMP) == 0xB4);
 static_assert(offsetof(CharaBattleParams_t, paralyzeTurns) == 0x84);
 static_assert(offsetof(CharaBattleParams_t, stunTurns) == 0x88);
-static_assert(offsetof(CharaBattleParams_t, timedEffects) == 0xD4);
-static_assert(offsetof(CharaBattleParams_t, passiveEffects) == 0xE4);
+static_assert(offsetof(CharaBattleParams_t, timedEffects) == 0xD0);
+static_assert(offsetof(CharaBattleParams_t, passiveEffects) == 0xE0);
 
 // One equipped skill slot: which class supplied the skill, and its id within
 // that class.
@@ -280,7 +278,9 @@ Chara::EffectEntry ToEntry(const CharaTimedEffect_t &e) {
 }
 
 template <class T>
-std::vector<Chara::EffectEntry> ReadEffects(const rex::kernel::GuestStdVector<T> &vec) {
+std::vector<Chara::EffectEntry>
+ReadEffects(const rex::kernel::GuestStdVector<
+            T, rex::kernel::GuestStdVectorLayout::kWithAllocator> &vec) {
   std::vector<Chara::EffectEntry> out;
   const auto view = mem::view();
   if (!view || !vec.first.GetAddress())

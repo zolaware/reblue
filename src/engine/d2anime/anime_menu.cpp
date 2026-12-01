@@ -61,12 +61,10 @@ struct AnimeMenu_t {
   /* 0x0A0 */ be_u32 cursorTask;
   /* 0x0A4 */ be_u32 gridDimX; // rows
   /* 0x0A8 */ be_u32 gridDimY; // cols
-  /* 0x0AC */ u8 _pad0AC[0x04];
   // Entry data. CheckConfirmInput is gated on it.
-  /* 0x0B0 */ rex::kernel::GuestStdVector<u32> entryData;
-  /* 0x0BC */ u8 _pad0BC[0x04]; // visibleItems vector base
+  /* 0x0AC */ rex::kernel::GuestStdVector<u32, rex::kernel::GuestStdVectorLayout::kWithAllocator> entryData;
   // The scroll window over the entry list, one element per drawn slot.
-  /* 0x0C0 */ rex::kernel::GuestStdVector<u32> itemData;
+  /* 0x0BC */ rex::kernel::GuestStdVector<u32, rex::kernel::GuestStdVectorLayout::kWithAllocator> itemData;
   /* 0x0CC */ be_u32 cursorIndex;
   // Sixteen bits wide, not thirty-two. Reading a word here picks the halfword
   // at 0x0D2 up in the low bits, so the offset comes back as garbage whenever
@@ -85,8 +83,8 @@ struct AnimeMenu_t {
   /* 0x0FC */ be_u32 selectAll;
   /* 0x100 */ be_u32 deselectAll;
   /* 0x104 */ be_u32 hasWndType;
-  /* 0x108 */ u8 _pad108[0x50];
-  /* 0x158 */ rex::kernel::GuestStdVector<u32> templates; // vector<D2AnimeTask*>
+  /* 0x108 */ u8 _pad108[0x4C];
+  /* 0x154 */ rex::kernel::GuestStdVector<u32, rex::kernel::GuestStdVectorLayout::kWithAllocator> templates; // vector<D2AnimeTask*>
   /* 0x164 */ be_u32 enableColor;  // packed ARGB (A<<24|R<<16|G<<8|B)
   /* 0x168 */ be_u32 disableColor; // packed ARGB
   /* 0x16C */ be_u32 needsRebuild;
@@ -107,8 +105,8 @@ static_assert(offsetof(AnimeMenu_t, cursorShown) == 0x098);
 static_assert(offsetof(AnimeMenu_t, cursorTask) == 0x0A0);
 static_assert(offsetof(AnimeMenu_t, gridDimX) == 0x0A4);
 static_assert(offsetof(AnimeMenu_t, gridDimY) == 0x0A8);
-static_assert(offsetof(AnimeMenu_t, entryData) == 0x0B0);
-static_assert(offsetof(AnimeMenu_t, itemData) == 0x0C0);
+static_assert(offsetof(AnimeMenu_t, entryData) == 0x0AC);
+static_assert(offsetof(AnimeMenu_t, itemData) == 0x0BC);
 static_assert(offsetof(AnimeMenu_t, cursorIndex) == 0x0CC);
 static_assert(offsetof(AnimeMenu_t, scrollOffset) == 0x0D0);
 static_assert(offsetof(AnimeMenu_t, orientation) == 0x0D4);
@@ -120,7 +118,7 @@ static_assert(offsetof(AnimeMenu_t, wrapEnabled) == 0x0EC);
 static_assert(offsetof(AnimeMenu_t, selectAll) == 0x0FC);
 static_assert(offsetof(AnimeMenu_t, deselectAll) == 0x100);
 static_assert(offsetof(AnimeMenu_t, hasWndType) == 0x104);
-static_assert(offsetof(AnimeMenu_t, templates) == 0x158);
+static_assert(offsetof(AnimeMenu_t, templates) == 0x154);
 static_assert(offsetof(AnimeMenu_t, enableColor) == 0x164);
 static_assert(offsetof(AnimeMenu_t, disableColor) == 0x168);
 static_assert(offsetof(AnimeMenu_t, needsRebuild) == 0x16C);

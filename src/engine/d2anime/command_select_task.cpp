@@ -84,12 +84,10 @@ struct CommandSelectTask_t {
   /* 0x088 */ be_u32 cursorTask;
   /* 0x08C */ be_u16 gridRows;
   /* 0x08E */ be_u16 gridCols;
-  /* 0x090 */ u8 _pad090[0x04]; // entries vector base
-  /* 0x094 */ rex::kernel::GuestStdVector<CmdSelectEntry_t> entries;
-  /* 0x0A0 */ u8 _pad0A0[0x04]; // visible vector base
+  /* 0x090 */ rex::kernel::GuestStdVector<CmdSelectEntry_t, rex::kernel::GuestStdVectorLayout::kWithAllocator> entries;
   // The page the scroll window is over, rebuilt every frame. cursorRow and
   // cursorCol index this, not entries.
-  /* 0x0A4 */ rex::kernel::GuestStdVector<CmdSelectEntry_t> visible;
+  /* 0x0A0 */ rex::kernel::GuestStdVector<CmdSelectEntry_t, rex::kernel::GuestStdVectorLayout::kWithAllocator> visible;
   /* 0x0B0 */ be_u32 cursorIndex; // into entries
   // In pages: an entry index is scrollOffset times the page's minor dimension
   // plus its place on the page.
@@ -117,8 +115,8 @@ static_assert(offsetof(CommandSelectTask_t, layerFront) == 0x07C);
 static_assert(offsetof(CommandSelectTask_t, cursorTask) == 0x088);
 static_assert(offsetof(CommandSelectTask_t, gridRows) == 0x08C);
 static_assert(offsetof(CommandSelectTask_t, gridCols) == 0x08E);
-static_assert(offsetof(CommandSelectTask_t, entries) == 0x094);
-static_assert(offsetof(CommandSelectTask_t, visible) == 0x0A4);
+static_assert(offsetof(CommandSelectTask_t, entries) == 0x090);
+static_assert(offsetof(CommandSelectTask_t, visible) == 0x0A0);
 static_assert(offsetof(CommandSelectTask_t, cursorIndex) == 0x0B0);
 static_assert(offsetof(CommandSelectTask_t, scrollOffset) == 0x0B4);
 static_assert(offsetof(CommandSelectTask_t, cursorRow) == 0x0B8);

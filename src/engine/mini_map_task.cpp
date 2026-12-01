@@ -46,8 +46,8 @@ struct MiniMapTask_t {
   /* 0x06C */ be_u32 chromeTex;
   /* 0x070 */ u8 _pad070[0x08C - 0x070];
   /* 0x08C */ MiniMapDB_t baseFloor;
-  /* 0x824 */ u8 _pad824[0x83C - 0x824];
-  /* 0x83C */ rex::kernel::GuestStdVector<u32> floors;
+  /* 0x824 */ u8 _pad824[0x838 - 0x824];
+  /* 0x838 */ rex::kernel::GuestStdVector<u32, rex::kernel::GuestStdVectorLayout::kWithAllocator> floors;
   /* 0x848 */ be_u32 floor; // null until an area map loads
   /* 0x84C */ u8 _pad84C[0x850 - 0x84C];
   /* 0x850 */ be_u32 category;
@@ -56,7 +56,7 @@ struct MiniMapTask_t {
 };
 static_assert(offsetof(MiniMapTask_t, chromeTex) == 0x06C);
 static_assert(offsetof(MiniMapTask_t, baseFloor) == 0x08C);
-static_assert(offsetof(MiniMapTask_t, floors) == 0x83C);
+static_assert(offsetof(MiniMapTask_t, floors) == 0x838);
 static_assert(offsetof(MiniMapTask_t, floor) == 0x848);
 static_assert(offsetof(MiniMapTask_t, category) == 0x850);
 static_assert(offsetof(MiniMapTask_t, areaHi) == 0x854);

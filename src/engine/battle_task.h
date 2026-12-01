@@ -52,9 +52,10 @@ struct Vec3_t {
 static_assert(sizeof(Vec3_t) == 0x0C);
 
 struct BattleCharaTask_t {
-  /* 0x000 */ u8 _pad000[0x128];
-  // IDA base +0x124. BattleCharaTask_Construct builds a child task per part.
-  /* 0x128 */ rex::kernel::GuestStdVector<rex::kernel::be_ptr<BattleCharaTask_t>> parts;
+  /* 0x000 */ u8 _pad000[0x124];
+  // BattleCharaTask_Construct builds a child task per part.
+  /* 0x124 */ rex::kernel::GuestStdVector<rex::kernel::be_ptr<BattleCharaTask_t>,
+                                          rex::kernel::GuestStdVectorLayout::kWithAllocator> parts;
   /* 0x134 */ u8 _pad134[0x13C - 0x134];
   /* 0x13C */ be_u32 motionControl;
   /* 0x140 */ u8 _pad140[0x15C - 0x140];
@@ -63,7 +64,7 @@ struct BattleCharaTask_t {
   /* 0x1B8 */ Vec3_t worldPos;
   /* 0x1C4 */ u8 _pad1C4[0x638 - 0x1C4];
 };
-static_assert(offsetof(BattleCharaTask_t, parts) == 0x128);
+static_assert(offsetof(BattleCharaTask_t, parts) == 0x124);
 static_assert(offsetof(BattleCharaTask_t, motionControl) == 0x13C);
 static_assert(offsetof(BattleCharaTask_t, chara) == 0x15C);
 static_assert(offsetof(BattleCharaTask_t, worldPos) == 0x1B8);

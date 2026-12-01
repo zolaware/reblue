@@ -52,18 +52,16 @@ static_assert(offsetof(BattleMember_t, actor) == 0x18);
 static_assert(sizeof(BattleMember_t) == 0x20);
 
 struct BattleGroup_t {
-  /* 0x00 */ u8 _pad00[0x04];
-  /* 0x04 */ rex::kernel::GuestStdVector<BattleMember_t> members;
+  /* 0x00 */ rex::kernel::GuestStdVector<BattleMember_t, rex::kernel::GuestStdVectorLayout::kWithAllocator> members;
 };
-static_assert(offsetof(BattleGroup_t, members) == 0x04);
+static_assert(offsetof(BattleGroup_t, members) == 0x00);
 static_assert(sizeof(BattleGroup_t) == 0x10);
 
 struct BattleCommand_t {
-  /* 0x00 */ u8 _pad00[0x04];
-  /* 0x04 */ rex::kernel::GuestStdVector<BattleGroup_t> groups;
+  /* 0x00 */ rex::kernel::GuestStdVector<BattleGroup_t, rex::kernel::GuestStdVectorLayout::kWithAllocator> groups;
   /* 0x10 */ u8 _pad10[0x7C - 0x10];
 };
-static_assert(offsetof(BattleCommand_t, groups) == 0x04);
+static_assert(offsetof(BattleCommand_t, groups) == 0x00);
 static_assert(sizeof(BattleCommand_t) == 0x7C);
 
 struct BattleShape_t {
@@ -84,8 +82,8 @@ struct BattleTask_t {
   /* 0x084 */ u8 _pad084[0x094 - 0x084];
   /* 0x094 */ be_u32 phase;
   /* 0x098 */ be_u32 subPhase;
-  /* 0x09C */ u8 _pad09C[0x11C - 0x09C];
-  /* 0x11C */ rex::kernel::GuestStdVector<BattleCommand_t> commands;
+  /* 0x09C */ u8 _pad09C[0x118 - 0x09C];
+  /* 0x118 */ rex::kernel::GuestStdVector<BattleCommand_t, rex::kernel::GuestStdVectorLayout::kWithAllocator> commands;
   /* 0x128 */ u8 _pad128[0x1C0 - 0x128];
   /* 0x1C0 */ BattleSelection_t selection;
   /* 0x1DC */ u8 _pad1DC[0x1F8 - 0x1DC];
@@ -101,7 +99,7 @@ static_assert(offsetof(BattleTask_t, enemyGroups) == 0x07C);
 static_assert(offsetof(BattleTask_t, loadState) == 0x080);
 static_assert(offsetof(BattleTask_t, phase) == 0x094);
 static_assert(offsetof(BattleTask_t, subPhase) == 0x098);
-static_assert(offsetof(BattleTask_t, commands) == 0x11C);
+static_assert(offsetof(BattleTask_t, commands) == 0x118);
 static_assert(offsetof(BattleTask_t, selection) == 0x1C0);
 static_assert(offsetof(BattleTask_t, actionStep) == 0x1F8);
 static_assert(offsetof(BattleTask_t, currentActor) == 0x230);

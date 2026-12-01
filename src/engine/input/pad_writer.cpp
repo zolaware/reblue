@@ -22,8 +22,7 @@ namespace bd::engine {
 namespace addr {
 REX_GUEST_GLOBAL(PadBlock_t, kPadZeroBlock, 0x82DDA768);
 REX_GUEST_GLOBAL(be_u32, kAttractMode, 0x82DDA860);
-// The log vector's base is one word lower, at 0x82DDA868.
-REX_GUEST_GLOBAL(rex::kernel::GuestStdVector<PadLogRecord_t>, kPadLog, 0x82DDA86C);
+REX_GUEST_GLOBAL((rex::kernel::GuestStdVector<PadLogRecord_t, rex::kernel::GuestStdVectorLayout::kWithAllocator>), kPadLog, 0x82DDA868);
 } // namespace addr
 
 namespace {
