@@ -343,7 +343,6 @@ void ConfigMenu::Create(Task parent, Surface surface, PPCFunc *parentUpdate) {
   parent_update_ = parentUpdate;
   active_ = false;
   dirty_ = false;
-  settings_dirty_ = false;
   ResetInteraction();
   capture_chip_ = -1;
   last_bind_slot_ = 0;
@@ -401,7 +400,7 @@ void ConfigMenu::Destroy() {
     dirty_ = false;
   }
 
-  FlushSettings();
+  bd::cvars::Get().Flush();
 
   task_.Kill();
   // A live popup is a child of task_ and dies with it, so drop the handle
@@ -423,20 +422,12 @@ void ConfigMenu::Destroy() {
 }
 
 void ConfigMenu::MarkSettingsDirty(bool restartBound) {
-  settings_dirty_ = true;
   if (restartBound)
     settings_restart_dirty_ = true;
 }
 
-void ConfigMenu::FlushSettings() {
-  if (!settings_dirty_)
-    return;
-  bd::cvars::Get().Flush();
-  settings_dirty_ = false;
-}
-
 void ConfigMenu::Dismiss() {
-  FlushSettings();
+  bd::cvars::Get().Flush();
 
   // A forced close can reach here from any state, popup up and a list active.
   confirm_popup_.Kill();

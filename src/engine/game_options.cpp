@@ -87,11 +87,10 @@ template <auto Global> bool StoreFloat(f64 value) {
 // the value back into the engine before the setter has compared against it.
 bool s_selfWrite = false;
 
-template <typename T> bool WriteCvar(rex::Setting<T> &setting, T value) {
+template <typename T> void WriteCvar(rex::Setting<T> &setting, T value) {
   s_selfWrite = true;
-  const bool ok = setting.Set(value).has_value();
+  (void)setting.Set(value);
   s_selfWrite = false;
-  return ok;
 }
 
 // Base of the block bdSaveBlockRestoreConfig will read, or 0 when the content
@@ -272,7 +271,7 @@ void GameOptions::WriteBlock() {
 void GameOptions::SyncVoiceType() {
   const i32 voice = Value<Option::VoiceType>();
   if (voice != bd::cvars::Get().opt_voice_type.Get())
-    dirty_ |= WriteCvar(bd::cvars::Get().opt_voice_type, voice);
+    WriteCvar(bd::cvars::Get().opt_voice_type, voice);
 }
 
 void GameOptions::ApplyCameraSpeed() {
@@ -323,20 +322,13 @@ void GameOptions::RunAppliers() {
       row.apply();
 }
 
-void GameOptions::Flush() {
-  if (!dirty_)
-    return;
-  bd::cvars::Get().Flush();
-  dirty_ = false;
-}
-
 i32 GameOptions::IntValue(Option o) const { return IntRowOf(o).load(); }
 
 f64 GameOptions::FloatValue(Option o) const { return FloatRowOf(o).load(); }
 
 bool GameOptions::SetInt(Option o, i32 v) {
   const IntRow &row = IntRowOf(o);
-  dirty_ |= WriteCvar(bd::cvars::Get().*row.setting, v);
+  WriteCvar(bd::cvars::Get().*row.setting, v);
   const bool changed = row.store(v);
   if (row.apply)
     row.apply();
@@ -345,7 +337,7 @@ bool GameOptions::SetInt(Option o, i32 v) {
 
 bool GameOptions::SetFloat(Option o, f64 v) {
   const FloatRow &row = FloatRowOf(o);
-  dirty_ |= WriteCvar(bd::cvars::Get().*row.setting, v);
+  WriteCvar(bd::cvars::Get().*row.setting, v);
   bool changed = row.store(v);
   if (o == Option::SeVolume)
     changed = StoreFloat<addr::kVoiceVolume>(v) || changed;

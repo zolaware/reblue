@@ -928,6 +928,7 @@ void ReblueApp::OnStop() {
 void ReblueApp::OnShutdown() {
   if (HeadlessSetupRequested())
     return;
+  bd::cvars::Get().Flush();
   // The HTTP shutdown comes first so the joins do not wait on the network.
   bd::platform::HTTP::Shutdown();
   bd::platform::Updates::Get().Shutdown();

@@ -84,7 +84,6 @@ public:
 private:
   void Mount();
   static void Unmount();
-  void FlushSettings();
   void MarkSettingsDirty(bool restartBound);
 
   // Footer prompts for a state, as i18n catalog keys. A null key hides its
@@ -257,7 +256,6 @@ private:
   PPCFunc *parent_update_ = nullptr;
   bool active_ = false;
   bool dirty_ = false;
-  bool settings_dirty_ = false;
   bool settings_restart_dirty_ = false;
   bool wants_restart_ = false;
   // Survives the Destroy/Create menu restart cycle, consumed on first

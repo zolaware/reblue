@@ -9,6 +9,7 @@
 #include <rex/ppc/hook.h>
 #include <rex/types.h>
 
+#include "core/cvar_table.h"
 #include "core/logging.h"
 #include "engine/d2anime/d2anime.h"
 #include "engine/menus/camp_main_task.h"
@@ -75,11 +76,13 @@ void CampSettings::Tick() {
   // The menu hangs off Camp::MainTask rather than off that screen, so left
   // alone it keeps drawing over whatever the camp puts up next.
   if (open_ && !config_) {
-    if (camp_.Is(camp.Address()))
+    if (camp_.Is(camp.Address())) {
       Dismiss();
-    else
+    } else {
       // The camp went too, and took the menu's task tree with it.
       open_ = false;
+      bd::cvars::Get().Flush();
+    }
   }
 
   if (!camp)

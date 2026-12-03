@@ -68,9 +68,6 @@ public:
 
   void ApplyCameraSpeed();
 
-  // Persists the global set.
-  void Flush();
-
   template <Option O> auto Value() const {
     if constexpr (std::is_same_v<OptionValue<O>, f64>)
       return FloatValue(O);
@@ -104,7 +101,6 @@ private:
   // Posted to the engine thread, since an applier calls into the engine.
   void RunAppliers();
 
-  bool dirty_ = false;
   std::atomic<u32> pending_{0};
   std::vector<rex::ScopeGuard> watches_;
 };
