@@ -7,11 +7,12 @@
 #include "core/cvar_table.h"
 
 #include "core/build_info.h"
+#include "core/logging.h"
 
 #include <filesystem>
 #include <string>
+#include <utility>
 
-#include <rex/path_settings.h>
 #include <rex/settings_registry.h>
 #include <rex/title.h>
 
@@ -48,15 +49,22 @@ bool CvarReset(std::string_view name) {
   return rex::GetSettingsRegistry().Reset(name).has_value();
 }
 
-rex::Result<void> SaveConfig(const std::filesystem::path &file) {
-  return rex::GetSettingsRegistry().Save(file);
-}
-
 namespace cvars {
 
 Table &Table::Get() {
   static Table *table = new Table();
   return *table;
+}
+
+void Table::SetProfile(std::filesystem::path config_file) {
+  config_file_ = std::move(config_file);
+}
+
+void Table::Flush() {
+  if (config_file_.empty())
+    return;
+  if (auto saved = rex::GetSettingsRegistry().Save(config_file_); !saved)
+    REXBD_WARN("config save failed: {}", saved.error().message);
 }
 
 } // namespace cvars

@@ -28,7 +28,6 @@
 
 #include <algorithm>
 
-#include <rex/path_settings.h>
 #include <rex/ppc/call.h>
 #include <rex/platform/process.h>
 #include <rex/ppc/hook.h>
@@ -432,8 +431,7 @@ void ConfigMenu::MarkSettingsDirty(bool restartBound) {
 void ConfigMenu::FlushSettings() {
   if (!settings_dirty_)
     return;
-  if (auto saved = bd::SaveConfig(REX_PATHS().config_file.Get()); !saved)
-    REXBD_WARN("config save failed: {}", saved.error().message);
+  bd::cvars::Get().Flush();
   settings_dirty_ = false;
 }
 

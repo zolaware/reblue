@@ -12,7 +12,6 @@
 #include <rex/ppc/hook.h>
 #include <rex/kernel/memory_view.h>
 #include <rex/kernel/title_runtime.h>
-#include <rex/path_settings.h>
 #include <rex/setting.h>
 
 #include "core/logging.h"
@@ -327,8 +326,7 @@ void GameOptions::RunAppliers() {
 void GameOptions::Flush() {
   if (!dirty_)
     return;
-  if (auto saved = bd::SaveConfig(REX_PATHS().config_file.Get()); !saved)
-    REXBD_WARN("config save failed: {}", saved.error().message);
+  bd::cvars::Get().Flush();
   dirty_ = false;
 }
 

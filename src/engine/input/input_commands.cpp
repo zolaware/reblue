@@ -1,8 +1,6 @@
 #include <string>
 #include <string_view>
 
-#include <rex/path_settings.h>
-
 #include "core/cvar_table.h"
 
 #include "core/logging.h"
@@ -62,11 +60,7 @@ void bd::commands::InputResetBinds(std::string_view args) {
     REXBD_INFO("input {} already at its default", what);
     return;
   }
-  if (auto saved = bd::SaveConfig(REX_PATHS().config_file.Get()); !saved) {
-    REXBD_WARN("input {} reset but the config save failed: {}", what,
-               saved.error().message);
-    return;
-  }
+  bd::cvars::Get().Flush();
   REXBD_INFO("input {} reset to its default", what);
 }
 

@@ -35,8 +35,6 @@ bool CvarIsSet(std::string_view name);
 
 bool CvarReset(std::string_view name);
 
-rex::Result<void> SaveConfig(const std::filesystem::path &file);
-
 } // namespace bd
 
 namespace bd::commands {
@@ -384,6 +382,12 @@ public:
               Command(bd::commands::PadLogLoad));
   REX_COMMAND(pad_log_play, "Play back the loaded pad log (devmode)",
               Command(bd::commands::PadLogPlay));
+
+  void SetProfile(std::filesystem::path config_file);
+  void Flush();
+
+private:
+  std::filesystem::path config_file_;
 };
 
 inline Table &Get() { return Table::Get(); }

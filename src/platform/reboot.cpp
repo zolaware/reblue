@@ -17,7 +17,6 @@
 #include <rex/app/app.h>
 #include <rex/filesystem/file_system.h>
 #include <rex/logging/log_category.h>
-#include <rex/path_settings.h>
 
 namespace bd::platform {
 
@@ -31,8 +30,7 @@ void WarmReboot::SetProfile(std::string name) { profile_ = std::move(name); }
 const std::string &WarmReboot::Profile() const { return profile_; }
 
 void WarmReboot::Request() const {
-  if (auto saved = bd::SaveConfig(REX_PATHS().config_file.Get()); !saved)
-    REXBD_WARN("config save failed: {}", saved.error().message);
+  bd::cvars::Get().Flush();
   rex::app::RequestRestart(Args());
 }
 

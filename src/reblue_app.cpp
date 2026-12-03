@@ -374,6 +374,7 @@ rex::Result<void> ReblueApp::OnConfigure(rex::SettingsRegistry &settings) {
   const auto profile_cfg = profile_root_ / bd::kConfigFileName;
   title("app.user_root", profile_root_.string());
   title("app.config_file", profile_cfg.string());
+  bd::cvars::Get().SetProfile(profile_cfg);
   title("app.cache_root", ResolveCacheRoot().string());
   if (!install->game_root.empty()) {
     if (auto set = GetTitleRuntime().GetTitlePaths().game_root.Set(install->game_root); !set)
@@ -690,8 +691,8 @@ void ReblueApp::FinishInstaller(bool completed,
     if (choices.update_check.has_value())
       (void)bd::cvars::Get().update_check.Set(rex::SettingLayer::kRuntime,
                                               *choices.update_check);
-    if (auto written = bd::SaveConfig(profile_cfg); !written)
-      REXBD_WARN("config save failed: {}", written.error().message);
+    bd::cvars::Get().SetProfile(profile_cfg);
+    bd::cvars::Get().Flush();
   }
 
 #if defined(_WIN32)
