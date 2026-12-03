@@ -32,7 +32,7 @@
 namespace bd {
 namespace {
 
-constexpr i32 kConfigVersion = 4;
+constexpr i32 kConfigVersion = 5;
 
 struct Step {
   i32 version;
@@ -74,7 +74,7 @@ void PreserveUngatedPostAndReflections() {
 }
 
 // Version 3 moved every key into a [scope] table. RewriteFile carries the file
-// itself, so no registry step exists for it.
+// itself, so no registry step exists for it. Version 5 is a file step too.
 constexpr Step kSteps[] = {
     {1, "window size split from render resolution",
      SplitWindowSizeFromResolution},
@@ -87,6 +87,35 @@ constexpr std::string_view kReblueBareKeys[] = {"profile", "config_version",
 constexpr std::string_view kRetiredBackBind = "back";
 constexpr std::string_view kBackBindHeirs[] = {"quit_menu", "reset_defaults",
                                                "install_content"};
+
+// The defaults v1.4.0 released, kept apart from the list in
+// ReblueApp::OnConfigure because that list can change in a later release and
+// this one must not.
+struct ReleasedBind {
+  std::string_view leaf;
+  std::string_view value;
+};
+
+constexpr ReleasedBind kReleasedBinds[] = {
+    {"keybind_a", "LMB,Ctrl+Space"},
+    {"keybind_b", "RMB,Escape"},
+    {"keybind_x", "Space"},
+    {"keybind_y", "C"},
+    {"keybind_left_trigger", "Z"},
+    {"keybind_right_trigger", "F"},
+    {"keybind_left_shoulder", "E"},
+    {"keybind_lstick_up", "W"},
+    {"keybind_lstick_down", "S"},
+    {"keybind_lstick_left", "A"},
+    {"keybind_lstick_right", "D"},
+    {"keybind_right_shoulder", "Q"},
+    {"keybind_lstick_press", "K"},
+    {"keybind_rstick_press", "L"},
+    {"keybind_back", "Tab"},
+    {"keybind_start", "M"},
+};
+
+constexpr i32 kReleasedDefaultsVersion = 5;
 
 // The scoped spelling of a flat key, or empty when the key is dropped.
 std::string ScopedName(std::string_view key) {
@@ -169,6 +198,34 @@ void SettingsMigration::RewriteFile(const std::filesystem::path &file) {
       moved = true;
     }
   }
+  std::vector<std::string> removed;
+  i32 version = 0;
+  if (const toml::table *scope = out["bd"].as_table()) {
+    if (const toml::node *node = scope->get("config_version"))
+      version = node->value_or(0);
+  }
+  if (version < kReleasedDefaultsVersion) {
+    if (toml::table *kernel = out["kernel"].as_table()) {
+      if (kernel->erase("user_language"))
+        removed.emplace_back("kernel.user_language");
+      if (kernel->empty())
+        out.erase("kernel");
+    }
+    if (toml::table *hid = out["hid"].as_table()) {
+      for (const ReleasedBind &bind : kReleasedBinds) {
+        const toml::node *node = hid->get(bind.leaf);
+        const toml::value<std::string> *str = node ? node->as_string() : nullptr;
+        if (str && str->get() == bind.value) {
+          hid->erase(bind.leaf);
+          removed.push_back("hid." + std::string(bind.leaf));
+        }
+      }
+      if (hid->empty())
+        out.erase("hid");
+    }
+    if (!removed.empty())
+      moved = true;
+  }
   if (!moved && dropped.empty())
     return;
 
@@ -184,9 +241,11 @@ void SettingsMigration::RewriteFile(const std::filesystem::path &file) {
                written.error().message);
     return;
   }
-  REXBD_INFO("config {} rewritten with scoped keys", file.string());
+  REXBD_INFO("config {} rewritten", file.string());
   for (const std::string &key : dropped)
     REXBD_INFO("config dropped '{}', no longer a setting", key);
+  for (const std::string &key : removed)
+    REXBD_INFO("config removed '{}', a value reblue sets itself", key);
 }
 
 void SettingsMigration::Apply() {

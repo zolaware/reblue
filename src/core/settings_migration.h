@@ -20,7 +20,8 @@ class SettingsMigration {
 public:
   // Rewrites a flat pre-3 config file into [scope] tables before rex::Init
   // reads it. Keys already inside a table pass through, keys no build reads
-  // any more are dropped with a log line each.
+  // any more are dropped with a log line each. A file below version 5 also
+  // loses the language and the key binds that hold a released default.
   static void RewriteFile(const std::filesystem::path &file);
 
   // The value steps, run against the registry once rex::Init has applied the
