@@ -214,9 +214,7 @@ rex::Result<void> ReblueApp::OnInit() {
   const u32 language = ResolveUserLanguage(bd::cvars::Get().language.Get(),
                                            language_autodetected_,
                                            unknown_language_code_);
-  // Runtime layer, since an older save can hold a stale file value.
-  if (auto set = GetTitleRuntime().GetKernelSettings().user_language.Set(
-          rex::SettingLayer::kRuntime, language);
+  if (auto set = GetTitleRuntime().GetKernelSettings().user_language.Set(language);
       !set)
     REXBD_WARN("{}", set.error().message);
 
