@@ -17,6 +17,11 @@ if [ ! -f "${BUILD_DIR}/vulkan/lib/libMoltenVK.dylib" ]; then
   echo "::error::missing MoltenVK runtime in ${BUILD_DIR}/vulkan/lib"
   exit 1
 fi
+LIST="${BUILD_DIR}/packaging/program_files.txt"
+if [ ! -f "${LIST}" ]; then
+  echo "::error::missing ${LIST}, configure the build first"
+  exit 1
+fi
 
 # True when dotted version $1 is greater than $2. Kept independent of GNU sort
 # so this works with the stock tools on older macOS releases.
@@ -43,15 +48,45 @@ RESOURCES_DIR="${CONTENTS}/Resources"
 VK_LIB_DIR="${MACOS_DIR}/vulkan/lib"
 mkdir -p "${MACOS_DIR}" "${RESOURCES_DIR}" "${VK_LIB_DIR}"
 
-cp "${BUILD_DIR}/reblue" "${MACOS_DIR}/reblue"
-chmod 755 "${MACOS_DIR}/reblue"
 cp "${BUILD_DIR}/gamecontrollerdb.txt" "${RESOURCES_DIR}/gamecontrollerdb.txt"
 ln -s ../Resources/gamecontrollerdb.txt "${MACOS_DIR}/gamecontrollerdb.txt"
 
-# Follow the dependency graph rather than globbing the build dir, so optional
-# profiler libraries sitting next to the binary do not get shipped.
+# The list from CMake gives the files, including the SDK provider modules the
+# binary loads at runtime and does not link. reblue goes first in the queue.
+listed=()
+seen='|'
+while IFS= read -r rel || [ -n "${rel}" ]; do
+  rel="${rel%$'\r'}"
+  [ -n "${rel}" ] || continue
+  [ "${rel}" != gamecontrollerdb.txt ] || continue
+  if [ ! -e "${BUILD_DIR}/${rel}" ]; then
+    echo "::error::missing required file: ${BUILD_DIR}/${rel}"
+    exit 1
+  fi
+  mkdir -p "$(dirname "${MACOS_DIR}/${rel}")"
+  cp -L "${BUILD_DIR}/${rel}" "${MACOS_DIR}/${rel}"
+  seen="${seen}${rel##*/}|"
+  if [ "${rel}" != reblue ]; then
+    chmod u+w "${MACOS_DIR}/${rel}"
+    listed+=("${MACOS_DIR}/${rel}")
+  fi
+done < "${LIST}"
+if [ ! -f "${MACOS_DIR}/reblue" ]; then
+  echo "::error::${LIST} does not hold reblue"
+  exit 1
+fi
+chmod 755 "${MACOS_DIR}/reblue"
+
+# The walk adds any library a listed file links that the list does not hold
+# (Tracy appears in the list only in a profiled build).
 queue=("${MACOS_DIR}/reblue")
-seen='|reblue|'
+if [ ${#listed[@]} -gt 0 ]; then
+  for candidate in "${listed[@]}"; do
+    if file "${candidate}" | grep -q 'Mach-O'; then
+      queue+=("${candidate}")
+    fi
+  done
+fi
 queue_index=0
 while [ ${queue_index} -lt ${#queue[@]} ]; do
   current="${queue[${queue_index}]}"
