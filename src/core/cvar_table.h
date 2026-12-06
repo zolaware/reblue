@@ -178,7 +178,7 @@ public:
   REX_SETTING(f64, shadow_distance,
               static_cast<f64>(bd::gpu::kDefaultSettings.shadowDistance),
               "Sun shadow draw-distance multiplier (1.0 = X360 native).",
-              rex::Range{1.0, 4.0});
+              rex::Range{1.0, bd::gpu::kMaxShadowDistance});
   REX_SETTING(i32, aspect_ratio,
               static_cast<i32>(bd::gpu::AspectMode::Auto),
               "Output aspect ratio: 0 = 16:9, 1 = 4:3, 2 = 16:10, 3 = 21:9, 4 "

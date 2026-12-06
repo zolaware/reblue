@@ -69,6 +69,8 @@ constexpr const char *ToString(ReflectionQuality quality) {
   return ToString(static_cast<QualityPreset>(quality));
 }
 
+inline constexpr f64 kMaxShadowDistance = 6.0;
+
 // The seven settings a preset spans, in cost order from Low. The AA path is
 // the expensive one, so Low and Medium stay on multisampling and High and
 // Ultra step onto supersampling on top of it. The 8192 shadow map costs real

@@ -445,7 +445,9 @@
         {"label": "1x", "set": {"bd/shadow_distance": "1.0", "bd/shadow_dimension": "1024"}},
         {"label": "2x", "set": {"bd/shadow_distance": "2.0", "bd/shadow_dimension": "2048"}},
         {"label": "3x", "set": {"bd/shadow_distance": "3.0", "bd/shadow_dimension": "4096"}},
-        {"label": "4x", "set": {"bd/shadow_distance": "4.0", "bd/shadow_dimension": "8192"}}
+        {"label": "4x", "set": {"bd/shadow_distance": "4.0", "bd/shadow_dimension": "8192"}},
+        {"label": "5x", "set": {"bd/shadow_distance": "5.0", "bd/shadow_dimension": "8192"}},
+        {"label": "6x", "set": {"bd/shadow_distance": "6.0", "bd/shadow_dimension": "8192"}}
       ],
       "defaults": {"bd/shadow_distance": "3.0", "bd/shadow_dimension": "4096"}
     },

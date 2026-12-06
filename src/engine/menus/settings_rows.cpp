@@ -381,7 +381,9 @@ constexpr SettingOption kShadowQuality[] = {
     {.text = "1x", .num = 1.0, .num2 = 1024},
     {.text = "2x", .num = 2.0, .num2 = 2048},
     {.text = "3x", .num = 3.0, .num2 = 4096},
-    {.text = "4x", .num = 4.0, .num2 = 8192}};
+    {.text = "4x", .num = 4.0, .num2 = 8192},
+    {.text = "5x", .num = 5.0, .num2 = 8192},
+    {.text = "6x", .num = 6.0, .num2 = 8192}};
 // Quality Preset row: "Custom" (index kPresetCustom) is a read-only state
 // shown when the current settings match no bundle, never a selectable target.
 // Keys come from gpu::ToString so this row and the installer's tier buttons

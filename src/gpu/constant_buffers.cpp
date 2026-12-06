@@ -103,7 +103,7 @@ UploadState &upload_state() {
 }
 
 void RecomputeShadowPcfScale(UploadState &s) {
-  const f64 dist = std::clamp(ShadowCoverageScale(), 1.0, 4.0);
+  const f64 dist = std::clamp(ShadowCoverageScale(), 1.0, kMaxShadowDistance);
   const f64 dim = std::max(512, bd::cvars::Get().shadow_dimension.Get());
   s.shadowPcfScale = static_cast<float>(std::max(1.0 / dist, 1024.0 / dim));
 }
