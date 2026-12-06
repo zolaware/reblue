@@ -269,6 +269,9 @@ public:
   REX_SETTING(bool, camera_invert_y, false,
               "Reverse vertical field camera turning, on the stick and the "
               "mouse.");
+  REX_SETTING(bool, camera_recenter, true,
+              "Tilt the field camera back to its default angle when the stick "
+              "is released, as the disc does.");
 
   REX_SETTING(i32, opt_msg_speed, 2,
               "Text display speed: 0 slow, 1 normal, 2 fast, 3 very fast.");

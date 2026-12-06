@@ -188,6 +188,11 @@ public:
     return self ? static_cast<u32>(self->stickActivity) : 0;
   }
 
+  f32 Pitch() const {
+    const auto *self = Self<GameCamera_t>();
+    return self ? static_cast<f32>(self->pitch) : 0.0f;
+  }
+
   bool Look(f32 dx, f32 dy, u32 activityBefore, bool pitchHeld,
             LookTurn &turn) const {
     auto *self = Self<GameCamera_t>();
@@ -280,6 +285,33 @@ void MouseLook(u32 camera, u32 activityBefore) {
     g_pitchHeld = true;
 }
 
+// The spring speed is a tenth of the gap to its target, and steering ends once
+// that speed is under 0.001.
+constexpr f32 kPitchSettled = 0.01f;
+
+bool g_resetPending = false;
+
+// With recentering off the spring target is the current pitch, to hold the
+// pitch where a released stick leaves it. Reset Camera springs it back to the
+// default first.
+f32 PitchTarget(u32 camera, f32 spring) {
+  if (bd::cvars::Get().camera_recenter.Get()) {
+    g_resetPending = false;
+    return spring;
+  }
+  const FieldCamera cam(camera);
+  if (!cam)
+    return spring;
+  const f32 pitch = cam.Pitch();
+  const InputActions &actions = InputActions::Get();
+  if (std::abs(spring - pitch) < kPitchSettled || g_pitchHeld ||
+      actions.Axis(AxisPair::Right, 1) != 0.0f)
+    g_resetPending = false;
+  if (actions.Pressed(Action::ResetCamera))
+    g_resetPending = true;
+  return g_resetPending ? spring : pitch;
+}
+
 } // namespace
 
 bool PendingMouseLook(u64 tick, f32 alpha, PendingLook &out) {
@@ -325,3 +357,9 @@ REX_MIDASM_HOOK(bdFieldCameraInvertHook,
     f29.f64 = -f29.f64;
 }
 REX_MIDASM_AT(bdFieldCameraInvertHook, 0x82363D40, after, r11, f27, f29);
+
+REX_MIDASM_HOOK(bdFieldCameraRecenterHook,
+                (PPCRegister &f31, PPCRegister &r31)) {
+  f31.f64 = bd::engine::PitchTarget(r31.u32, static_cast<f32>(f31.f64));
+}
+REX_MIDASM_AT(bdFieldCameraRecenterHook, 0x82363D88, before, f31, r31);

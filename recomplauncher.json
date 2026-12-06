@@ -523,6 +523,17 @@
       "defaults": {"bd/camera_invert_y": "false"}
     },
     {
+      "id": "camera_recenter",
+      "label": "Auto Center Camera",
+      "help": "Tilts the camera back to its default angle when the stick is released.",
+      "group": "Controls",
+      "choices": [
+        {"label": "Off", "set": {"bd/camera_recenter": "false"}},
+        {"label": "On", "set": {"bd/camera_recenter": "true"}}
+      ],
+      "defaults": {"bd/camera_recenter": "true"}
+    },
+    {
       "id": "camera_speed",
       "label": "Camera Speed",
       "group": "Controls",
