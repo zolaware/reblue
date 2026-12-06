@@ -243,6 +243,8 @@ constexpr SharedPair kMayShare[] = {
     {Action::Move, Action::NavDown},
     {Action::Move, Action::NavLeft},
     {Action::Move, Action::NavRight},
+    {Action::MainMenu, Action::Cancel},
+    {Action::Cancel, Action::SkipScene},
 };
 
 constexpr size_t kMaxShares = 4;
