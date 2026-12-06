@@ -467,6 +467,9 @@ entry.fr = "Succès"
 entry.it = "Obiettivi"
 entry.po = "Conquistas"
 
+[search_point]
+level.us = "Lvl"
+
 [footer]
 select.us = "Select"
 select.de = "Auswählen"

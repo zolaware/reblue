@@ -13,6 +13,7 @@
 #include <rex/kernel/types/memory.h>
 #include <rex/kernel/memory_view.h>
 #include <rex/ppc/context.h>
+#include <rex/ppc/hook.h>
 #include <rex/ppc/midasm.h>
 
 #include "core/guest_global.h"
@@ -20,10 +21,19 @@
 #include "core/memory_helpers.h"
 #include "engine/iss_event.h"
 
+REX_IMPORT(__imp__Player_GetExpForLevel, PlayerGetExpForLevel, u32(u32, u32));
+REX_IMPORT(__imp__CharaClassTable_GetExp, CharaClassTableGetExp,
+           u32(u32, u32));
+
 namespace bd::engine {
 
 namespace addr {
 REX_GUEST_GLOBAL(be_u32, kCharaClassTable, 0x82DC9B40); // g_pCharaClassTable
+// g_pCharaBaseStatTable
+REX_GUEST_GLOBAL(be_u32, kCharaBaseStatTable, 0x82DC9B44);
+// g_charaClassMaxRank. 16, or 99 when bdLoadFixedGameData reads the newTables
+// data set.
+REX_GUEST_GLOBAL(be_u32, kCharaClassMaxRank, 0x8276FCB4);
 } // namespace addr
 
 namespace {
@@ -157,6 +167,12 @@ using CharaClassRecord_t = CharaStatBlock_t;
 static_assert(sizeof(CharaClassRecord_t) == 0x168);
 static_assert(offsetof(CharaClassRecord_t, rank) == 0x10);
 static_assert(offsetof(CharaClassRecord_t, sp) == 0x14);
+
+// The head of the table g_pCharaBaseStatTable points at.
+struct CharaBaseStatTable_t {
+  /* 0x00 */ be_u32 maxLevel;
+};
+static_assert(offsetof(CharaBaseStatTable_t, maxLevel) == 0x00);
 
 constexpr u32 kCharaAmbientChannels = 3;
 
@@ -513,6 +529,17 @@ bool Chara::SetAlphaDirty(u32 v) {
   return true;
 }
 
+u32 Player::MaxLevel() {
+  const u32 va = mem::global_load(addr::kCharaBaseStatTable);
+  const auto *table =
+      va ? mem::try_at<const CharaBaseStatTable_t>(va) : nullptr;
+  return table ? static_cast<u32>(table->maxLevel) : 0;
+}
+
+u32 Player::MaxClassRank() {
+  return mem::global_load(addr::kCharaClassMaxRank);
+}
+
 u32 Player::Level() const {
   const auto *self = Self<PlayerChara_t>();
   return self ? static_cast<u32>(self->level) : 0;
@@ -552,6 +579,20 @@ u32 Player::ClassRank(CharaClass c) const {
 u32 Player::ClassSP(CharaClass c) const {
   const auto *self = Self<PlayerChara_t>();
   return self ? static_cast<u32>(self->classes[static_cast<u32>(c)].sp) : 0;
+}
+
+std::optional<u32> Player::NextLevelExp() const {
+  const u32 level = Level();
+  if (!Address() || level >= MaxLevel())
+    return std::nullopt;
+  return PlayerGetExpForLevel(Address(), level + 1);
+}
+
+std::optional<u32> Player::NextRankSP(CharaClass c) const {
+  const u32 rank = ClassRank(c);
+  if (!Address() || rank >= MaxClassRank())
+    return std::nullopt;
+  return CharaClassTableGetExp(static_cast<u32>(c), rank + 1);
 }
 
 u32 Player::BaseStat(u32 i) const {

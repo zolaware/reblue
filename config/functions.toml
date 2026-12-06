@@ -1037,6 +1037,8 @@
 0x822FA8B8 = { name = "bdItemModelProcessStep", size = 0x7A0 }
 0x822FB058 = { name = "CampDiary__SetState" }
 0x822FF590 = { name = "Gmk__ReactGim__vf13" }
+0x82300960 = { name = "Gmk__FitItemSelectColumns", size = 0x190 }
+0x82300AF0 = { name = "Gmk__UpdateItemSelectState", size = 0x8A0 }
 0x823075D0 = { name = "bdGimmickActModelPathBuild", size = 0x7C }
 0x82307650 = { name = "bdGimmickModelPathResolve", size = 0x434 }
 0x82308E70 = { name = "bdGimmickPackLoad", size = 0xB8 }
@@ -1175,6 +1177,8 @@
 0x823B2270 = { name = "Player_RecalcParams" }
 0x823B2A08 = { name = "Player_CalcBattleParams" }
 0x823B3618 = { name = "Player_ApplyPassiveEffect" }
+0x823B3DD8 = { name = "Player_GetExpForLevel", size = 0xEC }
+0x823B4600 = { name = "CharaClassTable_GetExp", size = 0xDC }
 0x823B4E40 = { name = "PlyTask__Draw", size = 0x1B8 }
 0x823B6528 = { name = "AnimeData_method_6528", size = 0x218 }
 0x823B6F68 = { name = "Player_TickStatusEffects" }

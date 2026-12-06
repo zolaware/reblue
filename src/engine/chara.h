@@ -161,6 +161,7 @@ enum class CharaElement : u32 {
 
 inline constexpr u32 kCharaElementCount = 5;
 
+inline constexpr u32 kCharaKindPlayer = 0;
 inline constexpr u32 kCharaKindEnemy = 2;
 
 // Slot ids run in steps of ten, so the engine's own pc number is slotId/10 and
@@ -294,6 +295,11 @@ public:
   Player() = default;
   explicit Player(u32 address) : Chara(address) {}
 
+  // The level and the class rank at which the status screen shows "-" in place
+  // of the next figure.
+  static u32 MaxLevel();
+  static u32 MaxClassRank();
+
   u32 Level() const;
   u32 Exp() const;
   u32 EquipCount() const;
@@ -302,6 +308,11 @@ public:
   bool IsClassUnlocked(CharaClass c) const;
   u32 ClassRank(CharaClass c) const;
   u32 ClassSP(CharaClass c) const;
+
+  // The EXP total the next level needs and the SP total the class's next rank
+  // needs. Empty at the cap.
+  std::optional<u32> NextLevelExp() const;
+  std::optional<u32> NextRankSP(CharaClass c) const;
 
   // The stat block every class record is raised against, index below
   // kCharaBlockStatCount.

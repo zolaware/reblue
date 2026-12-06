@@ -51,6 +51,31 @@ enum class SceneBlockType : u32 {
   LinkedEntry = 5,
 };
 
+// The search point CSV's ParamID, as bdScriptDataLoad stores it. HP and MP
+// belong to HEAL and DAMG rows, the rest to PARA rows, and every ParamID it
+// does not know reads as EXP.
+enum class SearchPointParam : u32 {
+  HP = 0,
+  MP = 1,
+  EXP = 2,
+  SP = 3,
+  Attack = 4,
+  Defense = 5,
+  MagicAttack = 6,
+  MagicDefense = 7,
+  Agility = 8,
+  MaxHP = 9,
+  MaxMP = 10,
+};
+
+// The search point CSV's ParamTGT. Anything but LEAD and ALL reads as One,
+// which has the party member picked from a list.
+enum class SearchPointTarget : u32 {
+  Leader = 0,
+  All = 1,
+  One = 2,
+};
+
 inline constexpr u32 kSceneConditionCount = 8;
 inline constexpr u32 kSceneConditionVariable = 2;
 inline constexpr u32 kSceneGlobalBase = 256;
@@ -121,6 +146,9 @@ public:
   Vec3 Position() const;
   i32 Flag() const;
   u32 Kind() const;
+  SearchPointParam Param() const;
+  i32 ParamNum() const;
+  SearchPointTarget ParamTarget() const;
 };
 
 } // namespace bd::engine

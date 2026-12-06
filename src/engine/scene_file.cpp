@@ -103,13 +103,19 @@ struct SearchPoint_t {
   /* 0x014 */ u8 _pad014[0xA8 - 0x14];
   /* 0x0A8 */ be_i32 flag;
   /* 0x0AC */ be_u32 kind;
-  /* 0x0B0 */ u8 _pad0B0[0x114 - 0xB0];
+  /* 0x0B0 */ be_u32 param;
+  /* 0x0B4 */ be_i32 paramNum;
+  /* 0x0B8 */ be_u32 paramTarget;
+  /* 0x0BC */ u8 _pad0BC[0x114 - 0xBC];
 };
 static_assert(offsetof(SearchPoint_t, x) == 0x008);
 static_assert(offsetof(SearchPoint_t, y) == 0x00C);
 static_assert(offsetof(SearchPoint_t, z) == 0x010);
 static_assert(offsetof(SearchPoint_t, flag) == 0x0A8);
 static_assert(offsetof(SearchPoint_t, kind) == 0x0AC);
+static_assert(offsetof(SearchPoint_t, param) == 0x0B0);
+static_assert(offsetof(SearchPoint_t, paramNum) == 0x0B4);
+static_assert(offsetof(SearchPoint_t, paramTarget) == 0x0B8);
 static_assert(sizeof(SearchPoint_t) == SearchPoint::kStride);
 
 } // namespace
@@ -259,6 +265,23 @@ i32 SearchPoint::Flag() const {
 u32 SearchPoint::Kind() const {
   const auto *self = Self<SearchPoint_t>();
   return self ? static_cast<u32>(self->kind) : 0;
+}
+
+SearchPointParam SearchPoint::Param() const {
+  const auto *self = Self<SearchPoint_t>();
+  return static_cast<SearchPointParam>(self ? static_cast<u32>(self->param)
+                                            : 0);
+}
+
+i32 SearchPoint::ParamNum() const {
+  const auto *self = Self<SearchPoint_t>();
+  return self ? static_cast<i32>(self->paramNum) : 0;
+}
+
+SearchPointTarget SearchPoint::ParamTarget() const {
+  const auto *self = Self<SearchPoint_t>();
+  return static_cast<SearchPointTarget>(
+      self ? static_cast<u32>(self->paramTarget) : 0);
 }
 
 } // namespace bd::engine
