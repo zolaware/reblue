@@ -32,7 +32,7 @@
 namespace bd {
 namespace {
 
-constexpr i32 kConfigVersion = 5;
+constexpr i32 kConfigVersion = 6;
 
 struct Step {
   i32 version;
@@ -73,13 +73,21 @@ void PreserveUngatedPostAndReflections() {
           std::to_string(static_cast<i32>(gpu::ReflectionQuality::High)));
 }
 
+void SplitCameraInvert() {
+  if (bd::cvars::Get().opt_camera.Get() == 0)
+    return;
+  CvarSet("bd.camera_invert_x", "true");
+  CvarSet("bd.camera_invert_y", "true");
+}
+
 // Version 3 moved every key into a [scope] table. RewriteFile carries the file
 // itself, so no registry step exists for it. Version 5 is a file step too.
 constexpr Step kSteps[] = {
     {1, "window size split from render resolution",
      SplitWindowSizeFromResolution},
     {2, "post and reflection cost held at what it was",
-     PreserveUngatedPostAndReflections}};
+     PreserveUngatedPostAndReflections},
+    {6, "camera invert split into X and Y", SplitCameraInvert}};
 
 constexpr std::string_view kReblueBareKeys[] = {"profile", "config_version",
                                                 "no_installer"};

@@ -212,9 +212,6 @@ constexpr SettingOption kTextSize[] = {{.text = "Small", .num = 0, .key = "opt.s
                                  .num = 1,
                                  .key = "opt.normal"},
                                 {.text = "Large", .num = 2, .key = "opt.large"}};
-constexpr SettingOption kCamera[] = {
-    {.text = "Standard", .num = 0, .key = "opt.standard"},
-    {.text = "Invert", .num = 1, .key = "opt.invert"}};
 constexpr SettingOption kTargetFirst[] = {
     {.text = "Lowest HP", .num = 0, .key = "opt.lowest_hp"},
     {.text = "Left", .num = 1, .key = "opt.left"},
@@ -782,11 +779,16 @@ constexpr SettingRow kAudioSettings[] = {
 };
 
 constexpr SettingRow kControlsSettings[] = {
-    {.label = "settings.controls.camera.label",
+    {.label = "settings.controls.camera_invert_x.label",
      .group = "menu.header.camera",
-     .binding = OptInt<engine::Option::Camera>(),
-     .options = kCamera,
-     .count = OptCount(kCamera)},
+     .binding = CvarRow<BdSetting<&cvars::Table::camera_invert_x>>(),
+     .options = kOnOff,
+     .count = OptCount(kOnOff)},
+    {.label = "settings.controls.camera_invert_y.label",
+     .group = "menu.header.camera",
+     .binding = CvarRow<BdSetting<&cvars::Table::camera_invert_y>>(),
+     .options = kOnOff,
+     .count = OptCount(kOnOff)},
     {.label = "settings.controls.camera_speed.label",
      .group = "menu.header.camera",
      .binding = CvarRow<BdSetting<&cvars::Table::camera_speed>>(),

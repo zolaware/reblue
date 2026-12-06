@@ -13,10 +13,10 @@
 #include <mutex>
 
 #include <rex/ppc/hook.h>
+#include <rex/ppc/midasm.h>
 #include <rex/types.h>
 
 #include "core/cvar_table.h"
-#include "engine/config.h"
 #include "engine/field_camera.h"
 #include "engine/frame_clock.h"
 #include "engine/frame_interp.h"
@@ -209,9 +209,8 @@ public:
       return false;
 
     const f32 gain = RadiansPerCount();
-    const f32 invert = Config::Get().CamRollInv() ? -1.0f : 1.0f;
-    turn.yawPerCount = -gain * invert;
-    turn.pitchPerCount = gain * invert;
+    turn.yawPerCount = bd::cvars::Get().camera_invert_x.Get() ? gain : -gain;
+    turn.pitchPerCount = bd::cvars::Get().camera_invert_y.Get() ? -gain : gain;
 
     const f32 pitch = self->pitch;
     turn.pitchLow = std::min(-static_cast<f32>(self->pitchLimitNeg), pitch);
@@ -315,3 +314,14 @@ REX_DETOUR(bdFieldCameraStickUpdate, void, (u32 camera)) {
   original(camera);
   bd::engine::MouseLook(camera, activityBefore);
 }
+
+// Clearing camRollInv in r11 skips the engine's negation of both axes.
+REX_MIDASM_HOOK(bdFieldCameraInvertHook,
+                (PPCRegister &r11, PPCRegister &f27, PPCRegister &f29)) {
+  r11.u64 = 0;
+  if (bd::cvars::Get().camera_invert_x.Get())
+    f27.f64 = -f27.f64;
+  if (bd::cvars::Get().camera_invert_y.Get())
+    f29.f64 = -f29.f64;
+}
+REX_MIDASM_AT(bdFieldCameraInvertHook, 0x82363D40, after, r11, f27, f29);

@@ -503,14 +503,24 @@
       "defaults": {"apu/mute_unfocused": "true"}
     },
     {
-      "id": "camera",
-      "label": "Camera",
+      "id": "camera_invert_x",
+      "label": "Invert Horizontal Look",
       "group": "Controls",
       "choices": [
-        {"label": "Standard", "set": {"bd/opt_camera": "0"}},
-        {"label": "Invert", "set": {"bd/opt_camera": "1"}}
+        {"label": "Off", "set": {"bd/camera_invert_x": "false"}},
+        {"label": "On", "set": {"bd/camera_invert_x": "true"}}
       ],
-      "defaults": {"bd/opt_camera": "0"}
+      "defaults": {"bd/camera_invert_x": "false"}
+    },
+    {
+      "id": "camera_invert_y",
+      "label": "Invert Vertical Look",
+      "group": "Controls",
+      "choices": [
+        {"label": "Off", "set": {"bd/camera_invert_y": "false"}},
+        {"label": "On", "set": {"bd/camera_invert_y": "true"}}
+      ],
+      "defaults": {"bd/camera_invert_y": "false"}
     },
     {
       "id": "camera_speed",

@@ -263,6 +263,12 @@ public:
               "the disc ships.",
               rex::Range{bd::engine::kCameraSpeedMin,
                          bd::engine::kCameraSpeedMax});
+  REX_SETTING(bool, camera_invert_x, false,
+              "Reverse horizontal field camera turning, on the stick and the "
+              "mouse.");
+  REX_SETTING(bool, camera_invert_y, false,
+              "Reverse vertical field camera turning, on the stick and the "
+              "mouse.");
 
   REX_SETTING(i32, opt_msg_speed, 2,
               "Text display speed: 0 slow, 1 normal, 2 fast, 3 very fast.");
@@ -278,7 +284,9 @@ public:
   REX_SETTING(i32, opt_audio_hints, 1, "Audio hints: 1 on, 0 off.");
   REX_SETTING(i32, opt_battle_hints, 1, "Battle hints: 1 on, 0 off.");
   REX_SETTING(i32, opt_skip_events, 1, "Let events be skipped: 1 on, 0 off.");
-  REX_SETTING(i32, opt_camera, 0, "Camera: 0 standard, 1 inverted.");
+  REX_SETTING(i32, opt_camera, 0,
+              "Camera: 0 standard, 1 inverted. The field camera follows "
+              "bd.camera_invert_x and bd.camera_invert_y, not this.");
   REX_SETTING(i32, opt_target_first, 0,
               "Battle target priority: 0 lowest HP, 1 left, 2 center, 3 "
               "right.");
