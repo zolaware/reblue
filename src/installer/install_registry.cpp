@@ -12,6 +12,7 @@
 #include <sstream>
 
 #include <rex/platform/file.h>
+#include <rex/platform/process.h>
 #include <rex/string/text.h>
 #include <rex/types.h>
 #include <toml++/toml.h>
@@ -65,8 +66,20 @@ std::optional<InstallConfig> Finish(InstallConfig cfg) {
   return cfg;
 }
 
+fs::path AppImageFolder() {
+#if !defined(_WIN32) && !defined(__APPLE__)
+  const auto value = rex::platform::GetEnvironmentValue("APPIMAGE");
+  if (value && !value->empty()) {
+    const fs::path appimage(*value);
+    if (appimage.is_absolute())
+      return appimage.parent_path();
+  }
+#endif
+  return {};
+}
+
 fs::path PortableRecordPath() {
-  return rex::platform::GetExecutableFolder() / kPortableRecordName;
+  return InstallConfig::PortableFolder() / kPortableRecordName;
 }
 
 std::string FingerprintKey(int index) {
@@ -256,6 +269,16 @@ const char *ToString(InstallConnector connector) {
     return "config file";
   }
   return "unknown";
+}
+
+fs::path InstallConfig::PortableFolder() {
+  if (auto folder = AppImageFolder(); !folder.empty())
+    return folder;
+  return rex::platform::GetExecutableFolder();
+}
+
+bool InstallConfig::PortableSupported() {
+  return !rex::platform::IsPackagedApp() || !AppImageFolder().empty();
 }
 
 std::optional<InstallConfig> InstallConfig::Read() {

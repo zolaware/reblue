@@ -56,7 +56,14 @@ struct InstallConfig {
     return connector == InstallConnector::kPortableFile;
   }
 
-  // Probes the portable file beside the exe, then the platform store. Nullopt
+  // The folder that holds portable data: beside the .AppImage when APPIMAGE
+  // names one, else the executable folder.
+  static std::filesystem::path PortableFolder();
+
+  // False inside a macOS app bundle, whose folder is not user data.
+  static bool PortableSupported();
+
+  // Probes the portable file in PortableFolder(), then the platform store. Nullopt
   // when neither holds a record whose install_root/game/default.xex exists.
   static std::optional<InstallConfig> Read();
 

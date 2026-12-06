@@ -102,9 +102,9 @@ InstallerWizard::InstallerWizard(
     connector_ = existing->connector;
   }
   picked_dir_ = install_dir_;
-  portable_allowed_ = !repair_ && !rex::platform::IsPackagedApp() &&
+  portable_allowed_ = !repair_ && InstallConfig::PortableSupported() &&
                       rex::platform::IsDirectoryWritable(
-                          rex::platform::GetExecutableFolder());
+                          InstallConfig::PortableFolder());
 
   InitDLCCatalog();
 }
@@ -284,7 +284,7 @@ void InstallerWizard::SetPortable(bool portable) {
     return;
   if (portable) {
     picked_dir_ = install_dir_;
-    install_dir_ = rex::platform::GetExecutableFolder();
+    install_dir_ = InstallConfig::PortableFolder();
     connector_ = InstallConnector::kPortableFile;
   } else {
     install_dir_ = picked_dir_;
@@ -729,7 +729,7 @@ void InstallerWizard::DrawInstallMode() {
   if (!portable_allowed_) {
     ImGui::SameLine();
     ImGui::PushStyleColor(ImGuiCol_Text, rex::ui::ToImVec4(bd::ui::Theme::kHint));
-    ImGui::TextUnformatted(i18n::Text(rex::platform::IsPackagedApp()
+    ImGui::TextUnformatted(i18n::Text(!InstallConfig::PortableSupported()
                                           ? "installer.hint.portable_packaged"
                                           : "installer.hint.portable_readonly")
                                .c_str());
