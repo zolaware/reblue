@@ -524,7 +524,7 @@
     },
     {
       "id": "mute_unfocused",
-      "label": "Mute in Background",
+      "label": "Mute When Out of Focus",
       "help": "Silences the game while its window is not in front.",
       "group": "Audio",
       "choices": [
@@ -570,6 +570,16 @@
         {"label": "On", "set": {"hid/vibration": "true"}}
       ],
       "defaults": {"hid/vibration": "true"}
+    },
+    {
+      "id": "background_input",
+      "label": "Input When Out of Focus",
+      "group": "Controls",
+      "choices": [
+        {"label": "Off", "set": {"hid/background_input": "false"}},
+        {"label": "On", "set": {"hid/background_input": "true"}}
+      ],
+      "defaults": {"hid/background_input": "false"}
     },
     {
       "id": "mouse_sensitivity",
