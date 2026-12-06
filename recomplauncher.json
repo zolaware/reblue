@@ -283,10 +283,13 @@
       "group": "Display",
       "choices": [
         {"label": "Auto", "set": {"ui/resolution": "\"\""}},
+        {"label": "854x480", "set": {"ui/resolution": "\"854x480\""}},
+        {"label": "960x540", "set": {"ui/resolution": "\"960x540\""}},
         {"label": "1280x720", "set": {"ui/resolution": "\"1280x720\""}},
         {"label": "1600x900", "set": {"ui/resolution": "\"1600x900\""}},
         {"label": "1920x1080", "set": {"ui/resolution": "\"1920x1080\""}},
         {"label": "2560x1440", "set": {"ui/resolution": "\"2560x1440\""}},
+        {"label": "3200x1800", "set": {"ui/resolution": "\"3200x1800\""}},
         {"label": "3840x2160", "set": {"ui/resolution": "\"3840x2160\""}}
       ],
       "defaults": {"ui/resolution": "\"\""}
@@ -301,6 +304,7 @@
         {"label": "1600x900", "set": {"ui/window_width": "1600", "ui/window_height": "900"}},
         {"label": "1920x1080", "set": {"ui/window_width": "1920", "ui/window_height": "1080"}},
         {"label": "2560x1440", "set": {"ui/window_width": "2560", "ui/window_height": "1440"}},
+        {"label": "3200x1800", "set": {"ui/window_width": "3200", "ui/window_height": "1800"}},
         {"label": "3840x2160", "set": {"ui/window_width": "3840", "ui/window_height": "2160"}}
       ],
       "defaults": {"ui/window_width": "0", "ui/window_height": "0"},

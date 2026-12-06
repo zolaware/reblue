@@ -130,10 +130,13 @@ constexpr SettingOption kDisplayMode[] = {
     {.text = "Fullscreen", .num = 2, .key = "opt.fullscreen", .num2 = 1}};
 constexpr SettingOption kResolution[] = {
     {.text = "Auto", .num = 0, .value = "", .key = "opt.auto"},
+    {.text = "854x480", .num = 854, .value = "854x480"},
+    {.text = "960x540", .num = 960, .value = "960x540"},
     {.text = "1280x720", .num = 1280, .value = "1280x720"},
     {.text = "1600x900", .num = 1600, .value = "1600x900"},
     {.text = "1920x1080", .num = 1920, .value = "1920x1080"},
     {.text = "2560x1440", .num = 2560, .value = "2560x1440"},
+    {.text = "3200x1800", .num = 3200, .value = "3200x1800"},
     {.text = "3840x2160", .num = 3840, .value = "3840x2160"}};
 constexpr SettingOption kWindowSize[] = {
     {.text = "Auto", .num = 0, .key = "opt.auto", .num2 = 0},
@@ -141,6 +144,7 @@ constexpr SettingOption kWindowSize[] = {
     {.text = "1600x900", .num = 1600, .num2 = 900},
     {.text = "1920x1080", .num = 1920, .num2 = 1080},
     {.text = "2560x1440", .num = 2560, .num2 = 1440},
+    {.text = "3200x1800", .num = 3200, .num2 = 1800},
     {.text = "3840x2160", .num = 3840, .num2 = 2160}};
 // Auto first, then narrowest to widest, ending at the one mode that gives up on
 // aspect ratio. Everything but Stretch reprojects to hold the vertical view, so a
