@@ -8,7 +8,6 @@
 #include "reblue_app.h"
 
 #include <chrono>
-#include <cstdio>
 #include <filesystem>
 #include <format>
 #include <future>
@@ -140,55 +139,24 @@ ReblueApp::ReblueApp() : rex::app::TitleApp("reblue", kPPCImageConfig) {}
 ReblueApp::~ReblueApp() = default;
 
 rex::AppSysRequirements ReblueApp::GetRequirements() const {
-  if (HeadlessSetupRequested())
-    return {};
   // reblue renders natively, so it names no graphics family and no Xenos
   // provider loads.
   return {.graphics_family = rex::GraphicsFamily::kNone, .audio = true, .input = true, .ui = true};
 }
 
-bool ReblueApp::HeadlessSetupRequested() const {
+rex::Result<i32> ReblueApp::OnToolAction(const rex::CLIActionHit &hit) {
 #ifdef REBLUE_BUILD_INSTALLER
-  return bd::installer::HeadlessSetup::IsRequested(GetCommandLine());
+  return static_cast<i32>(
+      bd::installer::HeadlessSetup::Run(hit, GetCommandLine()));
 #else
-  return false;
+  return rex::app::TitleApp::OnToolAction(hit);
 #endif
-}
-
-void ReblueApp::RunHeadlessSetup() {
-#ifdef REBLUE_BUILD_INSTALLER
-  rex::app::RequestShutdown(static_cast<i32>(
-      bd::installer::HeadlessSetup::Run(GetCommandLine())));
-#endif
-}
-
-// Setup locks the console log off, so a failed Init would otherwise exit 1
-// with nothing for RecompLauncher to show.
-void ReblueApp::ReportError(std::string_view message) {
-  rex::app::TitleApp::ReportError(message);
-  if (!HeadlessSetupRequested())
-    return;
-  const std::string line = std::string(message) + "\n";
-  std::fputs(line.c_str(), stderr);
-  std::fflush(stderr);
-}
-
-// The crash reporter starts before the SDK reads ui.driver, so its headless
-// check still says a window is coming.
-rex::platform::CrashReporterOptions ReblueApp::GetCrashOptions() {
-  rex::platform::CrashReporterOptions options =
-      rex::app::TitleApp::GetCrashOptions();
-  if (HeadlessSetupRequested())
-    options.show_dialog = false;
-  return options;
 }
 
 // Runs once every provider is connected and the config file, the environment
 // and the command line are applied, so every setting reads its final value
 // here.
 rex::Result<void> ReblueApp::OnInit() {
-  if (HeadlessSetupRequested())
-    return rex::Ok();
   if (!location_warning_.empty())
     GetUI().ShowMessage(rex::MessageType::kWarning, "re:Blue",
                         location_warning_);
@@ -343,20 +311,10 @@ rex::Result<void> ReblueApp::OnConfigure(rex::SettingsRegistry &settings) {
   // selected profile path.
   const std::filesystem::path config_file = bd::AppRootFolder() / bd::kConfigFileName;
   title("app.config_file", config_file.string());
-  bd::SettingsMigration::RewriteFile(config_file);
-
-  // Locked so no config file brings a window back. A message box would stall
-  // setup with nobody to answer it, and console log lines would push the
-  // error out of the lines RecompLauncher shows.
-  if (HeadlessSetupRequested()) {
-    for (const auto &[name, value] :
-         {std::pair{"ui.driver", "none"}, std::pair{"hid.drivers", ""},
-          std::pair{"log.console", "false"}}) {
-      if (auto set = settings.SetText(rex::SettingLayer::kLock, name, value); !set)
-        REXBD_WARN("{} not locked: {}", name, set.error().message);
-    }
+  // A tool run reads the user's config file and never writes it.
+  if (FindToolAction())
     return rex::Ok();
-  }
+  bd::SettingsMigration::RewriteFile(config_file);
 
   const std::filesystem::path game_root_arg(
       args.Get("game_data_root").value_or(""));
@@ -907,8 +865,14 @@ std::span<const rex::CLIAction> ReblueApp::GetActions() const {
 }
 
 rex::Result<void> ReblueApp::OnAction(const rex::CLIActionHit &hit) {
-  if (hit.action.name == "repair")
+  if (hit.action.name == kRepairAction.name) {
     repair_requested_ = true;
+    return rex::Ok();
+  }
+  // Every other action is a setup option for --prepare-content.
+  if (!FindToolAction())
+    return rex::Err(rex::ErrorCategory::kConfig,
+                    bd::i18n::Text("installer.setup.needs_prepare"));
   return rex::Ok();
 }
 
@@ -926,7 +890,8 @@ void ReblueApp::OnStop() {
 }
 
 void ReblueApp::OnShutdown() {
-  if (HeadlessSetupRequested())
+  // A tool run starts none of these and never writes the user's config file.
+  if (FindToolAction())
     return;
   bd::cvars::Get().Flush();
   // The HTTP shutdown comes first so the joins do not wait on the network.

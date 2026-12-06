@@ -27,9 +27,11 @@ enum class SetupExit : i32 { kOk = 0, kFailed = 1, kBadArguments = 2 };
 class HeadlessSetup {
 public:
   static constexpr std::array<rex::CLIAction, 6> kActions = {
-      REX_CLI_ACTION(prepare-content,
-                     "Set the game up from the discs with no window, for "
-                     "RecompLauncher"),
+      REX_CLI_TOOL_ACTION(prepare-content,
+                          "Set the game up from the discs with no window, for "
+                          "RecompLauncher",
+                          rex::CLIToolOption::kInstanceLock,
+                          rex::CLIToolOption::kLogFile),
       REX_CLI_ACTION(install-dir, "The folder --prepare-content sets up"),
       REX_CLI_ACTION(disc1, "The DVD 1 image for --prepare-content"),
       REX_CLI_ACTION(disc2, "The DVD 2 image for --prepare-content"),
@@ -42,12 +44,12 @@ public:
     std::array<std::filesystem::path, kDiscCount> discs;
     std::vector<std::filesystem::path> dlc;
 
-    static std::optional<Request> FromCommandLine(const rex::CLIArgList &args);
+    static std::optional<Request> FromCommandLine(const rex::CLIActionHit &hit,
+                                                  const rex::CLIArgList &args);
   };
 
-  static bool IsRequested(const rex::CLIArgList &args);
-
-  static SetupExit Run(const rex::CLIArgList &args);
+  static SetupExit Run(const rex::CLIActionHit &hit,
+                       const rex::CLIArgList &args);
   static SetupExit Run(const Request &request);
 };
 

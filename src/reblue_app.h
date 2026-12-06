@@ -46,19 +46,15 @@ public:
   // Shutdown released everything.
   void RunHandoff();
 
-  bool HeadlessSetupRequested() const;
-  void RunHeadlessSetup();
-
 protected:
   rex::AppSysRequirements GetRequirements() const override;
   rex::Result<void> OnConfigure(rex::SettingsRegistry &settings) override;
+  rex::Result<i32> OnToolAction(const rex::CLIActionHit &hit) override;
   rex::Result<void> OnInit() override;
   rex::Result<void> OnTitleLaunch(rex::kernel::TitleRuntime &title) override;
   void OnTitleExit(rex::kernel::TitleExitReason reason) override;
   void OnShutdown() override;
   void OnStop() override;
-  void ReportError(std::string_view message) override;
-  rex::platform::CrashReporterOptions GetCrashOptions() override;
   std::span<const rex::CLIAction> GetActions() const override;
   rex::Result<void> OnAction(const rex::CLIActionHit &hit) override;
   void OnUIEvent(const rex::ui::UIEvent &event) override;

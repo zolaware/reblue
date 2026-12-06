@@ -52,7 +52,6 @@ void WriteLine(std::FILE *stream, std::string_view text) {
 
 SetupExit Fail(std::string_view text, SetupExit code = SetupExit::kFailed) {
   REXBD_ERROR("{}", text);
-  WriteLine(stderr, text);
   return code;
 }
 
@@ -179,13 +178,14 @@ SetupExit InstallDiscs(const std::array<fs::path, kDiscCount> &discs,
 } // namespace
 
 std::optional<HeadlessSetup::Request>
-HeadlessSetup::Request::FromCommandLine(const rex::CLIArgList &args) {
+HeadlessSetup::Request::FromCommandLine(const rex::CLIActionHit &hit,
+                                        const rex::CLIArgList &args) {
   const auto bad = [](const std::string &why) {
     Fail(why, SetupExit::kBadArguments);
     return std::optional<Request>();
   };
-  if (!args.Has("prepare-content"))
-    return bad(i18n::Text("installer.setup.needs_prepare"));
+  if (hit.option.value)
+    return bad(i18n::Text("installer.setup.prepare_value"));
   if (args.Has("repair"))
     return bad(i18n::Text("installer.setup.repair_conflict"));
   if (!args.GetPositionals().empty())
@@ -195,13 +195,8 @@ HeadlessSetup::Request::FromCommandLine(const rex::CLIArgList &args) {
   Request request;
   for (const rex::CLIOption &option : args.GetOptions()) {
     const std::string_view name = option.name;
-    if (!IsSetupOption(name))
+    if (!IsSetupOption(name) || name == hit.action.name)
       continue;
-    if (name == "prepare-content") {
-      if (option.value)
-        return bad(i18n::Text("installer.setup.prepare_value"));
-      continue;
-    }
     if (!option.value || option.value->empty())
       return bad(i18n::Fmt("installer.setup.needs_path", name));
     const fs::path path = rex::string::to_path(*option.value);
@@ -223,15 +218,10 @@ HeadlessSetup::Request::FromCommandLine(const rex::CLIArgList &args) {
   return request;
 }
 
-bool HeadlessSetup::IsRequested(const rex::CLIArgList &args) {
-  return std::ranges::any_of(kActions, [&args](const rex::CLIAction &action) {
-    return args.Has(action.name);
-  });
-}
-
-SetupExit HeadlessSetup::Run(const rex::CLIArgList &args) {
+SetupExit HeadlessSetup::Run(const rex::CLIActionHit &hit,
+                             const rex::CLIArgList &args) {
   i18n::SyncLocale();
-  const std::optional<Request> request = Request::FromCommandLine(args);
+  const std::optional<Request> request = Request::FromCommandLine(hit, args);
   return request ? Run(*request) : SetupExit::kBadArguments;
 }
 
