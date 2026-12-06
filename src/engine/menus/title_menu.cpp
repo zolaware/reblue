@@ -50,7 +50,6 @@ using bd::engine::CheckButton;
 using bd::engine::TitleTaskState;
 
 REX_IMPORT(__imp__bdColor4fToARGB, Color4fToARGB, u32(u32));
-REX_IMPORT(__imp__bdTextCalcWidth, TextCalcWidth, f64(f64, u32, u32, u32));
 REX_IMPORT(__imp__SequenceHolder_FindSequenceByName, FindSequenceByName,
            u32(u32, u32));
 REX_IMPORT(__imp__bdPushTextPrim, PushText,
@@ -251,7 +250,8 @@ void DrawTitleLabel(u32 index, std::u16string_view text) {
 
   u32 strAddr = frame.PushWideString(std::u16string_view(str, len)).GetGuestAddress();
 
-  float textW = TextCalcWidth(24.0, strAddr, 1, -1);
+  float textW = bd::engine::AnimeData::TextWidth(
+      std::u16string_view(str, len), 24.0);
 
   const bd::engine::VisualRender visual = bd::engine::VisualRender::Get();
   if (!visual)

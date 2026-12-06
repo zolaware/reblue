@@ -111,9 +111,11 @@ CsvBuilder &CsvBuilder::window(const AnimeWindow &w, Key k) {
 CsvBuilder &CsvBuilder::message(const AnimeMessage &m) {
   std::string pri = m.priorityExpr ? std::string(m.priorityExpr)
                                    : std::format("{}", m.priority);
+  std::string fontW = m.fontWExpr ? std::string(m.fontWExpr)
+                                  : std::format("{}", m.fontW);
   std::string row = std::format(
       "message,{},{},{}.x+{},{}.y+{},{},{},{},{},{},{},{},{}", m.frameStart,
-      m.frameInterval, m.posRef, m.offsetX, m.posRef, m.offsetY, m.fontW,
+      m.frameInterval, m.posRef, m.offsetX, m.posRef, m.offsetY, fontW,
       m.fontH, pri, m.alphaRef, m.colorR, m.colorG, m.colorB, m.contentVar);
   if (m.font || m.posType) {
     row += ',';

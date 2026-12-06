@@ -26,6 +26,7 @@
 
 #include <algorithm>
 
+#include <rex/string/text.h>
 #include <rex/types.h>
 #include <rex/ui/style.h>
 
@@ -39,6 +40,21 @@ constexpr rex::ui::Color kFixedGray = rex::ui::Color::FromARGB8(0xFFA0A0A0u);
 constexpr double kDimAlpha = 90.0, kFullAlpha = 255.0;
 
 double DimFor(bool disabled) { return disabled ? kDimAlpha : kFullAlpha; }
+
+// The floor of the narrowing. Narrower glyphs read as a different font, and a
+// longer text runs past its cell instead.
+constexpr double kMinFontScale = 0.7;
+
+// The font width that fits text into cellW, the way the stock camp buttons
+// drive FontW. The height stays to keep the text on the row's baseline.
+double FitFontW(const std::string &text, int fontW, int cellW) {
+  if (text.empty())
+    return fontW;
+  const f32 width = AnimeData::TextWidth(rex::string::ToUTF16(text), fontW);
+  if (width <= static_cast<f32>(cellW))
+    return fontW;
+  return fontW * std::max(kMinFontScale, cellW / static_cast<double>(width));
+}
 
 } // namespace
 
@@ -351,7 +367,11 @@ void ConfigMenu::RefreshSettingsVisuals() {
     const auto ui = SettingsRowUi(page, i);
     const bool slider = ui == RowUi::Slider || ui == RowUi::SliderSteps;
     const bool disabled = SettingsDisabled(page, i);
-    vb.SetText("Name", SettingsLabel(page, i));
+    const std::string label = SettingsLabel(page, i);
+    vb.SetText("Name", label);
+    vb.SetFloat("LblFW",
+                FitFontW(label, SettingItemTemplate::kLabelFontW,
+                         SettingItemTemplate::kLabelCellW));
     vb.SetColor("LblCol",
                 (SettingsRestartBound(page, i) ? kHighlightYellow
                                                : rex::ui::colors::kWhite)
@@ -375,7 +395,11 @@ void ConfigMenu::RefreshSettingsVisuals() {
         vb.SetFloat("SldFill", fill);
         vb.SetFloat("SldRate", frac);
         vb.SetFloat("SldThumbTravel", thumbTravelOffset);
-        vb.SetText("SldVal", SettingsValueText(page, i));
+        const std::string value = SettingsValueText(page, i);
+        vb.SetText("SldVal", value);
+        vb.SetFloat("SldValFW",
+                    FitFontW(value, SettingItemTemplate::kValueFontW,
+                             SettingItemTemplate::kSliderValueCellW));
         return;
     }
 
@@ -385,7 +409,11 @@ void ConfigMenu::RefreshSettingsVisuals() {
       hideButtons(vb);
       const auto &opt = kSettingOptVars[0];
       vb.SetFloat(opt.vis, 1.0);
-      vb.SetText(opt.name, i18n::Text("footer.configure"));
+      const std::string text = i18n::Text("footer.configure");
+      vb.SetText(opt.name, text);
+      vb.SetFloat(opt.fontW,
+                  FitFontW(text, SettingItemTemplate::kValueFontW,
+                           SettingItemTemplate::kButtonCellW));
       vb.SetString(opt.wnd, kWndBtnOff);
       vb.SetFloat(opt.dim, DimFor(disabled));
       return;
@@ -409,7 +437,11 @@ void ConfigMenu::RefreshSettingsVisuals() {
         continue;
       }
       vb.SetFloat(opt.vis, 1.0);
-      vb.SetText(opt.name, SettingsOptionText(page, i, k));
+      const std::string text = SettingsOptionText(page, i, k);
+      vb.SetText(opt.name, text);
+      vb.SetFloat(opt.fontW,
+                  FitFontW(text, SettingItemTemplate::kValueFontW,
+                           SettingItemTemplate::kButtonCellW));
       vb.SetString(opt.wnd, (!disabled && k == sel) ? kWndBtnOn : kWndBtnOff);
       vb.SetFloat(opt.dim,
                   DimFor(disabled || SettingsOptionDisabled(page, i, k)));

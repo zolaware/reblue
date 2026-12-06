@@ -198,12 +198,15 @@ void DetailTemplate::build(CsvBuilder &b) {
 void SettingItemTemplate::declareVars(CsvBuilder &b) {
     b.vars(FloatV{"RowW", 700.0}, FloatV{"Dim", 255.0},
         ColorV{"LblCol", 255, 255, 255, 255}, FloatV{"RowVis", 1.0},
-        FloatV{"HdrVis", -1.0}, StringV{"Hdr", ""});
+        FloatV{"HdrVis", -1.0}, StringV{"Hdr", ""},
+        FloatV{"LblFW", kLabelFontW});
     for (const auto &opt : kSettingOptVars)
         b.vars(FloatV{opt.vis, -1.0}, StringV{opt.name, ""},
-            StringV{opt.wnd, kWndBtnOff}, FloatV{opt.dim, 255.0});
+            StringV{opt.wnd, kWndBtnOff}, FloatV{opt.dim, 255.0},
+            FloatV{opt.fontW, kValueFontW});
     b.vars(FloatV{"SldVis", -1.0}, FloatV{"SldFill", 0.0},
-        FloatV{"SldRate", 0.0}, FloatV{ "SldThumbTravel", 0.0 }, StringV{"SldVal", ""});
+        FloatV{"SldRate", 0.0}, FloatV{ "SldThumbTravel", 0.0 }, StringV{"SldVal", ""},
+        FloatV{"SldValFW", kValueFontW});
 }
 
 // The highlight stops at the row's last value element rather than running the
@@ -220,8 +223,9 @@ AnimeWindow SettingItemTemplate::rowWindow() const {
 AnimeMessage SettingItemTemplate::rowLabel() const {
   AnimeMessage m = RowTemplate::rowLabel();
   m.frameStart = "RowVis";
-  m.offsetX = 24;
-  m.fontW = 18;
+  m.offsetX = kLabelX;
+  m.fontW = kLabelFontW;
+  m.fontWExpr = "LblFW";
   m.fontH = 24;
   m.offsetY = CenterY(m.fontH);
   m.priority = 1;
@@ -283,7 +287,7 @@ void SettingItemTemplate::buildValue(CsvBuilder &b) {
                            .posRef = "pos",
                            .offsetX = bx + kBtnW / 2,
                            .offsetY = 5,
-                           .fontW = 17,
+                           .fontW = kValueFontW,
                            .fontH = 22,
                            .priority = 1,
                            .alphaRef = opt.dim,
@@ -292,7 +296,8 @@ void SettingItemTemplate::buildValue(CsvBuilder &b) {
                            .colorB = "255",
                            .contentVar = opt.name,
                            .font = "meiryo",
-                           .posType = "center"});
+                           .posType = "center",
+                           .fontWExpr = opt.fontW});
   }
   b.blank();
 
@@ -339,16 +344,17 @@ void SettingItemTemplate::buildValue(CsvBuilder &b) {
                        .yExpr = "pos.y+6" })
       .message(AnimeMessage{.frameStart = "SldVis",
                             .posRef = "pos",
-                            .offsetX = kSldX + kSldW + 18,
+                            .offsetX = kSldValX,
                             .offsetY = 6,
-                            .fontW = 17,
+                            .fontW = kValueFontW,
                             .fontH = 22,
                             .priority = 1,
                             .alphaRef = "Dim",
                             .colorR = "255",
                             .colorG = "255",
                             .colorB = "255",
-                            .contentVar = "SldVal" });
+                            .contentVar = "SldVal",
+                            .fontWExpr = "SldValFW" });
 }
 
 int SettingItemTemplate::RowWidth(bool slider, int optCount) {

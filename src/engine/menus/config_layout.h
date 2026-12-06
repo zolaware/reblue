@@ -144,11 +144,12 @@ public:
 // ConfigMenu::RefreshSettingsVisuals writes them every frame, and nothing
 // checks that the two spellings agree, so both sides read this one table.
 struct SettingOptVars {
-  const char *vis, *name, *wnd, *dim;
+  const char *vis, *name, *wnd, *dim, *fontW;
 };
 
 #define BD_SETTING_OPT_VARS(n)                                                 \
-  { "Opt" #n "Vis", "Opt" #n "Name", "Opt" #n "Wnd", "Opt" #n "Dim" }
+  {"Opt" #n "Vis", "Opt" #n "Name", "Opt" #n "Wnd", "Opt" #n "Dim",           \
+   "Opt" #n "FW"}
 inline constexpr SettingOptVars kSettingOptVars[] = {
     BD_SETTING_OPT_VARS(0), BD_SETTING_OPT_VARS(1), BD_SETTING_OPT_VARS(2),
     BD_SETTING_OPT_VARS(3), BD_SETTING_OPT_VARS(4)};
@@ -187,6 +188,12 @@ public:
   // element, capped to the row width.
   static int RowWidth(bool slider, int optCount);
 
+  // Font widths of the label and the value text. RefreshSettingsVisuals
+  // narrows a text wider than its cell through LblFW, the option FW vars and
+  // SldValFW.
+  static constexpr int kLabelFontW = 18;
+  static constexpr int kValueFontW = 17;
+
   // Which value button a row-local x hits, or -1 for the gaps between them
   // and the label to their left. Hit testing reads the same constants the
   // row is drawn from, so a click cannot fall outside the art.
@@ -209,6 +216,16 @@ private:
   static constexpr int kSldX = 340, kSldW = 400, kSldH = 32, kSldY = 1;
   static constexpr int kTrackX = kSldX + 46;
   static constexpr int kTrackW = 306;
+  static constexpr int kLabelX = 24;
+  static constexpr int kSldValX = kSldX + kSldW + 18;
+  static constexpr int kTextMargin = 8;
+
+public:
+  // The width each text has before its font narrows.
+  static constexpr int kLabelCellW = kBtnX0 - kLabelX - kTextMargin;
+  static constexpr int kButtonCellW = kBtnW - kTextMargin;
+  static constexpr int kSliderValueCellW =
+      kRowContentW - kSldValX - kTextMargin;
 };
 
 inline constexpr int kScreenW = 1280;

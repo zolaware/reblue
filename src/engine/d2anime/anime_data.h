@@ -95,6 +95,9 @@ public:
   static std::vector<std::string> WrapText(std::string_view utf8,
                                            int fontWidth, f32 maxWidth,
                                            size_t maxLines);
+
+  // Drawn width of the text in the active font at fontWidth.
+  static f32 TextWidth(std::u16string_view text, f64 fontWidth);
 };
 
 } // namespace bd::engine

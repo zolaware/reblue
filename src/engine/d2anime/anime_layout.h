@@ -192,6 +192,9 @@ struct AnimeMessage {
   // template's pos element, so a row template must express depth relative to
   // it ("pos.pri-0.5") or the row window buries its own label.
   const char *priorityExpr = nullptr;
+  // Float var name emitted in place of fontW, for a width set per row the way
+  // the stock camp buttons drive FontW.
+  const char *fontWExpr = nullptr;
 };
 
 struct AnimeMessageAbs {

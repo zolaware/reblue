@@ -45,23 +45,18 @@ namespace {
 constexpr u32 kMaxChainEntries = 4096;
 constexpr u32 kAnimeVarTrackCap = 512;
 
-constexpr u32 kDefaultFont = 1;
-constexpr u32 kWholeText = 0xFFFFFFFFu;
+// The last two arguments of bdTextCalcWidth. A negative font index selects the
+// active font.
+constexpr u32 kProportional = 1;
+constexpr u32 kActiveFont = 0xFFFFFFFFu;
 constexpr std::u16string_view kEllipsis = u"...";
-
-f32 TextWidth(std::u16string_view text, int fontWidth) {
-  rex::ppc::StackFrame frame;
-  const u32 addr = frame.PushWideString(text).GetGuestAddress();
-  return static_cast<f32>(TextCalcWidth(static_cast<f64>(fontWidth), addr,
-                                        kDefaultFont, kWholeText));
-}
 
 size_t FittingPrefix(std::u16string_view word, int fontWidth, f32 maxWidth) {
   size_t fits = 1;
   size_t tooLong = word.size() + 1;
   while (tooLong - fits > 1) {
     const size_t middle = (fits + tooLong) / 2;
-    if (TextWidth(word.substr(0, middle), fontWidth) <= maxWidth)
+    if (AnimeData::TextWidth(word.substr(0, middle), fontWidth) <= maxWidth)
       fits = middle;
     else
       tooLong = middle;
@@ -84,13 +79,13 @@ void WrapParagraph(std::u16string_view paragraph, int fontWidth, f32 maxWidth,
     if (!joined.empty())
       joined += u' ';
     joined += word;
-    if (TextWidth(joined, fontWidth) <= maxWidth) {
+    if (AnimeData::TextWidth(joined, fontWidth) <= maxWidth) {
       line = std::move(joined);
       continue;
     }
     if (!line.empty())
       lines.push_back(std::move(line));
-    while (TextWidth(word, fontWidth) > maxWidth) {
+    while (AnimeData::TextWidth(word, fontWidth) > maxWidth) {
       const size_t cut = FittingPrefix(word, fontWidth, maxWidth);
       lines.emplace_back(word.substr(0, cut));
       word.remove_prefix(cut);
@@ -113,7 +108,7 @@ std::u16string FitWithEllipsis(std::u16string_view text, int fontWidth,
   size_t tooLong = text.size();
   while (tooLong - fits > 1) {
     const size_t middle = (fits + tooLong) / 2;
-    if (TextWidth(shortened(middle), fontWidth) <= maxWidth)
+    if (AnimeData::TextWidth(shortened(middle), fontWidth) <= maxWidth)
       fits = middle;
     else
       tooLong = middle;
@@ -122,6 +117,13 @@ std::u16string FitWithEllipsis(std::u16string_view text, int fontWidth,
 }
 
 } // namespace
+
+f32 AnimeData::TextWidth(std::u16string_view text, f64 fontWidth) {
+  rex::ppc::StackFrame frame;
+  const u32 addr = frame.PushWideString(text).GetGuestAddress();
+  return static_cast<f32>(
+      TextCalcWidth(fontWidth, addr, kProportional, kActiveFont));
+}
 
 f32 AnimeData::Length() const {
   const auto *self = Self<AnimeData_t>();

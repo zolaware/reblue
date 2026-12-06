@@ -224,6 +224,13 @@ std::string Bytes(u64 bytes) {
   return std::format("{:.1f} MiB", b / kMiB);
 }
 
+bool HasText(std::string_view key) {
+  std::lock_guard lock(g_mutex);
+  if (!g_loaded)
+    Reload();
+  return Lookup(key, engine::Locale(g_localeId).CodeLower()) != nullptr;
+}
+
 std::string Text(std::string_view key) {
   std::lock_guard lock(g_mutex);
   if (!g_loaded)

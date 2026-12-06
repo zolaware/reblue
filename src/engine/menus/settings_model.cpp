@@ -40,10 +40,24 @@ std::string Localized(const char *key) {
   return (key && *key) ? i18n::Text(key) : std::string();
 }
 
-std::string OptionLabel(const SettingOption &o) {
-  if (o.key)
-    return i18n::Text(o.key);
-  return o.text ? o.text : "";
+// A row can word a shared option its own way, such as a feminine On. The key is
+// the label key with "label" replaced by the option key's last part. It counts
+// only in a language with a line for it, and other languages keep the shared
+// word.
+std::string OptionLabel(const SettingRow &s, const SettingOption &o) {
+  if (!o.key)
+    return o.text ? o.text : "";
+  constexpr std::string_view kLabelSuffix = ".label";
+  const std::string_view label = s.label ? s.label : "";
+  if (label.ends_with(kLabelSuffix)) {
+    const std::string_view key = o.key;
+    const size_t dot = key.rfind('.');
+    std::string own(label.substr(0, label.size() - kLabelSuffix.size() + 1));
+    own.append(dot == std::string_view::npos ? key : key.substr(dot + 1));
+    if (own != key && i18n::HasText(own))
+      return i18n::Text(own);
+  }
+  return i18n::Text(o.key);
 }
 
 const SettingsPageTable &Table(SettingsPage page) { return SettingsRowTable(page); }
@@ -782,7 +796,7 @@ std::string SettingsValueText(SettingsPage page, int index) {
   }
   if (s.ui == RowUi::Action)
     return "";
-  return OptionLabel(OptsOf(s).opts[CurrentIndex(s)]);
+  return OptionLabel(s, OptsOf(s).opts[CurrentIndex(s)]);
 }
 
 int BindEntry::GridRows() {
@@ -908,10 +922,11 @@ int SettingsOptionCount(SettingsPage page, int index) {
 std::string SettingsOptionText(SettingsPage page, int index, int option) {
   if (!InRange(page, index))
     return "";
-  const RowOpts o = OptsOf(At(page, index));
+  const SettingRow &s = At(page, index);
+  const RowOpts o = OptsOf(s);
   if (option < 0 || option >= o.count)
     return "";
-  return OptionLabel(o.opts[option]);
+  return OptionLabel(s, o.opts[option]);
 }
 
 int SettingsSelectedOption(SettingsPage page, int index) {

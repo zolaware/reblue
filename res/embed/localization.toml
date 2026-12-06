@@ -15,6 +15,12 @@
 # whatever language it is running, and reads the literal when the install does
 # not ship that language. One ".us" line covers every language, so translate
 # one of those only to override the game's own word.
+#
+# A config row can word one of its options its own way, such as a feminine On
+# or Off. The key is the row's label key with "label" replaced by the option's
+# last part, so settings.gameplay.save_anywhere.on and .off override opt.on and
+# opt.off for that row alone. The override counts only in a language with a
+# line for it, and other languages keep the shared word.
 
 [common]
 yes.us = "@game:warn_mes/WARN0003_SA1|Yes"

@@ -66,6 +66,10 @@ void SyncLocale();
 // "#key", which a screenshot shows and a blank row does not.
 std::string Text(std::string_view key);
 
+// True when the active language has its own line for the key, without the
+// ".us" fallback Text reads. English counts its ".us" line.
+bool HasText(std::string_view key);
+
 // A translated format string is data, so a bad one degrades to the unformatted
 // text rather than throwing out of a draw call.
 template <typename... A> std::string Fmt(std::string_view key, A &&...args) {
