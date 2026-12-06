@@ -388,7 +388,7 @@
 0x8214EEB8 = { name = "AnimeData__LineData__Dtor", size = 0x74 }
 0x8214EF30 = { name = "AnimeData_helper_EF30", size = 0x94 }
 0x8214EFC8 = { name = "AnimeData_nearby_EFC8", size = 0xDC }
-0x8214F0A8 = { name = "AnimeData_MsgData_ctor", size = 0x3CC }
+0x8214F0A8 = { name = "AnimeData__BuildCmds", size = 0x3CC }
 0x8214F478 = { name = "AnimeData_method_F478", size = 0x12C }
 0x8214F5A8 = { name = "D2AnimeCSV_ParseElementType", size = 0x1E8 }
 0x8214FD20 = { name = "AnimeData__Dtor", size = 0x50 }
@@ -671,7 +671,7 @@
 0x821B3D48 = { name = "bdFieldGimmickActivate", size = 0x11C }
 0x821B3E68 = { name = "bdScriptOpShowMessage", size = 0x5E4 }
 0x821B4450 = { name = "bdScriptOpFadeTransition", size = 0x238 }
-0x821B4688 = { name = "bdScriptOpGosubExecute", size = 0x108 }
+0x821B4688 = { name = "bdScriptOpRefreshEntities", size = 0x108 }
 0x821B4790 = { name = "bdBattleMagicExecute", size = 0x474 }
 0x821B4C08 = { name = "bdScriptOpDamageParty", size = 0x15C }
 0x821B4D68 = { name = "bdScriptOpMapChange", size = 0x6C4 }
