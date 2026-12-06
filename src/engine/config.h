@@ -15,6 +15,10 @@
 
 namespace bd::engine {
 
+// The slots the title offers, com_level002..004 on the disc.
+enum class Difficulty : u32 { Normal = 0, Hard = 1, Impossible = 2 };
+inline constexpr u32 kDifficultyCount = 3;
+
 class Config : public Object {
 public:
   Config() = default;
@@ -23,6 +27,11 @@ public:
   static Config Get();
 
   u32 NewTables() const;
+  engine::Difficulty Difficulty() const;
+
+  // Storing the slot alone leaves the active multipliers as they were.
+  // bdSelectDiscSettings copies them from the slot's tables.
+  bool SetDifficulty(engine::Difficulty difficulty);
 
   bool SetHddCache(u32 v);
   bool SetPadLogSlot(u32 v);

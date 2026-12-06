@@ -38,6 +38,9 @@ enum class RowUi : int {
 
 enum class SettingAction { None, Keybinds };
 
+// The config menus that list a row.
+enum class RowSurface : u8 { Both, InGame, Title };
+
 std::string SettingsPageLabel(SettingsPage page);
 
 // Rows this disc actually has. A row the locale drops (Text Size outside
@@ -69,6 +72,10 @@ int SettingsRowToSlot(SettingsPage page, int row);
 // the counts and indices above, so both surfaces page identically and the
 // player can see what the title screen offers.
 void SettingsDisableRestartRows(bool disable);
+
+// Lists the rows of one surface beside the rows of both. Each config menu sets
+// its own on mount.
+void SettingsSetSurface(RowSurface surface);
 
 std::string SettingsValueText(SettingsPage page, int index);
 bool SettingsRestartBound(SettingsPage page, int index);

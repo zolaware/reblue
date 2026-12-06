@@ -8,11 +8,41 @@
 
 #include <cstddef>
 
+#include <rex/ppc/hook.h>
+
 #include "engine/state_layout.h"
+
+REX_IMPORT(__imp__bdSelectDiscSettings, SelectDiscSettings, u32(u32));
 
 namespace bd::engine {
 
 namespace {
+
+// One enemy stat as scale * value + add.
+struct DifficultyStep_t {
+  be_f32 scale;
+  be_f32 add;
+};
+
+// Read by bdEnemyRewardSlotsBuild as each enemy enters battle.
+struct DifficultyParams_t {
+  /* 0x00 */ DifficultyStep_t hp;
+  /* 0x08 */ DifficultyStep_t agility;
+  /* 0x10 */ DifficultyStep_t attack;
+  /* 0x18 */ DifficultyStep_t magic;
+  /* 0x20 */ DifficultyStep_t unk_0x20;
+  /* 0x28 */ be_f32 levelBoost;
+  /* 0x2C */ be_f32 agilityBoost;
+};
+
+static_assert(sizeof(DifficultyStep_t) == 0x08);
+static_assert(offsetof(DifficultyParams_t, agility) == 0x08);
+static_assert(offsetof(DifficultyParams_t, attack) == 0x10);
+static_assert(offsetof(DifficultyParams_t, magic) == 0x18);
+static_assert(offsetof(DifficultyParams_t, unk_0x20) == 0x20);
+static_assert(offsetof(DifficultyParams_t, levelBoost) == 0x28);
+static_assert(offsetof(DifficultyParams_t, agilityBoost) == 0x2C);
+static_assert(sizeof(DifficultyParams_t) == 0x30);
 
 struct Config_t {
   /* 0x000 */ be_u32 vtable;
@@ -54,7 +84,22 @@ struct Config_t {
   // and the player is on control type A.
   /* 0x178 */ be_u32 altMap;
 
-  /* 0x17C */ u8 _pad17C[0x2B0 - 0x17C];
+  /* 0x17C */ u8 unk_0x17C[0x10];
+
+  /* 0x18C */ be_u32 difficulty;
+  // bdSelectDiscSettings copies the chosen slot of each table below here.
+  /* 0x190 */ DifficultyParams_t difficultyParams;
+  // Nonzero replaces the slot bdSelectDiscSettings is given.
+  /* 0x1C0 */ be_u32 difficultyOverride;
+  /* 0x1C4 */ DifficultyStep_t hpSteps[kDifficultyCount];
+  /* 0x1DC */ DifficultyStep_t agilitySteps[kDifficultyCount];
+  /* 0x1F4 */ DifficultyStep_t attackSteps[kDifficultyCount];
+  /* 0x20C */ DifficultyStep_t magicSteps[kDifficultyCount];
+  /* 0x224 */ DifficultyStep_t unk_0x224[kDifficultyCount];
+  /* 0x23C */ be_f32 levelBoostSteps[kDifficultyCount];
+  /* 0x248 */ be_f32 agilityBoostSteps[kDifficultyCount];
+
+  /* 0x254 */ u8 unk_0x254[0x2B0 - 0x254];
 
   /* 0x2B0 */ be_u32 debugMindows; // enables Mindows text rendering
 
@@ -84,6 +129,16 @@ static_assert(offsetof(Config_t, camRollSpd) == 0x154);
 static_assert(offsetof(Config_t, newTables) == 0x164);
 static_assert(offsetof(Config_t, hddCache) == 0x16C);
 static_assert(offsetof(Config_t, altMap) == 0x178);
+static_assert(offsetof(Config_t, difficulty) == 0x18C);
+static_assert(offsetof(Config_t, difficultyParams) == 0x190);
+static_assert(offsetof(Config_t, difficultyOverride) == 0x1C0);
+static_assert(offsetof(Config_t, hpSteps) == 0x1C4);
+static_assert(offsetof(Config_t, agilitySteps) == 0x1DC);
+static_assert(offsetof(Config_t, attackSteps) == 0x1F4);
+static_assert(offsetof(Config_t, magicSteps) == 0x20C);
+static_assert(offsetof(Config_t, unk_0x224) == 0x224);
+static_assert(offsetof(Config_t, levelBoostSteps) == 0x23C);
+static_assert(offsetof(Config_t, agilityBoostSteps) == 0x248);
 static_assert(offsetof(Config_t, debugMindows) == 0x2B0);
 static_assert(offsetof(Config_t, padLogSlot) == 0x170);
 static_assert(offsetof(Config_t, debugInputKey) == 0x2B4);
@@ -98,6 +153,19 @@ Config Config::Get() { return Config(addr::kConfig); }
 u32 Config::NewTables() const {
   const auto *self = Self<Config_t>();
   return self ? static_cast<u32>(self->newTables) : 0;
+}
+
+engine::Difficulty Config::Difficulty() const {
+  const auto *self = Self<Config_t>();
+  return self ? static_cast<engine::Difficulty>(static_cast<u32>(self->difficulty))
+              : engine::Difficulty::Normal;
+}
+
+bool Config::SetDifficulty(engine::Difficulty difficulty) {
+  if (!*this)
+    return false;
+  SelectDiscSettings(static_cast<u32>(difficulty));
+  return true;
 }
 
 bool Config::SetHddCache(u32 v) {

@@ -49,8 +49,12 @@ std::string OptionLabel(const SettingOption &o) {
 const SettingsPageTable &Table(SettingsPage page) { return SettingsRowTable(page); }
 
 bool s_disableRestart = false;
+RowSurface s_surface = RowSurface::Title;
 
-bool Shown(const SettingRow &s) { return !s.hidden || !s.hidden(); }
+bool Shown(const SettingRow &s) {
+  return (s.surface == RowSurface::Both || s.surface == s_surface) &&
+         (!s.hidden || !s.hidden());
+}
 
 // An index is a position among the rows this disc has, so a locale-dropped row
 // is not merely skipped by callers, it is not addressable at all.
@@ -72,8 +76,8 @@ bool InRange(SettingsPage page, int index) {
 }
 
 // A page's drawn slots: the section titles its rows name, interleaved with the
-// rows themselves. Rebuilt whenever the locale drops or restores a row, which
-// is the only thing that moves them.
+// rows themselves. Rebuilt whenever the locale drops or restores a row or the
+// surface changes, which are the only things that move them.
 struct PageSlots {
   static constexpr int kMaxSlots = 48;
   const char *header[kMaxSlots] = {}; // section key, null on a row slot
@@ -81,6 +85,8 @@ struct PageSlots {
   int slot[kMaxSlots] = {};           // model index to slot
   int count = 0;
   int rows = -1; // forces the first build
+  // Both surfaces can list the same number of rows in different groups.
+  RowSurface surface = RowSurface::Both;
 };
 
 const PageSlots &Slots(SettingsPage page) {
@@ -88,7 +94,7 @@ const PageSlots &Slots(SettingsPage page) {
   PageSlots &p = cache[static_cast<int>(page)];
   const SettingsPageTable &table = Table(page);
   const int rows = static_cast<int>(SettingsCount(page));
-  if (p.rows == rows)
+  if (p.rows == rows && p.surface == s_surface)
     return p;
 
   p.count = 0;
@@ -111,6 +117,7 @@ const PageSlots &Slots(SettingsPage page) {
     ++row;
   }
   p.rows = rows;
+  p.surface = s_surface;
   return p;
 }
 
@@ -761,6 +768,8 @@ std::string SettingsDescription(SettingsPage page, int index) {
 }
 
 void SettingsDisableRestartRows(bool disable) { s_disableRestart = disable; }
+
+void SettingsSetSurface(RowSurface surface) { s_surface = surface; }
 
 std::string SettingsValueText(SettingsPage page, int index) {
   if (!InRange(page, index))

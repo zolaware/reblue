@@ -23,6 +23,7 @@
 #include <rex/types.h>
 
 #include "audio/audio.h"
+#include "engine/config.h"
 #include "engine/game_options.h"
 #include "engine/language.h"
 #include "engine/settings.h"
@@ -177,6 +178,16 @@ constexpr SettingOption kFPS[] = {
 constexpr SettingOption kOnOff[] = {
     {.text = "Off", .num = 0, .key = "opt.off"},
     {.text = "On", .num = 1, .key = "opt.on"}};
+constexpr SettingOption kDifficulty[] = {
+    {.text = "Normal",
+     .num = static_cast<double>(engine::Difficulty::Normal),
+     .key = "settings.gameplay.difficulty.normal"},
+    {.text = "Hard",
+     .num = static_cast<double>(engine::Difficulty::Hard),
+     .key = "settings.gameplay.difficulty.hard"},
+    {.text = "Impossible",
+     .num = static_cast<double>(engine::Difficulty::Impossible),
+     .key = "settings.gameplay.difficulty.impossible"}};
 constexpr SettingOption kUpdateChannel[] = {
     {.text = "Stable",
      .num = static_cast<double>(UpdateChannel::Stable),
@@ -476,6 +487,22 @@ constexpr SettingRow kGameplaySettings[] = {
      .binding = CvarRow<BdSetting<&cvars::Table::save_anywhere>>(),
      .options = kOnOff,
      .count = OptCount(kOnOff)},
+    {.label = "settings.gameplay.difficulty.label",
+     .group = "menu.header.battle_field",
+     .binding = {.get =
+                     [] {
+                       return static_cast<double>(
+                           engine::Config::Get().Difficulty());
+                     },
+                 .set =
+                     [](double v) {
+                       return engine::Config::Get().SetDifficulty(
+                           static_cast<engine::Difficulty>(
+                               static_cast<u32>(v)));
+                     }},
+     .options = kDifficulty,
+     .count = OptCount(kDifficulty),
+     .surface = RowSurface::InGame},
     {.label = "settings.gameplay.camera_invert_x.label",
      .group = "menu.header.camera",
      .binding = CvarRow<BdSetting<&cvars::Table::camera_invert_x>>(),

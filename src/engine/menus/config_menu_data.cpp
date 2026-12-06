@@ -101,6 +101,7 @@ void ConfigMenu::Mount() {
   // Restart-bound rows stay listed in-game, grayed rather than hidden, so
   // both surfaces show the same pages.
   SettingsDisableRestartRows(inGame);
+  SettingsSetSurface(inGame ? RowSurface::InGame : RowSurface::Title);
   s_config_layout.SetSectionCount(inGame ? kSettingsPageCount
                                          : ConfigLayout::kSectionCount);
   s_config_layout.SetStandalone(!inGame);

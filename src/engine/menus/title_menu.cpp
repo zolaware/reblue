@@ -12,6 +12,7 @@
 #include "core/i18n.h"
 #include "core/logging.h"
 #include <rex/app/app.h>
+#include "engine/config.h"
 #include "engine/d2anime/anime_input.h"
 #include "engine/d2anime/anime_mouse.h"
 #include "engine/d2anime/d2anime.h"
@@ -50,7 +51,6 @@ using bd::engine::TitleTaskState;
 
 REX_IMPORT(__imp__bdColor4fToARGB, Color4fToARGB, u32(u32));
 REX_IMPORT(__imp__bdTextCalcWidth, TextCalcWidth, f64(f64, u32, u32, u32));
-REX_IMPORT(__imp__bdSelectDiscSettings, SelectDiscSettings, u32(u32));
 REX_IMPORT(__imp__SequenceHolder_FindSequenceByName, FindSequenceByName,
            u32(u32, u32));
 REX_IMPORT(__imp__bdPushTextPrim, PushText,
@@ -69,7 +69,7 @@ constexpr float kCursorBaseY = 528.0f;
 constexpr float kEntrySpacing = 32.0f;
 constexpr float kTextCursorOffset = 16.0f;
 
-constexpr int kDiscSettingRows = 3;
+constexpr int kDiscSettingRows = static_cast<int>(bd::engine::kDifficultyCount);
 
 // Screen-fade sequencing around the config child. Entering, the title fades
 // to black and the config screen cuts in the instant it is up. Leaving, the
@@ -181,7 +181,8 @@ bool HoverPick(bd::engine::TitleTask title, TitleTaskState state, int row) {
         static_cast<u32>(row) == title.DiscSetting())
       return false;
     title.SetDiscSetting(static_cast<u32>(row));
-    SelectDiscSettings(static_cast<u32>(row));
+    bd::engine::Config::Get().SetDifficulty(
+        static_cast<bd::engine::Difficulty>(row));
     return true;
   }
   if (row >= bd::engine::Language().VoiceCount() ||

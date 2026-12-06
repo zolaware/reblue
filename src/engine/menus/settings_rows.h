@@ -62,6 +62,8 @@ struct SettingRow {
   // Camp__Config__MainTask__BuildRows and these predicates mirror its
   // conditions.
   bool (*hidden)() = nullptr;
+  // InGame for a value of the loaded save.
+  RowSurface surface = RowSurface::Both;
   SettingAction action = SettingAction::None;
 };
 
