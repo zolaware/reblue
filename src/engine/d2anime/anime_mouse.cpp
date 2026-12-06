@@ -49,6 +49,9 @@ constexpr u32 kScrollToShow = 1;
 // the new row, the mode the pad path asks for, so hover matches it.
 constexpr u32 kCursorSlide = 0;
 
+// CommandSelectTask pageMode with no row of margin past the cursor.
+constexpr u32 kCmdSelectNoMargin = 0;
+
 // Room either side of the ten-pixel track, in design canvas units. The bar is
 // too thin to ask a pointer to land on exactly.
 constexpr f32 kScrollbarGrabPad = 6.0f;
@@ -680,6 +683,17 @@ REX_DETOUR(CommandSelectTask__Update, void, (u32 task)) {
   original(task);
   bd::engine::MenuMouse::Get().ObserveCommandSelect(task);
 }
+
+// CommandSelectTask_RecalcCursorGrid keeps a row of margin past the cursor
+// every frame while pageMode is set. Under a motionless pointer that margin
+// scrolls the list a row a frame. While the mouse holds the cursor, the window
+// moves only to keep the cursor on it. pageMode stays set in memory for the
+// draw path.
+REX_MIDASM_HOOK(CommandSelectTaskPageModeHook, (PPCRegister & r11)) {
+  if (bd::engine::MenuMouse::Get().MouseHasCursor())
+    r11.u64 = bd::engine::kCmdSelectNoMargin;
+}
+REX_MIDASM_AT(CommandSelectTaskPageModeHook, 0x821DFBC0, after, r11);
 
 REX_MIDASM_HOOK(bdMinigamePauseCheckHook, ()) {
   bd::engine::MenuMouse::Get().MarkInputOwned(

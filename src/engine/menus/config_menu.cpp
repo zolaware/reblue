@@ -443,7 +443,6 @@ void ConfigMenu::Dismiss() {
   held_dir_ = 0;
   held_frames_ = 0;
   drag_row_ = -1;
-  hop_blocked_ = false;
 
   REXBD_DEBUG("config dismissed");
 }
@@ -513,13 +512,6 @@ void ConfigMenu::Transition(State next) {
         }
     }
   
-  // Backing out to the sidebar with the pointer still over the list would hop
-  // straight back into it, since the sidebar keeps that list up as its preview.
-  // The block lifts as soon as the pointer leaves the list.
-  if (next == State::Section && state_ != State::Section &&
-      MenuMouse::Get().MouseHasCursor())
-    hop_blocked_ = true;
-
   if (const auto exit = kStates[static_cast<size_t>(state_)].exit)
     (this->*exit)();
 
@@ -860,8 +852,8 @@ void ConfigMenu::Update(PPCContext &ctx) {
     bd::platform::KeyCapture::Get().SetPadButtons(buttons);
   }
 
-  // Ahead of the handlers, so a click made as the pointer crosses between the
-  // sidebar and the list beside it is read by the one it hit.
+  // Ahead of the handlers, so a click on the list beside the focused one moves
+  // focus and is not read as a confirm.
   PointerHop();
 
   if (const auto handle = kStates[static_cast<size_t>(state_)].handle)

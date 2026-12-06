@@ -59,25 +59,21 @@ int SettleChip(const BindEntry &entry, int chip) {
 // The pointer, not the cursor, says which list a click is meant for. Without
 // this the sidebar and the list beside it disagree the moment the mouse crosses
 // between them, and a click hits whichever row the other one was holding.
+// Hover never moves focus. A click does, and is spent so the list it lands on
+// does not read it as a confirm.
 bool ConfigMenu::PointerHop() {
-  // A slider being swept off the left of its row is still that row's drag,
-  // not a reach for the sidebar.
-  if (drag_row_ >= 0 || !MenuMouse::Get().MouseHasCursor()) {
-    hop_blocked_ = false;
+  MenuMouse &mouse = MenuMouse::Get();
+  if (!mouse.Clicked())
     return false;
-  }
 
   int row = -1;
   f32 x = 0.0f;
   switch (state_) {
   case State::Section: {
     AnimeMenu *content = ContentMenu();
-    if (!content || !content->PointerRowX(row, x)) {
-      hop_blocked_ = false;
+    if (!content || !content->PointerRowX(row, x))
       return false;
-    }
-    if (hop_blocked_)
-      return false;
+    mouse.SpendClick();
     Transition(ContentState());
     return true;
   }
@@ -90,6 +86,7 @@ bool ConfigMenu::PointerHop() {
       return false;
     // Straight onto the row under the pointer, so the preview it opens is the
     // one being pointed at rather than the one the sidebar last held.
+    mouse.SpendClick();
     section_menu_.SetCursorIndex(row);
     Transition(State::Section);
     return true;

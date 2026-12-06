@@ -123,9 +123,8 @@ private:
   AnimeMenu *ContentMenu();
   // Points the preview at a sidebar row, on every cursor move.
   void SyncPreview(int cursor);
-  // Hands focus to whichever of the sidebar and the list beside it the pointer
-  // is over, so a click hits the row under it rather than the cursor some
-  // other list is holding. True when the focus moved.
+  // A click on the sidebar or the list beside it, whichever is not focused,
+  // moves focus there and is spent. True when the focus moved.
   bool PointerHop();
   void HandleSection();
   void HandleModlist();
@@ -291,10 +290,6 @@ private:
   int held_frames_ = 0;
   // List slot a pointer drag has latched onto, or -1.
   int drag_row_ = -1;
-  // Set when a cancel hands the sidebar back with the pointer still over the
-  // list it left, so PointerHop does not immediately walk back in. Cleared the
-  // moment the pointer is off that list.
-  bool hop_blocked_ = false;
   // Shared by every list: a transition resets it, so the panels below the
   // cursor always rebuild for the list being entered.
   D2AnimeCursor cursor_;

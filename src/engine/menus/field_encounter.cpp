@@ -100,10 +100,20 @@ void DriveEncounterMouse(FieldEncounterMenu menu) {
     return;
   FieldEncounterState hitState = FieldEncounterState::EnemyList;
   int hit = menu.CursorAt(x, y, hitState);
-  if (hit < 0 || (hitState == menu.State() && hit == cursor))
+  if (hit < 0)
     return;
-  if (!CrossStates(menu, hitState, hit))
+  if (hitState == menu.State()) {
+    if (hit != cursor)
+      MoveCursor(menu, hit);
     return;
+  }
+
+  // Hover stays in the current section. A click on the other section switches
+  // to it and is spent to prevent the engine reading it as a confirm on the
+  // frame the state changes.
+  if (!mm.Clicked() || !CrossStates(menu, hitState, hit))
+    return;
+  mm.SpendClick();
   MoveCursor(menu, hit);
 }
 

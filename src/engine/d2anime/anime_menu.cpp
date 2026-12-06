@@ -540,7 +540,12 @@ bool AnimeMenu::ScrollbarAt(int pages, Scrollbar &out) const {
   return true;
 }
 
+// A list whose every entry fits its window has nothing to scroll to, and an
+// edge band on it would walk the cursor under a pointer that is not moving.
 int AnimeMenu::RowEdgeDirection() const {
+  if (EntryCount() <= int(GridRows()) * int(GridCols()))
+    return 0;
+
   f32 x = 0.0f;
   f32 y = 0.0f;
   if (!MenuMouse::CursorInMenuSpace(x, y))
