@@ -1,11 +1,13 @@
 #include "engine/input/input_sources.h"
 
 #include <algorithm>
+#include <cmath>
 
 #include <rex/hid/pad.h>
 #include <rex/input_keys.h>
 
 #include "core/cvar_table.h"
+#include "core/guest_global.h"
 #include "core/memory_helpers.h"
 #include "engine/frame_clock.h"
 #include "engine/input/actions.h"
@@ -14,6 +16,10 @@
 #include "platform/platform.h"
 
 namespace bd::engine {
+
+namespace addr {
+REX_GUEST_GLOBAL(PadRawBlock_t, kPadRawBlock, 0x82DDA750);
+} // namespace addr
 
 namespace {
 
@@ -101,6 +107,24 @@ bool IsMouse(const Source &source) {
   }
 }
 
+// bdPadStickAxisNormalize: the engine's per axis deadzone and range.
+constexpr f32 kStickDeadzone = 9830.1006f;
+constexpr f32 kStickRange = 22937.0f;
+
+void LeftStickRadial(const PadRawBlock_t &raw, f32 &outX, f32 &outY) {
+  const f32 x = static_cast<i16>(raw.thumbLX);
+  const f32 y = static_cast<i16>(raw.thumbLY);
+  const f32 len = std::sqrt(x * x + y * y);
+  if (len <= kStickDeadzone) {
+    outX = 0.0f;
+    outY = 0.0f;
+    return;
+  }
+  const f32 magnitude = std::min((len - kStickDeadzone) / kStickRange, 1.0f);
+  outX = x / len * magnitude;
+  outY = y / len * magnitude;
+}
+
 bool MouseTaken(const Source &source) {
   return IsMouse(source) && HostPointerClaim::Held();
 }
@@ -131,6 +155,11 @@ void InputSources::Sample(u32 padBlock) {
     padHeld_ = pad->held;
     for (int i = 0; i < 4; ++i)
       padAnalog_[i] = pad->analog[i];
+    if (pad->connected) {
+      if (const auto *raw =
+              mem::try_at<const PadRawBlock_t>(addr::kPadRawBlock.GetAddress()))
+        LeftStickRadial(*raw, padAnalog_[0], padAnalog_[1]);
+    }
   }
 
   wheel_ = platform::HID().GetWheel();

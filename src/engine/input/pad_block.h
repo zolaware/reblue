@@ -36,6 +36,25 @@ static_assert(offsetof(PadBlock_t, released) == 0x14);
 static_assert(offsetof(PadBlock_t, repeat) == 0x18);
 static_assert(offsetof(PadBlock_t, analog) == 0x1C);
 
+// The XINPUT_GAMEPAD copy bdPadInputPoll takes before it converts the sticks.
+// One block per pad, 68 bytes apart.
+struct PadRawBlock_t {
+  /* 0x00 */ be_u16 buttons;
+  /* 0x02 */ u8 leftTrigger;
+  /* 0x03 */ u8 rightTrigger;
+  /* 0x04 */ be_i16 thumbLX;
+  /* 0x06 */ be_i16 thumbLY;
+  /* 0x08 */ be_i16 thumbRX;
+  /* 0x0A */ be_i16 thumbRY;
+};
+static_assert(offsetof(PadRawBlock_t, buttons) == 0x00);
+static_assert(offsetof(PadRawBlock_t, leftTrigger) == 0x02);
+static_assert(offsetof(PadRawBlock_t, rightTrigger) == 0x03);
+static_assert(offsetof(PadRawBlock_t, thumbLX) == 0x04);
+static_assert(offsetof(PadRawBlock_t, thumbLY) == 0x06);
+static_assert(offsetof(PadRawBlock_t, thumbRX) == 0x08);
+static_assert(offsetof(PadRawBlock_t, thumbRY) == 0x0A);
+
 // The engine's attract-mode pad log stores each poll as the block's leading
 // bytes, up to the end of the analog words.
 constexpr size_t kPadLogRecordSize =
