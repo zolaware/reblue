@@ -32,7 +32,7 @@
 namespace bd {
 namespace {
 
-constexpr i32 kConfigVersion = 6;
+constexpr i32 kConfigVersion = 7;
 
 struct Step {
   i32 version;
@@ -81,7 +81,7 @@ void SplitCameraInvert() {
 }
 
 // Version 3 moved every key into a [scope] table. RewriteFile carries the file
-// itself, so no registry step exists for it. Version 5 is a file step too.
+// itself, so no registry step exists for it. Versions 5 and 7 are file steps too.
 constexpr Step kSteps[] = {
     {1, "window size split from render resolution",
      SplitWindowSizeFromResolution},
@@ -124,6 +124,7 @@ constexpr ReleasedBind kReleasedBinds[] = {
 };
 
 constexpr i32 kReleasedDefaultsVersion = 5;
+constexpr i32 kSavedTitleVersion = 7;
 
 // The scoped spelling of a flat key, or empty when the key is dropped.
 std::string ScopedName(std::string_view key) {
@@ -231,9 +232,17 @@ void SettingsMigration::RewriteFile(const std::filesystem::path &file) {
       if (hid->empty())
         out.erase("hid");
     }
-    if (!removed.empty())
-      moved = true;
   }
+  if (version < kSavedTitleVersion) {
+    if (toml::table *ui = out["ui"].as_table()) {
+      if (ui->erase("title"))
+        removed.emplace_back("ui.title");
+      if (ui->empty())
+        out.erase("ui");
+    }
+  }
+  if (!removed.empty())
+    moved = true;
   if (!moved && dropped.empty())
     return;
 

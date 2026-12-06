@@ -231,6 +231,36 @@ public:
 inline constexpr int kScreenW = 1280;
 inline constexpr int kScreenH = 720;
 
+// The build's version in small dim text in the bottom right corner of the camp
+// menu and the Config page. The title screen draws the same text in its own
+// row style.
+class VersionFootnote final : public AnimeLayout {
+public:
+  VersionFootnote();
+
+  static constexpr int kMargin = 12;
+
+  static const char *Text();
+
+  StringV text{"VerNote", ""};
+
+  // The text's variable and message rows, registered with owner so its
+  // SyncVars writes the text.
+  void Emit(AnimeLayout &owner, CsvBuilder &b);
+
+  void build(CsvBuilder &b) override { Emit(*this, b); }
+
+  // Loads the footnote as a child of parent, hidden until Show.
+  void Load(const Task &parent);
+
+  // Callable only while the parent passed to Load lives.
+  void Show(bool show);
+
+private:
+  D2AnimeTask task_;
+  bool played_ = false;
+};
+
 inline constexpr int kHeaderRuleY = 95;
 inline constexpr int kFooterRuleY = 617;
 inline constexpr int kRuleH = 2;
@@ -403,6 +433,8 @@ public:
   StringV rowDesc0{"RowDesc0", ""};
   StringV rowDesc1{"RowDesc1", ""};
   StringV rowDescC{"RowDescC", ""};
+
+  VersionFootnote footnote;
 
   StringV kbHint{"KbHint", ""};
   StringV kbNotice{"KbNotice", ""};

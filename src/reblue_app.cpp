@@ -237,8 +237,8 @@ rex::Result<void> ReblueApp::OnInit() {
   bd::ui::Theme::Apply(ui.GetStyle());
   bd::ui::Theme::ApplyImGui(ui.GetImGuiStyle());
   overlay_drawer_ = std::make_unique<bd::gpu::ImGuiOverlayDrawer>();
-  (void)ui.GetSettings().title.Set(std::string("re:Blue v" REBLUE_VERSION_STRING " (") +
-                     bd::gpu::Video::BackendName() + ")");
+  (void)ui.GetSettings().title.Lock(std::string("re:Blue v" REBLUE_VERSION_STRING " (") +
+                                    bd::gpu::Video::BackendName() + ")");
   (void)ui.AddOverlays(kReblueOverlays);
   ui.ShowOverlay("fade", true);
   ui.ShowOverlay("pause", true);

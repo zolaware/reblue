@@ -21,7 +21,8 @@ public:
   // Rewrites a flat pre-3 config file into [scope] tables before rex::Init
   // reads it. Keys already inside a table pass through, keys no build reads
   // any more are dropped with a log line each. A file below version 5 also
-  // loses the language and the key binds that hold a released default.
+  // loses the language and the key binds that hold a released default, and a
+  // file below version 7 loses the window title an older build saved.
   static void RewriteFile(const std::filesystem::path &file);
 
   // The value steps, run against the registry once rex::Init has applied the

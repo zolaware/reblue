@@ -9,13 +9,30 @@
 
 #include <algorithm>
 #include <format>
+#include <string>
 
+#include "core/build_info.h"
 #include "engine/glyph_set.h"
 #include "gpu/gpu.h"
 
 namespace bd::engine {
 
 namespace {
+
+// Bottom right, below the camp footer's prompt icons (which end at y=684) and
+// right of the Config page's last footer label (which ends near x=1100).
+// Smaller and dimmer than the Config row descriptions (DescLine), in their
+// gray.
+constexpr int kFootnoteFontW = 14, kFootnoteFontH = 18;
+constexpr int kFootnoteRightX = kScreenW - VersionFootnote::kMargin;
+constexpr int kFootnoteY = kScreenH - VersionFootnote::kMargin - kFootnoteFontH;
+constexpr int kFootnotePri = 0;
+constexpr int kFootnoteGray = 190;
+constexpr int kFootnoteAlpha = 150;
+
+constexpr const char *kFootnoteMount = "ui:version-footnote";
+constexpr const char *kFootnoteDir = "d2anime\\reblue\\";
+constexpr const char *kFootnoteCsv = "l_verfoot.csv";
 
 // Header line above each of the three columns.
 constexpr int kHeaderY = 110, kHeaderFontW = 18, kHeaderFontH = 22;
@@ -915,7 +932,55 @@ void ConfigLayout::build(CsvBuilder &b) {
   b.set(detail, "start", "-1");
   b.set(dlcDetail, "start", "-1");
 
+  footnote.Emit(*this, b);
   sysmes.Emit(b);
+}
+
+VersionFootnote::VersionFootnote() { text.set(Text()); }
+
+const char *VersionFootnote::Text() {
+  return "re:Blue v" REBLUE_VERSION_STRING;
+}
+
+void VersionFootnote::Emit(AnimeLayout &owner, CsvBuilder &b) {
+  b.blank().comment("version footnote");
+  owner.Declare(b, text);
+  b.comment(kColsMessage)
+      .message(AnimeMessageAbs{.frameStart = "1",
+                               .x = kFootnoteRightX,
+                               .y = kFootnoteY,
+                               .fontW = kFootnoteFontW,
+                               .fontH = kFootnoteFontH,
+                               .priority = kFootnotePri,
+                               .alpha = kFootnoteAlpha,
+                               .r = kFootnoteGray,
+                               .g = kFootnoteGray,
+                               .b = kFootnoteGray,
+                               .contentVar = text.name(),
+                               .posType = "right"});
+}
+
+void VersionFootnote::Load(const Task &parent) {
+  LayoutMount(kFootnoteDir)
+      .Add(kFootnoteCsv, [] { return VersionFootnote().ToCSV(); })
+      .Publish(kFootnoteMount);
+  const std::string csv = std::string(kFootnoteDir) + kFootnoteCsv;
+  task_ = D2AnimeTask::Load(parent, csv.c_str(), D2AnimeTask::Reveal::Held);
+  played_ = false;
+}
+
+void VersionFootnote::Show(bool show) {
+  if (!task_.IsReady())
+    return;
+  if (!played_) {
+    if (!show)
+      return;
+    task_.SetText(text.name(), text.value());
+    task_.SetVisibleAndPlay(true);
+    played_ = true;
+    return;
+  }
+  task_.SetVisible(show);
 }
 
 } // namespace bd::engine

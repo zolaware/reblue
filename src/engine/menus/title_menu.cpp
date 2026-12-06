@@ -19,6 +19,7 @@
 #include "engine/game.h"
 #include "engine/game_options.h"
 #include "engine/language.h"
+#include "engine/menus/config_layout.h"
 #include "engine/menus/config_menu.h"
 #include "engine/menus/title_task.h"
 #include "engine/menus/update_prompt.h"
@@ -67,6 +68,15 @@ inline constexpr u32 kDebugMenuName = 0x82065130; // "DebugMenu" string
 constexpr float kCursorBaseY = 528.0f;
 constexpr float kEntrySpacing = 32.0f;
 constexpr float kTextCursorOffset = 16.0f;
+
+// The style of the rows reblue adds to the title menu, in bdPushTextPrim
+// arguments.
+constexpr f32 kTitleTextGray = 0.7f;
+constexpr f64 kTitleTextZ = 0.0;
+constexpr u32 kProportional = 1;
+constexpr u32 kTitleFont = 0;
+constexpr f64 kRowFontSize = 24.0;
+constexpr f64 kFootnoteFontSize = 16.0;
 
 constexpr int kDiscSettingRows = static_cast<int>(bd::engine::kDifficultyCount);
 
@@ -234,31 +244,46 @@ float TitleRowTextY(u32 index) {
   return kCursorBaseY + index * kEntrySpacing - kTextCursorOffset;
 }
 
-// Draw a centered custom menu label at the given cursor row.
-void DrawTitleLabel(u32 index, std::u16string_view text) {
-  char16_t str[24];
-  const int len = static_cast<int>(rex::string::CopyTruncating(str, text, std::size(str)));
-
-  float yPos = TitleRowTextY(index);
-
+// A d2anime message row always draws a drop shadow. Text pushed through
+// bdPushTextPrim, like the stock copyright lines, has none.
+void PushTitleText(f32 x, f32 y, f64 size, std::u16string_view text) {
   rex::ppc::StackFrame frame;
 
   // bdColor4fToARGB reads big-endian floats in {r, g, b, a} order.
-  const std::array<be_f32, 4> be_color = {0.7f, 0.7f, 0.7f, 1.0f};
-  u32 colorAddr = frame.Push(be_color).GetGuestAddress();
-  u32 color = Color4fToARGB(colorAddr);
+  const std::array<be_f32, 4> be_color = {kTitleTextGray, kTitleTextGray,
+                                          kTitleTextGray, 1.0f};
+  const u32 color = Color4fToARGB(frame.Push(be_color).GetGuestAddress());
+  const u32 strAddr = frame.PushWideString(text).GetGuestAddress();
 
-  u32 strAddr = frame.PushWideString(std::u16string_view(str, len)).GetGuestAddress();
+  PushText(x, y, kTitleTextZ, size, size, strAddr, color, kProportional,
+           kTitleFont);
+}
 
-  float textW = bd::engine::AnimeData::TextWidth(
-      std::u16string_view(str, len), 24.0);
+// Draw a centered custom menu label at the given cursor row.
+void DrawTitleLabel(u32 index, std::u16string_view text) {
+  char16_t str[24];
+  const size_t len = rex::string::CopyTruncating(str, text, std::size(str));
+  const std::u16string_view label(str, len);
 
   const bd::engine::VisualRender visual = bd::engine::VisualRender::Get();
   if (!visual)
     return;
-  float xPos = (visual.ScreenW() * 0.5f) - (textW * 0.5f);
+  const f32 textW = bd::engine::AnimeData::TextWidth(label, kRowFontSize);
+  PushTitleText(visual.ScreenW() * 0.5f - textW * 0.5f, TitleRowTextY(index),
+                kRowFontSize, label);
+}
 
-  PushText(xPos, yPos, 0.0, 24.0, 24.0, strAddr, color, 1, 0);
+// The rows' style a size down, right-aligned in the bottom right corner, below
+// and right of the copyright lines.
+void DrawVersionFootnote() {
+  using bd::engine::VersionFootnote;
+  static const std::u16string text =
+      rex::string::ToUTF16(VersionFootnote::Text());
+  const f32 textW = bd::engine::AnimeData::TextWidth(text, kFootnoteFontSize);
+  const f32 x = bd::engine::kScreenW - VersionFootnote::kMargin - textW;
+  const f32 y = static_cast<f32>(bd::engine::kScreenH -
+                                 VersionFootnote::kMargin - kFootnoteFontSize);
+  PushTitleText(x, y, kFootnoteFontSize, text);
 }
 
 class TitleSettings {
@@ -428,10 +453,14 @@ REX_DETOUR(TitleTask_Draw, void, (u32 titleVA)) {
   const bd::engine::TitleTask title(titleVA);
   original(titleVA);
 
-  if (title.State() != TitleTaskState::Menu)
+  const TitleTaskState state = title.State();
+  // Hidden while a child screen runs. The Config page draws its own.
+  if (state != TitleTaskState::ChildRunning)
+    DrawVersionFootnote();
+  if (state != TitleTaskState::Menu)
     return;
 
-  // First place our text is drawn, and bd_boot.ini is parsed by now.
+  // bd_boot.ini is parsed by now.
   bd::i18n::SyncLocale();
 
   DrawTitleLabel(ConfigIndex(title), RowLabel("title.config"));

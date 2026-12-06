@@ -19,6 +19,7 @@
 #include "engine/game.h"
 #include "engine/input/action_state.h"
 #include "engine/input/actions.h"
+#include "engine/menus/config_layout.h"
 
 namespace bd::engine {
 
@@ -94,6 +95,9 @@ struct LeaderClick {
 constexpr int kLeaderClickTicks = 2;
 
 LeaderClick g_leaderClick;
+
+// On the top menu only. The camp Config page draws its own.
+VersionFootnote g_footnote;
 
 void ClickPartyMember(const CampMainTask &camp) {
   MenuMouse &mouse = MenuMouse::Get();
@@ -189,10 +193,19 @@ CampFtrTask CampMainTask::Ftr() const {
 
 } // namespace bd::engine
 
+REX_DETOUR(bdCampMainTaskConstruct, u32, (u32 taskVA, u32 parent)) {
+  const u32 result = original(taskVA, parent);
+  bd::engine::g_footnote.Load(bd::engine::CampMainTask(taskVA));
+  return result;
+}
+
 REX_DETOUR(Camp__MainTask__Update, void, (u32 taskVA)) {
-  bd::engine::ClickPartyMember(bd::engine::CampMainTask(taskVA));
+  const bd::engine::CampMainTask camp(taskVA);
+  bd::engine::ClickPartyMember(camp);
   original(taskVA);
   bd::engine::ExpireLeaderClick();
+  bd::engine::g_footnote.Show(camp.State() ==
+                              bd::engine::CampMainState::TopMenu);
 }
 
 // The cycle's pick, in r31, before it is compared with the current leader's
