@@ -167,14 +167,35 @@
       "defaults": {"bd/save_anywhere": "false"}
     },
     {
-      "id": "map_gimmick_markers",
-      "label": "Show Collectible Markers",
+      "id": "camera_invert_x",
+      "label": "Invert Horizontal Look",
       "group": "Gameplay",
       "choices": [
-        {"label": "Off", "set": {"bd/map_gimmick_markers": "false"}},
-        {"label": "On", "set": {"bd/map_gimmick_markers": "true"}}
+        {"label": "Off", "set": {"bd/camera_invert_x": "false"}},
+        {"label": "On", "set": {"bd/camera_invert_x": "true"}}
       ],
-      "defaults": {"bd/map_gimmick_markers": "false"}
+      "defaults": {"bd/camera_invert_x": "false"}
+    },
+    {
+      "id": "camera_invert_y",
+      "label": "Invert Vertical Look",
+      "group": "Gameplay",
+      "choices": [
+        {"label": "Off", "set": {"bd/camera_invert_y": "false"}},
+        {"label": "On", "set": {"bd/camera_invert_y": "true"}}
+      ],
+      "defaults": {"bd/camera_invert_y": "false"}
+    },
+    {
+      "id": "camera_recenter",
+      "label": "Auto Center Camera",
+      "help": "Tilts the camera back to its default angle when the stick is released.",
+      "group": "Gameplay",
+      "choices": [
+        {"label": "Off", "set": {"bd/camera_recenter": "false"}},
+        {"label": "On", "set": {"bd/camera_recenter": "true"}}
+      ],
+      "defaults": {"bd/camera_recenter": "true"}
     },
     {
       "id": "hud",
@@ -205,6 +226,16 @@
         {"label": "On", "set": {"bd/show_custom_minimaps": "true"}}
       ],
       "defaults": {"bd/show_custom_minimaps": "true"}
+    },
+    {
+      "id": "map_gimmick_markers",
+      "label": "Show Collectible Markers",
+      "group": "Gameplay",
+      "choices": [
+        {"label": "Off", "set": {"bd/map_gimmick_markers": "false"}},
+        {"label": "On", "set": {"bd/map_gimmick_markers": "true"}}
+      ],
+      "defaults": {"bd/map_gimmick_markers": "false"}
     },
     {
       "id": "glyph_set",
@@ -503,39 +534,8 @@
       "defaults": {"apu/mute_unfocused": "true"}
     },
     {
-      "id": "camera_invert_x",
-      "label": "Invert Horizontal Look",
-      "group": "Controls",
-      "choices": [
-        {"label": "Off", "set": {"bd/camera_invert_x": "false"}},
-        {"label": "On", "set": {"bd/camera_invert_x": "true"}}
-      ],
-      "defaults": {"bd/camera_invert_x": "false"}
-    },
-    {
-      "id": "camera_invert_y",
-      "label": "Invert Vertical Look",
-      "group": "Controls",
-      "choices": [
-        {"label": "Off", "set": {"bd/camera_invert_y": "false"}},
-        {"label": "On", "set": {"bd/camera_invert_y": "true"}}
-      ],
-      "defaults": {"bd/camera_invert_y": "false"}
-    },
-    {
-      "id": "camera_recenter",
-      "label": "Auto Center Camera",
-      "help": "Tilts the camera back to its default angle when the stick is released.",
-      "group": "Controls",
-      "choices": [
-        {"label": "Off", "set": {"bd/camera_recenter": "false"}},
-        {"label": "On", "set": {"bd/camera_recenter": "true"}}
-      ],
-      "defaults": {"bd/camera_recenter": "true"}
-    },
-    {
       "id": "camera_speed",
-      "label": "Camera Speed",
+      "label": "Stick Sensitivity",
       "group": "Controls",
       "slider": {"key": "bd/camera_speed", "min": 0.5, "max": 5.0, "step": 0.1, "format": "%.1f"},
       "defaults": {"bd/camera_speed": "1.2"}
