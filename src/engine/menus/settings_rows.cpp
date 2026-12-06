@@ -274,13 +274,15 @@ template <engine::Option O> constexpr SettingBinding OptPercent() {
 // writes at the runtime layer, where the registry's text path put it.
 enum class RowWrite { FromCode, Runtime };
 
+// A restart-bound setting reads as the value the run started with until the
+// next start. Its row shows the value that start will use.
 template <typename T> double ReadSetting(const rex::Setting<T> *setting) {
   if (!setting)
     return 0.0;
   if constexpr (std::is_same_v<T, bool>)
-    return setting->Get() ? 1.0 : 0.0;
+    return setting->GetPending() ? 1.0 : 0.0;
   else
-    return static_cast<double>(setting->Get());
+    return static_cast<double>(setting->GetPending());
 }
 
 template <typename T>

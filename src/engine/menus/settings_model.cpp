@@ -463,7 +463,9 @@ const char *LocaleKey(u32 locale) {
 
 const LangList &Langs() {
   static LangList list;
-  const std::string cur = bd::cvars::Get().language.Get();
+  // GetPending is the code the next start will use. Get stays at the code
+  // this run started with.
+  const std::string cur = bd::cvars::Get().language.GetPending();
   const u32 uiLocale = i18n::CurrentLocale();
   if (list.builtValid && list.builtCode == cur && list.builtLocale == uiLocale)
     return list;
@@ -626,7 +628,7 @@ int IndexForValue(const SettingRow &s, double cur) {
 
 int CurrentIndex(const SettingRow &s) {
   if (s.special == SettingSpecial::Language) {
-    const u32 locale = LocaleOfCode(bd::cvars::Get().language.Get());
+    const u32 locale = LocaleOfCode(bd::cvars::Get().language.GetPending());
     if (locale == kNoLocale)
       return 0; // 'auto', empty, or a code nothing recognizes
     const RowOpts o = OptsOf(s);
