@@ -195,6 +195,7 @@ private:
   std::string title_;
   std::string counts_;
   std::vector<Marker> markers_;
+  std::vector<Exit> exits_;
   std::vector<LegendRow> legend_;
   int zoom_ = 0;
   int floor_ = -1; // -1 follows the floor the engine itself picked
@@ -384,6 +385,9 @@ void AreaMap::Enter() {
     title_ = i18n::Text("map.area");
   counts_ = CountLine(stem);
   markers_ = Gimmicks::Get().Markers(stem);
+  exits_ = bd::cvars::Get().map_exit_markers.Get()
+               ? Gimmicks::Get().Exits(stem)
+               : std::vector<Exit>();
   legend_ = bd::cvars::Get().map_gimmick_markers.Get() ? BuildLegend(markers_)
                                                 : std::vector<LegendRow>();
 
@@ -479,6 +483,7 @@ bool AreaMap::Update(const MechattMapMainTask &screen) {
     content_.clear();
     hidden_.clear();
     markers_.clear();
+    exits_.clear();
     legend_.clear();
     prompts_ = D2AnimeTask();
     glyphGen_ = 0;
@@ -616,20 +621,25 @@ void AreaMap::Draw(const MechattMapMainTask &screen) {
   };
 
   // World to texture by the map's offset and scale, then into the zoom and pan
-  // window. False when it falls outside.
+  // window, still unturned. toScreen is false when it falls outside.
   const float offsetX = db.OffsetX();
   const float offsetZ = db.OffsetZ();
   const float invScaleX = 1.0f / db.ScaleX();
   const float invScaleZ = 1.0f / db.ScaleZ();
   const float spanX = halfW * 2.0f / (u1 - u0);
   const float spanY = halfH * 2.0f / (v1 - v0);
+  const auto toWindow = [&](float worldX, float worldZ) {
+    return MapPoint{((offsetX + worldX) * invScaleX - windowU) * spanX,
+                    ((offsetZ + worldZ) * invScaleZ - windowV) * spanY};
+  };
   const auto toScreen = [&](float worldX, float worldZ, float *outX,
                             float *outY) {
     const float mapU = (offsetX + worldX) * invScaleX;
     const float mapV = (offsetZ + worldZ) * invScaleZ;
     if (mapU < u0 || mapU > u1 || mapV < v0 || mapV > v1)
       return false;
-    place((mapU - windowU) * spanX, (mapV - windowV) * spanY, outX, outY);
+    const MapPoint window = toWindow(worldX, worldZ);
+    place(window.x, window.y, outX, outY);
     return true;
   };
 
@@ -655,29 +665,61 @@ void AreaMap::Draw(const MechattMapMainTask &screen) {
   if (!miniMap)
     return;
 
-  if (bd::cvars::Get().map_gimmick_markers.Get()) {
+  const bool showMarkers = bd::cvars::Get().map_gimmick_markers.Get();
+  const bool showExits = bd::cvars::Get().map_exit_markers.Get();
+  if (showMarkers || showExits) {
     PrimSelectTexture(kChromeMarker, miniMap.ChromeTexAddress());
     const auto *prim = mem::at<VisualPrim_t>(PrimState());
     const u32 shapeTex = prim ? u32(prim->texture) : 0;
-
-    // The legend swatch is a key rather than a marker, so it holds the
-    // pulse's resting frame while the map's own markers flash.
-    QuadWriter legend{shapeTex, kLegendZ, kMarkerZ, kLegendSwatchAlpha};
-    for (int row = 0; row < static_cast<int>(legend_.size()); ++row)
-      DrawMarkerShape(legend, legend_[row].kind,
-                      static_cast<float>(kLegendSwatchX),
-                      static_cast<float>(LegendSwatchY(row)), 0.0f,
-                      kLegendMarkerHalf);
-
+    // One run for exits and markers, exits first so the markers cover them.
     QuadWriter quads{shapeTex};
-    for (const Marker &mk : markers_) {
-      if (!MarkerVisible(mk))
-        continue;
-      float dotX = 0.0f;
-      float dotY = 0.0f;
-      if (!toScreen(mk.x, mk.z, &dotX, &dotY))
-        continue;
-      DrawMarkerShape(quads, mk.kind, dotX, dotY, MarkerPulse(mk), kMarkerHalf);
+
+    if (showExits) {
+      for (const Exit &row : exits_) {
+        if (row.kind == ExitKind::Confirm) {
+          float doorX = 0.0f;
+          float doorY = 0.0f;
+          if (toScreen(row.x, row.z, &doorX, &doorY))
+            quads.Draw(doorX, doorY, kExitDoorHalf, kExitDoorHalf, true,
+                       kExitDoor.ToARGB8());
+          continue;
+        }
+        std::vector<MapPoint> polygon;
+        for (const MapPoint &corner : ExitFootprint(row))
+          polygon.push_back(toWindow(corner.x, corner.y));
+        ClipToRect(polygon, halfW, halfH);
+        if (polygon.size() < 3)
+          continue;
+        for (MapPoint &point : polygon) {
+          float screenX = 0.0f;
+          float screenY = 0.0f;
+          place(point.x, point.y, &screenX, &screenY);
+          point = {screenX, screenY};
+        }
+        quads.DrawPolygon(polygon, kExitBand.ToARGB8());
+      }
+    }
+
+    if (showMarkers) {
+      // The legend swatch is a key rather than a marker, so it holds the
+      // pulse's resting frame while the map's own markers flash.
+      QuadWriter legend{shapeTex, kLegendZ, kMarkerZ, kLegendSwatchAlpha};
+      for (int row = 0; row < static_cast<int>(legend_.size()); ++row)
+        DrawMarkerShape(legend, legend_[row].kind,
+                        static_cast<float>(kLegendSwatchX),
+                        static_cast<float>(LegendSwatchY(row)), 0.0f,
+                        kLegendMarkerHalf);
+
+      for (const Marker &mk : markers_) {
+        if (!MarkerVisible(mk))
+          continue;
+        float dotX = 0.0f;
+        float dotY = 0.0f;
+        if (!toScreen(mk.x, mk.z, &dotX, &dotY))
+          continue;
+        DrawMarkerShape(quads, mk.kind, dotX, dotY, MarkerPulse(mk),
+                        kMarkerHalf);
+      }
     }
   }
 

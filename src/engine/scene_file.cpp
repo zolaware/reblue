@@ -33,7 +33,12 @@ struct SceneEntry_t {
   /* 0x28 */ be_f32 x;
   /* 0x2C */ be_f32 y;
   /* 0x30 */ be_f32 z;
-  /* 0x34 */ u8 _pad34[0x64 - 0x34];
+  /* 0x34 */ be_f32 facing;
+  /* 0x38 */ be_f32 extent[3];
+  // A Box's yaw (bdFieldAreaLoadStep converts it to radians in place) or a
+  // Zone's radius (left as stored).
+  /* 0x44 */ be_f32 radius;
+  /* 0x48 */ u8 _pad48[0x64 - 0x48];
   /* 0x64 */ be_u32 blockCount;
   /* 0x68 */ be_u32 blocks;
   /* 0x6C */ be_u32 next;
@@ -44,6 +49,9 @@ static_assert(offsetof(SceneEntry_t, type) == 0x24);
 static_assert(offsetof(SceneEntry_t, x) == 0x28);
 static_assert(offsetof(SceneEntry_t, y) == 0x2C);
 static_assert(offsetof(SceneEntry_t, z) == 0x30);
+static_assert(offsetof(SceneEntry_t, facing) == 0x34);
+static_assert(offsetof(SceneEntry_t, extent) == 0x38);
+static_assert(offsetof(SceneEntry_t, radius) == 0x44);
 static_assert(offsetof(SceneEntry_t, blockCount) == 0x64);
 static_assert(offsetof(SceneEntry_t, blocks) == 0x68);
 static_assert(offsetof(SceneEntry_t, next) == 0x6C);
@@ -61,7 +69,8 @@ struct SceneBlock_t {
   /* 0x000 */ be_i32 chapterMin;
   /* 0x004 */ be_i32 chapterMax;
   /* 0x008 */ SceneCondition_t conditions[kSceneConditionCount];
-  /* 0x088 */ u8 _pad088[0xE4 - 0x88];
+  /* 0x088 */ u8 _pad088[0xE0 - 0x88];
+  /* 0x0E0 */ be_u32 blockType;
   /* 0x0E4 */ be_u32 typeData;
   /* 0x0E8 */ u8 _pad0E8[0xEC - 0xE8];
   /* 0x0EC */ be_u32 bytecodeSize;
@@ -73,6 +82,7 @@ struct SceneBlock_t {
 static_assert(offsetof(SceneBlock_t, chapterMin) == 0x000);
 static_assert(offsetof(SceneBlock_t, chapterMax) == 0x004);
 static_assert(offsetof(SceneBlock_t, conditions) == 0x008);
+static_assert(offsetof(SceneBlock_t, blockType) == 0x0E0);
 static_assert(offsetof(SceneBlock_t, typeData) == 0x0E4);
 static_assert(offsetof(SceneBlock_t, bytecodeSize) == 0x0EC);
 static_assert(offsetof(SceneBlock_t, bytecode) == 0x0F4);
@@ -123,9 +133,20 @@ SceneCondition SceneBlock::Condition(u32 index) const {
                         static_cast<u32>(c.op), static_cast<u32>(c.value)};
 }
 
+SceneBlockType SceneBlock::Type() const {
+  const auto *self = Self<SceneBlock_t>();
+  return static_cast<SceneBlockType>(self ? static_cast<u32>(self->blockType)
+                                          : 0);
+}
+
 u32 SceneBlock::TypeData() const {
   const auto *self = Self<SceneBlock_t>();
   return self ? static_cast<u32>(self->typeData) : 0;
+}
+
+u32 SceneBlock::BytecodeSize() const {
+  const auto *self = Self<SceneBlock_t>();
+  return self ? static_cast<u32>(self->bytecodeSize) : 0;
 }
 
 SceneBlock SceneBlock::Next() const {
@@ -181,6 +202,25 @@ Vec3 SceneEntry::Position() const {
     return {};
   return Vec3{static_cast<f32>(self->x), static_cast<f32>(self->y),
               static_cast<f32>(self->z)};
+}
+
+Vec3 SceneEntry::Extent() const {
+  const auto *self = Self<SceneEntry_t>();
+  if (!self)
+    return {};
+  return Vec3{static_cast<f32>(self->extent[0]),
+              static_cast<f32>(self->extent[1]),
+              static_cast<f32>(self->extent[2])};
+}
+
+f32 SceneEntry::Yaw() const {
+  const auto *self = Self<SceneEntry_t>();
+  return self ? static_cast<f32>(self->radius) : 0.0f;
+}
+
+f32 SceneEntry::Radius() const {
+  const auto *self = Self<SceneEntry_t>();
+  return self ? static_cast<f32>(self->radius) : 0.0f;
 }
 
 u32 SceneEntry::BlockCount() const {

@@ -71,6 +71,19 @@ struct Marker {
   f32 z = 0.0f;
 };
 
+// A Box or Zone entry whose active block changes the map.
+enum class ExitKind : u32 { WalkIn, Confirm };
+
+struct Exit {
+  ExitKind kind = ExitKind::WalkIn;
+  f32 x = 0.0f;
+  f32 z = 0.0f;
+  // The footprint on the ground plane, before the yaw turns it.
+  f32 halfX = 0.0f;
+  f32 halfZ = 0.0f;
+  f32 yaw = 0.0f;
+};
+
 // Rows built from the stage the engine has loaded, read against the live flag
 // array. Every query takes a map stem as bdStageNameBuild spells it
 // ("dg05_01", "bi03d02"). A stem no held stage carries tallies zero, including
@@ -101,6 +114,11 @@ public:
 
   // Everything placed on one map, taken or not.
   std::vector<Marker> Markers(std::string_view stem) const;
+
+  // The exits open right now. The active block of an entry follows the
+  // chapter and the script variables, so this runs the engine's own block
+  // selection and must be called on the guest thread.
+  std::vector<Exit> Exits(std::string_view stem) const;
 
 private:
   Gimmicks();

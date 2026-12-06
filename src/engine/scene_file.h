@@ -35,9 +35,20 @@ enum class SceneOp : u32 {
   SetVariable = 5003,
   GiveItem = 5004,
   GiveGold = 5005,
+  MapChange = 5021,
   GiveMedal = 5034,
   GiveItemSpecial = 5086,
+  DownloadMapChange = 5095,
   SetVariableAlt = 5097,
+};
+
+// How the engine fires a block.
+enum class SceneBlockType : u32 {
+  WalkIn = 1,
+  Confirm = 2,
+  AutoRun = 3,
+  // Fires when the entry named by the block's linkedEntryId is inside.
+  LinkedEntry = 5,
 };
 
 inline constexpr u32 kSceneConditionCount = 8;
@@ -64,7 +75,9 @@ public:
   i32 ChapterMin() const;
   i32 ChapterMax() const;
   SceneCondition Condition(u32 index) const;
+  SceneBlockType Type() const;
   u32 TypeData() const;
+  u32 BytecodeSize() const;
   SceneBlock Next() const;
 
   void ForEachInstruction(
@@ -79,6 +92,12 @@ public:
   u32 Id() const;
   SceneEntryType Type() const;
   Vec3 Position() const;
+  // Half sizes, y being the height.
+  Vec3 Extent() const;
+  // A Box's turn about the vertical axis, in radians once the stage is loaded.
+  f32 Yaw() const;
+  // A Zone's sphere radius.
+  f32 Radius() const;
   u32 BlockCount() const;
   SceneBlock FirstBlock() const;
   SceneEntry Next() const;

@@ -68,11 +68,31 @@ public:
 private:
   std::string stem_;
   std::vector<Marker> markers_;
+  std::vector<Exit> exits_;
   int refresh_ = 0;
 };
 
+// True when the convex polygon holds the origin. The arrow stands there.
+bool HoldsOrigin(const std::vector<MapPoint> &polygon) {
+  const size_t count = polygon.size();
+  if (count < 3)
+    return false;
+  bool below = false;
+  bool above = false;
+  for (size_t i = 0; i < count; ++i) {
+    const MapPoint &a = polygon[i];
+    const MapPoint &b = polygon[(i + 1) % count];
+    const float cross = a.x * b.y - a.y * b.x;
+    below = below || cross < 0.0f;
+    above = above || cross > 0.0f;
+  }
+  return !(below && above);
+}
+
 void MiniMapMarkers::Draw(const MiniMapTask &miniMap) {
-  if (!bd::cvars::Get().map_gimmick_markers.Get())
+  const bool showMarkers = bd::cvars::Get().map_gimmick_markers.Get();
+  const bool showExits = bd::cvars::Get().map_exit_markers.Get();
+  if (!showMarkers && !showExits)
     return;
   // The widget under these already faded through its own hooks.
   const float fade = HudFade::Get().Alpha();
@@ -88,15 +108,18 @@ void MiniMapMarkers::Draw(const MiniMapTask &miniMap) {
   if (!leader)
     return;
 
-  // Chests open and points get taken while the compass is up, so the cache
-  // follows the stage and refreshes on a short cadence rather than once.
+  // Chests open, points get taken and exits open or close with the story
+  // while the compass is up. The cache follows the stage and refreshes on a
+  // short cadence rather than once.
   const std::string stem = root.Script().Name();
   if (stem != stem_ || --refresh_ <= 0) {
     stem_ = stem;
     refresh_ = kMarkerRefreshFrames;
-    markers_ = Gimmicks::Get().Markers(stem_);
+    markers_ = showMarkers ? Gimmicks::Get().Markers(stem_)
+                           : std::vector<Marker>();
+    exits_ = showExits ? Gimmicks::Get().Exits(stem_) : std::vector<Exit>();
   }
-  if (markers_.empty())
+  if (markers_.empty() && exits_.empty())
     return;
 
   if (db.DispW() <= 0.0f || db.DispH() <= 0.0f)
@@ -116,7 +139,51 @@ void MiniMapMarkers::Draw(const MiniMapTask &miniMap) {
   const u32 shapeTex = prim ? u32(prim->texture) : 0;
   QuadWriter quads{shapeTex, kCompassMarkerZ, kCompassMarkerZFloor};
 
+  const auto rimAlpha = [fade](float dist) {
+    const float t = dist / kCompassCull;
+    const float rim =
+        t < kCompassFade ? 1.0f
+                         : 1.0f - (t - kCompassFade) / (1.0f - kCompassFade);
+    return u32(rim * fade * 255.0f);
+  };
+
   bool onArrow = false;
+  // Drawn first so the markers cover them.
+  for (const Exit &row : exits_) {
+    if (row.kind == ExitKind::Confirm) {
+      const float dx = (row.x - player[0]) * spanX;
+      const float dy = (row.z - player[2]) * spanY;
+      const float dist = std::sqrt(dx * dx + dy * dy);
+      if (dist >= kCompassCull)
+        continue;
+      quads.alpha = rimAlpha(dist);
+      onArrow = onArrow || dist < kArrowCover;
+      float turnedX = 0.0f;
+      float turnedY = 0.0f;
+      rotation.Turn(dx, dy, turnedX, turnedY);
+      quads.Draw(compassX + turnedX, compassY + turnedY, kExitDoorHalf,
+                 kExitDoorHalf, true, kExitDoor.ToARGB8());
+      continue;
+    }
+
+    std::vector<MapPoint> polygon;
+    for (const MapPoint &corner : ExitFootprint(row))
+      polygon.push_back({(corner.x - player[0]) * spanX,
+                         (corner.y - player[2]) * spanY});
+    ClipToDisc(polygon, kCompassCull);
+    if (polygon.size() < 3)
+      continue;
+    onArrow = onArrow || HoldsOrigin(polygon);
+    for (MapPoint &point : polygon) {
+      float turnedX = 0.0f;
+      float turnedY = 0.0f;
+      rotation.Turn(point.x, point.y, turnedX, turnedY);
+      point = {compassX + turnedX, compassY + turnedY};
+    }
+    quads.alpha = u32(fade * 255.0f);
+    quads.DrawPolygon(polygon, kExitBand.ToARGB8());
+  }
+
   for (const Marker &mk : markers_) {
     if (!MarkerVisible(mk))
       continue;
@@ -125,11 +192,7 @@ void MiniMapMarkers::Draw(const MiniMapTask &miniMap) {
     const float dist = std::sqrt(dx * dx + dy * dy);
     if (dist >= kCompassCull)
       continue;
-    const float t = dist / kCompassCull;
-    const float rim =
-        t < kCompassFade ? 1.0f
-                         : 1.0f - (t - kCompassFade) / (1.0f - kCompassFade);
-    quads.alpha = u32(rim * fade * 255.0f);
+    quads.alpha = rimAlpha(dist);
     onArrow = onArrow || dist < kArrowCover;
 
     float turnedX = 0.0f;

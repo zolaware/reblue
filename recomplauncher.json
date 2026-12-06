@@ -238,6 +238,16 @@
       "defaults": {"bd/map_gimmick_markers": "false"}
     },
     {
+      "id": "map_exit_markers",
+      "label": "Show Area Exits",
+      "group": "Gameplay",
+      "choices": [
+        {"label": "Off", "set": {"bd/map_exit_markers": "false"}},
+        {"label": "On", "set": {"bd/map_exit_markers": "true"}}
+      ],
+      "defaults": {"bd/map_exit_markers": "true"}
+    },
+    {
       "id": "glyph_set",
       "label": "Prompt Icon Type",
       "group": "Gameplay",

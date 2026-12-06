@@ -9,8 +9,11 @@
  */
 #pragma once
 
+#include <array>
 #include <cmath>
 #include <numbers>
+#include <span>
+#include <vector>
 
 #include <rex/ui/style.h>
 #include <rex/types.h>
@@ -53,6 +56,10 @@ constexpr rex::ui::Color kDotGrass = rex::ui::Color::FromARGB8(0xFF9CD86Cu);
 constexpr rex::ui::Color kDotPlain = rex::ui::Color::FromARGB8(0xFFB0B0B0u);
 constexpr rex::ui::Color kChestLid = rex::ui::Color::FromARGB8(0xFFD8B44Au);
 constexpr rex::ui::Color kDotBarrier = rex::ui::Color::FromARGB8(0xFFC08CFFu);
+// Half alpha on the walk-in band lets the map art show through.
+constexpr rex::ui::Color kExitBand = rex::ui::Color::FromARGB8(0x803C78FFu);
+constexpr rex::ui::Color kExitDoor = rex::ui::Color::FromARGB8(0xFF3C78FFu);
+constexpr float kExitDoorHalf = 5.0f;
 
 constexpr rex::ui::Color kOpaqueWhite = rex::ui::colors::kWhite;
 
@@ -108,6 +115,23 @@ constexpr float kLegendMarkerHalf = 10.5f; // ~21x21 in the legend
 
 rex::ui::Color DotColor(GimmickKind kind);
 
+struct MapPoint {
+  float x = 0.0f;
+  float y = 0.0f;
+};
+
+// The ground corners of an exit in world x and z, turned by its yaw as
+// XMMatrixRotationY turns a row vector.
+std::array<MapPoint, 4> ExitFootprint(const Exit &row);
+
+// Keeps the part of a convex polygon where nx * x + ny * y <= limit.
+void ClipPolygon(std::vector<MapPoint> &polygon, float nx, float ny,
+                 float limit);
+void ClipToRect(std::vector<MapPoint> &polygon, float halfW, float halfH);
+// Against a 16-sided polygon around the origin whose edges touch a circle of
+// that radius.
+void ClipToDisc(std::vector<MapPoint> &polygon, float radius);
+
 // A run of quads at descending z, drawn through the engine's own 2D prim path.
 // Caller must have bound the sheet with PrimSelectTexture.
 struct QuadWriter {
@@ -126,6 +150,9 @@ struct QuadWriter {
   // the one the markers are pinned to, tinted by vertex color and alpha.
   void DrawIcon(u32 tex, float cx, float cy, float halfW, float halfH,
                 const UVRect &uv, u32 color = kOpaqueWhite.ToARGB8());
+
+  // A solid convex polygon in screen space, as a fan of quads.
+  void DrawPolygon(std::span<const MapPoint> points, u32 color);
 };
 
 // A fast flash with a long rest: swell to 1.0 by 0.18, snap back by 0.28, then

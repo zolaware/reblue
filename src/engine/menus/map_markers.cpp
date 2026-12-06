@@ -8,8 +8,10 @@
  * @license     BSD 3-Clause - see LICENSE
  */
 #include "engine/menus/map_markers.h"
+#include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <utility>
 
 #include "core/cvar_table.h"
 #include "engine/frame_clock.h"
@@ -53,6 +55,8 @@ constexpr UVRect kUvWrpHatenaSmall = {0.0f, 0.5f, 0.5f, 1.0f};
             static_cast<float>(kPulsePeriodSeconds / kTickSeconds);
         constexpr float kPulseSpreadX = 0.013f;
         constexpr float kPulseSpreadZ = 0.019f;
+
+constexpr int kDiscSides = 16;
 
         float CurrentPulseBasePhase() {
             const u64 ticks = TickCount();
@@ -100,6 +104,77 @@ constexpr UVRect kUvWrpHatenaSmall = {0.0f, 0.5f, 0.5f, 1.0f};
         if (z - kMarkerZStep > zFloor)
             z -= kMarkerZStep;
     }
+
+void QuadWriter::DrawPolygon(std::span<const MapPoint> points, u32 color) {
+  const size_t count = points.size();
+  if (count < 3)
+    return;
+  const u32 shaded = ColorV::ScaleAlpha(color, alpha / 255.0f);
+  // Each quad takes the next two edges of the fan. An odd remainder repeats
+  // its last vertex and draws as a triangle.
+  for (size_t i = 1; i + 1 < count; i += 2) {
+    const MapPoint &a = points[i];
+    const MapPoint &b = points[i + 1];
+    const MapPoint &c = points[std::min(i + 2, count - 1)];
+    PrimBegin(kTexturedQuad2D, z);
+    PrimSetTexture(0, texture);
+    PrimPushVertex2D(points[0].x, points[0].y, kSolidU, kSolidV, shaded);
+    PrimPushVertex2D(a.x, a.y, kSolidU, kSolidV, shaded);
+    PrimPushVertex2D(b.x, b.y, kSolidU, kSolidV, shaded);
+    PrimPushVertex2D(c.x, c.y, kSolidU, kSolidV, shaded);
+    PrimEnd();
+    if (z - kMarkerZStep > zFloor)
+      z -= kMarkerZStep;
+  }
+}
+
+std::array<MapPoint, 4> ExitFootprint(const Exit &row) {
+  const float c = std::cos(row.yaw);
+  const float s = std::sin(row.yaw);
+  const float xs[4] = {-row.halfX, -row.halfX, row.halfX, row.halfX};
+  const float zs[4] = {-row.halfZ, row.halfZ, row.halfZ, -row.halfZ};
+  std::array<MapPoint, 4> out;
+  for (int i = 0; i < 4; ++i)
+    out[i] = {row.x + xs[i] * c + zs[i] * s, row.z - xs[i] * s + zs[i] * c};
+  return out;
+}
+
+void ClipPolygon(std::vector<MapPoint> &polygon, float nx, float ny,
+                 float limit) {
+  const size_t count = polygon.size();
+  if (!count)
+    return;
+  std::vector<MapPoint> out;
+  out.reserve(count + 1);
+  for (size_t i = 0; i < count; ++i) {
+    const MapPoint &a = polygon[i];
+    const MapPoint &b = polygon[(i + 1) % count];
+    const float da = a.x * nx + a.y * ny - limit;
+    const float db = b.x * nx + b.y * ny - limit;
+    if (da <= 0.0f)
+      out.push_back(a);
+    if ((da <= 0.0f) != (db <= 0.0f)) {
+      const float t = da / (da - db);
+      out.push_back({a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t});
+    }
+  }
+  polygon = std::move(out);
+}
+
+void ClipToRect(std::vector<MapPoint> &polygon, float halfW, float halfH) {
+  ClipPolygon(polygon, 1.0f, 0.0f, halfW);
+  ClipPolygon(polygon, -1.0f, 0.0f, halfW);
+  ClipPolygon(polygon, 0.0f, 1.0f, halfH);
+  ClipPolygon(polygon, 0.0f, -1.0f, halfH);
+}
+
+void ClipToDisc(std::vector<MapPoint> &polygon, float radius) {
+  for (int k = 0; k < kDiscSides; ++k) {
+    const float angle =
+        2.0f * std::numbers::pi_v<float> * static_cast<float>(k) / kDiscSides;
+    ClipPolygon(polygon, std::cos(angle), std::sin(angle), radius);
+  }
+}
 
     rex::ui::Color DotColor(GimmickKind kind) {
         switch (kind) {

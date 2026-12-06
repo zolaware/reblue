@@ -225,6 +225,9 @@ public:
   REX_SETTING(bool, map_gimmick_markers, false,
               "Mark the area map with the search points, chests and barriers "
               "the current map still has untouched.");
+  REX_SETTING(bool, map_exit_markers, true,
+              "Mark the compass and the area map with the exits the current "
+              "map has open.");
   REX_SETTING(bool, show_custom_minimaps, true,
               "Show generated field minimaps in towns and indoor areas.");
   REX_SETTING(i32, hud_mode, 0,

@@ -12,10 +12,13 @@
 #include <algorithm>
 #include <cstddef>
 #include <map>
+#include <optional>
 #include <set>
 #include <string>
 #include <utility>
 #include <vector>
+
+#include <rex/ppc/hook.h>
 
 #include "core/logging.h"
 #include "core/memory_helpers.h"
@@ -23,8 +26,12 @@
 #include "engine/game.h"
 #include "engine/scene_file.h"
 #include "engine/script.h"
+#include "engine/script_man_task.h"
 #include "engine/script_vars.h"
 #include "engine/state_layout.h"
+
+REX_IMPORT(__imp__bdScriptEvaluateConditions, ScriptEvaluateConditions,
+           u32(u32, u32));
 
 namespace bd::engine {
 
@@ -230,6 +237,34 @@ bool IsChestType(const EntryFacts &facts) {
          facts.types.count(kChestTypeDataLarge) != 0;
 }
 
+std::optional<ExitKind> ExitKindOf(const SceneBlock &block) {
+  ExitKind kind = ExitKind::WalkIn;
+  switch (block.Type()) {
+  case SceneBlockType::WalkIn: kind = ExitKind::WalkIn; break;
+  case SceneBlockType::Confirm: kind = ExitKind::Confirm; break;
+  default: return std::nullopt;
+  }
+  if (!block.BytecodeSize())
+    return std::nullopt;
+  bool changesMap = false;
+  block.ForEachInstruction([&changesMap](const SceneInstruction &ins) {
+    const auto op = static_cast<SceneOp>(ins.opcode);
+    changesMap = changesMap || op == SceneOp::MapChange ||
+                 op == SceneOp::DownloadMapChange;
+  });
+  return changesMap ? std::optional<ExitKind>(kind) : std::nullopt;
+}
+
+void CollectExitBlocks(const SceneEntry &entry,
+                       std::map<u32, ExitKind> &blocks) {
+  SceneBlock block = entry.FirstBlock();
+  for (u32 n = 0; block && n < kMaxEntryBlocks; ++n) {
+    if (const std::optional<ExitKind> kind = ExitKindOf(block))
+      blocks.emplace(block.Address(), *kind);
+    block = block.Next();
+  }
+}
+
 bool PointTrackable(const PointRow &p) {
   return p.opensAt != 0 || p.flag != kNoFlag;
 }
@@ -252,6 +287,11 @@ struct Gimmicks::Stage {
   std::vector<PointRow> points;
   std::vector<ChestRow> chests;
   std::vector<BarrierRow> barriers;
+  // Every block that would make its entry an exit, keyed by address. An entry
+  // whose refId names another one runs that entry's blocks. The lookup takes
+  // the block bdScriptEvaluateConditions picks, whichever entry holds it.
+  std::map<u32, ExitKind> exitBlocks;
+  std::vector<SceneEntry> exitEntries;
 };
 
 const char *ToString(GimmickKind kind) {
@@ -332,8 +372,14 @@ void Gimmicks::Build(const Script &script) {
   SceneEntry entry = script.Scene().FirstEntry();
   for (u32 n = 0; entry && n < kMaxSceneEntries; ++n) {
     entries.push_back(ReadEntry(entry));
+    const SceneEntryType type = entry.Type();
+    if (type == SceneEntryType::Box || type == SceneEntryType::Zone)
+      stage.exitEntries.push_back(entry);
+    CollectExitBlocks(entry, stage.exitBlocks);
     entry = entry.Next();
   }
+  if (stage.exitBlocks.empty())
+    stage.exitEntries.clear();
 
   const std::vector<FlagEntry> chestList =
       ReadFlagList(addr::kChestFlagList, false);
@@ -410,8 +456,9 @@ void Gimmicks::Build(const Script &script) {
 
   std::erase_if(stages_,
                 [&stem](const Stage &held) { return held.stem == stem; });
-  REXBD_INFO("gimmicks {}: {} points, {} chests, {} barriers", stem,
-          stage.points.size(), stage.chests.size(), stage.barriers.size());
+  REXBD_INFO("gimmicks {}: {} points, {} chests, {} barriers, {} exit blocks",
+          stem, stage.points.size(), stage.chests.size(),
+          stage.barriers.size(), stage.exitBlocks.size());
   stages_.push_back(std::move(stage));
 }
 
@@ -536,6 +583,45 @@ std::vector<Marker> Gimmicks::Markers(std::string_view stem) const {
   for (const BarrierRow &b : stage->barriers)
     placed(GimmickKind::Barrier, b.flag, kOpensAtMin, b.pos);
 
+  return out;
+}
+
+std::vector<Exit> Gimmicks::Exits(std::string_view stem) const {
+  std::vector<Exit> out;
+  const Stage *stage = Find(stem);
+  if (!stage || stage->exitBlocks.empty())
+    return out;
+  // bdScriptEvaluateConditions reads the chapter and the variables of the
+  // live ScriptManTask. Only the stage it runs qualifies.
+  const engine::ScriptManTask root = Game::Get().ScriptManTask();
+  const u32 script = stage->script.Address();
+  if (!script || !root.Vars() || !root.Script().Is(script))
+    return out;
+
+  for (const SceneEntry &entry : stage->exitEntries) {
+    const u32 address = entry.Address();
+    if (!address)
+      continue;
+    const auto active =
+        stage->exitBlocks.find(ScriptEvaluateConditions(script, address));
+    if (active == stage->exitBlocks.end())
+      continue;
+
+    Exit row;
+    row.kind = active->second;
+    const Vec3 pos = entry.Position();
+    row.x = pos[0];
+    row.z = pos[2];
+    if (entry.Type() == SceneEntryType::Zone) {
+      row.halfX = row.halfZ = entry.Radius();
+    } else {
+      const Vec3 extent = entry.Extent();
+      row.halfX = extent[0];
+      row.halfZ = extent[2];
+      row.yaw = entry.Yaw();
+    }
+    out.push_back(row);
+  }
   return out;
 }
 
