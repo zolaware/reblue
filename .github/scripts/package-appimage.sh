@@ -7,10 +7,12 @@
 # before any code runs. That is exactly what happened to an earlier build when
 # it reached a Steam Deck. The scan below is what makes the ceiling real.
 #
-# In: PRESET, OUT_FILE, APPIMAGE_ARCH, MAX_GLIBC, MAX_GLIBCXX
+# In: PRESET, OUT_FILE, APPIMAGE_ARCH, MAX_GLIBC, MAX_GLIBCXX, and the runtime
+# build-appimage-runtime.sh writes to out/appimage-runtime
 set -euo pipefail
 
 BUILD_DIR="out/build/${PRESET}"
+RUNTIME_DIR="out/appimage-runtime"
 STAGING="$(mktemp -d)"
 APPDIR="${STAGING}/AppDir"
 trap 'rm -rf "${STAGING}"' EXIT
@@ -115,6 +117,10 @@ cp res/reblue.png "${APPDIR}/.DirIcon"
 # RecompLauncher reads its manifest from the AppDir root of the image.
 cp recomplauncher.json "${APPDIR}/recomplauncher.json"
 
+# The runtime links libfuse (LGPL-2.1) statically. Its license files and
+# relink material go in a top-level folder, apart from the program in usr.
+cp -r "${RUNTIME_DIR}/legal" "${APPDIR}/appimage-runtime"
+
 curl -fsSL -o "${STAGING}/appimagetool" \
   "https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-${APPIMAGE_ARCH}.AppImage"
 chmod +x "${STAGING}/appimagetool"
@@ -124,5 +130,9 @@ chmod +x "${STAGING}/appimagetool"
 export APPIMAGE_EXTRACT_AND_RUN=1
 
 mkdir -p dist
-ARCH="${APPIMAGE_ARCH}" "${STAGING}/appimagetool" "${APPDIR}" "dist/${OUT_FILE}"
+# The stock runtime exits when FUSE cannot mount the image. This one falls back
+# to extracting it.
+ARCH="${APPIMAGE_ARCH}" "${STAGING}/appimagetool" \
+  --runtime-file "${RUNTIME_DIR}/runtime-${APPIMAGE_ARCH}" \
+  "${APPDIR}" "dist/${OUT_FILE}"
 echo "Packaged dist/${OUT_FILE} ($(du -m "dist/${OUT_FILE}" | cut -f1) MB)"

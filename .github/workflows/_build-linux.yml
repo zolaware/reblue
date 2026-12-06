@@ -41,7 +41,43 @@ env:
   ASSETS_REPO: zolaware/reblue-assets
 
 jobs:
+  # The AppImage runtime builds in Alpine like upstream type2-runtime. The build
+  # job's container has no Docker, so this job runs it on the runner host. Each
+  # arch builds natively on the runner its build job uses.
+  runtime:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-latest
+            appimage_arch: x86_64
+          - runner: ubuntu-24.04-arm
+            appimage_arch: aarch64
+    name: appimage-runtime-${{ matrix.appimage_arch }}
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.ref }}
+          sparse-checkout: .github
+
+      - name: Build runtime
+        run: >-
+          docker run --rm -v "$PWD:/ws" -w /ws
+          alpine:3.21.10@sha256:bc21487101ae47172509130ee1092cc273a831968d64b617776d1f69c81e42ab
+          sh .github/scripts/build-appimage-runtime.sh
+
+      - name: Upload
+        uses: actions/upload-artifact@v6
+        with:
+          name: appimage-runtime-${{ matrix.appimage_arch }}
+          path: out/appimage-runtime
+          if-no-files-found: error
+          retention-days: 1
+
   build:
+    needs: runtime
     strategy:
       fail-fast: false
       matrix:
@@ -112,6 +148,12 @@ jobs:
 
       - name: Build
         run: cmake --build --preset "${PRESET}" -j
+
+      - name: Fetch AppImage runtime
+        uses: actions/download-artifact@v8
+        with:
+          name: appimage-runtime-${{ matrix.appimage_arch }}
+          path: out/appimage-runtime
 
       - name: Package AppImage
         env:
