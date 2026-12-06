@@ -324,6 +324,9 @@ REX_DETOUR(ScriptManTask__Update, void, (u32 task)) {
   const bd::engine::ScriptManTask scene(task);
   original(task);
   const bool gameOver = scene.SceneState() == bd::engine::kSceneStateGameOver;
+  // The GAME OVER screen reads Confirm and Cancel with no AnimeMenu.
+  if (gameOver)
+    bd::engine::MenuMouse::Get().MarkInputOwned(bd::engine::InputOwner::Menu);
   if (gameOver && !bd::engine::g_gameOverShown)
     bd::engine::Events::Publish(bd::engine::GameOverShown{});
   bd::engine::g_gameOverShown = gameOver;

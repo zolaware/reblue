@@ -21,6 +21,9 @@ constexpr OwnerMask kInToggleLists = LiveIn(O::ConfigMods, O::ConfigDLC);
 constexpr OwnerMask kInCampTop = LiveIn(O::CampTop);
 constexpr OwnerMask kInMap = LiveIn(O::Map);
 constexpr OwnerMask kInMinigame = LiveIn(O::Minigame);
+// mgMS__MainSeqTask__OnGameEnd runs the shared pause check while the Mechat
+// owner holds the pad.
+constexpr OwnerMask kInMinigamePause = LiveIn(O::Minigame, O::Mechat);
 constexpr OwnerMask kInMechat = LiveIn(O::Mechat);
 constexpr OwnerMask kInMoving = LiveIn(O::Field, O::Minigame);
 constexpr OwnerMask kInLooking = LiveIn(O::Field, O::Map);
@@ -113,7 +116,7 @@ constexpr ActionDesc kDescs[kActionCount] = {
      kInEvent, ActionKind::Mapped, -1, 4, AxisPair::None,
      "M,PadStart"},
     {"minigame_pause", "settings.action.minigame_pause", ActionContext::Misc,
-     kInMinigame, ActionKind::Mapped, -1, 4, AxisPair::None, "M,PadStart"},
+     kInMinigamePause, ActionKind::Mapped, -1, 4, AxisPair::None, "M,PadStart"},
     {"start_battle", "settings.action.start_battle", ActionContext::Misc,
      LiveIn(O::Encounter), ActionKind::Mapped, -1, 4, AxisPair::None,
      "M,PadStart"},

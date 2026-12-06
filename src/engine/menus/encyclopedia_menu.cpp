@@ -10,6 +10,7 @@
  */
 #include "core/i18n.h"
 #include "core/logging.h"
+#include "engine/d2anime/anime_mouse.h"
 #include "engine/d2anime/d2anime.h"
 #include "engine/menus/achievements_layout.h"
 #include "engine/menus/achievements_menu.h"
@@ -334,6 +335,17 @@ REX_MIDASM_BRANCH(bdEncyclopediaAchievementsUpdateHook, (PPCRegister &r31, PPCRe
   return bd::engine::Encyclopedia::Get().Update(r31.u32, r4.u32);
 }
 REX_MIDASM_AT(bdEncyclopediaAchievementsUpdateHook, 0x822F7670, before, 0x822F7EE8, r31, r4);
+
+// The L_dia_adv and L_dia_btl pages and the detail pages read Confirm and
+// Cancel through bdInputCheckButton with no focused AnimeMenu. Without this
+// mark the menu bindings are not live on them.
+REX_MIDASM_HOOK(bdCampDiaryPageInputHook, ()) {
+  bd::engine::MenuMouse::Get().MarkInputOwned(bd::engine::InputOwner::Menu);
+}
+REX_MIDASM_AT(bdCampDiaryPageInputHook, 0x822F7760, before);
+REX_MIDASM_AT(bdCampDiaryPageInputHook, 0x822F7944, before);
+REX_MIDASM_AT(bdCampDiaryPageInputHook, 0x822F7C64, before);
+REX_MIDASM_AT(bdCampDiaryPageInputHook, 0x822F7E30, before);
 
 REX_MIDASM_HOOK(bdCampEncyclopediaPreviewHook, (PPCRegister &r31)) {
   bd::engine::Encyclopedia::Get().Preview(r31.u32);

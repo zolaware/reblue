@@ -216,3 +216,11 @@ REX_MIDASM_HOOK(bdCampLeaderPickHook, (PPCRegister & r31)) {
     r31.u64 = slotId;
 }
 REX_MIDASM_AT(bdCampLeaderPickHook, 0x822D8180, before, r31);
+
+// The Warp screen's blocked state reads Confirm and Cancel through
+// bdInputCheckButton after Camp_Warp_SetState cleared the warp menu's
+// activeFlag, so no focused AnimeMenu marks the menu owner there.
+REX_MIDASM_HOOK(bdCampWarpBlockedInputHook, ()) {
+  bd::engine::MenuMouse::Get().MarkInputOwned(bd::engine::InputOwner::Menu);
+}
+REX_MIDASM_AT(bdCampWarpBlockedInputHook, 0x822EC094, before);

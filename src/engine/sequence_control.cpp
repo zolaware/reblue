@@ -8,6 +8,10 @@
 
 #include <cstddef>
 
+#include <rex/ppc/midasm.h>
+
+#include "engine/d2anime/anime_mouse.h"
+
 namespace bd::engine {
 
 namespace {
@@ -26,3 +30,10 @@ u32 SequenceControl::CurrentModuleAddress() const {
 }
 
 } // namespace bd::engine
+
+// StaffRoll, the end credits sequence. Once the last line stops, its
+// StaffSubTask waits for Start or A held, read with no AnimeMenu on screen.
+REX_MIDASM_HOOK(bdStaffRollWaitInputHook, ()) {
+  bd::engine::MenuMouse::Get().MarkInputOwned(bd::engine::InputOwner::Menu);
+}
+REX_MIDASM_AT(bdStaffRollWaitInputHook, 0x820C883C, before);

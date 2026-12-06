@@ -216,6 +216,12 @@ bool HoverMenuRow(bd::engine::TitleTask title, int row) {
 
 void HoverTitleRows(bd::engine::TitleTask title) {
   const TitleTaskState state = title.State();
+  // TitleTask__PollInputStart reads Start, A and B from the pad words. The
+  // screen has no rows to hover.
+  if (state == TitleTaskState::PressStart) {
+    bd::engine::MenuMouse::Get().MarkInputOwned(bd::engine::InputOwner::Menu);
+    return;
+  }
   if (state != TitleTaskState::Menu && state != TitleTaskState::DiscSettings &&
       state != TitleTaskState::VoicePick)
     return;

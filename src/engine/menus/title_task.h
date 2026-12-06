@@ -16,6 +16,7 @@
 namespace bd::engine {
 
 enum class TitleTaskState : u32 {
+  PressStart = 1,
   Menu = 2,
   ChildRunning = 4,
   DiscSettings = 6,

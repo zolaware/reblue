@@ -8,6 +8,7 @@
  */
 #include "engine/script.h"
 #include "core/cvar_table.h"
+#include "engine/d2anime/anime_mouse.h"
 #include "engine/settings.h"
 
 #include <rex/ppc/context.h>
@@ -48,3 +49,14 @@ REX_MIDASM_HOOK(bdScriptSkillTutorialSkipHook, (PPCRegister &r11)) {
     r11.u64 = kSkillTutorialDone;
 }
 REX_MIDASM_AT(bdScriptSkillTutorialSkipHook, 0x821AA9E4, before, r11);
+
+// bdScriptOpPlaySCA and bdScriptOpPlaySCAFromTable while their SCA task plays,
+// and Script__Update while the skill tutorial it starts on its own plays. The
+// page gate and the hold to speed up read Confirm with no AnimeMenu on the
+// page.
+REX_MIDASM_HOOK(bdScriptScaInputHook, ()) {
+  bd::engine::MenuMouse::Get().MarkInputOwned(bd::engine::InputOwner::Menu);
+}
+REX_MIDASM_AT(bdScriptScaInputHook, 0x821BC8E0, before);
+REX_MIDASM_AT(bdScriptScaInputHook, 0x821BCD74, before);
+REX_MIDASM_AT(bdScriptScaInputHook, 0x821AAB40, before);
