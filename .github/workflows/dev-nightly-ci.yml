@@ -1,17 +1,6 @@
 name: Dev nightly CI
 
-# Builds the `development` branch against the latest rexglue-sdk nightly and
-# publishes it as a prerelease, keeping the 10 most recent. The tag is stable
-# per dev+sdk combo, so a rerun of the same combo skips without building.
-#
-# Windows and Linux only. macOS builds on tagged releases, not nightly.
-#
-# GitHub only fires `schedule` from the default branch, so this file has to be
-# on main for the cron to run. It skips quietly while `development` is absent.
-
 on:
-  schedule:
-    - cron: "0 7 * * *"
   workflow_dispatch: {}
 
 permissions:
