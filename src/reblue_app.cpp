@@ -869,7 +869,7 @@ rex::Result<void> ReblueApp::OnAction(const rex::CLIActionHit &hit) {
     repair_requested_ = true;
     return rex::Ok();
   }
-  // Every other action is a setup option for --prepare-content.
+  // Every other action is an option for the setup tool actions.
   if (!FindToolAction())
     return rex::Err(rex::ErrorCategory::kConfig,
                     bd::i18n::Text("installer.setup.needs_prepare"));

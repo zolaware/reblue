@@ -52,7 +52,7 @@
   "prepare": {
     "program": ["reblue.exe", "reblue.AppImage", "reblue.app"],
     "args": [
-      "--prepare-content",
+      "--install",
       "--install-dir={install}",
       "--disc1={input:disc1}",
       "--disc2={input:disc2}",

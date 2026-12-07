@@ -528,6 +528,18 @@ template <typename F> std::thread Guarded(InstallProgress &progress, F body) {
 
 } // namespace
 
+InstallSelection InstallSelection::FromInstall(const fs::path &game) {
+  InstallSelection selection;
+  const vfs::BootLanguages installed =
+      vfs::BootLanguages::FromFile(game / "bd_boot.ini");
+  for (const auto &code : installed.All())
+    selection.languages.push_back(
+        {code, installed.HasText(code), installed.HasVoice(code)});
+  std::error_code ec;
+  selection.movies = fs::is_directory(game / "movie", ec);
+  return selection;
+}
+
 std::thread
 Installer::RunAsync(const std::array<fs::path, kDiscCount> &sources,
                     const fs::path &game_data_dest, bool repair,

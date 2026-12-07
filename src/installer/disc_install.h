@@ -140,6 +140,10 @@ struct LanguageChoice {
 struct InstallSelection {
   std::vector<LanguageChoice> languages;
   bool movies = true;
+
+  // What an install already holds, read from its bd_boot.ini and its movie
+  // folder, for a repair that recopies only those.
+  static InstallSelection FromInstall(const std::filesystem::path &game);
 };
 
 class Installer {

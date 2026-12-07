@@ -26,8 +26,10 @@
 #include "core/cvar_table.h"
 #include "core/i18n.h"
 #include "core/logging.h"
+#include "core/program_files.h"
 #include "core/settings_migration.h"
 #include "installer/disc_install.h"
+#include "installer/self_install.h"
 #include "vfs/vfs.h"
 
 namespace bd::installer {
@@ -138,7 +140,7 @@ SelectAll(const std::array<fs::path, kDiscCount> &discs) {
 SetupExit InstallDiscs(const std::array<fs::path, kDiscCount> &discs,
                        const fs::path &game, bool repair,
                        const InstallSelection &selection, f64 share,
-                       ProgressOut &out) {
+                       std::string_view done_key, ProgressOut &out) {
   InstallProgress progress;
   std::thread worker;
   try {
@@ -171,9 +173,311 @@ SetupExit InstallDiscs(const std::array<fs::path, kDiscCount> &discs,
     return Fail(i18n::Text("installer.setup.stopped"));
   if (progress.failed.load())
     return Fail(i18n::Fmt("installer.done.failed", progress.GetError()));
-  out.Report(share, i18n::Text("installer.done.complete"));
+  out.Report(share, i18n::Text(done_key));
   return SetupExit::kOk;
 }
+
+SetupExit NeedsDiscs(const std::array<fs::path, kDiscCount> &discs,
+                     std::string_view action) {
+  for (int i = 0; i < kDiscCount; ++i) {
+    if (discs[i].empty())
+      return Fail(i18n::Fmt("installer.setup.needs_disc", kDiscOptions[i],
+                            action),
+                  SetupExit::kBadArguments);
+  }
+  return SetupExit::kOk;
+}
+
+// Nothing when a package is unusable. RecompLauncher passes the same packs on
+// every run, and one may be gone after the first. skip_missing passes over it.
+std::optional<std::vector<Pack>> CheckPacks(const std::vector<fs::path> &dlc,
+                                            bool skip_missing) {
+  std::vector<Pack> packs;
+  std::error_code ec;
+  for (const fs::path &file : dlc) {
+    if (skip_missing && !fs::exists(file, ec)) {
+      REXBD_INFO("Skipping missing DLC package '{}'",
+                 rex::string::PathToUTF8(file));
+      continue;
+    }
+    const vfs::DLCValidation validation = vfs::DLCCatalog::Validate(file);
+    if (!validation.ok) {
+      Fail(i18n::Fmt("installer.setup.dlc_invalid",
+                     rex::string::PathToUTF8(file), validation.error));
+      return std::nullopt;
+    }
+    packs.push_back({file, validation.display_name});
+  }
+  return packs;
+}
+
+// Removes an older version's marker first, to prevent an interrupted upgrade
+// reading as set up. The marker is the only file setup ever removes.
+bool StampContentVersion(const fs::path &game, bool owned,
+                         std::string_view version) {
+  std::error_code ec;
+  if (owned && version != kContentVersion) {
+    fs::remove(game / kInstallMarker, ec);
+    if (ec) {
+      REXBD_ERROR("{}", ec.message());
+      Fail(i18n::Fmt("installer.error.finish_failed",
+                     rex::string::PathToUTF8(game)));
+      return false;
+    }
+  }
+  if (auto written =
+          rex::platform::WriteHostFile(game / kContentFile, kContentVersion);
+      !written) {
+    REXBD_ERROR("{}", written.error().message);
+    Fail(i18n::Fmt("installer.error.finish_failed",
+                   rex::string::PathToUTF8(game)));
+    return false;
+  }
+  return true;
+}
+
+SetupExit FinishSetup(const fs::path &install, const fs::path &game,
+                      const std::vector<Pack> &packs, f64 share,
+                      std::string_view done_key, ProgressOut &out) {
+  auto &catalog = vfs::VFS::Get().DLC();
+  catalog.Init(vfs::Paths(game, {}).DLC());
+  catalog.Reload();
+  for (size_t i = 0; i < packs.size(); ++i) {
+    const Pack &pack = packs[i];
+    const f64 done = share + (1.0 - share) * static_cast<f64>(i + 1) /
+                                 static_cast<f64>(packs.size());
+    if (InCatalog(catalog, pack.name)) {
+      REXBD_INFO("DLC '{}' is already installed", pack.name);
+      continue;
+    }
+    if (!catalog.Install(pack.file))
+      return Fail(i18n::Fmt("installer.dlc.install_failed", pack.name));
+    out.Report(done, i18n::Fmt("installer.dlc.added", pack.name));
+  }
+
+  std::error_code ec;
+  const fs::path config =
+      ProfileRootFor(install, cvars::Get().profile.Get()) / kConfigFileName;
+  if (const bool present = fs::exists(config, ec); !present && !ec) {
+    if (auto written = SettingsMigration::WriteNewFile(config); !written) {
+      REXBD_ERROR("{}", written.error().message);
+      return Fail(i18n::Fmt("installer.error.finish_failed",
+                            rex::string::PathToUTF8(config.parent_path())));
+    }
+  }
+  if (share < 1.0)
+    out.Report(1.0, i18n::Text(done_key));
+  return SetupExit::kOk;
+}
+
+std::array<std::string, kDiscCount>
+Fingerprints(const std::array<fs::path, kDiscCount> &discs) {
+  std::array<std::string, kDiscCount> out;
+  for (int i = 0; i < kDiscCount; ++i) {
+    if (const std::unique_ptr<DiscImage> image = DiscImage::Open(discs[i]))
+      out[i] = image->Fingerprint(i + 1);
+  }
+  return out;
+}
+
+// Removes a trailing separator, to make two spellings of one folder compare
+// equal.
+fs::path Trimmed(const fs::path &path) {
+  fs::path out = path.lexically_normal();
+  if (out.has_relative_path() && !out.has_filename())
+    out = out.parent_path();
+  return out;
+}
+
+// True for the folder itself too.
+bool IsWithin(const fs::path &path, const fs::path &folder) {
+  const fs::path rel = path.lexically_relative(folder);
+  return !rel.empty() && *rel.begin() != "..";
+}
+
+// Matches the first part of a program file's path, the D3D12 folder included.
+bool IsProgramEntry(const fs::path &name) {
+  return std::ranges::any_of(kProgramFiles, [&name](const char *file) {
+    return *fs::path(file).begin() == name;
+  });
+}
+
+u64 TreeSize(const fs::path &entry) {
+  std::error_code ec;
+  const fs::file_status status = fs::symlink_status(entry, ec);
+  if (ec || fs::is_symlink(status))
+    return 0;
+  if (!fs::is_directory(status)) {
+    const auto size = fs::file_size(entry, ec);
+    return ec ? 0 : static_cast<u64>(size);
+  }
+  u64 total = 0;
+  for (fs::recursive_directory_iterator it(entry, ec);
+       !ec && it != fs::recursive_directory_iterator(); it.increment(ec)) {
+    std::error_code item;
+    if (it->is_symlink(item) || !it->is_regular_file(item))
+      continue;
+    const auto size = it->file_size(item);
+    if (!item)
+      total += static_cast<u64>(size);
+  }
+  return total;
+}
+
+#if defined(_WIN32)
+u64 ProgramSize(const fs::path &folder) {
+  u64 total = 0;
+  for (const char *file : kProgramFiles)
+    total += TreeSize(folder / file);
+  return total;
+}
+#endif
+
+// Moves the top level entries of an install into an empty folder, by rename
+// when both sit on one volume and by copy otherwise.
+class InstallMove {
+public:
+  InstallMove(fs::path source, fs::path dest, std::vector<fs::path> entries,
+              bool created_dest)
+      : source_(std::move(source)), dest_(std::move(dest)),
+        entries_(std::move(entries)), created_dest_(created_dest) {}
+
+  // All or nothing. A failed rename puts back the entries that moved.
+  bool Rename() {
+    for (const fs::path &entry : entries_) {
+      std::error_code ec;
+      fs::rename(entry, dest_ / entry.filename(), ec);
+      if (ec) {
+        REXBD_INFO("Cannot rename '{}' ({}), copying instead",
+                   rex::string::PathToUTF8(entry), ec.message());
+        PutBack();
+        return false;
+      }
+      ++renamed_;
+    }
+    return true;
+  }
+
+  // Copies every entry and checks each copied file's size against its
+  // source. The source stays as it was.
+  bool Copy(u64 total, ProgressOut &out) {
+    copied_ = true;
+    u64 done = 0;
+    for (const fs::path &entry : entries_) {
+      if (!CopyEntry(entry, dest_ / entry.filename(), total, done, out))
+        return false;
+    }
+    return true;
+  }
+
+  // Puts the source back as it was and empties the destination. The
+  // destination held nothing before the move.
+  void Undo() {
+    PutBack();
+    std::vector<fs::path> written;
+    std::error_code ec;
+    fs::directory_iterator it(dest_, ec);
+    for (const fs::directory_iterator end; !ec && it != end; it.increment(ec))
+      written.push_back(it->path());
+    for (const fs::path &path : written) {
+      std::error_code removed;
+      fs::remove_all(path, removed);
+    }
+    if (created_dest_)
+      fs::remove(dest_, ec);
+  }
+
+  // False when part of the source could not be removed.
+  bool RemoveSource() {
+    bool clean = true;
+    if (copied_) {
+      for (const fs::path &entry : entries_) {
+        std::error_code ec;
+        fs::remove_all(entry, ec);
+        if (ec) {
+          REXBD_WARN("Cannot remove '{}', {}", rex::string::PathToUTF8(entry),
+                     ec.message());
+          clean = false;
+        }
+      }
+    }
+    // Only an emptied folder goes. One that holds the record or the running
+    // program stays.
+    std::error_code ec;
+    fs::remove(source_, ec);
+    return clean;
+  }
+
+private:
+  // Renames back the entries that moved. The destination folder stays for the
+  // copy that follows a failed rename.
+  void PutBack() {
+    for (size_t i = renamed_; i-- > 0;) {
+      std::error_code ec;
+      fs::rename(dest_ / entries_[i].filename(), entries_[i], ec);
+      if (ec)
+        REXBD_ERROR("Cannot put '{}' back, {}",
+                    rex::string::PathToUTF8(entries_[i]), ec.message());
+    }
+    renamed_ = 0;
+  }
+
+  bool CopyEntry(const fs::path &from, const fs::path &to, u64 total,
+                 u64 &done, ProgressOut &out) {
+    if (rex::app::IsShutdownRequested()) {
+      Fail(i18n::Fmt("installer.setup.move_stopped",
+                     rex::string::PathToUTF8(source_)));
+      return false;
+    }
+    std::error_code ec;
+    const fs::file_status status = fs::symlink_status(from, ec);
+    if (!ec && fs::is_symlink(status)) {
+      fs::copy_symlink(from, to, ec);
+    } else if (!ec && fs::is_directory(status)) {
+      fs::create_directory(to, ec);
+      std::vector<fs::path> children;
+      if (!ec) {
+        fs::directory_iterator it(from, ec);
+        for (const fs::directory_iterator end; !ec && it != end;
+             it.increment(ec))
+          children.push_back(it->path());
+      }
+      if (!ec) {
+        for (const fs::path &child : children) {
+          if (!CopyEntry(child, to / child.filename(), total, done, out))
+            return false;
+        }
+        return true;
+      }
+    } else if (!ec) {
+      out.Report(total == 0 ? 0.0
+                            : static_cast<f64>(done) / static_cast<f64>(total),
+                 i18n::Fmt("installer.setup.copying",
+                           rex::string::PathToUTF8(
+                               from.lexically_relative(source_))));
+      fs::copy_file(from, to, ec);
+      const auto size = ec ? 0 : fs::file_size(from, ec);
+      if (!ec && fs::file_size(to, ec) != size && !ec)
+        ec = std::make_error_code(std::errc::io_error);
+      done += static_cast<u64>(size);
+    }
+    if (!ec)
+      return true;
+    REXBD_ERROR("Cannot copy '{}' to '{}', {}", rex::string::PathToUTF8(from),
+                rex::string::PathToUTF8(to), ec.message());
+    Fail(i18n::Fmt("installer.setup.move_copy_failed",
+                   rex::string::PathToUTF8(from),
+                   rex::string::PathToUTF8(source_)));
+    return false;
+  }
+
+  fs::path source_;
+  fs::path dest_;
+  std::vector<fs::path> entries_;
+  bool created_dest_ = false;
+  size_t renamed_ = 0;
+  bool copied_ = false;
+};
 
 } // namespace
 
@@ -185,9 +489,9 @@ HeadlessSetup::Request::FromCommandLine(const rex::CLIActionHit &hit,
     return std::optional<Request>();
   };
   if (hit.option.value)
-    return bad(i18n::Text("installer.setup.prepare_value"));
+    return bad(i18n::Fmt("installer.setup.action_value", hit.action.name));
   if (args.Has("repair"))
-    return bad(i18n::Text("installer.setup.repair_conflict"));
+    return bad(i18n::Fmt("installer.setup.repair_conflict", hit.action.name));
   if (!args.GetPositionals().empty())
     return bad(i18n::Fmt("installer.setup.unexpected_argument",
                          args.GetPositionals().front()));
@@ -197,6 +501,9 @@ HeadlessSetup::Request::FromCommandLine(const rex::CLIActionHit &hit,
     const std::string_view name = option.name;
     if (!IsSetupOption(name) || name == hit.action.name)
       continue;
+    if (hit.action.name == kMoveInstallAction.name && name != "install-dir")
+      return bad(i18n::Fmt("installer.setup.not_for_action", name,
+                           hit.action.name));
     if (!option.value || option.value->empty())
       return bad(i18n::Fmt("installer.setup.needs_path", name));
     const fs::path path = rex::string::to_path(*option.value);
@@ -213,8 +520,6 @@ HeadlessSetup::Request::FromCommandLine(const rex::CLIActionHit &hit,
       return bad(i18n::Fmt("installer.setup.repeated", name));
     *slot = path;
   }
-  if (request.install_dir.empty())
-    return bad(i18n::Text("installer.setup.needs_install_dir"));
   return request;
 }
 
@@ -222,11 +527,20 @@ SetupExit HeadlessSetup::Run(const rex::CLIActionHit &hit,
                              const rex::CLIArgList &args) {
   i18n::SyncLocale();
   const std::optional<Request> request = Request::FromCommandLine(hit, args);
-  return request ? Run(*request) : SetupExit::kBadArguments;
+  if (!request)
+    return SetupExit::kBadArguments;
+  if (hit.action.name == kRepairInstallAction.name)
+    return Repair(*request);
+  if (hit.action.name == kMoveInstallAction.name)
+    return Move(*request);
+  return Run(*request);
 }
 
 SetupExit HeadlessSetup::Run(const Request &request) {
   i18n::SyncLocale();
+  if (request.install_dir.empty())
+    return Fail(i18n::Text("installer.setup.needs_install_dir"),
+                SetupExit::kBadArguments);
 
   std::error_code ec;
   const fs::path install = fs::absolute(request.install_dir, ec);
@@ -247,87 +561,226 @@ SetupExit HeadlessSetup::Run(const Request &request) {
                       fs::is_regular_file(game / kInstallMarker, ec);
 
   if (!set_up) {
-    for (int i = 0; i < kDiscCount; ++i) {
-      if (request.discs[i].empty())
-        return Fail(i18n::Fmt("installer.setup.needs_disc", kDiscOptions[i]),
-                    SetupExit::kBadArguments);
-    }
+    if (const SetupExit code =
+            NeedsDiscs(request.discs, kInstallAction.name);
+        code != SetupExit::kOk)
+      return code;
   }
 
-  std::vector<Pack> packs;
-  for (const fs::path &file : request.dlc) {
-    // RecompLauncher passes the same packs on every run, and one may be gone
-    // by the time a finished install runs setup again.
-    if (set_up && !fs::exists(file, ec)) {
-      REXBD_INFO("Skipping missing DLC package '{}'",
-                 rex::string::PathToUTF8(file));
-      continue;
-    }
-    const vfs::DLCValidation validation = vfs::DLCCatalog::Validate(file);
-    if (!validation.ok)
-      return Fail(i18n::Fmt("installer.setup.dlc_invalid",
-                            rex::string::PathToUTF8(file), validation.error));
-    packs.push_back({file, validation.display_name});
-  }
+  const std::optional<std::vector<Pack>> packs =
+      CheckPacks(request.dlc, set_up);
+  if (!packs)
+    return SetupExit::kFailed;
 
   ProgressOut out;
-  const f64 share = set_up || packs.empty() ? 1.0 : kDiscBarShareBeforeDLC;
+  const f64 share = set_up || packs->empty() ? 1.0 : kDiscBarShareBeforeDLC;
+  constexpr std::string_view kDone = "installer.done.complete";
   if (set_up) {
     out.Report(1.0, i18n::Text("installer.setup.already_set_up"));
   } else {
     const std::optional<InstallSelection> selection = SelectAll(request.discs);
     if (!selection)
       return SetupExit::kFailed;
-    // An older version's marker would make an interrupted upgrade read as set
-    // up. It is the only file setup ever removes.
-    if (owned && version != kContentVersion) {
-      fs::remove(game / kInstallMarker, ec);
-      if (ec) {
-        REXBD_ERROR("{}", ec.message());
-        return Fail(i18n::Fmt("installer.error.finish_failed",
-                              rex::string::PathToUTF8(game)));
-      }
-    }
-    if (auto written =
-            rex::platform::WriteHostFile(content_file, kContentVersion);
-        !written) {
-      REXBD_ERROR("{}", written.error().message);
-      return Fail(i18n::Fmt("installer.error.finish_failed",
-                            rex::string::PathToUTF8(game)));
-    }
+    if (!StampContentVersion(game, owned, version))
+      return SetupExit::kFailed;
     if (const SetupExit code = InstallDiscs(request.discs, game, owned,
-                                            *selection, share, out);
+                                            *selection, share, kDone, out);
         code != SetupExit::kOk)
       return code;
   }
+  return FinishSetup(install, game, *packs, share, kDone, out);
+}
 
-  auto &catalog = vfs::VFS::Get().DLC();
-  catalog.Init(vfs::Paths(game, {}).DLC());
-  catalog.Reload();
-  for (size_t i = 0; i < packs.size(); ++i) {
-    const Pack &pack = packs[i];
-    const f64 done = share + (1.0 - share) * static_cast<f64>(i + 1) /
-                                 static_cast<f64>(packs.size());
-    if (InCatalog(catalog, pack.name)) {
-      REXBD_INFO("DLC '{}' is already installed", pack.name);
+SetupExit HeadlessSetup::Repair(const Request &request) {
+  i18n::SyncLocale();
+  if (const SetupExit code =
+          NeedsDiscs(request.discs, kRepairInstallAction.name);
+      code != SetupExit::kOk)
+    return code;
+
+  std::optional<InstallConfig> record = InstallConfig::Read();
+  std::error_code ec;
+  fs::path install;
+  if (!request.install_dir.empty()) {
+    install = fs::absolute(request.install_dir, ec);
+    if (ec)
+      return Fail(i18n::Fmt("installer.setup.bad_install_dir",
+                            rex::string::PathToUTF8(request.install_dir),
+                            ec.message()));
+  } else if (record) {
+    install = record->install_root;
+  } else {
+    return Fail(i18n::Text("installer.setup.no_record"),
+                SetupExit::kBadArguments);
+  }
+  const fs::path game = install / "game";
+  const fs::path content_file = game / kContentFile;
+  REXBD_INFO("Repairing '{}'", rex::string::PathToUTF8(game));
+
+  const bool owned = fs::is_regular_file(content_file, ec);
+  if (!owned && !fs::is_regular_file(game / kInstallMarker, ec) &&
+      !fs::is_regular_file(game / "default.xex", ec))
+    return Fail(i18n::Fmt("installer.setup.not_an_install",
+                          rex::string::PathToUTF8(install)));
+
+  const std::optional<std::vector<Pack>> packs =
+      CheckPacks(request.dlc, false);
+  if (!packs)
+    return SetupExit::kFailed;
+  if (const std::string version = owned ? ContentVersion(content_file) : "";
+      owned && version != kContentVersion &&
+      !StampContentVersion(game, owned, version))
+    return SetupExit::kFailed;
+
+  ProgressOut out;
+  const f64 share = packs->empty() ? 1.0 : kDiscBarShareBeforeDLC;
+  constexpr std::string_view kDone = "installer.done.repair_complete";
+  if (const SetupExit code =
+          InstallDiscs(request.discs, game, /*repair=*/true,
+                       InstallSelection::FromInstall(game), share, kDone, out);
+      code != SetupExit::kOk)
+    return code;
+  if (const SetupExit code =
+          FinishSetup(install, game, *packs, share, kDone, out);
+      code != SetupExit::kOk)
+    return code;
+
+  // The record follows the discs this repair used, the way the wizard's repair
+  // writes it. A folder the record does not name keeps the record as it was.
+  if (record && fs::equivalent(record->install_root, install, ec)) {
+    record->iso_fingerprints = Fingerprints(request.discs);
+    if (!record->Write())
+      REXBD_WARN("Install record write failed after the repair");
+  }
+  return SetupExit::kOk;
+}
+
+SetupExit HeadlessSetup::Move(const Request &request) {
+  i18n::SyncLocale();
+  if (request.install_dir.empty())
+    return Fail(i18n::Text("installer.setup.needs_install_dir"),
+                SetupExit::kBadArguments);
+
+  const std::optional<InstallConfig> record = InstallConfig::Read();
+  if (!record)
+    return Fail(i18n::Text("installer.setup.move_no_record"));
+  // Writing the record back would lose what a newer schema added.
+  if (record->schema_version != kInstallSchemaVersion)
+    return Fail(i18n::Text("installer.setup.move_newer_record"));
+  const fs::path source = Trimmed(record->install_root);
+  const std::string source_text = rex::string::PathToUTF8(source);
+  if (record->Portable())
+    return Fail(i18n::Fmt("installer.setup.move_portable", source_text));
+
+  std::error_code ec;
+  const fs::path dest = Trimmed(fs::absolute(request.install_dir, ec));
+  const fs::path real_dest =
+      ec ? fs::path() : Trimmed(fs::weakly_canonical(dest, ec));
+  if (ec)
+    return Fail(i18n::Fmt("installer.setup.bad_install_dir",
+                          rex::string::PathToUTF8(request.install_dir),
+                          ec.message()));
+  const std::string dest_text = rex::string::PathToUTF8(dest);
+  const fs::path real_source = Trimmed(fs::weakly_canonical(source, ec));
+  if (ec)
+    return Fail(i18n::Fmt("installer.setup.move_read_failed", source_text,
+                          ec.message()));
+  if (IsWithin(real_dest, real_source))
+    return Fail(i18n::Fmt("installer.setup.move_inside", dest_text,
+                          source_text),
+                SetupExit::kBadArguments);
+  const bool dest_exists = fs::exists(dest, ec);
+  if (dest_exists && (!fs::is_directory(dest, ec) || !fs::is_empty(dest, ec)))
+    return Fail(i18n::Fmt("installer.setup.move_not_empty", dest_text),
+                SetupExit::kBadArguments);
+
+  // The record file and the running program stay where they are.
+  const fs::path record_file = record->RecordFile();
+  const bool program_here =
+      fs::equivalent(rex::platform::GetExecutableFolder(), source, ec);
+  bool program_left = false;
+  std::vector<fs::path> entries;
+  fs::directory_iterator it(source, ec);
+  for (const fs::directory_iterator end; !ec && it != end; it.increment(ec)) {
+    const fs::path &entry = it->path();
+    std::error_code same;
+    if (!record_file.empty() && fs::equivalent(entry, record_file, same))
+      continue;
+    if (program_here && IsProgramEntry(entry.filename())) {
+      program_left = true;
       continue;
     }
-    if (!catalog.Install(pack.file))
-      return Fail(i18n::Fmt("installer.dlc.install_failed", pack.name));
-    out.Report(done, i18n::Fmt("installer.dlc.added", pack.name));
+    entries.push_back(entry);
   }
+  if (ec)
+    return Fail(i18n::Fmt("installer.setup.move_read_failed", source_text,
+                          ec.message()));
 
-  const fs::path config =
-      ProfileRootFor(install, cvars::Get().profile.Get()) / kConfigFileName;
-  if (const bool present = fs::exists(config, ec); !present && !ec) {
-    if (auto written = SettingsMigration::WriteNewFile(config); !written) {
-      REXBD_ERROR("{}", written.error().message);
-      return Fail(i18n::Fmt("installer.error.finish_failed",
-                            rex::string::PathToUTF8(config.parent_path())));
+  ProgressOut out;
+  out.Report(0.0, i18n::Fmt("installer.setup.moving", dest_text));
+  REXBD_INFO("Moving '{}' to '{}'", source_text, dest_text);
+  fs::create_directories(dest, ec);
+  if (ec)
+    return Fail(i18n::Fmt("installer.setup.move_create_failed", dest_text,
+                          ec.message()));
+
+  InstallMove install_move(source, dest, entries, !dest_exists);
+  if (!install_move.Rename()) {
+    u64 needed = 0;
+    for (const fs::path &entry : entries)
+      needed += TreeSize(entry);
+#if defined(_WIN32)
+    if (program_here)
+      needed += ProgramSize(source);
+#endif
+    const fs::space_info space = fs::space(dest, ec);
+    if (!ec && space.available < needed) {
+      install_move.Undo();
+      return Fail(i18n::Fmt("installer.setup.move_space", dest_text,
+                            i18n::Bytes(space.available),
+                            i18n::Bytes(needed)));
+    }
+    if (!install_move.Copy(needed, out)) {
+      install_move.Undo();
+      return SetupExit::kFailed;
     }
   }
-  if (share < 1.0)
-    out.Report(1.0, i18n::Text("installer.done.complete"));
+
+#if defined(_WIN32)
+  if (program_here) {
+    std::string copy_error;
+    if (!CopyProgramTo(dest, copy_error)) {
+      install_move.Undo();
+      return Fail(i18n::Fmt("installer.setup.move_copy_failed", copy_error,
+                            source_text));
+    }
+  }
+#endif
+
+  InstallConfig moved = *record;
+  moved.install_root = dest;
+  if (!moved.Write()) {
+    install_move.Undo();
+    // A failed registry write clears the key. The old record is written back.
+    if (!record->Write())
+      REXBD_ERROR("Cannot write the install record back for '{}'",
+                  source_text);
+    return Fail(i18n::Fmt("installer.setup.move_record_failed", source_text));
+  }
+
+  const bool clean = install_move.RemoveSource();
+  out.Report(1.0, i18n::Fmt("installer.setup.moved", dest_text));
+  if (!clean)
+    REXBD_WARN("{}", i18n::Fmt("installer.setup.move_leftover", source_text));
+  if (program_left) {
+#if defined(_WIN32)
+    REXBD_WARN("{}",
+               i18n::Fmt("installer.setup.move_program_copied", source_text));
+#else
+    REXBD_WARN("{}",
+               i18n::Fmt("installer.setup.move_program_stayed", source_text));
+#endif
+  }
   return SetupExit::kOk;
 }
 

@@ -292,6 +292,19 @@ std::optional<InstallConfig> InstallConfig::Read() {
 #endif
 }
 
+fs::path InstallConfig::RecordFile() const {
+  switch (connector) {
+  case InstallConnector::kPortableFile:
+    return PortableRecordPath();
+#if !defined(_WIN32)
+  case InstallConnector::kConfigFile:
+    return ConfigRecordPath();
+#endif
+  default:
+    return {};
+  }
+}
+
 bool InstallConfig::Write() const {
   switch (connector) {
   case InstallConnector::kPortableFile:

@@ -228,22 +228,10 @@ void InstallerWizard::RefreshLanguageChoices() {
 }
 
 InstallSelection InstallerWizard::BuildSelection() const {
-  InstallSelection selection;
-  if (!repair_) {
-    selection.languages = lang_picks_;
-    selection.movies = movies_;
-    return selection;
-  }
-
-  const auto game = std::filesystem::absolute(install_dir_) / "game";
-  const vfs::BootLanguages installed = vfs::BootLanguages::FromFile(game / "bd_boot.ini");
-  for (const auto &code : installed.All()) {
-    selection.languages.push_back(
-        {code, installed.HasText(code), installed.HasVoice(code)});
-  }
-  std::error_code ec;
-  selection.movies = std::filesystem::is_directory(game / "movie", ec);
-  return selection;
+  if (repair_)
+    return InstallSelection::FromInstall(
+        std::filesystem::absolute(install_dir_) / "game");
+  return {.languages = lang_picks_, .movies = movies_};
 }
 
 bool InstallerWizard::AllDiscsFilled() const {

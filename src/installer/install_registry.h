@@ -67,6 +67,9 @@ struct InstallConfig {
   // when neither holds a record whose install_root/game/default.xex exists.
   static std::optional<InstallConfig> Read();
 
+  // The file that holds the record, empty for the registry.
+  std::filesystem::path RecordFile() const;
+
   // Writes through the record's own connector, stamping this build's version.
   bool Write() const;
 
