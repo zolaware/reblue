@@ -12,6 +12,8 @@
 
 #include "engine/menus/settings_model.h"
 
+#include <rex/setting.h>
+
 namespace bd::engine {
 
 // The rows whose options are not known at compile time: Language narrows to
@@ -50,7 +52,9 @@ struct SettingRow {
   RowUi ui = RowUi::Buttons;
   const SettingOption *options = nullptr; // Buttons and SliderSteps
   int count = 0;                   // Buttons and SliderSteps
-  bool restart = false;
+  // The setting a restart-bound row stages for the next start, null on every
+  // other row.
+  rex::SettingBase *(*restart)() = nullptr;
   double smin = 0, smax = 0, sstep = 0; // Slider
   const char *sfmt = "%.2f";            // slider value/write format
   bool windowedGated = false;

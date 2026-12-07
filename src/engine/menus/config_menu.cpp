@@ -142,8 +142,8 @@ std::array<AnimeMenu *, ConfigMenu::kMenuCount> ConfigMenu::Menus() {
 }
 
 void ConfigMenu::ResetInteraction() {
-  settings_restart_dirty_ = false;
   wants_restart_ = false;
+  reboot_accepted_ = false;
   cursor_.Reset();
   reorder_origin_ = -1;
   capture_slot_ = -1;
@@ -400,6 +400,11 @@ void ConfigMenu::Destroy() {
     dirty_ = false;
   }
 
+  // Leaving without an accepted restart puts the restart rows back to their
+  // startup values. A menu rebuild is not a way out.
+  if (!wants_restart_ && !reboot_accepted_ && RestartPending())
+    SettingsWithdrawRestart();
+
   bd::cvars::Get().Flush();
 
   task_.Kill();
@@ -421,9 +426,8 @@ void ConfigMenu::Destroy() {
   REXBD_DEBUG("config destroyed");
 }
 
-void ConfigMenu::MarkSettingsDirty(bool restartBound) {
-  if (restartBound)
-    settings_restart_dirty_ = true;
+bool ConfigMenu::RestartPending() const {
+  return surface_ == Surface::Title && SettingsRestartPending();
 }
 
 void ConfigMenu::Dismiss() {

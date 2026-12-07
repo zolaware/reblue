@@ -65,6 +65,13 @@ const SettingsPageTable &Table(SettingsPage page) { return SettingsRowTable(page
 bool s_disableRestart = false;
 RowSurface s_surface = RowSurface::Title;
 
+// What each restart-bound setting held when the run started.
+struct RestartStart {
+  rex::SettingBase *setting;
+  rex::SettingEntry start;
+};
+std::vector<RestartStart> s_restartStarts;
+
 bool Shown(const SettingRow &s) {
   return (s.surface == RowSurface::Both || s.surface == s_surface) &&
          (!s.hidden || !s.hidden());
@@ -785,6 +792,42 @@ std::string SettingsDescription(SettingsPage page, int index) {
 
 void SettingsDisableRestartRows(bool disable) { s_disableRestart = disable; }
 
+void SettingsInit() {
+  s_restartStarts.clear();
+  for (int p = 0; p < kSettingsPageCount; ++p) {
+    const SettingsPageTable &table = Table(static_cast<SettingsPage>(p));
+    for (int i = 0; i < table.count; ++i) {
+      const auto restart = table.items[i].restart;
+      if (rex::SettingBase *setting = restart ? restart() : nullptr)
+        s_restartStarts.push_back({setting, setting->GetEntry()});
+    }
+  }
+}
+
+bool SettingsRestartPending() {
+  return std::ranges::any_of(s_restartStarts, [](const RestartStart &r) {
+    return r.setting->GetText() != r.start.text;
+  });
+}
+
+void SettingsWithdrawRestart() {
+  for (const RestartStart &r : s_restartStarts) {
+    if (r.setting->GetText() == r.start.text)
+      continue;
+    // A value the file never held goes back through a reset, to remove its
+    // entry from the file again.
+    const bool fromDefault = r.start.layer <= rex::SettingLayer::kTitle &&
+                             r.start.text == r.setting->GetDefaultText();
+    const rex::Result<void> restored =
+        fromDefault ? r.setting->Reset()
+                    : r.setting->SetText(rex::SettingLayer::kRuntime,
+                                         r.start.text);
+    if (!restored)
+      REXBD_WARN("config could not restore {}: {}", r.setting->GetName(),
+                 restored.error().message);
+  }
+}
+
 void SettingsSetSurface(RowSurface surface) { s_surface = surface; }
 
 std::string SettingsValueText(SettingsPage page, int index) {
@@ -898,13 +941,13 @@ SettingAction SettingsRowAction(SettingsPage page, int index) {
 }
 
 bool SettingsRestartBound(SettingsPage page, int index) {
-  return InRange(page, index) && At(page, index).restart;
+  return InRange(page, index) && At(page, index).restart != nullptr;
 }
 
 bool SettingsPageHasRestart(SettingsPage page) {
   const SettingsPageTable &table = Table(page);
   for (int i = 0; i < table.count; ++i)
-    if (table.items[i].restart && Shown(table.items[i]))
+    if (table.items[i].restart != nullptr && Shown(table.items[i]))
       return true;
   return false;
 }
@@ -913,7 +956,8 @@ bool SettingsDisabled(SettingsPage page, int index) {
   if (!InRange(page, index))
     return false;
   const SettingRow &s = At(page, index);
-  return (s.restart && s_disableRestart) || (s.windowedGated && !Windowed()) ||
+  return (s.restart != nullptr && s_disableRestart) ||
+         (s.windowedGated && !Windowed()) ||
          (s.special == SettingSpecial::Monitor && SingleDisplay());
 }
 

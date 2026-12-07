@@ -311,6 +311,8 @@ template <auto Member> SettingOf<Member> *BdSetting() {
   return &(cvars::Get().*Member);
 }
 
+template <auto Member> rex::SettingBase *BdBase() { return BdSetting<Member>(); }
+
 template <auto Member> SettingOf<Member> *UISetting() {
   rex::ui::IUISystem *ui = platform::UI();
   return ui ? &(ui->GetSettings().*Member) : nullptr;
@@ -451,7 +453,7 @@ constexpr SettingRow kGameplaySettings[] = {
                        return bd::cvars::Get().language.Set(code).has_value();
                      }},
      .ui = RowUi::SliderSteps,
-     .restart = true,
+     .restart = BdBase<&cvars::Table::language>,
      .special = SettingSpecial::Language},
     {.label = "settings.gameplay.voice_language.label",
      .group = "menu.header.text",
@@ -590,7 +592,7 @@ constexpr SettingRow kGameplaySettings[] = {
      .binding = CvarRow<BdSetting<&cvars::Table::devmode>>(),
      .options = kOnOff,
      .count = OptCount(kOnOff),
-     .restart = true},
+     .restart = BdBase<&cvars::Table::devmode>},
 };
 
 constexpr SettingRow kDisplaySettings[] = {

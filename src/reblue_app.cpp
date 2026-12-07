@@ -166,6 +166,7 @@ rex::Result<void> ReblueApp::OnInit() {
   bd::SettingsMigration::Apply();
   bd::engine::Bindings::Get().ReportParseErrors();
   bd::engine::GameOptions::Get().Init();
+  bd::engine::SettingsInit();
 
   bd::engine::Achievements::Get().Init();
   bd::engine::Gimmicks::Get().Init();

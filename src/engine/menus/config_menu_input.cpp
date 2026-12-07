@@ -105,7 +105,8 @@ void ConfigMenu::HandleSection() {
   }
 
   if (CheckAction(Action::Cancel)) {
-    if (DlcChanged() || installer::LanguageJob::Get().Changed() || settings_restart_dirty_)
+    if (DlcChanged() || installer::LanguageJob::Get().Changed() ||
+        RestartPending())
       Transition(State::ConfirmReboot);
     else
       Transition(State::Closing);
@@ -210,8 +211,6 @@ bool ConfigMenu::SetRowFromPointer(int row, f32 x, bool dragging) {
     if (changed) {
         if (playSound)
             sfx::Play(sfx::kCursor);
-
-        MarkSettingsDirty(SettingsRestartBound(page, row));
     }
     return true;
 }
@@ -257,10 +256,8 @@ void ConfigMenu::HandleSettings() {
     if (SettingsDisabled(page, cursor) && repeat == 0)
       sfx::Play(sfx::kDisabled);
 
-    if (CycleSetting(page, cursor, dir)) {
+    if (CycleSetting(page, cursor, dir))
       sfx::Play(sfx::kCursor);
-      MarkSettingsDirty(SettingsRestartBound(page, cursor));
-    }
     return;
   }
 
@@ -328,10 +325,8 @@ void ConfigMenu::HandleSettings() {
         return;
     }
 
-    if (CycleSetting(page, row, 1)) {
+    if (CycleSetting(page, row, 1))
       sfx::Play(sfx::kOpen);
-      MarkSettingsDirty(SettingsRestartBound(page, row));
-    }
     return;
   }
 
@@ -480,8 +475,8 @@ void ConfigMenu::HandleKeybinds() {
   if (CheckAction(Action::ClearBinding)) {
     const BindEntry &entry = hovering ? hovered : current;
     const int chip = hovering ? hoverChip : bind_chip_;
-    if (entry.Bindable() && entry.ClearChip(chip))
-      MarkSettingsDirty(false);
+    if (entry.Bindable())
+      entry.ClearChip(chip);
     return;
   }
 
@@ -706,7 +701,6 @@ void ConfigMenu::HandleKeybindCapture() {
     if (!BindEntry::ChipAccepts(capture_chip_, token)) {
       sfx::Play(sfx::kDisabled);
     } else if (entry.SetChip(capture_chip_, token, &conflict)) {
-      MarkSettingsDirty(false);
       conflict_shown_ = !conflict.empty();
       conflict_label_ = std::move(conflict);
     }
@@ -806,6 +800,7 @@ void ConfigMenu::HandleConfirmReboot() {
       SaveAndReload();
       dirty_ = false;
     }
+    reboot_accepted_ = true;
     bd::platform::WarmReboot::Get().Request();
     REXBD_DEBUG("config reboot confirmed");
   } else {
@@ -825,8 +820,7 @@ void ConfigMenu::HandleConfirmResetBinds() {
   confirm_popup_.Kill();
 
   if (confirmed) {
-    if (BindEntry::ResetAll())
-      MarkSettingsDirty(false);
+    BindEntry::ResetAll();
     REXBD_DEBUG("config binds reset to defaults");
   } else {
     REXBD_DEBUG("config bind reset declined");

@@ -84,7 +84,9 @@ public:
 private:
   void Mount();
   static void Unmount();
-  void MarkSettingsDirty(bool restartBound);
+  // True when a restart-bound row differs from the value the run started
+  // with. Always false in-game, where those rows are grayed.
+  bool RestartPending() const;
 
   // Footer prompts for a state, as i18n catalog keys. A null key hides its
   // button, B has no visibility variable of its own, so a null there leaves
@@ -255,8 +257,8 @@ private:
   PPCFunc *parent_update_ = nullptr;
   bool active_ = false;
   bool dirty_ = false;
-  bool settings_restart_dirty_ = false;
   bool wants_restart_ = false;
+  bool reboot_accepted_ = false;
   // Survives the Destroy/Create menu restart cycle, consumed on first
   // transition of the rebuilt task.
   State resume_state_ = State::Section;

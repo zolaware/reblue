@@ -67,6 +67,17 @@ int SettingsSlotToRow(SettingsPage page, int slot);
 // Where a row is drawn.
 int SettingsRowToSlot(SettingsPage page, int row);
 
+// Records the value each restart-bound row starts the run with. Called once at
+// startup, before anything can stage a change.
+void SettingsInit();
+
+// True when a restart-bound row holds a value other than the one the run
+// started with.
+bool SettingsRestartPending();
+
+// Puts every restart-bound row back to the value the run started with.
+void SettingsWithdrawRestart();
+
 // Grays out every restart-bound row, for a surface that cannot act on one.
 // The in-game menu sets this, the title screen clears it. The rows stay in
 // the counts and indices above, so both surfaces page identically and the
