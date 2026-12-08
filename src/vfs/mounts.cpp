@@ -36,18 +36,7 @@ template <typename Map> std::vector<Key> MapKeys(const Map &map) {
 constexpr std::string_view kIPKExt = ".ipk";
 constexpr std::string_view kPackDir = "pack";
 
-// Both 9 characters, so a bare length would not say which one it counts.
-constexpr std::string_view kDatabasePrefix = "database\\";
 constexpr std::string_view kDownloadPrefix = "download\\";
-
-// bdResolveDownloadPath rewrites database\X to download\X, and on console the
-// rewritten path resolves in the pack's install cache. The recomp has no such
-// cache, so anything indexing a database\ record also indexes it as download\.
-std::optional<Key> DownloadAlias(const Key &key) {
-  if (!key.str().starts_with(kDatabasePrefix))
-    return std::nullopt;
-  return Key::FromRelative("download") / key.Slice(kDatabasePrefix.size());
-}
 
 // IPK1 archive layout. Little-endian on disc, which is also the host's order,
 // so the fields read as they sit.
@@ -269,7 +258,7 @@ std::shared_ptr<IPKMount> IPKMount::Open(const std::filesystem::path &path,
         r.offset = record.offset;
         r.size = record.size;
 
-        if (auto alias = DownloadAlias(key))
+        if (auto alias = key.DownloadAlias())
           mount->entries_[*alias] = r;
         mount->entries_[std::move(key)] = r;
       });
@@ -459,7 +448,7 @@ void ShippedPackMount::BuildIndex() {
       if (seg != std::string_view::npos && name.starts_with("bd_"))
         add(name.substr(seg + 1), record, archive, kEntryAlias);
 
-      if (auto alias = DownloadAlias(key))
+      if (auto alias = key.DownloadAlias())
         add(alias->str(), record, archive, kEntryAlias);
 
       add(name, record, archive, 0);

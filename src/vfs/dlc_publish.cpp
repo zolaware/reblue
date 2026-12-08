@@ -42,6 +42,12 @@ bool IsOverlayArchive(std::string_view file) {
   return file.ends_with(".ipk") && !file.starts_with("dl_param");
 }
 
+// The engine reads DL_Param.ipk on its own, so it mounts below the engine's
+// IO: it only gives a patched download\ table its base.
+bool IsParamArchive(std::string_view file) {
+  return file.ends_with(".ipk") && file.starts_with("dl_param");
+}
+
 std::string ArchiveMountName(const std::string &pack, const std::string &file) {
   return "dlc:" + pack + "/" + file;
 }
@@ -226,7 +232,8 @@ void DLCCatalog::MountArchives() {
     for (const auto &de :
          std::filesystem::directory_iterator(pack.download_dir, ec)) {
       auto file = rex::string::utf8_lower_ascii(de.path().filename().string());
-      if (!IsOverlayArchive(file))
+      const bool param = IsParamArchive(file);
+      if (!param && !IsOverlayArchive(file))
         continue;
 
       // Prefixed so a browse of the guest file tree finds these records under
@@ -236,8 +243,11 @@ void DLCCatalog::MountArchives() {
                                                  Key::FromRelative(file));
       if (!mount)
         continue;
-      VFS::Get().Files().Add(ArchiveMountName(pack.name, file), kPriorityDLC,
+      VFS::Get().Files().Add(ArchiveMountName(pack.name, file),
+                             param ? kPriorityDLCParam : kPriorityDLC,
                              std::move(mount));
+      if (param)
+        continue;
       ++archives;
       any = true;
     }
@@ -256,7 +266,7 @@ void DLCCatalog::UnmountArchives(const DLCPackage &pack) const {
   for (const auto &de :
        std::filesystem::directory_iterator(pack.download_dir, ec)) {
     const auto file = rex::string::utf8_lower_ascii(de.path().filename().string());
-    if (IsOverlayArchive(file))
+    if (IsOverlayArchive(file) || IsParamArchive(file))
       VFS::Get().Files().Remove(ArchiveMountName(pack.name, file));
   }
 }

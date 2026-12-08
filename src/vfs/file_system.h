@@ -119,8 +119,16 @@ public:
   // Replaces any mount already registered under 'name'. A priority below
   // kPriorityEngine puts the mount in the Fallback tier.
   void Add(std::string name, int priority, std::shared_ptr<Mount> mount);
+
+  // Rows for a database\ table also extend its download\ alias. A table that
+  // ends in a row keyed -1 keeps that row last, because the engine scans such
+  // a table up to it.
   void AddPatch(std::string name, int priority, DbRows rows);
   void Remove(std::string_view name);
+
+  // What a patch on the key extends: the first Overlay mount holding it, then
+  // the loose disc file, then the Fallback tier.
+  std::optional<ReadResult> Base(const Key &key) const;
 
   // Where the engine's own IO reads loose files from, so a patched table no
   // mount serves still has a base to extend.
@@ -193,6 +201,7 @@ inline constexpr int kPriorityMod = 200;
 inline constexpr int kPriorityContent = 150;
 inline constexpr int kPriorityDLC = 100;
 inline constexpr int kPriorityEngine = 50;
+inline constexpr int kPriorityDLCParam = 40;
 inline constexpr int kPriorityShippedPack = 25;
 
 } // namespace bd::vfs

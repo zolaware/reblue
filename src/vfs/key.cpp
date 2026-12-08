@@ -78,6 +78,13 @@ Key Key::Slice(size_t from, size_t to) const {
                                                        : to - from));
 }
 
+std::optional<Key> Key::DownloadAlias() const {
+  constexpr std::string_view kDatabasePrefix = "database\\";
+  if (!key_.starts_with(kDatabasePrefix))
+    return std::nullopt;
+  return Key("download\\" + key_.substr(kDatabasePrefix.size()));
+}
+
 Key Key::Localized() const {
   std::string result = key_;
 

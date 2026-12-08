@@ -9,6 +9,7 @@
 #pragma once
 
 #include <functional>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -41,6 +42,11 @@ public:
   // bounds sit on a separator boundary or an end, which is the only way
   // callers walking separators use it.
   Key Slice(size_t from, size_t to = std::string::npos) const;
+
+  // bdResolveDownloadPath rewrites database\X to download\X once a download
+  // pack is registered, so whatever answers for a database\ key answers for
+  // this one too. Empty for a key outside database\.
+  std::optional<Key> DownloadAlias() const;
 
   std::string_view str() const { return key_; }
   const std::string &string() const { return key_; }

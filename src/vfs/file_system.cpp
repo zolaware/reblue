@@ -26,6 +26,22 @@ std::string Fold(std::string_view row) {
   return rex::string::utf8_lower_ascii(rex::string::Trim(row));
 }
 
+// The last row and its line break when that row is keyed -1, else empty.
+std::string_view Terminator(std::string_view text) {
+  size_t end = text.size();
+  while (end > 0 && (text[end - 1] == '\n' || text[end - 1] == '\r'))
+    --end;
+  if (end == 0)
+    return {};
+  const size_t nl = text.rfind('\n', end - 1);
+  const size_t start = nl == std::string_view::npos ? 0 : nl + 1;
+  const std::string_view row = text.substr(start, end - start);
+  if (row.size() < 2 || row[0] != '-' || row[1] != '1' ||
+      (row.size() > 2 && row[2] != ','))
+    return {};
+  return text.substr(start);
+}
+
 } // namespace
 
 TableText TableText::Decode(std::span<const u8> bytes) {
@@ -150,6 +166,15 @@ void FileSystem::AddPatch(std::string name, int priority, DbRows rows) {
   if (rows.empty())
     return;
 
+  DbRows aliased;
+  for (const auto &[key, table] : rows)
+    if (const std::optional<Key> alias = key.DownloadAlias())
+      aliased[*alias] = table;
+  for (auto &[key, table] : aliased) {
+    std::vector<std::string> &own = rows[key];
+    own.insert(own.begin(), table.begin(), table.end());
+  }
+
   REXBD_DEBUG("vfs patch '{}' prio {} ({} tables)", name, priority,
               rows.size());
   Insert({std::move(name), priority, 0, nullptr,
@@ -263,6 +288,15 @@ std::optional<ReadResult> FileSystem::ReadDisc(const Key &key) const {
   return ReadResult{"disc", MountKind::Loose, std::move(*bytes)};
 }
 
+std::optional<ReadResult> FileSystem::Base(const Key &key) const {
+  std::optional<ReadResult> base = ReadUnpatched(key, Tier::Overlay);
+  if (!base)
+    base = ReadDisc(key);
+  if (!base)
+    base = ReadUnpatched(key, Tier::Fallback);
+  return base;
+}
+
 std::optional<ReadResult> FileSystem::Read(const Key &key, Tier tier) const {
   // Only the patches above the first mount holding the key apply, outermost
   // first.
@@ -288,11 +322,8 @@ std::optional<ReadResult> FileSystem::Read(const Key &key, Tier tier) const {
       return it->second.result;
   }
 
-  std::optional<ReadResult> base = ReadUnpatched(key, tier);
-  if (!base && tier == Tier::Overlay)
-    base = ReadDisc(key);
-  if (!base && tier == Tier::Overlay)
-    base = ReadUnpatched(key, Tier::Fallback);
+  std::optional<ReadResult> base =
+      tier == Tier::Overlay ? Base(key) : ReadUnpatched(key, tier);
   if (!base) {
     REXBD_WARN("vfs '{}' is patched but nothing serves it", key.str());
     return std::nullopt;
@@ -303,6 +334,8 @@ std::optional<ReadResult> FileSystem::Read(const Key &key, Tier tier) const {
   for (const std::string_view row : table.Rows())
     present.insert(Fold(row));
   std::string text(table.Text());
+  const std::string terminator(Terminator(text));
+  text.resize(text.size() - terminator.size());
   if (!text.empty() && text.back() != '\n')
     text += "\r\n";
 
@@ -317,6 +350,7 @@ std::optional<ReadResult> FileSystem::Read(const Key &key, Tier tier) const {
     }
     offered += (*it)->size();
   }
+  text += terminator;
   base->bytes = table.Encode(text);
   REXBD_DEBUG("vfs '{}' from '{}' extended by {} patch(es), {} row(s)",
               key.str(), base->mount, patches.size(), offered);
