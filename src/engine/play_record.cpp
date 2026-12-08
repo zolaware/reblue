@@ -13,16 +13,16 @@ namespace bd::engine {
 namespace {
 
 struct PlayRecord_t {
-  /* 0x000 */ u8 _pad000[0xA58];
+  /* 0x000 */ u8 unk_0x000[0xA54];
+  /* 0xA54 */ be_u32 battlesWon;
   /* 0xA58 */ be_u32 surroundWins;
-  /* 0xA5C */ u8 _padA5C[0xA6C - 0xA5C];
-  /* 0xA6C */ be_u32 battlesWon;
-  /* 0xA70 */ be_u32 escapes;
-  /* 0xA74 */ u8 _padA74[0xB48 - 0xA74];
+  /* 0xA5C */ u8 _padA5C[0xA60 - 0xA5C];
+  /* 0xA60 */ be_u32 escapes;
+  /* 0xA64 */ u8 _padA64[0xB48 - 0xA64];
 };
+static_assert(offsetof(PlayRecord_t, battlesWon) == 0xA54);
 static_assert(offsetof(PlayRecord_t, surroundWins) == 0xA58);
-static_assert(offsetof(PlayRecord_t, battlesWon) == 0xA6C);
-static_assert(offsetof(PlayRecord_t, escapes) == 0xA70);
+static_assert(offsetof(PlayRecord_t, escapes) == 0xA60);
 static_assert(sizeof(PlayRecord_t) == 0xB48);
 
 } // namespace
