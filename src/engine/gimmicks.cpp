@@ -456,9 +456,9 @@ void Gimmicks::Build(const Script &script) {
 
   std::erase_if(stages_,
                 [&stem](const Stage &held) { return held.stem == stem; });
-  REXBD_INFO("gimmicks {}: {} points, {} chests, {} barriers, {} exit blocks",
-          stem, stage.points.size(), stage.chests.size(),
-          stage.barriers.size(), stage.exitBlocks.size());
+  REXBD_DEBUG("gimmicks {}: {} points, {} chests, {} barriers, {} exit blocks",
+              stem, stage.points.size(), stage.chests.size(),
+              stage.barriers.size(), stage.exitBlocks.size());
   stages_.push_back(std::move(stage));
 }
 

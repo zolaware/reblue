@@ -141,8 +141,8 @@ void FileSystem::Add(std::string name, int priority,
   if (!mount)
     return;
 
-  REXBD_INFO("vfs mount '{}' prio {} {} ({} keys)", name, priority,
-          ToString(mount->Kind()), mount->KeyCount());
+  REXBD_DEBUG("vfs mount '{}' prio {} {} ({} keys)", name, priority,
+              ToString(mount->Kind()), mount->KeyCount());
   Insert({std::move(name), priority, 0, std::move(mount), nullptr});
 }
 
@@ -150,8 +150,8 @@ void FileSystem::AddPatch(std::string name, int priority, DbRows rows) {
   if (rows.empty())
     return;
 
-  REXBD_INFO("vfs patch '{}' prio {} ({} tables)", name, priority,
-          rows.size());
+  REXBD_DEBUG("vfs patch '{}' prio {} ({} tables)", name, priority,
+              rows.size());
   Insert({std::move(name), priority, 0, nullptr,
           std::make_shared<const DbRows>(std::move(rows))});
 }
@@ -179,7 +179,7 @@ void FileSystem::Remove(std::string_view name) {
   std::lock_guard lock(mutex_);
   revision_.fetch_add(1, std::memory_order_release);
   if (std::erase_if(mounts_, [&](const Entry &e) { return e.name == name; }))
-    REXBD_INFO("vfs unmount '{}'", name);
+    REXBD_DEBUG("vfs unmount '{}'", name);
 }
 
 std::vector<FileSystem::Entry> FileSystem::Snapshot(Tier tier,
@@ -318,8 +318,8 @@ std::optional<ReadResult> FileSystem::Read(const Key &key, Tier tier) const {
     offered += (*it)->size();
   }
   base->bytes = table.Encode(text);
-  REXBD_INFO("vfs '{}' from '{}' extended by {} patch(es), {} row(s)",
-          key.str(), base->mount, patches.size(), offered);
+  REXBD_DEBUG("vfs '{}' from '{}' extended by {} patch(es), {} row(s)",
+              key.str(), base->mount, patches.size(), offered);
 
   std::lock_guard lock(composed_mutex_);
   composed_[key] = Composed{revision, *base};
@@ -361,7 +361,7 @@ void FileSystem::RebuildIndex() const {
     }
   }
   indexed_revision_ = snapshotRevision;
-  REXBD_INFO("vfs directory index: {} directories", index_.size());
+  REXBD_DEBUG("vfs directory index: {} directories", index_.size());
 }
 
 std::vector<DirEntry> FileSystem::List(const Key &dir) const {

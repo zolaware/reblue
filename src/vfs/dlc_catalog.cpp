@@ -270,7 +270,7 @@ void DLCCatalog::SaveMetadataLocked() {
     return;
   }
 
-  REXBD_INFO("dlc saved dlc.toml ({} entries)", packages_.size());
+  REXBD_DEBUG("dlc saved dlc.toml ({} entries)", packages_.size());
 }
 
 std::map<std::string, bool> DLCCatalog::LoadEnabledState() const {
@@ -328,7 +328,7 @@ void DLCCatalog::FlushLocked() {
   for (const auto &pkg : packages_)
     state[pkg.name] = pkg.enabled;
   if (SaveEnabledState(state))
-    REXBD_INFO("dlc saved dlc_state.toml ({} entries)", state.size());
+    REXBD_DEBUG("dlc saved dlc_state.toml ({} entries)", state.size());
   else
     REXBD_WARN(
         "dlc dlc_state.toml not saved (no profile bound or write failed)");

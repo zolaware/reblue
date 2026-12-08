@@ -86,7 +86,7 @@ D2AnimeTask D2AnimeTask::Load(const Task &parent, const char *csvPath,
   if (reveal == Reveal::WhenReady)
     g_pendingReveals.push_back(task);
 
-  REXBD_INFO("d2anime D2AnimeTask::Load '{}' at 0x{:08X}", csvPath, taskAddr);
+  REXBD_DEBUG("d2anime D2AnimeTask::Load '{}' at 0x{:08X}", csvPath, taskAddr);
   return task;
 }
 
@@ -180,7 +180,7 @@ void D2AnimeTask::Kill() {
   std::erase_if(g_pendingReveals,
                 [addr](const D2AnimeTask &r) { return r.Address() == addr; });
   Task::Kill();
-  REXBD_INFO("d2anime task 0x{:08X} killed", addr);
+  REXBD_DEBUG("d2anime task 0x{:08X} killed", addr);
   Reset();
 }
 

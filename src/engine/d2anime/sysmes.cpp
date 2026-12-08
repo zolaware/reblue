@@ -92,8 +92,8 @@ bool SysMesConfirm::Create(const Task &parent, const char *q1, const char *q2,
   }
   task_.SetNotifyParent(parent);
 
-  REXBD_INFO("sysmes created SelMesWinTask at 0x{:08X} (parent=0x{:08X})",
-          task_.Address(), parentTask);
+  REXBD_DEBUG("sysmes created SelMesWinTask at 0x{:08X} (parent=0x{:08X})",
+              task_.Address(), parentTask);
   return true;
 }
 
@@ -190,7 +190,7 @@ void SysMesConfirm::Kill() {
   if (!addr)
     return;
   task_.Kill();
-  REXBD_INFO("sysmes killed SelMesWinTask at 0x{:08X}", addr);
+  REXBD_DEBUG("sysmes killed SelMesWinTask at 0x{:08X}", addr);
   task_.Reset();
 }
 

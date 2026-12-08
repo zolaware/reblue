@@ -101,7 +101,7 @@ const Table *GetOrLoadTable(const Source &src, const char *code) {
     REXBD_WARN("i18n no borrowable terms in {}", id);
     return nullptr;
   }
-  REXBD_INFO("i18n borrowed {} terms from {}", slot.size(), id);
+  REXBD_DEBUG("i18n borrowed {} terms from {}", slot.size(), id);
   return &slot;
 }
 

@@ -233,7 +233,7 @@ void ModCatalog::Flush() {
                 written.error().message);
     return;
   }
-  REXBD_INFO("mods saved mod_order.txt ({} entries)", count);
+  REXBD_DEBUG("mods saved mod_order.txt ({} entries)", count);
 }
 
 const ModPackage &ModCatalog::At(size_t i) const {
