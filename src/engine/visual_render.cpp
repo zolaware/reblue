@@ -6,8 +6,13 @@
  */
 #include "engine/visual_render.h"
 
+#include <algorithm>
 #include <cstddef>
 
+#include <rex/ppc/context.h>
+#include <rex/ppc/midasm.h>
+
+#include "core/cvar_table.h"
 #include "core/guest_global.h"
 #include "core/memory_helpers.h"
 #include "engine/state_layout.h"
@@ -107,3 +112,25 @@ bool VisualRender::SetFSAA(bool on) {
 }
 
 } // namespace bd::engine
+
+// r11 is VisualRender+0x1B78, the Ctrl+F2 SSSCATT debug switch the subsurface
+// scattering prepass runs on. The other condition, CameraView+0x678, is 1 from
+// CameraView__ctor on and nothing clears it.
+REX_MIDASM_HOOK(bdRenderViewSubmitSsScatterHook, (PPCRegister &r11)) {
+  if (bd::cvars::SsScatterTable::Get().chara.Get())
+    r11.u32 = 1;
+}
+REX_MIDASM_AT(bdRenderViewSubmitSsScatterHook, 0x82186100, before, r11);
+
+// The engine packs the clear color without clamping, so a channel above 1.0
+// wraps modulo 256 in the D3DCOLOR.
+REX_MIDASM_HOOK(bdSsScatterClearColorHook,
+                (PPCRegister &f29, PPCRegister &f30, PPCRegister &f31)) {
+  const auto &settings = bd::cvars::SsScatterTable::Get();
+  if (!settings.chara.Get())
+    return;
+  const f64 backlight = settings.backlight.Get();
+  for (PPCRegister *channel : {&f31, &f30, &f29})
+    channel->f64 = std::clamp(channel->f64 * backlight, 0.0, 1.0);
+}
+REX_MIDASM_AT(bdSsScatterClearColorHook, 0x82187EC8, before, f29, f30, f31);

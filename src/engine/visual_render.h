@@ -37,13 +37,16 @@ static_assert(offsetof(PlaneReflectInfo_t, height) == 0xAC);
 static_assert(offsetof(PlaneReflectInfo_t, lastScale) == 0x114);
 static_assert(sizeof(PlaneReflectInfo_t) == 0x118);
 
-// Visual::ShadowMapInfo. IDA's 0x1A0 is a lower bound. Only the field read is
-// named.
+// Visual::ShadowMapInfo. IDA's 0x1A0 is a lower bound. Only the fields read are
+// named. In the first entry, texture2 is the subsurface scattering texture the
+// prepass resolves into.
 struct ShadowMapInfo_t {
   u8 _pad00[0x0C];
   be_u32 texture;
+  be_u32 texture2;
 };
 static_assert(offsetof(ShadowMapInfo_t, texture) == 0x0C);
+static_assert(offsetof(ShadowMapInfo_t, texture2) == 0x10);
 
 class VisualRender : public Object {
 public:

@@ -72,6 +72,7 @@ void PadLogSave(std::string_view args);
 void PadLogLoad(std::string_view args);
 void PadLogPlay(std::string_view args);
 void StageWarp(std::string_view args);
+void SsScatterReset(std::string_view args);
 
 } // namespace bd::commands
 
@@ -407,6 +408,56 @@ public:
 
 private:
   std::filesystem::path config_file_;
+};
+
+// The values are the subsurface scattering material parameters, under the
+// names the engine gives them.
+class SsScatterTable : public rex::SettingOwner {
+public:
+  SsScatterTable() : SettingOwner("bd.ssscatter") {}
+
+  static SsScatterTable &Get();
+
+  REX_SETTING(bool, chara, false,
+              "Draw party members and NPCs in the field with the subsurface "
+              "scattering material instead of toon shading. Enemies keep toon "
+              "shading.");
+  REX_SETTING(f64, tex_marge_k, 1.0,
+              "TexMargeK of the subsurface scattering material.");
+  REX_SETTING(i32, reflect_mode, 0,
+              "ReflectMode of the subsurface scattering material.");
+  REX_SETTING(f64, reflect_k, 0.0,
+              "ReflectK of the subsurface scattering material.");
+  REX_SETTING(f64, light_pow_k, 0.0,
+              "LightPowK of the subsurface scattering material.");
+  REX_SETTING(f64, dif_r, 1.0,
+              "Red component of the subsurface scattering material's ScatDif "
+              "color.");
+  REX_SETTING(f64, dif_g, 0.5,
+              "Green component of the subsurface scattering material's ScatDif "
+              "color.");
+  REX_SETTING(f64, dif_b, 0.4,
+              "Blue component of the subsurface scattering material's ScatDif "
+              "color.");
+  REX_SETTING(f64, amb_r, 0.0,
+              "Red component of the subsurface scattering material's ScatAmb "
+              "color.");
+  REX_SETTING(f64, amb_g, 0.0,
+              "Green component of the subsurface scattering material's ScatAmb "
+              "color.");
+  REX_SETTING(f64, amb_b, 0.0,
+              "Blue component of the subsurface scattering material's ScatAmb "
+              "color.");
+  REX_SETTING(f64, depth_k, 10.0,
+              "ScatDepthK of the subsurface scattering material.");
+  REX_SETTING(f64, depth_pow, 1.0,
+              "ScatDepthPow of the subsurface scattering material.");
+  REX_SETTING(f64, backlight, 0.5,
+              "Strength of the light behind objects in the subsurface "
+              "scattering pass.");
+
+  REX_COMMAND(reset, "Reset every bd.ssscatter setting to its default",
+              Command(bd::commands::SsScatterReset));
 };
 
 inline Table &Get() { return Table::Get(); }

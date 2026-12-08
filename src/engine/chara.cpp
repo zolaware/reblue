@@ -8,6 +8,8 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <iterator>
+#include <mutex>
 #include <unordered_set>
 
 #include <rex/kernel/types/memory.h>
@@ -16,14 +18,24 @@
 #include <rex/ppc/hook.h>
 #include <rex/ppc/midasm.h>
 
+#include "core/cvar_table.h"
 #include "core/guest_global.h"
 #include "core/logging.h"
 #include "core/memory_helpers.h"
+#include "engine/game.h"
 #include "engine/iss_event.h"
+#include "engine/state_layout.h"
+#include "engine/visual_object.h"
+#include "engine/visual_render.h"
+#include "gpu/gpu.h"
 
 REX_IMPORT(__imp__Player_GetExpForLevel, PlayerGetExpForLevel, u32(u32, u32));
 REX_IMPORT(__imp__CharaClassTable_GetExp, CharaClassTableGetExp,
            u32(u32, u32));
+REX_IMPORT(__imp__D3DDevice_SetPixelShaderConstantFN,
+           DeviceSetPixelShaderConstantFN, void(u32, u32, u32, u32, u64));
+// The hooked entry, to update the host draw state.
+REX_IMPORT(D3DDevice_SetTexture, DeviceSetTexture, void(u32, u32, u32, u64));
 
 namespace bd::engine {
 
@@ -34,6 +46,9 @@ REX_GUEST_GLOBAL(be_u32, kCharaBaseStatTable, 0x82DC9B44);
 // g_charaClassMaxRank. 16, or 99 when bdLoadFixedGameData reads the newTables
 // data set.
 REX_GUEST_GLOBAL(be_u32, kCharaClassMaxRank, 0x8276FCB4);
+REX_GUEST_GLOBAL(be_u32, kCameraRenderMode, 0x8277405C); // g_cameraRenderMode
+REX_GUEST_GLOBAL(be_i32, kShadowLightType, 0x82774168);  // g_shadowLightType
+REX_GUEST_GLOBAL(be_u32, kD3DDevice, 0x827A84D4);        // g_pD3DDevice
 } // namespace addr
 
 namespace {
@@ -177,6 +192,22 @@ static_assert(offsetof(CharaBaseStatTable_t, maxLevel) == 0x00);
 
 constexpr u32 kCharaAmbientChannels = 3;
 
+// The model every Chara embeds at +0x08. A standalone is_view_toon_object is a
+// CharaVO with no Chara around it.
+struct CharaVO_t {
+  /* 0x0000 */ VisualObject_t base;
+  /* 0x1228 */ u8 unk_0x1228[0x1594 - 0x1228];
+  // Set for a model with a mirror material. CharaVO__vf08 then binds the
+  // mirror component at +0x1344, and that bind writes PS c50..c52 too.
+  /* 0x1594 */ be_u32 mirror;
+  /* 0x1598 */ u8 unk_0x1598[0x159C - 0x1598];
+};
+static_assert(offsetof(CharaVO_t, base) == 0x0000);
+static_assert(offsetof(CharaVO_t, mirror) == 0x1594);
+static_assert(sizeof(CharaVO_t) == 0x159C);
+
+constexpr u32 kCharaVOOffset = 0x08;
+
 // Task + 0x70. The vtable'd character object Chara__ctor (0x822B7BD0) builds,
 // shared by party members and enemies: CharaVO carries the model and world
 // transform, params the combat state. Everything past it belongs to whichever
@@ -313,11 +344,112 @@ ReadEffects(const rex::kernel::GuestStdVector<
 
 std::unordered_set<u32> g_destroyedCharas;
 
+// Written by the engine thread as Charas come and go, read by the render
+// thread.
+std::mutex g_liveCharasMutex;
+std::unordered_set<u32> g_liveCharas;
+
+enum class CameraRenderMode : u32 {
+  kMain = 3,
+  kSsScatterPrepass = 6,
+};
+
+// bdCameraRender turns a model with this render pass into toon technique 1, or
+// mirror technique 11, on every draw.
+constexpr i32 kRenderPassChara = 12;
+// bd_ssscatter_ps. The prepass draws only objects with this technique.
+constexpr i32 kTechniqueSsScatter = 12;
+// bdRenderViewSubmit selects shader column 1 for this light type, and the
+// scattering technique has no column 1.
+constexpr i32 kShadowLightTypeColumnOne = 2;
+
+constexpr u32 kSsScatterConstantReg = 50;
+constexpr u32 kSsScatterConstantCount = 3;
+// m_Pending PS bits of register groups 12 (c48..c51) and 13 (c52..c55).
+constexpr u64 kSsScatterConstantMask =
+    (1ull << (63 - kSsScatterConstantReg / 4)) |
+    (1ull << (63 - (kSsScatterConstantReg + kSsScatterConstantCount - 1) / 4));
+constexpr u32 kSsScatterSampler = 12;
+// The pending mask mcl__ssscattering_object__BindConstantsAndTexture passes
+// with sampler 12.
+constexpr u64 kSsScatterSamplerMask = 0x80000000ull;
+
+// Render thread only.
+u32 g_ssScatterConstants = 0;
+
+bool SsScatterPass() {
+  const auto mode =
+      static_cast<CameraRenderMode>(mem::global_load(addr::kCameraRenderMode));
+  return mode == CameraRenderMode::kMain ||
+         mode == CameraRenderMode::kSsScatterPrepass;
+}
+
+bool DrawsWithSsScatter(u32 visualObject) {
+  if (!cvars::SsScatterTable::Get().chara.Get() || !SsScatterPass())
+    return false;
+  if (mem::global_load(addr::kShadowLightType) == kShadowLightTypeColumnOne)
+    return false;
+  if (Game::Get().BattleCameraTask())
+    return false;
+  const auto *object = mem::try_at<const VisualObject_t>(visualObject);
+  if (!object || i32(object->renderPass) != kRenderPassChara)
+    return false;
+  const Chara chara = Chara::FromVisualObject(visualObject);
+  if (!chara || chara.IsEnemy())
+    return false;
+  const auto *vo = mem::try_at<const CharaVO_t>(visualObject);
+  return vo && u32(vo->mirror) == 0;
+}
+
+// The binds mcl__ssscattering_object__BindConstantsAndTexture makes, with the
+// values from the bd.ssscatter settings.
+void BindSsScatter() {
+  if (!g_ssScatterConstants)
+    g_ssScatterConstants = gpu::HostHeap::Get().AllocGuest(
+        kSsScatterConstantCount * 4 * sizeof(f32), 16);
+  auto *constants = mem::try_at<be_f32>(g_ssScatterConstants);
+  const u32 device = mem::global_load(addr::kD3DDevice);
+  if (!constants || !device)
+    return;
+  const auto &s = cvars::SsScatterTable::Get();
+  const f64 values[kSsScatterConstantCount * 4] = {
+      s.tex_marge_k.Get(),
+      static_cast<f64>(s.reflect_mode.Get()),
+      s.reflect_k.Get(),
+      s.light_pow_k.Get(),
+      s.dif_r.Get(),
+      s.dif_g.Get(),
+      s.dif_b.Get(),
+      s.depth_k.Get(),
+      s.amb_r.Get(),
+      s.amb_g.Get(),
+      s.amb_b.Get(),
+      s.depth_pow.Get(),
+  };
+  for (u32 i = 0; i < std::size(values); ++i)
+    constants[i] = static_cast<f32>(values[i]);
+  DeviceSetPixelShaderConstantFN(device, kSsScatterConstantReg,
+                                 g_ssScatterConstants, kSsScatterConstantCount,
+                                 kSsScatterConstantMask);
+  const auto *info =
+      mem::try_at<const ShadowMapInfo_t>(addr::kProjectorMapInfos);
+  DeviceSetTexture(device, kSsScatterSampler, info ? u32(info->texture2) : 0u,
+                   kSsScatterSamplerMask);
+}
+
 } // namespace
 
 Chara Chara::FromParams(u32 paramsAddress) {
   return paramsAddress ? Chara(paramsAddress - offsetof(Chara_t, params))
                        : Chara();
+}
+
+Chara Chara::FromVisualObject(u32 visualObject) {
+  if (visualObject < kCharaVOOffset)
+    return Chara();
+  const u32 chara = visualObject - kCharaVOOffset;
+  std::lock_guard<std::mutex> lock(g_liveCharasMutex);
+  return g_liveCharas.contains(chara) ? Chara(chara) : Chara();
 }
 
 std::optional<Chara::ClassSkill> Chara::FindClassSkill(CharaClass c,
@@ -671,13 +803,39 @@ bool Player::CanLead() const { return !HasStatus(CharaStatus::kPetrify); }
 
 REX_MIDASM_HOOK(CharaConstructedHook, (PPCRegister &r31)) {
   bd::engine::g_destroyedCharas.erase(r31.u32);
+  std::lock_guard<std::mutex> lock(bd::engine::g_liveCharasMutex);
+  bd::engine::g_liveCharas.insert(r31.u32);
 }
 REX_MIDASM_AT(CharaConstructedHook, 0x822B7EB8, before, r31);
 
 REX_MIDASM_HOOK(CharaDestroyedHook, (PPCRegister &r31)) {
   bd::engine::g_destroyedCharas.insert(r31.u32);
+  std::lock_guard<std::mutex> lock(bd::engine::g_liveCharasMutex);
+  bd::engine::g_liveCharas.erase(r31.u32);
 }
 REX_MIDASM_AT(CharaDestroyedHook, 0x822B7FEC, before, r31);
+
+// All three technique paths of bdCameraRender join here, after the character
+// branch has set toon technique 1 and before the scene tree draws. Base
+// technique 12 draws as technique 12 in the main pass and 13 in the prepass.
+REX_MIDASM_HOOK(bdCameraRenderSsScatterHook, (PPCRegister &r31)) {
+  if (!bd::engine::DrawsWithSsScatter(r31.u32))
+    return;
+  if (auto *vo = bd::mem::try_at<bd::engine::VisualObject_t>(r31.u32))
+    vo->baseTechnique = bd::engine::kTechniqueSsScatter;
+}
+REX_MIDASM_AT(bdCameraRenderSsScatterHook, 0x821430D4, before, r31);
+
+// bdRenderInfoSelectTechnique calls this after each technique selection, where
+// a native scattering object binds its material.
+REX_DETOUR(CharaVO__vf08, void, (u32 visualObject)) {
+  original(visualObject);
+  const auto *vo =
+      bd::mem::try_at<const bd::engine::VisualObject_t>(visualObject);
+  if (vo && i32(vo->baseTechnique) == bd::engine::kTechniqueSsScatter &&
+      bd::engine::DrawsWithSsScatter(visualObject))
+    bd::engine::BindSsScatter();
+}
 
 REX_MIDASM_BRANCH(issActorReleaseDestroyedCharaHook, (PPCRegister &r31)) {
   auto *actor = bd::mem::at<bd::engine::IssActor_t>(r31.u32);

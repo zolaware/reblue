@@ -11,6 +11,7 @@
 0x82406E08 = { name = "issObject__Draw" }
 0x821621C8 = { name = "CharaVO__BuildBoneMatrices" }
 0x82168180 = { name = "CharaVO__vf10" }
+0x822D3F28 = { name = "CharaVO__vf08", size = 0x14 }
 0x822BA360 = { name = "Enemy__BuildTransformMatrix" }
 0x82411610 = { name = "issEffect__Update" }
 0x82412688 = { name = "issSprite__Update" }

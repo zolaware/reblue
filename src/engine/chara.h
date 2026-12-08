@@ -229,6 +229,10 @@ public:
   // The Chara whose CharaBattleParams sits at paramsAddress.
   static Chara FromParams(u32 paramsAddress);
 
+  // The live Chara whose model sits at visualObject. Empty for a model no
+  // Chara holds.
+  static Chara FromVisualObject(u32 visualObject);
+
   // Mirrors Chara_FindClassSkill: the class entry with this id, then the skill
   // with this id inside it. Empty when either misses.
   static std::optional<ClassSkill> FindClassSkill(CharaClass c, u32 skillId);

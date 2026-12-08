@@ -56,6 +56,11 @@ Table &Table::Get() {
   return *table;
 }
 
+SsScatterTable &SsScatterTable::Get() {
+  static SsScatterTable *table = new SsScatterTable();
+  return *table;
+}
+
 void Table::SetProfile(std::filesystem::path config_file) {
   config_file_ = std::move(config_file);
 }
@@ -68,6 +73,12 @@ void Table::Flush() {
 }
 
 } // namespace cvars
+
+void commands::SsScatterReset(std::string_view) {
+  for (rex::SettingBase *setting :
+       cvars::SsScatterTable::Get().GetOwnedSettings())
+    CvarReset(setting->GetName());
+}
 
 const char *ToString(UpdateChannel channel) {
   switch (channel) {
