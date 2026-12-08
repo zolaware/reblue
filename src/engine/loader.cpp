@@ -40,8 +40,7 @@ static_assert(offsetof(Loader_t, slots) == 0x90);
 } // namespace
 
 bool Loader::NowLoading() const {
-  const auto *self = Self<Loader_t>();
-  return self && static_cast<u32>(self->nowLoading) != 0;
+  return NowLoadingAnime().IsVisible();
 }
 
 D2AnimeTask Loader::NowLoadingAnime() const {
