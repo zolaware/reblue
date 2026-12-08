@@ -14,6 +14,7 @@
 
 #include <algorithm>
 #include <format>
+#include <ranges>
 #include <sstream>
 #include <string_view>
 
@@ -317,16 +318,12 @@ bool ModCatalog::Remove(size_t i) {
   return true;
 }
 
-// Mounts and mod_order.txt both walk packages_ in its current order and act
-// on whichever entries are enabled, rather than assuming enabled entries
-// form an unbroken prefix. Discover() always produces that prefix, but
-// nothing here needs it to stay one to remain correct. A later enabled
-// mod's files still win, in packages_ order, either way.
+// The first enabled mod in the list mounts last, so its files and db rows win.
 size_t ModCatalog::MountMods() {
   UnmountMods();
 
   size_t files = 0;
-  for (const auto &pkg : packages_) {
+  for (const auto &pkg : std::views::reverse(packages_)) {
     if (!pkg.enabled)
       continue;
 
