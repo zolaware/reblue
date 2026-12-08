@@ -294,6 +294,13 @@ REX_MIDASM_HOOK(bdPostConfigInitHook, ()) {
 }
 REX_MIDASM_AT(bdPostConfigInitHook, 0x820CE730, after);
 
+// Only translate the byte stored by the text editor. Debug handlers and
+// Mindows navigation read physical key codes from the original guest buffer.
+REX_MIDASM_HOOK(bdMindowsStoreCharacterHook, (PPCRegister &r9)) {
+  r9.u8 = bd::platform::Mindows::Get().EditCharacter(r9.u8);
+}
+REX_MIDASM_AT(bdMindowsStoreCharacterHook, 0x820D02D4, before, r9);
+
 // The engine key buffer only feeds debug systems, so the poll is skipped outside
 // devmode to keep stray keystrokes out of the engine.
 REX_MIDASM_HOOK(bdKeyboardPollHook, ()) {

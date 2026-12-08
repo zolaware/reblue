@@ -843,6 +843,7 @@ void ReblueApp::MaybeShowUpdatePrompt() {
 
 void ReblueApp::OnInputEvent(rex::InputEvent &event) {
   bd::engine::InputSources::Get().OnInputEvent(event);
+  bd::platform::Mindows::Get().OnInputEvent(event);
 }
 
 void ReblueApp::OnUIEvent(const rex::ui::UIEvent &event) {

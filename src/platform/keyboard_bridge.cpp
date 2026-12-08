@@ -7,6 +7,9 @@
 #include <algorithm>
 #include <atomic>
 #include <cstddef>
+#include <mutex>
+
+#include <SDL3/SDL_keyboard.h>
 
 #include <rex/kernel/memory_view.h>
 #include <rex/kernel/title_runtime.h>
@@ -15,7 +18,6 @@
 #include "core/memory_helpers.h"
 #include "engine/config.h"
 #include "engine/engine.h"
-#include "platform/hid.h"
 
 namespace bd::platform {
 
@@ -40,46 +42,50 @@ namespace addr {
 REX_GUEST_GLOBAL(GuestKeyEntry, kGuestKeyBuffer, 0x82DDA6F0);
 } // namespace addr
 
-constexpr VK kPolledKeys[] = {
-    VK::kReturn,   VK::kEscape,    VK::kTab,      VK::kBack,
-    VK::kSpace,    VK::kUp,        VK::kDown,     VK::kLeft,
-    VK::kRight,    VK::kPrior,     VK::kNext,     VK::kHome,
-    VK::kEnd,      VK::kInsert,    VK::kDelete,   VK::kAdd,
-    VK::kSubtract, VK::kMultiply,  VK::kDivide,   VK::kDecimal,
-    VK::kSeparator, VK::kF1,       VK::kF2,       VK::kF3,
-    VK::kF4,       VK::kF5,        VK::kF6,       VK::kF7,
-    VK::kF8,       VK::kF9,        VK::kF10,      VK::kF11,
-    VK::kF12,      VK::kA,         VK::kB,        VK::kC,
-    VK::kD,        VK::kE,         VK::kF,        VK::kG,
-    VK::kH,        VK::kI,         VK::kJ,        VK::kK,
-    VK::kL,        VK::kM,         VK::kN,        VK::kO,
-    VK::kP,        VK::kQ,         VK::kR,        VK::kS,
-    VK::kT,        VK::kU,         VK::kV,        VK::kW,
-    VK::kX,        VK::kY,         VK::kZ,        VK::k0,
-    VK::k1,        VK::k2,         VK::k3,        VK::k4,
-    VK::k5,        VK::k6,         VK::k7,        VK::k8,
-    VK::k9,        VK::kNumpad0,   VK::kNumpad1,  VK::kNumpad2,
-    VK::kNumpad3,  VK::kNumpad4,   VK::kNumpad5,  VK::kNumpad6,
-    VK::kNumpad7,  VK::kNumpad8,   VK::kNumpad9,  VK::kScroll,
-    VK::kLWin,     VK::kRWin,
-};
+// The SDK exposes SDL physical keys as virtual keys. Translate printable
+// positions on the UI thread, where SDL owns the current keyboard layout.
+SDL_Scancode TextScancode(VK key) {
+  if (key >= VK::kA && key <= VK::kZ)
+    return static_cast<SDL_Scancode>(SDL_SCANCODE_A + int(key) - int(VK::kA));
+  if (key >= VK::k1 && key <= VK::k9)
+    return static_cast<SDL_Scancode>(SDL_SCANCODE_1 + int(key) - int(VK::k1));
+  switch (key) {
+  case VK::k0: return SDL_SCANCODE_0;
+  case VK::kOem1: return SDL_SCANCODE_SEMICOLON;
+  case VK::kOemPlus: return SDL_SCANCODE_EQUALS;
+  case VK::kOemComma: return SDL_SCANCODE_COMMA;
+  case VK::kOemMinus: return SDL_SCANCODE_MINUS;
+  case VK::kOemPeriod: return SDL_SCANCODE_PERIOD;
+  case VK::kOem2: return SDL_SCANCODE_SLASH;
+  case VK::kOem3: return SDL_SCANCODE_GRAVE;
+  case VK::kOem4: return SDL_SCANCODE_LEFTBRACKET;
+  case VK::kOem5: return SDL_SCANCODE_BACKSLASH;
+  case VK::kOem6: return SDL_SCANCODE_RIGHTBRACKET;
+  case VK::kOem7: return SDL_SCANCODE_APOSTROPHE;
+  default: return SDL_SCANCODE_UNKNOWN;
+  }
+}
 
-constexpr size_t kPolledKeyCount =
-    sizeof(kPolledKeys) / sizeof(kPolledKeys[0]);
-
-using Mods = rex::KeyModifiers;
-
-constexpr rex::InputSource Key(VK key, Mods mods = Mods::kNone) {
-  return {.type = rex::InputSourceType::kKey,
-          .code = static_cast<u16>(key),
-          .modifiers = mods};
+u8 EditorCharacter(const rex::InputEvent &event) {
+  const auto scan = TextScancode(event.key);
+  if (scan == SDL_SCANCODE_UNKNOWN)
+    return 0;
+  // SDL may already have pumped the Shift release for this key press.
+  SDL_Keymod mods = SDL_GetModState() & ~SDL_KMOD_SHIFT;
+  if (rex::HasFlags(event.modifiers, rex::KeyModifiers::kShift))
+    mods |= SDL_KMOD_SHIFT;
+  const auto ch = SDL_GetKeyFromScancode(scan, mods, false);
+  if (ch >= 'a' && ch <= 'z')
+    return static_cast<u8>(ch - 'a' + 'A');
+  return ch >= ' ' && ch <= '~' ? static_cast<u8>(ch) : 0;
 }
 
 std::atomic<bool> g_keyboardEnabled{false};
 
 struct QueuedKey {
   VK vk;
-  u8 modifiers;
+  rex::KeyModifiers modifiers;
+  u8 character;
 };
 
 constexpr size_t kKeyQueueSize = 8;
@@ -107,6 +113,8 @@ struct KeyQueue {
 };
 
 KeyQueue g_keyQueue;
+std::mutex g_queueMutex;
+u8 g_editorCharacter = 0; // Engine thread, valid for the published key.
 
 void ClearGuestEntry(GuestKeyEntry *entry) {
   entry->vkCode = 0;
@@ -121,8 +129,23 @@ Mindows &Mindows::Get() {
   return instance;
 }
 
-// Write the next queued key press into the guest buffer. Edge-detected so
-// held keys don't repeat every frame.
+void Mindows::OnInputEvent(const rex::InputEvent &event) {
+  using Type = rex::InputEvent::Type;
+  if (event.type == Type::kFocusLost) {
+    std::lock_guard lock(g_queueMutex);
+    g_keyQueue.Clear();
+    return;
+  }
+  if (event.type != Type::kKeyDown || event.handled || event.repeat ||
+      event.key == VK::kNone || !KeyboardEnabled())
+    return;
+
+  const auto character = EditorCharacter(event);
+  std::lock_guard lock(g_queueMutex);
+  if (KeyboardEnabled())
+    g_keyQueue.Push({event.key, event.modifiers, character});
+}
+
 void Mindows::PollKeyboard(bool publish) {
   if (!bd::mem::memory())
     return;
@@ -136,31 +159,28 @@ void Mindows::PollKeyboard(bool publish) {
   const auto toggle =
       engine::Bindings::Get().FrameSources(engine::Action::DebugKeyboard);
 
-  auto &kb = HID();
-  static bool prev_down[kPolledKeyCount] = {};
-
-  const u8 modifiers = static_cast<u8>(kb.GetModifiers());
-  for (size_t i = 0; i < kPolledKeyCount; ++i) {
-    const bool now_down = kb.IsKeyDown(kPolledKeys[i]);
-    if (now_down && !prev_down[i] && forward &&
-        std::ranges::none_of(toggle, [&](const rex::InputSource &s) {
-          return rex::IsSameInput(s, Key(kPolledKeys[i], static_cast<Mods>(modifiers)));
-        }))
-      g_keyQueue.Push({kPolledKeys[i], modifiers});
-    prev_down[i] = now_down;
-  }
+  std::lock_guard lock(g_queueMutex);
+  g_editorCharacter = 0;
+  ClearGuestEntry(entry);
   if (!forward)
     g_keyQueue.Clear();
-
-  if (publish && g_keyQueue.count != 0) {
+  while (publish && g_keyQueue.count != 0) {
     const QueuedKey key = g_keyQueue.Pop();
-    entry->vkCode = static_cast<u16>(key.vk);
-    entry->charCode = static_cast<u16>(key.vk);
-    entry->modifiers = key.modifiers;
-  } else {
-    // Clear rather than leave a stale key: guest handlers re-fire every frame
-    // the buffer holds a value, not on edges.
-    ClearGuestEntry(entry);
+    const rex::InputSource source{.type = rex::InputSourceType::kKey,
+                                  .code = static_cast<u16>(key.vk),
+                                  .modifiers = key.modifiers};
+    if (std::ranges::any_of(toggle, [&](const auto &s) {
+          return rex::IsSameInput(s, source);
+        }))
+      continue;
+    entry->vkCode = source.code;
+    // Modifier presses have a physical key, but must not insert a control byte.
+    const bool modifier = key.vk == VK::kShift || key.vk == VK::kControl ||
+                          key.vk == VK::kMenu;
+    entry->charCode = modifier ? 0 : source.code;
+    entry->modifiers = static_cast<u8>(key.modifiers);
+    g_editorCharacter = key.character;
+    break;
   }
 }
 
@@ -169,9 +189,14 @@ void Mindows::PressKey(u8 charCode, u8 modifiers) {
       bd::mem::try_at<GuestKeyEntry>(addr::kGuestKeyBuffer.GetAddress());
   if (!entry)
     return;
+  g_editorCharacter = 0;
   entry->charCode = charCode;
   entry->vkCode = 0;
   entry->modifiers = modifiers;
+}
+
+u8 Mindows::EditCharacter(u8 fallback) const {
+  return g_editorCharacter ? g_editorCharacter : fallback;
 }
 
 bool Mindows::KeyboardEnabled() const {
@@ -179,6 +204,10 @@ bool Mindows::KeyboardEnabled() const {
 }
 
 void Mindows::SetKeyboardEnabled(bool enabled) {
+  if (enabled == KeyboardEnabled())
+    return;
+  std::lock_guard lock(g_queueMutex);
+  g_keyQueue.Clear();
   engine::Config::Get().SetDebugInputKey(enabled ? 1u : 0u);
   g_keyboardEnabled.store(enabled, std::memory_order_relaxed);
 }

@@ -6,6 +6,8 @@
 
 #include <rex/types.h>
 
+namespace rex { struct InputEvent; }
+
 namespace bd::platform {
 
 class Mindows {
@@ -14,6 +16,8 @@ public:
 
   // Publish at most one queued debug key per eligible engine tick.
   void PollKeyboard(bool publish);
+  void OnInputEvent(const rex::InputEvent &event);
+  u8 EditCharacter(u8 fallback) const;
 
   void PressKey(u8 charCode, u8 modifiers);
 
