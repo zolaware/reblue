@@ -21,7 +21,7 @@ namespace bd::gpu {
 // same format that BD also emits.
 enum class D3DFormat : u32 {
   kA16B16G16R16F = 0x1A22AB60,
-  kA16B16G16R16FAlt = 0x1A2201BF,
+  kA2B10G10R10FEDRAM = 0x1A2201BF,
   kA8B8G8R8 = 0x1A200186,
   kA8R8G8B8 = 0x18280186,
   kX8R8G8B8 = 0x28280086,

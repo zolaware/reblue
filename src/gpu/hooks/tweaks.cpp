@@ -228,8 +228,8 @@ REX_MIDASM_HOOK(bdShadowResolutionScaleHook, (PPCRegister &r3, PPCRegister &r4))
 REX_MIDASM_AT(bdShadowResolutionScaleHook, 0x821871E4, before, r3, r4);
 REX_MIDASM_AT(bdShadowResolutionScaleHook, 0x8217517C, before, r3, r4);
 
-// The cube shadow depth surface and the second shadow map texture are created
-// at sizes of their own.
+// The cube shadow depth surface and the subsurface scattering texture are
+// created at their own sizes.
 REX_MIDASM_HOOK(bdShadowTargetExemptHook, (PPCRegister &r3, PPCRegister &r4)) {
   bd::gpu::SurfaceRegistry::ExemptNext(r3.u32, r4.u32);
 }
