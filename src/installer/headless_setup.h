@@ -16,13 +16,12 @@
 #include <vector>
 
 #include <rex/cli.h>
+#include <rex/exit_code.h>
 #include <rex/types.h>
 
 #include "installer/install_registry.h"
 
 namespace bd::installer {
-
-enum class SetupExit : i32 { kOk = 0, kFailed = 1, kBadArguments = 2 };
 
 class HeadlessSetup {
 public:
@@ -69,18 +68,18 @@ public:
   };
 
   // Runs whichever of the tool actions the hit names.
-  static SetupExit Run(const rex::CLIActionHit &hit,
-                       const rex::CLIArgList &args);
-  static SetupExit Run(const Request &request);
+  static rex::ExitCode Run(const rex::CLIActionHit &hit,
+                           const rex::CLIArgList &args);
+  static rex::ExitCode Run(const Request &request);
 
   // Recopies what is missing, the wrong size or damaged, for the languages
   // and movies the install holds. The install folder defaults to the recorded
   // one.
-  static SetupExit Repair(const Request &request);
+  static rex::ExitCode Repair(const Request &request);
 
   // Moves the recorded install to request.install_dir and points the record
   // at it. A failure leaves the source and the record as they were.
-  static SetupExit Move(const Request &request);
+  static rex::ExitCode Move(const Request &request);
 };
 
 } // namespace bd::installer

@@ -52,7 +52,8 @@ void WriteLine(std::FILE *stream, std::string_view text) {
   std::fflush(stream);
 }
 
-SetupExit Fail(std::string_view text, SetupExit code = SetupExit::kFailed) {
+rex::ExitCode Fail(std::string_view text,
+                   rex::ExitCode code = rex::ExitCode::kFailure) {
   REXBD_ERROR("{}", text);
   return code;
 }
@@ -137,10 +138,10 @@ SelectAll(const std::array<fs::path, kDiscCount> &discs) {
   return selection;
 }
 
-SetupExit InstallDiscs(const std::array<fs::path, kDiscCount> &discs,
-                       const fs::path &game, bool repair,
-                       const InstallSelection &selection, f64 share,
-                       std::string_view done_key, ProgressOut &out) {
+rex::ExitCode InstallDiscs(const std::array<fs::path, kDiscCount> &discs,
+                           const fs::path &game, bool repair,
+                           const InstallSelection &selection, f64 share,
+                           std::string_view done_key, ProgressOut &out) {
   InstallProgress progress;
   std::thread worker;
   try {
@@ -174,18 +175,18 @@ SetupExit InstallDiscs(const std::array<fs::path, kDiscCount> &discs,
   if (progress.failed.load())
     return Fail(i18n::Fmt("installer.done.failed", progress.GetError()));
   out.Report(share, i18n::Text(done_key));
-  return SetupExit::kOk;
+  return rex::ExitCode::kSuccess;
 }
 
-SetupExit NeedsDiscs(const std::array<fs::path, kDiscCount> &discs,
-                     std::string_view action) {
+rex::ExitCode NeedsDiscs(const std::array<fs::path, kDiscCount> &discs,
+                         std::string_view action) {
   for (int i = 0; i < kDiscCount; ++i) {
     if (discs[i].empty())
       return Fail(i18n::Fmt("installer.setup.needs_disc", kDiscOptions[i],
                             action),
-                  SetupExit::kBadArguments);
+                  rex::ExitCode::kUsage);
   }
-  return SetupExit::kOk;
+  return rex::ExitCode::kSuccess;
 }
 
 // Nothing when a package is unusable. RecompLauncher passes the same packs on
@@ -236,9 +237,9 @@ bool StampContentVersion(const fs::path &game, bool owned,
   return true;
 }
 
-SetupExit FinishSetup(const fs::path &install, const fs::path &game,
-                      const std::vector<Pack> &packs, f64 share,
-                      std::string_view done_key, ProgressOut &out) {
+rex::ExitCode FinishSetup(const fs::path &install, const fs::path &game,
+                          const std::vector<Pack> &packs, f64 share,
+                          std::string_view done_key, ProgressOut &out) {
   auto &catalog = vfs::VFS::Get().DLC();
   catalog.Init(vfs::Paths(game, {}).DLC());
   catalog.Reload();
@@ -267,7 +268,7 @@ SetupExit FinishSetup(const fs::path &install, const fs::path &game,
   }
   if (share < 1.0)
     out.Report(1.0, i18n::Text(done_key));
-  return SetupExit::kOk;
+  return rex::ExitCode::kSuccess;
 }
 
 std::array<std::string, kDiscCount>
@@ -485,7 +486,7 @@ std::optional<HeadlessSetup::Request>
 HeadlessSetup::Request::FromCommandLine(const rex::CLIActionHit &hit,
                                         const rex::CLIArgList &args) {
   const auto bad = [](const std::string &why) {
-    Fail(why, SetupExit::kBadArguments);
+    Fail(why, rex::ExitCode::kUsage);
     return std::optional<Request>();
   };
   if (hit.option.value)
@@ -523,12 +524,12 @@ HeadlessSetup::Request::FromCommandLine(const rex::CLIActionHit &hit,
   return request;
 }
 
-SetupExit HeadlessSetup::Run(const rex::CLIActionHit &hit,
-                             const rex::CLIArgList &args) {
+rex::ExitCode HeadlessSetup::Run(const rex::CLIActionHit &hit,
+                                 const rex::CLIArgList &args) {
   i18n::SyncLocale();
   const std::optional<Request> request = Request::FromCommandLine(hit, args);
   if (!request)
-    return SetupExit::kBadArguments;
+    return rex::ExitCode::kUsage;
   if (hit.action.name == kRepairInstallAction.name)
     return Repair(*request);
   if (hit.action.name == kMoveInstallAction.name)
@@ -536,11 +537,11 @@ SetupExit HeadlessSetup::Run(const rex::CLIActionHit &hit,
   return Run(*request);
 }
 
-SetupExit HeadlessSetup::Run(const Request &request) {
+rex::ExitCode HeadlessSetup::Run(const Request &request) {
   i18n::SyncLocale();
   if (request.install_dir.empty())
     return Fail(i18n::Text("installer.setup.needs_install_dir"),
-                SetupExit::kBadArguments);
+                rex::ExitCode::kUsage);
 
   std::error_code ec;
   const fs::path install = fs::absolute(request.install_dir, ec);
@@ -561,16 +562,16 @@ SetupExit HeadlessSetup::Run(const Request &request) {
                       fs::is_regular_file(game / kInstallMarker, ec);
 
   if (!set_up) {
-    if (const SetupExit code =
+    if (const rex::ExitCode code =
             NeedsDiscs(request.discs, kInstallAction.name);
-        code != SetupExit::kOk)
+        code != rex::ExitCode::kSuccess)
       return code;
   }
 
   const std::optional<std::vector<Pack>> packs =
       CheckPacks(request.dlc, set_up);
   if (!packs)
-    return SetupExit::kFailed;
+    return rex::ExitCode::kFailure;
 
   ProgressOut out;
   const f64 share = set_up || packs->empty() ? 1.0 : kDiscBarShareBeforeDLC;
@@ -580,22 +581,23 @@ SetupExit HeadlessSetup::Run(const Request &request) {
   } else {
     const std::optional<InstallSelection> selection = SelectAll(request.discs);
     if (!selection)
-      return SetupExit::kFailed;
+      return rex::ExitCode::kFailure;
     if (!StampContentVersion(game, owned, version))
-      return SetupExit::kFailed;
-    if (const SetupExit code = InstallDiscs(request.discs, game, owned,
-                                            *selection, share, kDone, out);
-        code != SetupExit::kOk)
+      return rex::ExitCode::kFailure;
+    if (const rex::ExitCode code =
+            InstallDiscs(request.discs, game, owned, *selection, share, kDone,
+                         out);
+        code != rex::ExitCode::kSuccess)
       return code;
   }
   return FinishSetup(install, game, *packs, share, kDone, out);
 }
 
-SetupExit HeadlessSetup::Repair(const Request &request) {
+rex::ExitCode HeadlessSetup::Repair(const Request &request) {
   i18n::SyncLocale();
-  if (const SetupExit code =
+  if (const rex::ExitCode code =
           NeedsDiscs(request.discs, kRepairInstallAction.name);
-      code != SetupExit::kOk)
+      code != rex::ExitCode::kSuccess)
     return code;
 
   std::optional<InstallConfig> record = InstallConfig::Read();
@@ -611,7 +613,7 @@ SetupExit HeadlessSetup::Repair(const Request &request) {
     install = record->install_root;
   } else {
     return Fail(i18n::Text("installer.setup.no_record"),
-                SetupExit::kBadArguments);
+                rex::ExitCode::kUsage);
   }
   const fs::path game = install / "game";
   const fs::path content_file = game / kContentFile;
@@ -626,23 +628,23 @@ SetupExit HeadlessSetup::Repair(const Request &request) {
   const std::optional<std::vector<Pack>> packs =
       CheckPacks(request.dlc, false);
   if (!packs)
-    return SetupExit::kFailed;
+    return rex::ExitCode::kFailure;
   if (const std::string version = owned ? ContentVersion(content_file) : "";
       owned && version != kContentVersion &&
       !StampContentVersion(game, owned, version))
-    return SetupExit::kFailed;
+    return rex::ExitCode::kFailure;
 
   ProgressOut out;
   const f64 share = packs->empty() ? 1.0 : kDiscBarShareBeforeDLC;
   constexpr std::string_view kDone = "installer.done.repair_complete";
-  if (const SetupExit code =
+  if (const rex::ExitCode code =
           InstallDiscs(request.discs, game, /*repair=*/true,
                        InstallSelection::FromInstall(game), share, kDone, out);
-      code != SetupExit::kOk)
+      code != rex::ExitCode::kSuccess)
     return code;
-  if (const SetupExit code =
+  if (const rex::ExitCode code =
           FinishSetup(install, game, *packs, share, kDone, out);
-      code != SetupExit::kOk)
+      code != rex::ExitCode::kSuccess)
     return code;
 
   // The record follows the discs this repair used, the way the wizard's repair
@@ -652,14 +654,14 @@ SetupExit HeadlessSetup::Repair(const Request &request) {
     if (!record->Write())
       REXBD_WARN("Install record write failed after the repair");
   }
-  return SetupExit::kOk;
+  return rex::ExitCode::kSuccess;
 }
 
-SetupExit HeadlessSetup::Move(const Request &request) {
+rex::ExitCode HeadlessSetup::Move(const Request &request) {
   i18n::SyncLocale();
   if (request.install_dir.empty())
     return Fail(i18n::Text("installer.setup.needs_install_dir"),
-                SetupExit::kBadArguments);
+                rex::ExitCode::kUsage);
 
   const std::optional<InstallConfig> record = InstallConfig::Read();
   if (!record)
@@ -688,11 +690,11 @@ SetupExit HeadlessSetup::Move(const Request &request) {
   if (IsWithin(real_dest, real_source))
     return Fail(i18n::Fmt("installer.setup.move_inside", dest_text,
                           source_text),
-                SetupExit::kBadArguments);
+                rex::ExitCode::kUsage);
   const bool dest_exists = fs::exists(dest, ec);
   if (dest_exists && (!fs::is_directory(dest, ec) || !fs::is_empty(dest, ec)))
     return Fail(i18n::Fmt("installer.setup.move_not_empty", dest_text),
-                SetupExit::kBadArguments);
+                rex::ExitCode::kUsage);
 
   // The record file and the running program stay where they are.
   const fs::path record_file = record->RecordFile();
@@ -742,7 +744,7 @@ SetupExit HeadlessSetup::Move(const Request &request) {
     }
     if (!install_move.Copy(needed, out)) {
       install_move.Undo();
-      return SetupExit::kFailed;
+      return rex::ExitCode::kFailure;
     }
   }
 
@@ -781,7 +783,7 @@ SetupExit HeadlessSetup::Move(const Request &request) {
                i18n::Fmt("installer.setup.move_program_stayed", source_text));
 #endif
   }
-  return SetupExit::kOk;
+  return rex::ExitCode::kSuccess;
 }
 
 } // namespace bd::installer
