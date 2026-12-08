@@ -264,10 +264,10 @@ void bd::commands::GameStats(std::string_view args) {
             it.name);
   for (const auto &s : b.Skills()) {
     const char *label = bd::engine::EffectTypeLabel(s.effectType);
-    REXBD_INFO("stats   slot{} class={} id={} \"{}\" type={} ({}) value={}",
+    REXBD_INFO("stats   slot{} class={} rank={} \"{}\" type={} ({}) value={}",
             s.slotIndex,
             s.sourceClass ? bd::engine::ToString(*s.sourceClass) : "-",
-            s.skillId, s.name, s.effectType, label ? label : "unnamed",
+            s.rank, s.name, s.effectType, label ? label : "unnamed",
             s.value);
   }
 }

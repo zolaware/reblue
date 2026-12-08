@@ -48,7 +48,7 @@ struct StatContribution {
 struct EquippedSkill {
   u32 slotIndex;
   std::optional<CharaClass> sourceClass;
-  u32 skillId;
+  u32 rank;
   std::string name; // empty when the class table has no record for it
   u32 effectType;
   u32 value;

@@ -125,12 +125,13 @@ static_assert(offsetof(CharaBattleParams_t, stunTurns) == 0x88);
 static_assert(offsetof(CharaBattleParams_t, timedEffects) == 0xD0);
 static_assert(offsetof(CharaBattleParams_t, passiveEffects) == 0xE0);
 
-// One equipped skill slot: which class supplied the skill, and its id within
+// One equipped skill slot: which class supplied the skill, and its rank within
 // that class.
 struct CharaSkillSlot_t {
   /* 0x00 */ be_u32 classIndex;
-  /* 0x04 */ be_u32 skillId;
+  /* 0x04 */ be_u32 rank;
 };
+static_assert(offsetof(CharaSkillSlot_t, rank) == 0x04);
 static_assert(sizeof(CharaSkillSlot_t) == 0x08);
 
 // The block at Chara+0x1AF0 and each of the nine records in
@@ -623,7 +624,7 @@ Player::SkillSlot Player::ClassSlot(CharaClass c, u32 i) const {
   if (!self)
     return {};
   const CharaSkillSlot_t &slot = self->classes[static_cast<u32>(c)].slots[i];
-  return {static_cast<u32>(slot.classIndex), static_cast<u32>(slot.skillId)};
+  return {static_cast<u32>(slot.classIndex), static_cast<u32>(slot.rank)};
 }
 
 u32 Player::ClassGate() const {

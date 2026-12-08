@@ -89,14 +89,14 @@ StatBreakdown StatBreakdown::For(const Player &c) {
         std::min<u32>(c.ClassSlotCount(*active), kCharaSkillSlotCount);
     for (u32 i = 0; i < out.slotCount_; ++i) {
       const Player::SkillSlot slot = c.ClassSlot(*active, i);
-      if (!slot.skillId)
+      if (!slot.rank)
         continue;
       EquippedSkill es{};
       es.slotIndex = i;
       es.sourceClass = ToClass(slot.classIndex);
-      es.skillId = slot.skillId;
+      es.rank = slot.rank;
       if (es.sourceClass) {
-        const auto def = Chara::FindClassSkill(*es.sourceClass, slot.skillId);
+        const auto def = Chara::FindClassSkill(*es.sourceClass, slot.rank);
         if (def) {
           es.effectType = def->effectType;
           es.value = def->value;

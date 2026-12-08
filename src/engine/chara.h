@@ -286,10 +286,10 @@ public:
 class Player : public Chara {
 public:
   // One entry of a class record's equipped skill list: which class supplied
-  // the skill, and its id within that class.
+  // the skill, and its rank within that class.
   struct SkillSlot {
     u32 classIndex;
-    u32 skillId;
+    u32 rank;
   };
 
   Player() = default;
