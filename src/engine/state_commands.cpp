@@ -215,10 +215,10 @@ void bd::commands::GameTableName(std::string_view args) {
   }
   const u32 id = static_cast<u32>((*idx)[0]);
   const auto &t = bd::engine::GameTables::Get();
-  REXBD_INFO("tables id {} phenome rec=0x{:X} name=\"{}\"", id,
-          t.PhenomeRecord(id), t.PhenomeName(id));
   REXBD_INFO("tables id {} item    rec=0x{:X} name=\"{}\"", id,
           t.ItemRecord(id), t.ItemName(id));
+  REXBD_INFO("tables id {} skill   rec=0x{:X} name=\"{}\"", id,
+          t.SkillRecord(id), t.SkillName(id));
 }
 
 

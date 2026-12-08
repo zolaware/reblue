@@ -114,7 +114,7 @@ StatBreakdown StatBreakdown::For(const Player &c) {
     it.itemId = c.Equipment(i);
     if (!it.itemId)
       continue;
-    it.name = GameTables::Get().PhenomeName(it.itemId);
+    it.name = GameTables::Get().ItemName(it.itemId);
     out.items_.push_back(it);
   }
 

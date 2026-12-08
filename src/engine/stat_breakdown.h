@@ -54,7 +54,7 @@ struct EquippedSkill {
   u32 value;
 };
 
-// One worn accessory. These are the ids bdPhenomeTableFindById takes, so the
+// One worn accessory. These are the ids ITEM__TABLE__FindById takes, so the
 // name is a table lookup here.
 struct EquippedItem {
   u32 slotIndex;

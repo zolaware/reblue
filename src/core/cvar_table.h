@@ -330,7 +330,7 @@ public:
   REX_COMMAND(game_effects,
               "Effect lists and status timers: game_effects [index]",
               Command(bd::commands::GameEffects));
-  REX_COMMAND(game_tablename, "Look an id up in the phenome and item tables",
+  REX_COMMAND(game_tablename, "Look an id up in the item and skill tables",
               Command(bd::commands::GameTableName));
   REX_COMMAND(game_stats, "Stat contribution breakdown: game_stats [index]",
               Command(bd::commands::GameStats));

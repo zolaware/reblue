@@ -13,39 +13,38 @@
 namespace bd::engine {
 
 namespace addr {
-REX_GUEST_GLOBAL(be_u32, kPhenomeTable, 0x82DC9A98);      // g_pPhenomeTable
-REX_GUEST_GLOBAL(be_u32, kPhenomeTableCount, 0x82DC9AA0); // record count
-REX_GUEST_GLOBAL(be_u32, kItemTable, 0x82DC9AF0);         // g_pItemTable
-REX_GUEST_GLOBAL(be_u32, kItemTableCount, 0x82DC9AF4);    // record count
+REX_GUEST_GLOBAL(be_u32, kItemTable, 0x82DC9A98);       // ITEM::TABLE array
+REX_GUEST_GLOBAL(be_u32, kItemTableCount, 0x82DC9AA0);  // record count
+REX_GUEST_GLOBAL(be_u32, kSkillTable, 0x82DC9AF0);      // SKILL::TABLE array
+REX_GUEST_GLOBAL(be_u32, kSkillTableCount, 0x82DC9AF4); // record count
 } // namespace addr
 
 namespace {
 
-// Sizes and the id field, from the linear scans in bdPhenomeTableFindById and
-// bdItemTableFindById. name is a pointer to a wide string. The phenome one is
-// handed to the d2anime string setter by Camp_BuildMemberStatusPanel, and the
-// item one is read by wcslen in sub_821C5380.
-struct PhenomeRecord_t {
+// Sizes and the id field, from the linear scans in ITEM__TABLE__FindById (the
+// item table) and SKILL__TABLE__FindById (the skill table). name is a pointer
+// to a wide string.
+struct ItemRecord_t {
   /* 0x00 */ u8 _pad00[0x08];
   /* 0x08 */ be_u32 name;
   /* 0x0C */ u8 _pad0C[0x14 - 0x0C];
   /* 0x14 */ be_u32 id;
   /* 0x18 */ u8 _pad18[0x50 - 0x18];
 };
-static_assert(offsetof(PhenomeRecord_t, name) == 0x08);
-static_assert(offsetof(PhenomeRecord_t, id) == 0x14);
-static_assert(sizeof(PhenomeRecord_t) == 0x50);
+static_assert(offsetof(ItemRecord_t, name) == 0x08);
+static_assert(offsetof(ItemRecord_t, id) == 0x14);
+static_assert(sizeof(ItemRecord_t) == 0x50);
 
-struct ItemRecord_t {
+struct SkillRecord_t {
   /* 0x00 */ u8 _pad00[0x08];
   /* 0x08 */ be_u32 name;
   /* 0x0C */ u8 _pad0C[0x14 - 0x0C];
   /* 0x14 */ be_u32 id;
   /* 0x18 */ u8 _pad18[0x64 - 0x18];
 };
-static_assert(offsetof(ItemRecord_t, name) == 0x08);
-static_assert(offsetof(ItemRecord_t, id) == 0x14);
-static_assert(sizeof(ItemRecord_t) == 0x64);
+static_assert(offsetof(SkillRecord_t, name) == 0x08);
+static_assert(offsetof(SkillRecord_t, id) == 0x14);
+static_assert(sizeof(SkillRecord_t) == 0x64);
 
 // A record count read while the engine is still filling the table can be
 // garbage. The shipped tables are on the order of a thousand rows.
@@ -103,23 +102,23 @@ GameTables &GameTables::Get() {
   return instance;
 }
 
-u32 GameTables::PhenomeRecord(u32 id) const {
-  return FindRecord<PhenomeRecord_t>(addr::kPhenomeTable,
-                                     addr::kPhenomeTableCount, id);
-}
-
 u32 GameTables::ItemRecord(u32 id) const {
   return FindRecord<ItemRecord_t>(addr::kItemTable, addr::kItemTableCount, id);
 }
 
-std::string GameTables::PhenomeName(u32 id) const {
-  const u32 rec = PhenomeRecord(id);
-  return rec ? NameAt<PhenomeRecord_t>(rec) : std::string{};
+u32 GameTables::SkillRecord(u32 id) const {
+  return FindRecord<SkillRecord_t>(addr::kSkillTable, addr::kSkillTableCount,
+                                   id);
 }
 
 std::string GameTables::ItemName(u32 id) const {
   const u32 rec = ItemRecord(id);
   return rec ? NameAt<ItemRecord_t>(rec) : std::string{};
+}
+
+std::string GameTables::SkillName(u32 id) const {
+  const u32 rec = SkillRecord(id);
+  return rec ? NameAt<SkillRecord_t>(rec) : std::string{};
 }
 
 } // namespace bd::engine
