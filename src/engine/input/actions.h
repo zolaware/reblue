@@ -122,6 +122,7 @@ enum class Action : int {
   Pause,
   Overlay,
   Mindows,
+  DebugKeyboard,
 
   Count,
 };

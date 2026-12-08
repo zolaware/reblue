@@ -48,7 +48,7 @@ void InputActions::Resolve() {
   for (int i = 0; i < kActionCount; ++i)
     prevHeld_[i] = held_[i];
 
-  const std::span<const Source> mindows = platform::Mindows::Get().Keys();
+  const bool debugKeyboard = platform::Mindows::Get().KeyboardEnabled();
   const OwnerMask owner = OwnerBit(MenuMouse::Get().Owner());
   Source consumed[kMaxConsumed];
   int consumedCount = 0;
@@ -60,7 +60,8 @@ void InputActions::Resolve() {
     const std::span<const Source> sources = binds.FrameSources(action);
     const auto active = [&](const Source &s) {
       return in.Active(s) &&
-             (action == Action::Mindows || !Consumed(mindows, s));
+             (action == Action::Mindows || action == Action::DebugKeyboard ||
+              !debugKeyboard || !InputSources::IsKeyboard(s));
     };
     bool down = false;
     for (const Source &s : sources) {
@@ -101,7 +102,7 @@ void InputActions::Resolve() {
     bool down = false;
     for (const Source &s : binds.FrameSources(action)) {
       if (Consumed({consumed, size_t(consumedCount)}, s) ||
-          Consumed(mindows, s) || !in.DeviceEnabled(s))
+          !in.DeviceEnabled(s))
         continue;
       if (in.Active(s)) {
         down = true;
@@ -174,7 +175,7 @@ void InputActions::Resolve() {
       continue;
     const int pair = static_cast<int>(desc.axis);
     for (const Source &s : binds.FrameSources(action)) {
-      if (!in.DeviceEnabled(s) || Consumed(mindows, s))
+      if (!in.DeviceEnabled(s))
         continue;
       for (int c = 0; c < 2; ++c) {
         const f32 value = in.Axis(s, c);

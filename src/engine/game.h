@@ -61,8 +61,7 @@ public:
   bool LoadingScreenUp() const;     // the now-loading wheel is up
   bool MindowsPanelActive() const;  // Mindows panel focused, NOT the camp menu
 
-  // The overlay is up but suppressed, so nothing of it is drawn and the
-  // keyboard belongs to the game again.
+  // Suppresses drawing the Mindows overlay.
   bool MindowsHidden() const;
   void SetMindowsHidden(bool hidden);
   void ToggleMindows();

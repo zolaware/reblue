@@ -4,6 +4,7 @@
  */
 #include "platform/keyboard_bridge.h"
 
+#include <algorithm>
 #include <atomic>
 #include <cstddef>
 
@@ -12,6 +13,8 @@
 #include <rex/input_keys.h>
 
 #include "core/memory_helpers.h"
+#include "engine/config.h"
+#include "engine/engine.h"
 #include "platform/hid.h"
 
 namespace bd::platform {
@@ -72,53 +75,7 @@ constexpr rex::InputSource Key(VK key, Mods mods = Mods::kNone) {
           .modifiers = mods};
 }
 
-constexpr rex::InputSource kMindowsKeys[] = {
-    Key(VK::kTab),
-    Key(VK::kTab, Mods::kShift),
-    Key(VK::kUp),
-    Key(VK::kDown),
-    Key(VK::kLeft),
-    Key(VK::kRight),
-    Key(VK::kUp, Mods::kCtrl),
-    Key(VK::kDown, Mods::kCtrl),
-    Key(VK::kLeft, Mods::kCtrl),
-    Key(VK::kRight, Mods::kCtrl),
-    Key(VK::kUp, Mods::kShift),
-    Key(VK::kDown, Mods::kShift),
-    Key(VK::kLeft, Mods::kShift),
-    Key(VK::kRight, Mods::kShift),
-    Key(VK::kUp, Mods::kAlt),
-    Key(VK::kDown, Mods::kAlt),
-    Key(VK::kLeft, Mods::kAlt),
-    Key(VK::kRight, Mods::kAlt),
-    Key(VK::kAdd, Mods::kCtrl),
-    Key(VK::kSubtract, Mods::kCtrl),
-    Key(VK::kPrior),
-    Key(VK::kNext),
-    Key(VK::kHome),
-    Key(VK::kEnd),
-    Key(VK::kReturn),
-    Key(VK::kSeparator),
-    Key(VK::kEscape),
-    Key(VK::kBack),
-    Key(VK::kNumpad0),
-    Key(VK::kNumpad1),
-    Key(VK::kNumpad2),
-    Key(VK::kNumpad3),
-    Key(VK::kNumpad4),
-    Key(VK::kNumpad5),
-    Key(VK::kNumpad6),
-    Key(VK::kNumpad7),
-    Key(VK::kNumpad8),
-    Key(VK::kNumpad9),
-    Key(VK::kSubtract),
-    Key(VK::kDecimal),
-    Key(VK::kLWin),
-    Key(VK::kRWin),
-    Key(VK::kKanji),
-};
-
-std::atomic<bool> g_mindowsVisible{false};
+std::atomic<bool> g_keyboardEnabled{false};
 
 struct QueuedKey {
   VK vk;
@@ -175,11 +132,9 @@ void Mindows::PollKeyboard(bool publish) {
   if (!entry)
     return;
 
-  // Guest debug handlers (bdPadLogDebugHandler and friends) poll this buffer
-  // whenever debugMindows is set, regardless of debugInputKey. Forward keys
-  // only while the overlay is on-screen so gameplay keystrokes can't trip
-  // debug toggles.
-  const bool overlay_visible = g_mindowsVisible.load(std::memory_order_relaxed);
+  const bool forward = KeyboardEnabled();
+  const auto toggle =
+      engine::Bindings::Get().FrameSources(engine::Action::DebugKeyboard);
 
   auto &kb = HID();
   static bool prev_down[kPolledKeyCount] = {};
@@ -187,11 +142,14 @@ void Mindows::PollKeyboard(bool publish) {
   const u8 modifiers = static_cast<u8>(kb.GetModifiers());
   for (size_t i = 0; i < kPolledKeyCount; ++i) {
     const bool now_down = kb.IsKeyDown(kPolledKeys[i]);
-    if (now_down && !prev_down[i] && overlay_visible)
+    if (now_down && !prev_down[i] && forward &&
+        std::ranges::none_of(toggle, [&](const rex::InputSource &s) {
+          return rex::IsSameInput(s, Key(kPolledKeys[i], static_cast<Mods>(modifiers)));
+        }))
       g_keyQueue.Push({kPolledKeys[i], modifiers});
     prev_down[i] = now_down;
   }
-  if (!overlay_visible)
+  if (!forward)
     g_keyQueue.Clear();
 
   if (publish && g_keyQueue.count != 0) {
@@ -216,14 +174,13 @@ void Mindows::PressKey(u8 charCode, u8 modifiers) {
   entry->modifiers = modifiers;
 }
 
-void Mindows::SetVisible(bool visible) {
-  g_mindowsVisible.store(visible, std::memory_order_relaxed);
+bool Mindows::KeyboardEnabled() const {
+  return g_keyboardEnabled.load(std::memory_order_relaxed);
 }
 
-std::span<const rex::InputSource> Mindows::Keys() const {
-  if (!g_mindowsVisible.load(std::memory_order_relaxed))
-    return {};
-  return kMindowsKeys;
+void Mindows::SetKeyboardEnabled(bool enabled) {
+  engine::Config::Get().SetDebugInputKey(enabled ? 1u : 0u);
+  g_keyboardEnabled.store(enabled, std::memory_order_relaxed);
 }
 
 } // namespace bd::platform

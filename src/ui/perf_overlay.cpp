@@ -16,6 +16,8 @@
 #include <rex/types.h>
 
 #include "core/frame_meter.h"
+#include "engine/engine.h"
+#include "platform/platform.h"
 
 namespace bd::ui {
 
@@ -51,13 +53,11 @@ PerfOverlay::PerfOverlay(rex::ui::IUISystem &) {}
 PerfOverlay::~PerfOverlay() = default;
 
 bool PerfOverlay::Draw(ImGuiIO &io) {
-  if (!bd::FrameMeter::Get().On())
+  const bool debugKeys = platform::Mindows::Get().KeyboardEnabled();
+  const auto sample = bd::FrameMeter::Get().On() ? bd::FrameMeter::Get().Read()
+                                                 : std::nullopt;
+  if (!debugKeys && !sample)
     return true;
-  const std::optional<bd::FrameMeter::Sample> sample =
-      bd::FrameMeter::Get().Read();
-  if (!sample)
-    return true;
-  const bd::FrameMeter::Sample &s = *sample;
 
   ImGui::SetNextWindowPos(ImVec2(io.DisplaySize.x - kPad, kPad),
                           ImGuiCond_Always, ImVec2(1.0f, 0.0f));
@@ -71,6 +71,17 @@ bool PerfOverlay::Draw(ImGuiIO &io) {
     return true;
   }
 
+  if (debugKeys) {
+    const auto binds = engine::Bindings::Get().Sources(engine::Action::DebugKeyboard);
+    Line(IM_COL32(255, 195, 72, 255), binds.empty() ? "Debug keys ON" :
+         std::format("Debug keys ON  |  {} to turn off",
+                     platform::HID().InputSourceToString(binds.front())));
+  }
+  if (!sample) {
+    ImGui::End();
+    return true;
+  }
+  const auto &s = *sample;
   Line(kText, std::format("{:.1f} fps   {:.2f} ms", s.fps, s.frameMs));
   Line(s.worstMs > s.frameMs * 2.0 ? kHitch : kDim,
        std::format("worst {:.1f} ms in 1 s", s.worstMs));

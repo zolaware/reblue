@@ -5,6 +5,8 @@
 #include "engine/cutscene_pause.h"
 #include "engine/game.h"
 #include "engine/input/action_state.h"
+#include "engine/input/input_sources.h"
+#include "platform/platform.h"
 
 namespace bd::engine {
 
@@ -21,6 +23,12 @@ Entry g_entries[kActionCount] = {};
 bool DevmodeOn() { return bd::cvars::Get().devmode.Get(); }
 
 void ToggleDebugOverlay() { Game::Get().ToggleMindows(); }
+
+void ToggleDebugKeyboard() {
+  InputSources::Get().ConsumeShortcut(Action::DebugKeyboard);
+  auto &bridge = platform::Mindows::Get();
+  bridge.SetKeyboardEnabled(Game::Get().IsReady() && !bridge.KeyboardEnabled());
+}
 
 void ToggleOverlay() {
   auto &overlay = bd::cvars::Get().perf_overlay;
@@ -43,6 +51,7 @@ void PrepareDefaults() {
     RegisterDefault(Action::Pause, TogglePause, PauseAvailable);
     RegisterDefault(Action::Overlay, ToggleOverlay, nullptr);
     RegisterDefault(Action::Mindows, ToggleDebugOverlay, DevmodeOn);
+    RegisterDefault(Action::DebugKeyboard, ToggleDebugKeyboard, DevmodeOn);
     return true;
   }();
   (void)once;

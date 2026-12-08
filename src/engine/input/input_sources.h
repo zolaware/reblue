@@ -20,9 +20,11 @@ public:
   void OnInputEvent(const rex::InputEvent &event);
 
   bool Active(const Source &source) const;
+  void ConsumeShortcut(Action action);
 
   f32 Axis(const Source &source, int component) const;
 
+  static bool IsKeyboard(const Source &source);
   bool KeyboardEnabled() const;
   bool MouseEnabled() const;
 
@@ -43,6 +45,7 @@ private:
 
   bool Tapped(const Source &source) const;
 
+  rex::VirtualKey consumedKey_ = rex::VirtualKey::kNone;
   u32 padHeld_ = 0;
   f32 padAnalog_[4] = {};
   int wheel_ = 0;

@@ -105,8 +105,7 @@ struct Config_t {
 
   // Debug input toggles, exposed in Mindows under CONFIG/DEBUG/Input.
   // bdGameSettingsInit defaults both to 1. bdDiscContentLoad zeros them when
-  // debugMindows == 0. ApplyDebugConfig forces them to 0 so devmode gets the
-  // overlay without the gameplay-altering pad/keyboard debug paths.
+  // debugMindows == 0. Both start off in devmode. The keyboard toggle sets Key.
   /* 0x2B4 */ be_u32 debugInputKey; // Mindows "Key"
   /* 0x2B8 */ be_u32 debugInputPad; // Mindows "Pad"
 

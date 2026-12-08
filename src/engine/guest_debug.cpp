@@ -108,6 +108,7 @@ void ApplyDebugConfig() {
 
   cfg.SetDebugMindows(v);
   Game::Get().SetMindowsHidden(true);
+  bd::platform::Mindows::Get().SetKeyboardEnabled(false);
 }
 
 constexpr i32 kStdout = 1;
@@ -294,16 +295,15 @@ REX_MIDASM_HOOK(bdPostConfigInitHook, ()) {
 REX_MIDASM_AT(bdPostConfigInitHook, 0x820CE730, after);
 
 // The engine key buffer only feeds debug systems, so the poll is skipped outside
-// devmode to keep stray keystrokes out of the engine. While the Mindows overlay
-// is hidden the bridge forwards nothing.
+// devmode to keep stray keystrokes out of the engine.
 REX_MIDASM_HOOK(bdKeyboardPollHook, ()) {
   bd::engine::ApplyAudioDebugPokes();
   const bool devmode = bd::cvars::Get().devmode.Get();
-  const auto &game = bd::engine::Game::Get();
-  bd::platform::Mindows::Get().SetVisible(devmode && game.IsReady() &&
-                                          !game.MindowsHidden());
+  auto &bridge = bd::platform::Mindows::Get();
+  if (!devmode || !bd::engine::Game::Get().IsReady())
+    bridge.SetKeyboardEnabled(false);
   if (devmode)
-    bd::platform::Mindows::Get().PollKeyboard(
+    bridge.PollKeyboard(
         bd::engine::TickDue() || bd::engine::CutscenePause::Get().Frozen());
 }
 REX_MIDASM_AT(bdKeyboardPollHook, 0x82126B04, before);

@@ -162,6 +162,8 @@ void InputSources::Sample(u32 padBlock) {
     }
   }
 
+  if (consumedKey_ != rex::VirtualKey::kNone && !platform::HID().IsKeyDown(consumedKey_))
+    consumedKey_ = rex::VirtualKey::kNone;
   wheel_ = platform::HID().GetWheel();
 
   const u64 tick = TickCount();
@@ -213,6 +215,16 @@ bool InputSources::Tapped(const Source &source) const {
   return false;
 }
 
+// Keep the main key consumed when a modifier is released first.
+void InputSources::ConsumeShortcut(Action action) {
+  for (const Source &s : Bindings::Get().FrameSources(action)) {
+    if (s.type == SourceKind::kKey && Active(s)) {
+      consumedKey_ = static_cast<rex::VirtualKey>(s.code);
+      break;
+    }
+  }
+}
+
 bool InputSources::Active(const Source &source) const {
   if (MouseTaken(source))
     return false;
@@ -220,6 +232,8 @@ bool InputSources::Active(const Source &source) const {
   case SourceKind::kKey: {
     if (Tapped(source))
       return true;
+    if (static_cast<rex::VirtualKey>(source.code) == consumedKey_)
+      return false;
     const u8 held = static_cast<u8>(platform::HID().GetModifiers());
     const u8 mods = static_cast<u8>(source.modifiers);
     const rex::MouseButton button = MouseKeyButton(source.code);
@@ -268,8 +282,13 @@ f32 InputSources::Axis(const Source &source, int component) const {
   return positive ? 1.0f : -1.0f;
 }
 
+bool InputSources::IsKeyboard(const Source &source) {
+  return source.type == SourceKind::kKey && !IsMouse(source);
+}
+
 bool InputSources::KeyboardEnabled() const {
-  return bd::cvars::Get().keyboard_input.Get();
+  return bd::cvars::Get().keyboard_input.Get() &&
+         !platform::Mindows::Get().KeyboardEnabled();
 }
 
 bool InputSources::MouseEnabled() const {
