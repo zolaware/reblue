@@ -17,7 +17,6 @@
 #pragma once
 
 #include <rex/types.h>
-#include <string>
 
 namespace bd::gpu {
 
@@ -47,12 +46,5 @@ void OnLoadEnd();
 void OnDeclRegistered(u32 slotVa, u8 stride);
 
 void ReemitPredictions();
-
-// Pair-level verification: true if a load-time prediction covered this pair.
-bool IsPairPredicted(u64 vsHash, u64 psHash);
-
-// "tech=N col=N skin=N vs.vso+ps.pso" if the pair is a technique table pair,
-// "" otherwise (post-fx / 2D / hcg-HLSL).
-std::string DescribePair(u64 vsHash, u64 psHash);
 
 } // namespace bd::gpu

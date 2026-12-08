@@ -14,7 +14,6 @@
 #include "gpu/pipeline/pso_recorder.h"
 
 #include <mutex>
-#include <rex/hash.h>
 #include <rex/types.h>
 #include <unordered_set>
 #include <vector>
@@ -42,7 +41,6 @@
 #include "gpu/device.h"
 #include "gpu/pipeline/pipeline_cache.h"
 #include "gpu/pipeline/pso_precache.h"
-#include "gpu/pipeline/pso_predictor.h"
 #include "gpu/shaders/shader_cache.h"
 #include "gpu/vertex_declaration.h"
 #include "platform/platform.h"
@@ -354,30 +352,11 @@ void CaptureMiss(const PipelineState &state, u32 renderPassId, u64 vsHash,
 
 void RecordPipelineState(const PipelineState &state, u32 renderPassId,
                          bool builtOnRenderThread) {
-  const u64 vsHash = ShaderHash(state.vertexShader);
-  const u64 psHash = ShaderHash(state.pixelShader);
-
-#ifdef REBLUE_PSO_CAP
-  // Predictor verification: report each first-seen shader pair
-  // against the load-time prediction. DispatchDraw is render thread only,
-  // so no lock.
-  if (vsHash) {
-    static std::unordered_set<u64> s_pairSeen;
-    if (s_pairSeen.insert(rex::hash_combine(vsHash, psHash)).second) {
-      std::string table = DescribePair(vsHash, psHash);
-      if (table.empty())
-        table = "none";
-      REXBD_DEBUG("pso_predict: draw pair vs=0x{:016X} ps=0x{:016X} pass={} "
-               "predicted={} table={}",
-               vsHash, psHash, renderPassId,
-               IsPairPredicted(vsHash, psHash) ? "yes" : "no", table);
-    }
-  }
-#endif
-
   if (!builtOnRenderThread)
     return;
 
+  const u64 vsHash = ShaderHash(state.vertexShader);
+  const u64 psHash = ShaderHash(state.pixelShader);
   const u64 declHash =
       state.vertexDeclaration ? state.vertexDeclaration->hash : 0;
   const bool inResidual =
@@ -399,11 +378,7 @@ void RecordPipelineState(const PipelineState &state, u32 renderPassId,
       REXBD_TRACE("pso: render-thread compile (hcg-HLSL, uncapturable) pass={} "
                "ps=0x{:016X} decl=0x{:016X}",
                renderPassId, psHash, declHash);
-    } else if (inResidual) {
-      REXBD_DEBUG("pso: render-thread compile (residual race, covered) pass={} "
-               "vs=0x{:016X} ps=0x{:016X} decl=0x{:016X}",
-               renderPassId, vsHash, psHash, declHash);
-    } else {
+    } else if (!inResidual) {
       REXBD_WARN("pso: render-thread compile (miss, not in residual) pass={} "
               "vs=0x{:016X} ps=0x{:016X} decl=0x{:016X}",
               renderPassId, vsHash, psHash, declHash);

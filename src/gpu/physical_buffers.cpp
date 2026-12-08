@@ -385,11 +385,10 @@ void EvictPhysicalBuffersInBlock(u32 block_base, u32 block_size) {
     }
     // Exact base: the destroy hook passes the same obj+0x18 the build hook
     // registered.
-    u32 block_buffers = 0, block_meshes = 0;
+    u32 block_buffers = 0;
     if (auto ait = g_physicalBlocks.find(block_base);
         ait != g_physicalBlocks.end()) {
       PhysicalBlock &block = ait->second;
-      block_meshes = static_cast<u32>(block.meshes.size());
       if (block.buffer) {
         plume::RenderBuffer *block_buf = block.buffer.get();
         for (auto sit = g_physicalBufferStructs.begin();
@@ -408,18 +407,13 @@ void EvictPhysicalBuffersInBlock(u32 block_base, u32 block_size) {
     }
 
     const u32 freed_buffers = evicted + block_buffers;
-    if (freed_buffers || block_meshes) {
+    if (freed_buffers) {
       g_physLiveCount = g_physLiveCount >= freed_buffers
                             ? g_physLiveCount - freed_buffers
                             : 0;
       g_physUploadBytes = g_physUploadBytes >= freed_bytes
                               ? g_physUploadBytes - freed_bytes
                               : 0;
-      REXBD_DEBUG("Physical block freed [{:#010x}+{:#x}]: {} per-mesh + {} block "
-               "buffer(s)"
-               " ({} mesh views, {} KiB), live={} uploadMiB={}",
-               block_base, block_size, evicted, block_buffers, block_meshes,
-               freed_bytes >> 10, g_physLiveCount, g_physUploadBytes >> 20);
     }
   } // release g_physicalBuffersMutex before taking s.mutex in the scrub
   for (auto *b : scrub)

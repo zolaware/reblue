@@ -6,7 +6,6 @@
 
 #include <algorithm>
 #include <cstddef>
-#include <format>
 #include <mutex>
 #include <unordered_map>
 #include <unordered_set>
@@ -18,7 +17,6 @@
 #include <rex/kernel/title_runtime.h>
 #include <rex/types.h>
 #include <rex/ppc/midasm.h>
-#include <rex/string/path.h>
 
 #include "core/logging.h"
 #include "core/memory_helpers.h"
@@ -85,11 +83,6 @@ struct TableSlot {
   u64 psHash = 0;
 };
 
-struct TablePairInfo {
-  u8 tech, col, skin;
-  std::string vsName, psName;
-};
-
 struct DeclRecord {
   GuestVertexDeclaration *decl;
   u8 stride;
@@ -106,12 +99,10 @@ struct AssetInfo {
 std::mutex g_mutex;
 TableSlot g_slots[kTechniqueCount][kColumnCount][kSkinCount];
 bool g_tableSnapshotted = false;
-std::unordered_map<u64, TablePairInfo> g_tablePairs;     // pairKey -> info
 std::unordered_map<u32, AssetInfo> g_assets;             // by LoadModel VA
 std::unordered_map<u32, std::vector<u32>> g_modelTechs;  // by VO VA
 std::unordered_map<u32, std::vector<u32>> g_modelAssets; // VO -> LMs
-std::unordered_set<u64> g_emitted;   // (tech, declHash) emission guard
-std::unordered_set<u64> g_predicted; // pair-level verification set
+std::unordered_set<u64> g_emitted; // (tech, declHash) emission guard
 thread_local u32 t_currentAssetVa = 0;
 
 // handleVa = hcg slot pointer from the table, and the D3D shader VA is
@@ -120,12 +111,6 @@ GuestShader *ShaderFromHandle(u32 handleVa) {
   const u32 shaderVa = bd::mem::try_load<u32>(handleVa);
   return shaderVa ? HostResourceHeap::FromGuest<GuestShader>(shaderVa)
                   : nullptr;
-}
-
-std::string BaseName(const char *path) {
-  if (!path)
-    return {};
-  return rex::string::utf8_find_name_from_guest_path(path);
 }
 
 // Caller holds g_mutex. Returns false while the guest table is still empty
@@ -153,18 +138,6 @@ bool SnapshotTableLocked() {
         slot.vsHash = vsHash;
         slot.psHash = ShaderHash(ps);
         ++resolved;
-        TablePairInfo info;
-        info.tech = static_cast<u8>(tech);
-        info.col = static_cast<u8>(col);
-        info.skin = static_cast<u8>(skin);
-        info.vsName = BaseName(
-            bd::mem::cstr(entryVa + offsetof(ShaderTableEntry_t, vsPath))
-                .c_str());
-        info.psName = BaseName(
-            bd::mem::cstr(entryVa + offsetof(ShaderTableEntry_t, psPath))
-                .c_str());
-        g_tablePairs.try_emplace(rex::hash_combine(slot.vsHash, slot.psHash),
-                                 std::move(info));
       }
     }
   }
@@ -217,15 +190,14 @@ std::vector<u32> ReachableTechniques(u32 base) {
 // Caller holds g_mutex and has a valid snapshot. Crosses one (technique,
 // decl) with the template table and enqueues the results. The active load
 // token, thread-local to the precache, gates the model-ready wait.
-size_t EmitTechDeclLocked(u32 tech, const DeclRecord &d) {
+void EmitTechDeclLocked(u32 tech, const DeclRecord &d) {
   if (!g_emitted.insert(rex::hash_combine(d.decl->hash, tech)).second)
-    return 0;
+    return;
 
   const plume::RenderSampleCounts msaa = Video::CvarMSAASampleCount();
   const u8 family = kPSOFamilyOfTech[tech];
   const u32 declSpec =
       d.decl->hasR11G11B10Normal ? kSpecConstantR11G11B10Normal : 0u;
-  size_t emitted = 0;
   for (const auto &g : g_psoTemplateGroups) {
     if (g.family != family)
       continue;
@@ -247,24 +219,13 @@ size_t EmitTechDeclLocked(u32 tech, const DeclRecord &d) {
             p.specConstants = g.specs[sp] | declSpec;
             SanitizePipelineState(p);
             EnqueuePipeline(p);
-            ++emitted;
-            if (const auto ms = SceneMSAATwin(p, msaa)) {
+            if (const auto ms = SceneMSAATwin(p, msaa))
               EnqueuePipeline(*ms);
-              ++emitted;
-            }
           }
         }
       }
     }
   }
-#ifdef REBLUE_PSO_CAP
-  if (emitted)
-    REXBD_DEBUG("pso_predict: emitted {} pipeline(s) tech={} decl=0x{:016X} "
-             "stride={}{}",
-             emitted, tech, d.decl->hash, d.stride,
-             d.skinned ? " skinned" : "");
-#endif
-  return emitted;
 }
 
 // Caller holds g_mutex and has a valid snapshot. Crosses every technique of
@@ -291,26 +252,6 @@ bool TrySnapshotLocked() {
         EmitAssetDeclLocked(asset, d);
   }
   return true;
-}
-
-// Caller holds g_mutex and has a valid snapshot. Pair-level verification
-// bookkeeping: marks every table pair the closure
-// can bind as predicted.
-void MarkPairsPredictedLocked(const std::vector<u32> &techs, size_t &candidates,
-                              size_t &fresh) {
-  for (const u32 t : techs) {
-    for (u32 col = 0; col < kColumnCount; ++col) {
-      for (u32 skin = 0; skin < kSkinCount; ++skin) {
-        const TableSlot &slot = g_slots[t][col][skin];
-        if (!slot.vs)
-          continue;
-        ++candidates;
-        if (g_predicted.insert(rex::hash_combine(slot.vsHash, slot.psHash))
-                .second)
-          ++fresh;
-      }
-    }
-  }
 }
 
 } // namespace
@@ -345,7 +286,6 @@ void OnModelTechniqueKnown(u32 visualVa, bool loadRequest) {
         reachable.push_back(t);
   }
 
-  size_t candidates = 0, fresh = 0;
   {
     std::lock_guard<std::mutex> lock(g_mutex);
     std::vector<u32> &techs = g_modelTechs[visualVa];
@@ -364,7 +304,6 @@ void OnModelTechniqueKnown(u32 visualVa, bool loadRequest) {
 
     if (!TrySnapshotLocked())
       return;
-    MarkPairsPredictedLocked(reachable, candidates, fresh);
     for (const u32 lm : g_modelAssets[visualVa]) {
       const auto it = g_assets.find(lm);
       if (it == g_assets.end())
@@ -374,12 +313,6 @@ void OnModelTechniqueKnown(u32 visualVa, bool loadRequest) {
           EmitTechDeclLocked(t, d);
     }
   }
-#ifdef REBLUE_PSO_CAP
-  if (fresh)
-    REXBD_DEBUG("pso_predict: model tech={}{} -> {} candidate pair(s), {} new",
-             tech, toonMarker == kToonMarkerValue ? "+toon" : "", candidates,
-             fresh);
-#endif
 }
 
 void OnLoadModelCreated(u32 loadModelVa, u32 visualVa) {
@@ -418,12 +351,6 @@ void OnLoadBegin(u32 loadModelVa) {
     // stale VOs only re-emit crossings the g_emitted guard bounds.
     if (it != g_assets.end())
       it->second.decls.clear();
-#ifdef REBLUE_PSO_CAP
-    if (it == g_assets.end() || it->second.requesters.empty())
-      REXBD_DEBUG("pso_predict: load-begin asset=0x{:08X} has no requester yet "
-               "(LH_Model preload?)",
-               loadModelVa);
-#endif
   }
 }
 
@@ -470,21 +397,6 @@ void ReemitPredictions() {
   for (const auto &[lm, asset] : g_assets)
     for (const DeclRecord &d : asset.decls)
       EmitAssetDeclLocked(asset, d);
-}
-
-bool IsPairPredicted(u64 vsHash, u64 psHash) {
-  std::lock_guard<std::mutex> lock(g_mutex);
-  return g_predicted.contains(rex::hash_combine(vsHash, psHash));
-}
-
-std::string DescribePair(u64 vsHash, u64 psHash) {
-  std::lock_guard<std::mutex> lock(g_mutex);
-  const auto it = g_tablePairs.find(rex::hash_combine(vsHash, psHash));
-  if (it == g_tablePairs.end())
-    return {};
-  const auto &e = it->second;
-  return std::format("tech={} col={} skin={} {}+{}", e.tech, e.col, e.skin,
-                     e.vsName, e.psName);
 }
 
 } // namespace bd::gpu

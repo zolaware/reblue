@@ -510,8 +510,6 @@ GuestTexture *GetOrCreateBlurScratchLocked(VideoState &s, u32 width, u32 height,
   t->texture = t->textureHolder.get();
   if (BindTextureSRVLocked(s, t.get()) == kInvalidDescriptorIndex)
     return nullptr;
-  REXBD_DEBUG("blur prefilter scratch {}x{} fmt={}", width, height,
-              static_cast<u32>(format));
   return cache.textures.emplace_back(std::move(t)).get();
 }
 

@@ -635,9 +635,6 @@ void Video::PromoteForGPUWrite(GuestTexture *tex) {
   tex->scaleX = kx;
   tex->scaleY = ky;
   RecreateTexture(tex);
-  REXBD_DEBUG("host scale promoted {}x{} fmt {} to {}x{}", tex->width,
-               tex->height, static_cast<int>(tex->format), tex->hostWidth,
-               tex->hostHeight);
 }
 
 void Video::DemoteForCPUWrite(GuestTexture *tex) {
@@ -649,8 +646,6 @@ void Video::DemoteForCPUWrite(GuestTexture *tex) {
   tex->scaleY = 1.0f;
   ForgetPromoted(tex);
   RecreateTexture(tex);
-  REXBD_DEBUG("host scale dropped for cpu write {}x{} fmt {}", tex->width,
-               tex->height, static_cast<int>(tex->format));
 }
 
 void Video::RecreateTexture(GuestTexture *tex) {
