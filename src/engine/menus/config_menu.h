@@ -15,6 +15,7 @@
 #include "installer/installer.h"
 
 #include <array>
+#include <chrono>
 #include <initializer_list>
 #include <string>
 #include <vector>
@@ -37,6 +38,7 @@ public:
   enum class State {
     Init,
     Section,
+    Extras,
     ModList,
     DLCList,
     LangList,
@@ -52,6 +54,8 @@ public:
     ConfirmDelete,
     ConfirmReboot,
     ConfirmResetBinds,
+    ConfirmLeave,
+    ConfirmDisplay,
     Closing,
     Count,
   };
@@ -81,6 +85,11 @@ public:
 
   static constexpr size_t kFooterCaps = 5;
 
+  // Releases every value a settings page holds and reverts a display change
+  // that waits on its prompt. Touches no engine memory, so a host whose task
+  // tree is gone can call it.
+  void DiscardSettings();
+
 private:
   void Mount();
   static void Unmount();
@@ -97,6 +106,7 @@ private:
     const char *x = nullptr;
     const char *y = nullptr;
     const char *back = nullptr;
+    Action aBind = Action::Confirm;
     Action xBind = Action::Count;
     Action yBind = Action::Count;
     Action backBind = Action::Count;
@@ -110,13 +120,22 @@ private:
   void ShowOnly(std::initializer_list<AnimeMenu *> visible);
   // Shows the lists the current state calls for.
   void ApplyVisibility();
-  void SetHeaders(const std::string &sections, const std::string &mods,
-                  const std::string &details);
+  void SetDetailsHeader(const std::string &details);
+  // The catalog key of the screen a state shows below a page, or null for a
+  // page of its own.
+  static const char *ScreenKey(State state);
+  // Writes the path of the screen on show where the page name sits.
+  void UpdateBreadcrumb();
   // transition block clears alongside the row description.
   void SetKeybindChrome(const char *hintKey);
   void SetFooter(const FooterLabels &f);
+  // Lays the shown footer prompts out left to right.
+  void PlaceFooter();
   // The state a sidebar row leads to.
   State SectionState(int cursor) const;
+  // The list an Extras side list row leads to, and the row a list sits on.
+  static State ExtrasState(int cursor);
+  static int ExtrasRow(State list);
   // The state whose list is on screen: the one this menu is in, or, from the
   // sidebar, the one the highlighted row previews.
   State ContentState() const;
@@ -129,6 +148,7 @@ private:
   // moves focus there and is spent. True when the focus moved.
   bool PointerHop();
   void HandleSection();
+  void HandleExtras();
   void HandleModlist();
   void HandleDLCList();
   void HandleLangList();
@@ -145,20 +165,37 @@ private:
   // Repeat step for a held direction on a bar row, or 0.
   int HeldStep(int cursor);
   void HandleKeybinds();
-  bool SkipBindSpacer();
-  BindEntry BindAt(int slot) const {
-    return BindEntry::At(bind_page_, slot);
-  }
+  // Steps the cursor off a section title in the direction it was moving, and
+  // around the end of the list.
+  bool SkipBindHeader();
+  BindEntry BindAt(int slot) const { return BindEntry::At(slot); }
   int FirstBindSlot() const;
-  void ShowBindPage(int page);
-  bool HandleBindTabs();
+  // Puts the group's first section title at the top of the list, with the
+  // cursor on its first row.
+  void JumpToBindGroup(int group);
+  // The jump entries and the keys that step through them. True when one took
+  // the input.
+  bool HandleBindGroups();
   void HandleKeybindCapture();
   void HandleReorder();
   void HandleConfirmDelete();
   void HandleConfirmReboot();
   void HandleConfirmResetBinds();
+  void HandleConfirmLeave();
+  void HandleConfirmDisplay();
+  // Save, Apply and Reset Page, on a page of rows that hold values. True when
+  // one was taken.
+  bool HandlePageCommands();
+  // Applies the page, and with save writes the config file. A display change
+  // goes through the keep or revert prompt before the menu moves to next.
+  void CommitSettings(bool save, State next);
+  // Leaves the page for the sidebar, landing on slot, or staying on the row it
+  // holds for -1. A page with held values asks first.
+  void LeaveSettings(int slot);
+  void FinishLeave();
 
   AnimeMenu *SectionMenu();
+  AnimeMenu *ExtrasMenu();
   AnimeMenu *ModsMenu();
   AnimeMenu *DLCMenu();
   AnimeMenu *LanguagesMenu();
@@ -171,6 +208,7 @@ private:
   AnimeMenu *NoMenu();
 
   void ExitSection();
+  void ExitExtras();
   void ExitModList();
   void ExitDLCList();
   void ExitLangList();
@@ -181,6 +219,7 @@ private:
   void ExitKeybinds();
 
   void EnterSection();
+  void EnterExtras();
   void EnterModList();
   void EnterDLCList();
   void EnterLangList();
@@ -196,9 +235,12 @@ private:
   void EnterConfirmDelete();
   void EnterConfirmReboot();
   void EnterConfirmResetBinds();
+  void EnterConfirmLeave();
+  void EnterConfirmDisplay();
   void EnterClosing();
 
   void RefreshSection();
+  void RefreshExtras();
   void RefreshModList();
   void RefreshReorder();
   void RefreshDLCList();
@@ -208,6 +250,10 @@ private:
   void RefreshAchvList();
   void RefreshSettings();
   void RefreshKeybinds();
+  void RefreshConfirmDisplay();
+  // The description panel's restart and pending lines, and whether the panel
+  // shows at all, for the selected row.
+  void UpdateDescPanel();
 
   struct StateRow {
     State state;
@@ -226,19 +272,51 @@ private:
 
   void UpdateDetailPanel(int cursor);
   void UpdateDLCDetail(int cursor);
-  void SetPanelLines(const char *varPrefix, const std::string &text,
-                     int lineCount);
+  // The detail of the DLC or the pack a slot of the DLC list holds.
+  void UpdateContentDetail(int slot);
+  // Steps the DLC list's cursor off the section title before the packs in the
+  // direction it was moving. True when it moved.
+  bool SkipContentBreak();
+  // Writes a detail panel's name, its description wrapped to descLines and
+  // the facts under it, and blanks what is left over.
+  void SetPanel(const char *panel, const std::string &head,
+                const std::string &desc, int descLines,
+                std::initializer_list<std::string> info);
+  // The detail panel of the list on show, for the row its cursor holds.
+  void ShowListDetail(State list);
+  // The caption row over the list on show, hidden for a list without one.
+  void UpdateCaptions();
   void UpdateLanguageDetail(int index);
+  // The feature lines of a language in the DLC panel, hidden for -1.
+  void ShowLanguageFeatures(int index);
+  // The install progress line under a language's features, empty to hide.
+  void SetLanguageProgress(const std::string &text);
+  void UpdatePackDetail(int index);
+  // The lists Extras opens, which back out to its side list.
+  static bool OpensFromExtras(State state);
+  // The states that show the Extras side list in the sidebar's place.
+  static bool UnderExtras(State state);
+  // Puts the sidebar on Extras and the side list on the list's row.
+  void HoldExtras(State list);
+  // Fills the Extras overview tiles with the live counts and shows them, or
+  // hides them.
+  void ShowExtrasOverview(bool show);
+  // Shows the list a side list row leads to, on every cursor move.
+  void SyncExtrasPreview(int cursor);
+  // Row visuals of the list on show, which a preview refreshes as an entered
+  // list does.
+  void RefreshListVisuals(State list);
   void ShowLanguageNotice(const std::string &text);
   void HideDetailPanel();
   void HideDLCDetail();
   void UpdateFooter();
   void SetRowDesc(const std::string &text);
-  void UpdateAchvRowDesc(int cursor);
+  void UpdateAchvDetail(int cursor);
   void UpdateSettingsRowDesc(int slot);
   void PopulateNames();
   void RefreshModVisuals();
   void RefreshDLCVisuals();
+  void RefreshLangVisuals();
   void RefreshAchvVisuals();
   void RefreshSettingsVisuals();
   void RefreshKeybindVisuals();
@@ -248,7 +326,7 @@ private:
   void ResetInteraction();
   AnimeMenu &CurrentSettingsList();
 
-  static constexpr size_t kFixedMenus = 6;
+  static constexpr size_t kFixedMenus = 7;
   static constexpr size_t kMenuCount = kSettingsPageCount + kFixedMenus;
   std::array<AnimeMenu *, kMenuCount> Menus();
 
@@ -268,6 +346,7 @@ private:
   u32 glyph_gen_ = 0;
   std::array<Action, kFooterCaps> footer_binds_{};
   AnimeMenu section_menu_;
+  AnimeMenu extras_menu_;
   AnimeMenu modlist_menu_;
   AnimeMenu dlclist_menu_;
   AnimeMenu langlist_menu_;
@@ -275,15 +354,24 @@ private:
   AnimeMenu bind_menu_;
   AnimeMenu settings_menus_[kSettingsPageCount];
 
-  SettingsPage settings_page_ = SettingsPage::Gameplay;
+  SettingsPage settings_page_ = SettingsPage::Game;
   int capture_slot_ = -1;
   int capture_chip_ = -1;
   int last_bind_slot_ = 0;
+  // The chip the cursor is on, the keyboard's two and then the controller's.
   int bind_chip_ = 0;
-  int bind_page_ = 0;
   std::string conflict_label_;
   bool conflict_shown_ = false;
   int last_settings_slot_ = 0;
+  int last_content_slot_ = 0;
+  // The sidebar row a leave prompt lands on once answered, or -1.
+  int leave_slot_ = -1;
+  // Where the display prompt goes once answered, and whether the change it
+  // keeps or reverts was saved to the config file.
+  State after_display_ = State::Settings;
+  bool display_saved_ = false;
+  std::chrono::steady_clock::time_point display_deadline_{};
+  static constexpr std::chrono::seconds kDisplayKeepTime{15};
   // Held-direction auto-repeat on bar rows, counted in menu frames: a short
   // delay so a tap still moves one step, then a step every other frame.
   static constexpr int kHeldRepeatDelay = 18;

@@ -644,8 +644,9 @@ void ReblueApp::FinishInstaller(bool completed,
     // rows held when the wizard opened.
     for (const auto &pick : choices.settings) {
       const int row = bd::engine::SettingsFindRow(pick.page, pick.label);
-      if (row >= 0)
-        bd::engine::SetSelectedOption(pick.page, row, pick.option);
+      if (row >= 0 &&
+          bd::engine::SetSelectedOption(pick.page, row, pick.option))
+        (void)bd::engine::SettingsApply(pick.page);
     }
     if (choices.update_check.has_value())
       (void)bd::cvars::Get().update_check.Set(rex::SettingLayer::kRuntime,

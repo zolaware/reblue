@@ -18,6 +18,7 @@ constexpr OwnerMask kInConfigBinds = LiveIn(O::ConfigBinds);
 constexpr OwnerMask kInContentLists =
     LiveIn(O::ConfigMods, O::ConfigDLC, O::ConfigLanguages);
 constexpr OwnerMask kInToggleLists = LiveIn(O::ConfigMods, O::ConfigDLC);
+constexpr OwnerMask kInConfig = LiveIn(O::Config);
 constexpr OwnerMask kInCampTop = LiveIn(O::CampTop);
 constexpr OwnerMask kInMap = LiveIn(O::Map);
 constexpr OwnerMask kInMinigame = LiveIn(O::Minigame);
@@ -141,6 +142,13 @@ constexpr ActionDesc kDescs[kActionCount] = {
     {"install_content", "settings.action.install_content",
      ActionContext::Config, kInContentLists, ActionKind::Host, -1, -1,
      AxisPair::None, "Tab,PadBack"},
+    {"save_settings", "settings.action.save_settings", ActionContext::Config,
+     kInConfig, ActionKind::Host, -1, -1, AxisPair::None, "Ctrl+S,PadStart"},
+    {"apply_settings", "settings.action.apply_settings",
+     ActionContext::Config, kInConfig, ActionKind::Host, -1, -1,
+     AxisPair::None, "R,PadX"},
+    {"reset_page", "settings.action.reset_page", ActionContext::Config,
+     kInConfig, ActionKind::Host, -1, -1, AxisPair::None, "Tab,PadY"},
 
     {"machine_gun", "settings.pad.machine_gun", ActionContext::Mechat,
      kInMechat, ActionKind::Mapped, 0, -1, AxisPair::None,

@@ -11,7 +11,6 @@
 #include "engine/menus/settings_model.h"
 #include "core/zip_unpack.h"
 #include "engine/achievements/achievements.h"
-#include "engine/menus/achievements_layout.h"
 #include "engine/menus/achievements_menu.h"
 #include "engine/menus/config_layout.h"
 #include "engine/sfx.h"
@@ -40,14 +39,13 @@ namespace {
 
 ConfigLayout s_config_layout;
 SectionTemplate s_section_tpl;
-ListItemTemplate s_mod_item_tpl{"Mod", 420, 370};
+TableItemTemplate s_table_item_tpl;
+AchievementTableTemplate s_achv_table_tpl;
 NodataTemplate s_nodata_tpl;
 DetailTemplate s_detail_tpl;
-ListItemTemplate s_dlc_item_tpl{"DLC", 470, 430};
 DlcDetailTemplate s_dlc_detail_tpl;
 SettingItemTemplate s_setting_item_tpl;
 KeybindItemTemplate s_keybind_item_tpl;
-LanguageItemTemplate s_lang_item_tpl;
 // The engine caches a loaded file by name until a later sweep, so each open
 // publishes the layout under a new one.
 u32 s_layout_generation = 0;
@@ -56,6 +54,34 @@ bool s_dlc_changed = false;
 vfs::BootLanguages s_boot_languages;
 std::vector<std::string> s_language_codes;
 std::map<std::string, u64> s_language_bytes;
+
+struct PackRow {
+  std::string id;
+  i64 version = 0;
+  u64 bytes = 0;
+};
+std::vector<PackRow> s_packs;
+
+u64 DirectoryBytes(const std::filesystem::path &dir) {
+  u64 total = 0;
+  std::error_code walk_ec;
+  for (const auto &entry :
+       std::filesystem::recursive_directory_iterator(dir, walk_ec)) {
+    std::error_code file_ec;
+    if (!entry.is_regular_file(file_ec) || file_ec)
+      continue;
+    const u64 size = entry.file_size(file_ec);
+    if (!file_ec)
+      total += size;
+  }
+  return total;
+}
+
+const PackRow *PackAt(int index) {
+  return index >= 0 && index < static_cast<int>(s_packs.size())
+             ? &s_packs[static_cast<size_t>(index)]
+             : nullptr;
+}
 
 u64 LanguageBytesOnDisk(const std::filesystem::path &game,
                         const std::string &code) {
@@ -68,18 +94,8 @@ u64 LanguageBytesOnDisk(const std::filesystem::path &game,
   if (!ec)
     total += packmem;
 
-  for (const fs::path &dir : {files.memory, files.stream}) {
-    std::error_code walk_ec;
-    for (const auto &entry :
-         fs::recursive_directory_iterator(game / dir, walk_ec)) {
-      std::error_code file_ec;
-      if (!entry.is_regular_file(file_ec) || file_ec)
-        continue;
-      const u64 size = entry.file_size(file_ec);
-      if (!file_ec)
-        total += size;
-    }
-  }
+  for (const fs::path &dir : {files.memory, files.stream})
+    total += DirectoryBytes(game / dir);
   return total;
 }
 
@@ -102,45 +118,40 @@ void ConfigMenu::Mount() {
   // both surfaces show the same pages.
   SettingsDisableRestartRows(inGame);
   SettingsSetSurface(inGame ? RowSurface::InGame : RowSurface::Title);
-  s_config_layout.SetSectionCount(inGame ? kSettingsPageCount
+  s_config_layout.SetSectionCount(inGame ? ConfigLayout::kInGameSectionCount
                                          : ConfigLayout::kSectionCount);
   s_config_layout.SetStandalone(!inGame);
 
   auto &mods = vfs::VFS::Get().Mods();
 
   size_t modCount = mods.Count();
-  size_t dlcCount = vfs::VFS::Get().DLC().Count();
   s_config_layout.SetModCount(modCount);
-  s_config_layout.SetDLCCount(dlcCount);
   s_config_layout.SetAchievementCount(Achievements::Get().Reload().size());
   RefreshLanguages();
   s_config_layout.SetLanguageCount(LanguageCount());
+  RefreshPacks();
+  s_config_layout.SetContentCount(ContentRowCount());
   // SettingsPage 0..kSettingsPageCount-1 are the sidebar pages, in order.
   // Slots, not rows: a page's section titles are drawn as list entries of
   // their own.
   size_t pageSlots[kSettingsPageCount];
   for (int p = 0; p < kSettingsPageCount; ++p)
     pageSlots[p] = SettingsSlotCount(static_cast<SettingsPage>(p));
-  s_config_layout.SetSettingsCounts(pageSlots, BindEntry::GridRows());
+  s_config_layout.SetSettingsCounts(pageSlots, BindEntry::Count());
 
   // Providers run per read, so each CSV reflects the layout state at that
   // moment. Nothing here needs re-registering when the data behind it changes.
   LayoutMount mount("d2anime\\modmgr\\");
   ++s_layout_generation;
   mount.Add(LayoutName().c_str(), &s_config_layout)
-      .Add("l_modmgr_info.csv", &s_mod_item_tpl)
+      .Add(ConfigLayout::kTableTemplate, &s_table_item_tpl)
       .Add("l_modmgr_detail.csv", &s_detail_tpl)
       .Add("l_modmgr_section.csv", &s_section_tpl)
       .Add("l_modmgr_nodata.csv", &s_nodata_tpl)
-      .Add("l_modmgr_dlcinfo.csv", &s_dlc_item_tpl)
       .Add("l_modmgr_dlcdetail.csv", &s_dlc_detail_tpl)
       .Add("l_modmgr_setting.csv", &s_setting_item_tpl)
       .Add("l_modmgr_keybind.csv", &s_keybind_item_tpl)
-      .Add("l_modmgr_langinfo.csv", &s_lang_item_tpl)
-      // Full-width rows. The camp Encyclopedia screen serves its own narrower
-      // instance beside its CSV, since a template path resolves relative to the
-      // file naming it.
-      .Add("l_modmgr_achv.csv", &AchievementRowTemplate::Config());
+      .Add(ConfigLayout::kAchvTemplate, &s_achv_table_tpl);
   // The row icons live on the achievement viewer's own mount, which the camp
   // screen would otherwise be the only thing to bring up.
   AchievementsMenu::RegisterVFS();
@@ -431,19 +442,15 @@ std::string LanguageName(int index) {
   return i18n::Text("locale." + s_language_codes[static_cast<size_t>(index)]);
 }
 
-std::string LanguageKinds(int index) {
-  if (index < 0 || index >= static_cast<int>(s_language_codes.size()))
-    return {};
-  const std::string &code = s_language_codes[static_cast<size_t>(index)];
-  std::string kinds;
-  if (s_boot_languages.HasText(code))
-    kinds = i18n::Text("menu.language.text");
-  if (s_boot_languages.HasVoice(code)) {
-    if (!kinds.empty())
-      kinds += ", ";
-    kinds += i18n::Text("menu.language.voice");
-  }
-  return kinds;
+bool LanguageHasText(int index) {
+  return index >= 0 && index < static_cast<int>(s_language_codes.size()) &&
+         s_boot_languages.HasText(s_language_codes[static_cast<size_t>(index)]);
+}
+
+bool LanguageHasVoice(int index) {
+  return index >= 0 && index < static_cast<int>(s_language_codes.size()) &&
+         s_boot_languages.HasVoice(
+             s_language_codes[static_cast<size_t>(index)]);
 }
 
 std::string LanguageSize(int index) {
@@ -463,6 +470,71 @@ bool LanguageRemovable(int index) {
     return false;
   return s_boot_languages.Removable(
       s_language_codes[static_cast<size_t>(index)]);
+}
+
+void RefreshPacks() {
+  s_packs.clear();
+  for (const vfs::ContentPack &pack : vfs::VFS::Get().Content().Packs())
+    s_packs.push_back({.id = pack.id,
+                       .version = pack.version,
+                       .bytes = DirectoryBytes(pack.dir)});
+}
+
+size_t PackCount() { return s_packs.size(); }
+
+size_t ContentRowCount() {
+  const size_t packs = PackCount();
+  return vfs::VFS::Get().DLC().Count() + (packs > 0 ? packs + 1 : 0);
+}
+
+int ContentBreakSlot() {
+  return PackCount() > 0 ? static_cast<int>(vfs::VFS::Get().DLC().Count())
+                         : -1;
+}
+
+int ContentSlotDLC(int slot) {
+  return slot >= 0 && slot < static_cast<int>(vfs::VFS::Get().DLC().Count())
+             ? slot
+             : -1;
+}
+
+int ContentSlotPack(int slot) {
+  const int first = ContentBreakSlot() + 1;
+  return first > 0 && slot >= first &&
+                 slot < first + static_cast<int>(PackCount())
+             ? slot - first
+             : -1;
+}
+
+std::string PackName(int index) {
+  const PackRow *pack = PackAt(index);
+  return pack ? pack->id : std::string();
+}
+
+std::string PackVersion(int index) {
+  const PackRow *pack = PackAt(index);
+  return pack ? i18n::Fmt("menu.pack.version", pack->version) : std::string();
+}
+
+std::string PackSize(int index) {
+  const PackRow *pack = PackAt(index);
+  return pack ? i18n::Fmt("menu.pack.on_disk", i18n::Bytes(pack->bytes))
+              : std::string();
+}
+
+std::string PackVersionNumber(int index) {
+  const PackRow *pack = PackAt(index);
+  return pack ? std::to_string(pack->version) : std::string();
+}
+
+std::string PackBytes(int index) {
+  const PackRow *pack = PackAt(index);
+  return pack ? i18n::Bytes(pack->bytes) : std::string();
+}
+
+bool PackUpdateReady(int index) {
+  const PackRow *pack = PackAt(index);
+  return pack && bd::platform::ContentSync::Get().IsPending(pack->id);
 }
 
 ConfigLayout &GetLayout() { return s_config_layout; }

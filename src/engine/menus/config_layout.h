@@ -31,19 +31,29 @@ inline constexpr const char *kBarConfig01Tex =
     ":d2anime\\camp\\cfg\\res\\bar_config01";
 inline constexpr const char *kBarConfig02Tex =
     ":d2anime\\camp\\cfg\\res\\bar_config02";
-inline constexpr const char* kSlideConfigTex =
+inline constexpr const char *kSlideConfigTex =
     ":d2anime\\camp\\cfg\\res\\slide_config";
 
 // Sidebar row pitch. AnimeMenu_CalcItemPosition derives the stride from this
 // height and the row count, so it has to track kSectionCount or every row
-// re-spaces. 40 on a 6px gap ends nine rows at 548, clear of the
-// row description line at 568.
+// re-spaces.
 inline constexpr int kSectionRowH = 40;
 inline constexpr int kSectionRowGap = 6;
+// The sidebar's place and width, which the Extras side list and the binding
+// screen's jump entries share.
+inline constexpr int kSideListX = 115, kSideListW = 150;
+// The window type of the selected entry of a list.
+inline constexpr const char *kWndFrame = "FRAME01";
 
-inline constexpr int kConfigListX = 325, kConfigListY = 140,
-                     kConfigRowH = 45, kConfigListPad = 20;
-inline constexpr int kBindGridCols = 2;
+// The content band runs between the game's own header and footer rules
+// (d2anime\L_hdr.csv at y 95, d2anime\L_ftr.csv at y 617). The lists start
+// under the breadcrumb, and the description panel's notes end above the
+// footer rule.
+inline constexpr int kConfigListX = 325, kConfigListY = 134,
+                     kConfigRowH = 45;
+inline constexpr int kHeaderRuleY = 95;
+inline constexpr int kFooterRuleY = 617;
+inline constexpr int kRuleH = 2;
 inline constexpr int kRowTemplateX = 110, kRowTemplateY = 121;
 
 // Sidebar button template (l_modmgr_section.csv). The cell fills the sidebar
@@ -58,86 +68,6 @@ public:
 protected:
   AnimeWindow rowWindow() const override;
   AnimeMessage rowLabel() const override;
-};
-
-// Toggle row template shared by the mod list (l_modmgr_info.csv) and the DLC
-// list (l_modmgr_dlcinfo.csv). The two differ only in label, row width and
-// where the checkbox sits.
-class ListItemTemplate : public ToggleRowTemplate {
-public:
-  ListItemTemplate(const char *defaultName, int rowWidth, int checkX);
-
-protected:
-  void buildValue(CsvBuilder &b) override;
-
-private:
-  int checkX_;
-};
-
-class LanguageItemTemplate : public RowTemplate {
-public:
-  LanguageItemTemplate()
-      : RowTemplate(kRowTemplateX, kRowTemplateY, 470, kConfigRowH) {
-    name.set("Language");
-    wndType.set(kWndBtnOff);
-  }
-};
-
-inline constexpr int kPanelTextFontW = 16;
-inline constexpr int kPanelTextW = 380;
-inline constexpr int kRowDescFontW = 15;
-inline constexpr f32 kRowDescW = 685.0f;
-
-class DetailPaneTemplate : public AnimeLayout {
-public:
-  FloatV start{"start", 1.0};
-  FloatV alpha{"alpha", 255.0};
-  ColorV labelColor{"LabelColor", 255, 255, 255, 255};
-
-protected:
-  void EmitPane(CsvBuilder &b);
-
-private:
-  AnimePos pos_{"pos", 815, 140, 400, 450};
-};
-
-class DlcDetailTemplate : public DetailPaneTemplate {
-public:
-  StringV descLines[3]{{"Desc0", ""}, {"Desc1", ""}, {"Desc2", ""}};
-  static constexpr int kDescLines =
-      static_cast<int>(std::extent_v<decltype(descLines)>);
-
-  void build(CsvBuilder &b) override;
-};
-
-// Shown when no mods installed (l_modmgr_nodata.csv).
-class NodataTemplate : public RowTemplate {
-public:
-  NodataTemplate() : RowTemplate(kRowTemplateX, kRowTemplateY, 420, kConfigRowH) {}
-
-protected:
-  bool hasWindow() const override { return false; }
-  AnimeMessage rowLabel() const override;
-};
-
-// Detail panel template (l_modmgr_detail.csv).
-class DetailTemplate : public DetailPaneTemplate {
-public:
-  FloatV hasPreview{"HasPreview", -1.0};
-  StringV previewFile{"PreviewFile", kMarkConfigTex};
-
-  StringV author{"Author", ""};
-  StringV version{"Version", ""};
-  StringV created{"Created", ""};
-  StringV descLines[14]{
-      {"Desc0", ""},  {"Desc1", ""},  {"Desc2", ""},  {"Desc3", ""},
-      {"Desc4", ""},  {"Desc5", ""},  {"Desc6", ""},  {"Desc7", ""},
-      {"Desc8", ""},  {"Desc9", ""},  {"Desc10", ""}, {"Desc11", ""},
-      {"Desc12", ""}, {"Desc13", ""}};
-  static constexpr int kDescLines =
-      static_cast<int>(std::extent_v<decltype(descLines)>);
-
-  void build(CsvBuilder &b) override;
 };
 
 // Per-option variable names of a settings row. The CSV declares them and
@@ -155,15 +85,54 @@ inline constexpr SettingOptVars kSettingOptVars[] = {
     BD_SETTING_OPT_VARS(3), BD_SETTING_OPT_VARS(4)};
 #undef BD_SETTING_OPT_VARS
 
-// Row pitch of a settings page. 34 fits twelve rows between the list top at
-// y=140 and the row description line at 568, enough for the longest page
-// (Gameplay).
-inline constexpr int kSettingRowH = 34;
+// Row height of a settings page, the gap the engine spreads between rows,
+// and the rows a page shows before it scrolls. Section titles take a row
+// each. AnimeMenu_CalcItemPosition spaces rows over the list's height, so a
+// list rows high is rows * kSettingRowH plus a gap between each two.
+inline constexpr int kSettingRowH = 40;
+inline constexpr int kSettingRowGap = 1;
+inline constexpr size_t kSettingsRowsInView = 10;
+constexpr int SettingsListH(int rows) {
+  return rows * kSettingRowH + (rows - 1) * kSettingRowGap;
+}
 
-// Width of a full-width page list and its rows. The engine's scrollbar draws
-// 15 past the extent and 10 wide, so 325 + 920 + 25 keeps it on the
-// 1280-wide screen.
+// Width of a full-width page list and its rows.
 inline constexpr int kSettingsPageW = 920;
+
+// The engine's scrollbar draws 15 past a list's extent and 10 wide.
+inline constexpr int kListScrollbarReach = 25;
+
+// The Extras lists and their detail stand in panels of the game's BTN01_OF
+// window, the bordered window the camp item screen draws a party member in
+// (d2anime\camp\itm\L_itm_chawin02.csv), at its alpha of 128. Every panel
+// shares one outer box, from a list's left edge less the inset to the
+// settings page's right edge plus it, and from the list top to a gap above
+// the footer rule.
+inline constexpr int kPanelInset = 8;
+inline constexpr int kPanelBottomGap = 6;
+inline constexpr int kPanelLeftX = kConfigListX - kPanelInset;
+inline constexpr int kPanelRightX =
+    kConfigListX + kSettingsPageW + kPanelInset;
+inline constexpr int kPanelTopY = kConfigListY;
+inline constexpr int kPanelBottomY = kFooterRuleY - kPanelBottomGap;
+inline constexpr int kSideListRightX = kSideListX + kSideListW;
+// The column divider follows the game's own camp screens, as in
+// camp/mgc/L_mgc.csv. It sits 26 px after one column and 24 px before the
+// next, from 13 px under the header rule down to the footer rule.
+inline constexpr int kColumnGapBefore = 26, kColumnGapAfter = 24;
+inline constexpr int kColumnDividerTopGap = 13;
+inline constexpr int kSideDividerX = kSideListRightX + kColumnGapBefore;
+inline constexpr int kSideDividerY =
+    kHeaderRuleY + kRuleH + kColumnDividerTopGap;
+inline constexpr int kSideDividerH = kFooterRuleY - kSideDividerY;
+static_assert(kSideDividerX + kRuleH + kColumnGapAfter == kPanelLeftX);
+inline constexpr int kPanelAlpha = 128;
+// The space between a panel's border and its caption, and between two panels
+// side by side.
+inline constexpr int kPanelPadY = 10;
+inline constexpr int kPanelGap = 12;
+// The selected row's frame draws past its cell by about this much.
+inline constexpr int kRowFrameOverhang = 3;
 
 // Settings row template (l_modmgr_setting.csv), modeled on BD's camp config
 // (d2anime\camp\cfg\L_cfg01.csv): a left label plus one of a horizontal strip
@@ -184,15 +153,13 @@ public:
   // Stock game uses 300px max fill inside a 306px track.
   static constexpr int kSliderWidth = 300;
 
-  // Snug cursor highlight width: row left edge through the last value
-  // element, capped to the row width.
-  static int RowWidth(bool slider, int optCount);
-
   // Font widths of the label and the value text. RefreshSettingsVisuals
   // narrows a text wider than its cell through LblFW, the option FW vars and
   // SldValFW.
-  static constexpr int kLabelFontW = 18;
-  static constexpr int kValueFontW = 17;
+  static constexpr int kLabelFontW = 20;
+  static constexpr int kLabelFontH = 26;
+  static constexpr int kValueFontW = 18;
+  static constexpr int kValueFontH = 23;
 
   // Which value button a row-local x hits, or -1 for the gaps between them
   // and the label to their left. Hit testing reads the same constants the
@@ -210,12 +177,23 @@ protected:
   void buildValue(CsvBuilder &b) override;
 
 private:
+  // The divider under a row, which the highlight spans too.
+  static constexpr int kDividerX = 4;
   static constexpr int kRowContentW = 930;
   static constexpr int kBtnX0 = 340, kBtnStride = 118, kBtnW = 113;
-  static constexpr int kBtnY = 2, kBtnH = 30;
-  static constexpr int kSldX = 340, kSldW = 400, kSldH = 32, kSldY = 1;
+  static constexpr int kBtnH = 32, kBtnY = (kSettingRowH - kBtnH) / 2;
+  static constexpr int kSldX = 340, kSldW = 400, kSldH = 32;
+  static constexpr int kSldY = (kSettingRowH - kSldH) / 2;
+  // The thumb art's own size, and how far below the track top it rests.
+  static constexpr int kThumbSize = 32, kThumbDropY = 5;
   static constexpr int kTrackX = kSldX + 46;
   static constexpr int kTrackW = 306;
+  // The fill starts this far inside the track art.
+  static constexpr int kFillInsetX = 2;
+  // Screen x of the thumb on an empty track. A d2anime expression takes one
+  // operation, so the thumb's x adds its travel to an absolute x rather than
+  // to the row's.
+  static constexpr int kThumbX = 708;
   static constexpr int kLabelX = 24;
   static constexpr int kSldValX = kSldX + kSldW + 18;
   static constexpr int kTextMargin = 8;
@@ -226,6 +204,208 @@ public:
   static constexpr int kButtonCellW = kBtnW - kTextMargin;
   static constexpr int kSliderValueCellW =
       kRowContentW - kSldValX - kTextMargin;
+};
+
+// A list inside Extras stands in the left panel under a caption row and a
+// rule, with rows at a settings row's height, and the detail of the selected
+// row in the right panel.
+inline constexpr int kExtrasCaptionFontW = 15, kExtrasCaptionFontH = 19;
+inline constexpr int kCaptionRuleGap = 5;
+inline constexpr int kExtrasCaptionY = kPanelTopY + kPanelPadY;
+inline constexpr int kExtrasCaptionRuleY =
+    kExtrasCaptionY + kExtrasCaptionFontH + kCaptionRuleGap;
+inline constexpr int kExtrasListY =
+    kExtrasCaptionRuleY + kRuleH + kCaptionRuleGap;
+inline constexpr int kExtrasListW = 570;
+inline constexpr int kExtrasRowsInView =
+    (kPanelBottomY - kPanelPadY - kRowFrameOverhang - kExtrasListY +
+     kSettingRowGap) /
+    (kSettingRowH + kSettingRowGap);
+static_assert(kExtrasListY + SettingsListH(kExtrasRowsInView) +
+                  kRowFrameOverhang <=
+              kPanelBottomY - kPanelPadY);
+inline constexpr int kExtrasListPanelW =
+    kExtrasListW + kListScrollbarReach + 2 * kPanelInset;
+inline constexpr int kExtrasDetailX =
+    kPanelLeftX + kExtrasListPanelW + kPanelGap;
+inline constexpr int kExtrasDetailY = kPanelTopY;
+inline constexpr int kExtrasDetailW = kPanelRightX - kExtrasDetailX;
+inline constexpr int kExtrasDetailH = kPanelBottomY - kPanelTopY;
+
+// The columns right of a list row's name hold two values and the row's
+// state, centered in cells of these widths.
+inline constexpr int kTableColumns = 3;
+inline constexpr int kTablePad = 14;
+inline constexpr int kTableColW[kTableColumns] = {90, 110, 130};
+inline constexpr int kTableColCenter[kTableColumns] = {
+    kExtrasListW - kTablePad - kTableColW[2] - kTableColW[1] -
+        kTableColW[0] / 2,
+    kExtrasListW - kTablePad - kTableColW[2] - kTableColW[1] / 2,
+    kExtrasListW - kTablePad - kTableColW[2] / 2};
+inline constexpr int kTableStateColumn = kTableColumns - 1;
+// The on and off light of the state column.
+inline constexpr int kTableLightSize = 28;
+inline constexpr const char *kTableColVars[kTableColumns] = {"Col0", "Col1",
+                                                             "Col2"};
+inline constexpr const char *kTableStateColorVar = "StCol";
+inline constexpr const char *kTableLabelFontWVar = "LblFW";
+// A row of a list that holds a section title in its place, as a settings
+// page's list does.
+inline constexpr const char *kTableRowVisVar = "RowVis";
+inline constexpr const char *kTableHdrVisVar = "HdrVis";
+inline constexpr const char *kTableHdrVar = "Hdr";
+inline constexpr int kTableLabelX = kTablePad;
+inline constexpr int kTableLabelCellW =
+    kTableColCenter[0] - kTableColW[0] / 2 - kTableLabelX;
+
+// A row of a list inside Extras (l_modmgr_table.csv). The name takes the
+// toggle color, so a disabled entry dims, and the state column its own. A
+// section title takes the place of a row the host hides through RowVis.
+class TableItemTemplate : public ToggleRowTemplate {
+public:
+  TableItemTemplate();
+
+protected:
+  void declareVars(CsvBuilder &b) override;
+  AnimeWindow rowWindow() const override;
+  AnimeMessage rowLabel() const override;
+  void buildValue(CsvBuilder &b) override;
+};
+
+// A row of the achievement list inside Extras (l_modmgr_achv.csv). A table
+// row with the achievement's icon before its name, the gamerscore in the
+// middle column and the unlocked light in the state column.
+class AchievementTableTemplate : public TableItemTemplate {
+public:
+  static constexpr int kIconSize = 32, kIconGap = 8;
+  static constexpr int kLabelX = kTableLabelX + kIconSize + kIconGap;
+  static constexpr int kScoreColumn = 1;
+  static constexpr int kLabelCellW = kTableColCenter[kScoreColumn] -
+                                     kTableColW[kScoreColumn] / 2 - kLabelX;
+  static constexpr double kIconAlpha = 255.0, kIconDimAlpha = 96.0;
+
+  // The row's cell in the icon atlas, zero until the host picks one, which is
+  // the atlas's empty cell.
+  static constexpr const char *kIconUVVars[] = {"IconU0", "IconV0", "IconU1",
+                                                "IconV1"};
+  static constexpr const char *kIconAlphaVar = "IconAlpha";
+  FloatV iconU0{kIconUVVars[0], 0.0};
+  FloatV iconV0{kIconUVVars[1], 0.0};
+  FloatV iconU1{kIconUVVars[2], 0.0};
+  FloatV iconV1{kIconUVVars[3], 0.0};
+  FloatV iconAlpha{kIconAlphaVar, kIconAlpha};
+
+protected:
+  void declareVars(CsvBuilder &b) override;
+  AnimeMessage rowLabel() const override;
+  void buildValue(CsvBuilder &b) override;
+};
+
+// Shown in place of an empty list inside Extras (l_modmgr_nodata.csv).
+class NodataTemplate : public RowTemplate {
+public:
+  NodataTemplate()
+      : RowTemplate(kRowTemplateX, kRowTemplateY, kExtrasListW, kConfigRowH) {}
+
+protected:
+  bool hasWindow() const override { return false; }
+  AnimeMessage rowLabel() const override;
+};
+
+// The detail panel beside a list inside Extras has three sections split by
+// rules. The selected row's name takes up to two lines, its description runs
+// down the panel, and up to three lines of facts sit at the bottom.
+inline constexpr int kPanelPad = 14;
+inline constexpr int kPanelSectionGap = 8;
+inline constexpr int kPanelHeadFontW = 18, kPanelHeadFontH = 23;
+inline constexpr int kPanelHeadPitch = 26;
+inline constexpr int kPanelHeadLines = 2;
+inline constexpr int kPanelTextFontW = 17, kPanelTextFontH = 21;
+inline constexpr int kPanelTextPitch = 25;
+inline constexpr int kPanelInfoFontW = 16, kPanelInfoFontH = 20;
+inline constexpr int kPanelInfoPitch = 24;
+inline constexpr int kPanelInfoLines = 3;
+inline constexpr int kPanelTextX = kExtrasDetailX + kPanelPad;
+inline constexpr int kPanelTextW = kExtrasDetailW - 2 * kPanelPad;
+inline constexpr int kPanelHeadY = kExtrasDetailY + kPanelPad;
+inline constexpr int kPanelHeadRuleY =
+    kPanelHeadY + (kPanelHeadLines - 1) * kPanelHeadPitch + kPanelHeadFontH +
+    kPanelSectionGap;
+inline constexpr int kPanelDescY = kPanelHeadRuleY + kRuleH + kPanelSectionGap;
+inline constexpr int kPanelInfoY =
+    kExtrasDetailY + kExtrasDetailH - kPanelPad -
+    (kPanelInfoLines - 1) * kPanelInfoPitch - kPanelInfoFontH;
+inline constexpr int kPanelInfoRuleY = kPanelInfoY - kPanelSectionGap - kRuleH;
+// The description lines that fit above the facts when the description starts
+// shift pixels lower.
+inline constexpr int PanelDescLines(int shift) {
+  return (kPanelInfoRuleY - kPanelSectionGap - kPanelDescY - shift -
+          kPanelTextFontH) /
+             kPanelTextPitch +
+         1;
+}
+
+class DetailPaneTemplate : public AnimeLayout {
+public:
+  FloatV start{"start", 1.0};
+  FloatV alpha{"alpha", 255.0};
+  StringV headLines[kPanelHeadLines]{{"Head0", ""}, {"Head1", ""}};
+  FloatV headFontW[kPanelHeadLines]{{"HeadFW0", kPanelHeadFontW},
+                                    {"HeadFW1", kPanelHeadFontW}};
+  StringV descLines[12]{{"Desc0", ""},  {"Desc1", ""},  {"Desc2", ""},
+                        {"Desc3", ""},  {"Desc4", ""},  {"Desc5", ""},
+                        {"Desc6", ""},  {"Desc7", ""},  {"Desc8", ""},
+                        {"Desc9", ""},  {"Desc10", ""}, {"Desc11", ""}};
+  StringV infoLines[kPanelInfoLines]{{"Info0", ""}, {"Info1", ""},
+                                     {"Info2", ""}};
+  static constexpr int kDescLines =
+      static_cast<int>(std::extent_v<decltype(descLines)>);
+  static_assert(kDescLines <= PanelDescLines(0));
+
+protected:
+  // The name, the rules, the description and the facts. A non-null shiftVar
+  // names a float the host sets to move the description below an image.
+  void EmitPane(CsvBuilder &b, const char *shiftVar);
+};
+
+// The DLC panel, which the pack, achievement and language lists share. A
+// language lists its features in the description's place, each beside the
+// light of a list row's state column, lit when installed.
+class DlcDetailTemplate : public DetailPaneTemplate {
+public:
+  static constexpr const char *kFeatureNameVars[] = {"FeatName0", "FeatName1"};
+  static constexpr const char *kFeatureOnVars[] = {"FeatOn0", "FeatOn1"};
+  static constexpr const char *kFeatureOffVars[] = {"FeatOff0", "FeatOff1"};
+  static constexpr int kFeatureCount =
+      static_cast<int>(std::size(kFeatureNameVars));
+  // A feature's line, its light and then its name.
+  static constexpr int kFeatureGap = 8, kFeaturePad = 4;
+  static constexpr int kFeaturePitch = kTableLightSize + kFeaturePad;
+  // A language install's progress, under the features.
+  static constexpr const char *kProgressVar = "Progress";
+  static constexpr int kProgressY =
+      kPanelDescY + kFeatureCount * kFeaturePitch + kPanelSectionGap;
+  static_assert(kProgressY + kPanelTextFontH <= kPanelInfoRuleY);
+
+  void build(CsvBuilder &b) override;
+};
+
+// The mod panel (l_modmgr_detail.csv), with the mod's preview image under its
+// name when it has one.
+class DetailTemplate : public DetailPaneTemplate {
+public:
+  FloatV hasPreview{"HasPreview", -1.0};
+  StringV previewFile{"PreviewFile", kMarkConfigTex};
+  FloatV descDrop{"DescDrop", 0.0};
+
+  // The stock 380 by 200 preview scaled to the panel's text width.
+  static constexpr int kPreviewW = kPanelTextW;
+  static constexpr int kPreviewH = kPreviewW * 200 / 380;
+  static constexpr int kPreviewDrop = kPreviewH + kPanelSectionGap;
+  static constexpr int kDescLinesWithPreview = PanelDescLines(kPreviewDrop);
+  static_assert(kDescLinesWithPreview > 0);
+
+  void build(CsvBuilder &b) override;
 };
 
 inline constexpr int kScreenW = 1280;
@@ -239,6 +419,7 @@ public:
   VersionFootnote();
 
   static constexpr int kMargin = 12;
+  static constexpr int kFontW = 14, kFontH = 18;
 
   static const char *Text();
 
@@ -261,16 +442,19 @@ private:
   bool played_ = false;
 };
 
-inline constexpr int kHeaderRuleY = 95;
-inline constexpr int kFooterRuleY = 617;
-inline constexpr int kRuleH = 2;
-
 inline constexpr int kFooterBandY = kFooterRuleY + kRuleH;
 inline constexpr int kFooterIconY = 639;
 inline constexpr int kFooterIconSize = 64;
 inline constexpr int kFooterLabelY = 654;
 inline constexpr int kFooterFontW = 27;
 inline constexpr int kFooterFontH = 30;
+// The prompts run left to right from one start, each label a fixed step
+// right of its icon and the next icon a gap past the label's end. The gap
+// narrows to the floor before the last label reaches the version footnote.
+inline constexpr int kFooterStartX = 115;
+inline constexpr int kFooterLabelStep = 45;
+inline constexpr int kFooterGap = 40, kFooterMinGap = 16;
+inline constexpr int kFooterFootnoteGap = 24;
 
 inline constexpr int kKeybindHintX = kScreenW / 2;
 inline constexpr int kKeybindHintFontW = 15;
@@ -283,46 +467,52 @@ static_assert(kKeybindNoticeY >= kFooterBandY);
 static_assert(kKeybindNoticeY + kKeybindHintFontH <= kFooterIconY);
 static_assert(kKeybindCaptureY + kKeybindHintFontH <= kScreenH);
 
-inline constexpr int kKeybindGridX = 40;
-inline constexpr int kKeybindCellW = 590;
-inline constexpr int kKeybindColStride = 610;
-inline constexpr int kKeybindGridX1 =
-    kKeybindGridX + kKeybindColStride + kKeybindCellW;
+// The binding screen puts its jump entries in the sidebar's place and look,
+// and one list of every section in the panel of the Extras screens, under a
+// caption row and its rule, at a settings page's row size.
+inline constexpr int kKeybindListX = kConfigListX;
+inline constexpr int kKeybindListW =
+    kPanelRightX - kPanelInset - kListScrollbarReach - kKeybindListX;
 
-inline constexpr int kKeybindTabY = kHeaderRuleY + kRuleH + 2;
-inline constexpr int kKeybindTabH = 24;
-inline constexpr int kKeybindTabGap = 6;
-inline constexpr int kKeybindTabCapSize = 24;
-inline constexpr int kKeybindTabCapGap = 6;
-inline constexpr int kKeybindTabX =
-    kKeybindGridX + kKeybindTabCapSize + kKeybindTabCapGap;
-inline constexpr int kKeybindTabW =
-    (kKeybindGridX1 - kKeybindTabCapGap - kKeybindTabCapSize - kKeybindTabX -
-     (kBindPageCount - 1) * kKeybindTabGap) /
-    kBindPageCount;
+// The breadcrumb under the header rule shows the parent page and the
+// separator dimmed, then the screen on show. The engine reads '>' in message
+// text as a control code (AnimeText_ReadToken), so the separator is a slash.
+inline constexpr int kCrumbX = kConfigListX;
+inline constexpr int kCrumbTopGap = 3;
+inline constexpr int kCrumbY = kHeaderRuleY + kRuleH + kCrumbTopGap;
+inline constexpr int kCrumbFontW = 22, kCrumbFontH = 28;
+// Between a part and the separator.
+inline constexpr int kCrumbSpace = 12;
+static_assert(kCrumbY + kCrumbFontH < kConfigListY);
 
-constexpr int KeybindTabX(int tab) {
-  return kKeybindTabX + tab * (kKeybindTabW + kKeybindTabGap);
+// The details header, right-aligned over the panel on the breadcrumb's
+// baseline.
+inline constexpr int kDetailsHeaderFontW = 18, kDetailsHeaderFontH = 22;
+inline constexpr int kDetailsHeaderY =
+    kCrumbY + kCrumbFontH - kDetailsHeaderFontH;
+
+// The Action, Keyboard and Controller captions over the list.
+inline constexpr int kKeybindCaptionY = kExtrasCaptionY;
+inline constexpr int kKeybindCaptionFontW = 15, kKeybindCaptionFontH = 19;
+inline constexpr int kKeybindListY = kExtrasListY;
+inline constexpr int kKeybindRowH = kSettingRowH;
+inline constexpr int kKeybindRowsInView = kExtrasRowsInView;
+inline constexpr int kKeybindListH = SettingsListH(kKeybindRowsInView);
+
+constexpr int KeybindGroupY(int group) {
+  return kConfigListY + group * (kSectionRowH + kSectionRowGap);
 }
-
-inline constexpr int kKeybindPanelPad = 4;
-inline constexpr int kKeybindStripGap = 2;
-inline constexpr int kKeybindGridY =
-    kKeybindTabY + kKeybindTabH + kKeybindStripGap + kKeybindPanelPad;
-inline constexpr int kKeybindRowH = 23;
-inline constexpr int kKeybindMaxRows = 21;
-static_assert(kKeybindGridY + kKeybindMaxRows * kKeybindRowH +
-                  kKeybindPanelPad <=
-              kFooterRuleY);
 
 struct FooterCap {
   const char *posVar;
   HelpUv uv;
 };
 
+// The template variables of one binding cell on a row, in chip order, the
+// keyboard's two and then the controller's.
 struct KeybindSlotVars {
   const char *comment;
-  const char *wndVar, *wndDefault, *textVar;
+  const char *wndVar, *textVar;
   const char *colorVar;
   ColorFields colorFields;
   const char *capVar;
@@ -331,37 +521,53 @@ struct KeybindSlotVars {
   const char *pairVar;
   const char *modUvVar;
   HelpUv modUvFields;
+  const char *padCapVar;
+  const char *padUvVar;
+  HelpUv padUvFields;
 };
 
 inline constexpr KeybindSlotVars kKeybindSlotVars[] = {
-    {"key button", "KeyWnd", kWndBtnOff, "Key", BD_COLOR_VAR("KeyCol"),
-     "KeyCap", BD_UV_VAR("KeyUv"), "KeyPair", BD_UV_VAR("KeyModUv")},
-    {"second key button", "KeyWnd2", "NOWINDOW", "Key2",
-     BD_COLOR_VAR("KeyCol2"), "KeyCap2", BD_UV_VAR("KeyUv2"), "KeyPair2",
-     BD_UV_VAR("KeyModUv2")},
-    {"third key button", "KeyWnd3", "NOWINDOW", "Key3",
-     BD_COLOR_VAR("KeyCol3"), "KeyCap3", BD_UV_VAR("KeyUv3"), "KeyPair3",
-     BD_UV_VAR("KeyModUv3")},
+    {"primary binding", "KeyWnd", "Key", BD_COLOR_VAR("KeyCol"), "KeyCap",
+     BD_UV_VAR("KeyUv"), "KeyPair", BD_UV_VAR("KeyModUv"), "PadCap",
+     BD_UV_VAR("PadUv")},
+    {"secondary binding", "KeyWnd2", "Key2", BD_COLOR_VAR("KeyCol2"),
+     "KeyCap2", BD_UV_VAR("KeyUv2"), "KeyPair2", BD_UV_VAR("KeyModUv2"),
+     "PadCap2", BD_UV_VAR("PadUv2")},
+    {"controller binding", "KeyWnd3", "Key3", BD_COLOR_VAR("KeyCol3"),
+     "KeyCap3", BD_UV_VAR("KeyUv3"), "KeyPair3", BD_UV_VAR("KeyModUv3"),
+     "PadCap3", BD_UV_VAR("PadUv3")},
 };
-
-inline constexpr const char *kKeybindPadCapVar = "PadCap";
-inline constexpr FooterCap kKeybindPadUv = {BD_UV_VAR("PadUv")};
+static_assert(static_cast<int>(std::size(kKeybindSlotVars)) ==
+              kBindChipCount);
 
 class KeybindItemTemplate : public RowTemplate {
 public:
-  KeybindItemTemplate() : RowTemplate(80, 0, kKeybindCellW, kKeybindRowH) {}
+  KeybindItemTemplate()
+      : RowTemplate(kRowTemplateX, kRowTemplateY, kKeybindListW,
+                    kKeybindRowH) {}
 
-  static constexpr int kChipCount = kBindChipCount;
+  static constexpr int kChipW = 170;
+  static constexpr int kChipGap = 8;
+  // The wider gap between the keyboard cells and the controller cells.
+  static constexpr int kDeviceGap = 24;
+  static constexpr int kRowPad = 8;
+  static constexpr int kChipsX =
+      kKeybindListW - kRowPad - kBindChipCount * kChipW -
+      (kBindChipCount - kBindDeviceCount) * kChipGap -
+      (kBindDeviceCount - 1) * kDeviceGap;
 
-  static constexpr int ChipX(int index) {
-    return kChipX0 + index * (kChipW + kChipGap) +
-           (index >= kBindPadChip ? kPadGap : 0);
+  // The label's inset, and the width it has before its font narrows.
+  static constexpr int kLabelX = 14;
+  static constexpr int kLabelCellW = kChipsX - kLabelX - kChipGap;
+
+  // Row-local left edge of the binding cell of a chip.
+  static constexpr int ChipX(int chip) {
+    const int device = BindDeviceOf(chip);
+    return kChipsX + chip * kChipW + (chip - device) * kChipGap +
+           device * kDeviceGap;
   }
 
-  static constexpr int RowWidth() {
-    return ChipX(kChipCount - 1) + kChipW + kRowPad;
-  }
-
+  // Which chip a row-local x hits, or -1.
   static int ChipAt(f32 x);
 
 protected:
@@ -369,16 +575,7 @@ protected:
   AnimeWindow rowWindow() const override;
   AnimeMessage rowLabel() const override;
   void buildValue(CsvBuilder &b) override;
-
-private:
-  static constexpr int kChipX0 = 290;
-  static constexpr int kChipW = 90;
-  static constexpr int kChipGap = 6;
-  static constexpr int kPadGap = 10;
-  static constexpr int kRowPad = 6;
 };
-
-static_assert(KeybindItemTemplate::RowWidth() <= kKeybindCellW);
 
 // Main three-panel config menu (l_modmgr.csv).
 class ConfigLayout : public AnimeLayout {
@@ -397,8 +594,13 @@ public:
   FloatV start{"start", 1.0};
   FloatV alpha{"alpha", 255.0};
   StringV title{"Title", "re:Blue Configuration"};
-  StringV hdrSections{"HdrSections", ""};
-  StringV hdrMods{"HdrMods", ""};
+  // The page and the screen below it, over the list. The screen part starts
+  // where the host measured the separator to end.
+  StringV crumbParent{"CrumbParent", ""};
+  StringV crumbSep{"CrumbSep", ""};
+  FloatV crumbSepX{"CrumbSepX", 0.0};
+  StringV crumbScreen{"CrumbScreen", ""};
+  FloatV crumbScreenX{"CrumbScreenX", 0.0};
   StringV hdrDetails{"HdrDetails", ""};
   StringV ftrA{"FtrA", ""};
   StringV ftrB{"FtrB", ""};
@@ -410,11 +612,17 @@ public:
   FloatV ftrXVis{"FtrXVis", -1.0};
   FloatV ftrYVis{"FtrYVis", -1.0};
   FloatV ftrBackVis{"FtrBackVis", -1.0};
+  // Each prompt's distance right of kFooterStartX, set by ConfigMenu.
+  FloatV ftrAX{"FtrAX", 0.0};
+  FloatV ftrBX{"FtrBX", 0.0};
+  FloatV ftrXX{"FtrXX", 0.0};
+  FloatV ftrYX{"FtrYX", 0.0};
+  FloatV ftrBackX{"FtrBackX", 0.0};
 
-  // Footer caps in per-layout element vars (see PromptGlyph): this layout is
-  // on screen while the keybind page rebinds the very keys its caps show, so
-  // a uv. snapshot would go stale in front of the player. ConfigMenu rewrites
-  // these on every glyph generation. Standalone only, like the icons.
+  // Footer caps in per-layout element vars (see PromptGlyph). This layout is
+  // on screen while the binding screen rebinds the keys its caps show, so a
+  // uv. reference would go stale. ConfigMenu rewrites these on every glyph
+  // generation.
   static constexpr FooterCap kFooterGlyphs[] = {
       {BD_UV_VAR("FtrAUv")},
       {BD_UV_VAR("FtrBUv")},
@@ -422,17 +630,41 @@ public:
       {BD_UV_VAR("FtrYUv")},
       {BD_UV_VAR("FtrBackUv")},
   };
-  // Yellow "Requires restart" footnote naming the color the restart-bound rows
-  // are drawn in. Shown on settings pages that have one.
+  // The restart line at the right of the description panel, in the yellow of
+  // restart-bound labels, shown while the selected row is one.
   FloatV restartVis{"RestartVis", -1.0};
   StringV restartNote{"RestartNote", ""};
 
-  // Selected row's description, shown above the footer (2 wrapped lines). A
-  // description that fits one line takes the centered slot instead, halfway
-  // between the list bottom and the footer rule rather than against the list.
-  StringV rowDesc0{"RowDesc0", ""};
-  StringV rowDesc1{"RowDesc1", ""};
-  StringV rowDescC{"RowDescC", ""};
+  // The description panel under a settings list, in the panel art of the
+  // Extras screens. The selected row's description takes one line, narrowed to
+  // fit, over the restart and pending line. It stands clear of the selected
+  // row's frame on the last row in view.
+  FloatV descVis{"DescVis", -1.0};
+  StringV rowDesc{"RowDesc", ""};
+  FloatV rowDescFontW{"RowDescFW", kDescFontW};
+  // How many values the page holds, at the left of the notes line.
+  FloatV pendingVis{"PendingVis", -1.0};
+  StringV pendingNote{"PendingNote", ""};
+  // One line in the footer band under a popup, such as the display countdown.
+  FloatV promptNoteVis{"PromptNoteVis", -1.0};
+  StringV promptNote{"PromptNote", ""};
+
+  static constexpr int kDescGap = 6;
+  static constexpr int kDescPanelY =
+      kConfigListY + SettingsListH(static_cast<int>(kSettingsRowsInView)) +
+      kRowFrameOverhang + kDescGap;
+  static constexpr int kDescPanelH = kPanelBottomY - kDescPanelY;
+  static constexpr int kDescPad = 6;
+  static constexpr int kDescInset = 12;
+  static constexpr int kDescFontW = 17, kDescFontH = 21;
+  static constexpr int kDescLineGap = 3;
+  static constexpr int kDescLineY = kDescPanelY + kDescPad;
+  static constexpr int kDescNoteFontW = 15, kDescNoteFontH = 19;
+  static constexpr int kDescNoteY = kDescLineY + kDescFontH + kDescLineGap;
+  static constexpr int kDescX = kPanelLeftX + kDescInset;
+  static constexpr int kDescW = kPanelRightX - kPanelLeftX - 2 * kDescInset;
+  static constexpr int kDescNoteRightX = kPanelRightX - kDescInset;
+  static_assert(kDescNoteY + kDescNoteFontH + kDescPad <= kPanelBottomY);
 
   VersionFootnote footnote;
 
@@ -440,39 +672,81 @@ public:
   StringV kbNotice{"KbNotice", ""};
   FloatV kbChromeVis{"KbChromeVis", -1.0};
 
-  StringV kbTabLabel[kBindPageCount]{{"KbTab0", ""}, {"KbTab1", ""}};
-  StringV kbTabWnd[kBindPageCount]{{"KbTabWnd0", kWndBtnOff},
-                                   {"KbTabWnd1", kWndBtnOff}};
+  StringV kbGroupLabel[kBindGroupCount]{
+      {"KbGrp0", ""}, {"KbGrp1", ""}, {"KbGrp2", ""}};
+  StringV kbGroupWnd[kBindGroupCount]{{"KbGrpWnd0", kWndBtnOff},
+                                      {"KbGrpWnd1", kWndBtnOff},
+                                      {"KbGrpWnd2", kWndBtnOff}};
+  StringV kbCaptionAction{"KbCapAction", ""};
+  StringV kbCaptionDevice[kBindDeviceCount]{{"KbCapKeyboard", ""},
+                                            {"KbCapController", ""}};
 
-  static constexpr PromptGlyph kTabGlyphs[] = {
-      {BD_UV_VAR("KbTabLUv"), Action::PrevPage},
-      {BD_UV_VAR("KbTabRUv"), Action::NextPage},
-  };
+  static int BindGroupAt(f32 x, f32 y);
 
-  static int BindTabAt(f32 x, f32 y);
-
-  // Sections shown in the sidebar, in cursor order: the five settings pages
-  // (SettingsPage 0..4), then Mods, Official DLC, Languages and Achievements.
+  // Sections shown in the sidebar, in cursor order, one per SettingsPage.
   static constexpr const char *kSectionKeys[] = {
-      "settings.page.gameplay",  "settings.page.display",
-      "settings.page.graphics",  "settings.page.audio",
-      "settings.page.controls",  "menu.header.mods",
-      "menu.header.dlc",         "menu.header.languages",
-      "menu.header.achievements"};
+      "settings.page.game",     "settings.page.ui",
+      "settings.page.video",    "settings.page.audio",
+      "settings.page.controls", "settings.page.extras"};
   // Every section the title screen offers. A surface that shows fewer takes a
-  // prefix of this, so the settings pages come first.
+  // prefix of this, so Extras comes last.
   static constexpr int kSectionCount =
       static_cast<int>(std::size(kSectionKeys));
+  static_assert(kSectionCount == kSettingsPageCount);
+  static constexpr int kInGameSectionCount =
+      static_cast<int>(SettingsPage::Extras);
 
   // Engine names of the per-page settings menus, indexed by SettingsPage.
   static constexpr const char *kSettingsListNames[kSettingsPageCount] = {
-      "GameplayList", "DisplayList", "GraphicsList", "AudioList",
-      "ControlsList"};
+      "GameList",  "UIList",       "VideoList",
+      "AudioList", "ControlsList", "ExtrasList"};
 
   static constexpr int kSectionMenuH =
       kSectionCount * kSectionRowH + (kSectionCount - 1) * kSectionRowGap;
 
-  // Sections this surface actually shows. Sizes the sidebar and bounds the
+  // The entries of the Extras side list, in cursor order, which takes the
+  // sidebar's place once Extras is entered.
+  static constexpr const char *kExtrasKeys[] = {
+      "menu.header.mods", "menu.header.addons", "menu.header.achievements",
+      "menu.header.languages"};
+  static constexpr int kExtrasCount = static_cast<int>(std::size(kExtrasKeys));
+
+  // The Extras overview beside the sidebar while Extras is highlighted on it,
+  // one tile per Extras entry, two to a row, each with a live count and a
+  // second line under it.
+  FloatV extrasVis{"ExtrasVis", -1.0};
+  StringV extrasName[kExtrasCount]{
+      {"XtName0", ""}, {"XtName1", ""}, {"XtName2", ""}, {"XtName3", ""}};
+  StringV extrasCount[kExtrasCount]{
+      {"XtCount0", ""}, {"XtCount1", ""}, {"XtCount2", ""}, {"XtCount3", ""}};
+  StringV extrasNote[kExtrasCount]{
+      {"XtNote0", ""}, {"XtNote1", ""}, {"XtNote2", ""}, {"XtNote3", ""}};
+
+  // The tiles fill the panels' outer box.
+  static constexpr int kTileCols = 2;
+  static constexpr int kTileRows = (kExtrasCount + kTileCols - 1) / kTileCols;
+  static constexpr int kTileGap = kPanelGap;
+  static constexpr int kTileW =
+      (kPanelRightX - kPanelLeftX - (kTileCols - 1) * kTileGap) / kTileCols;
+  static constexpr int kTileH =
+      (kPanelBottomY - kPanelTopY - (kTileRows - 1) * kTileGap) / kTileRows;
+  static constexpr int kTilePadX = 20, kTilePadY = 14, kTileLineGap = 6;
+  static constexpr int kTileNameFontW = 25, kTileNameFontH = 32;
+  static constexpr int kTileCountFontW = 19, kTileCountFontH = 24;
+  static constexpr int kTileNoteFontW = 17, kTileNoteFontH = 21;
+  static_assert(kTilePadY + kTileNameFontH + kTileLineGap + kTileCountFontH +
+                    kTileLineGap + kTileNoteFontH <=
+                kTileH);
+  static_assert(kPanelTopY + kTileRows * kTileH + (kTileRows - 1) * kTileGap <=
+                kPanelBottomY);
+  static constexpr int TileX(int tile) {
+    return kPanelLeftX + (tile % kTileCols) * (kTileW + kTileGap);
+  }
+  static constexpr int TileY(int tile) {
+    return kPanelTopY + (tile / kTileCols) * (kTileH + kTileGap);
+  }
+
+  // Sections this surface shows. Sizes the sidebar and bounds the
   // names PopulateNames writes.
   void SetSectionCount(int count);
   int SectionCount() const { return sectionCount_; }
@@ -483,88 +757,115 @@ public:
   // stacking a second header over the game's own.
   void SetStandalone(bool standalone) { standalone_ = standalone; }
 
-
   // The cursor starts on the first row's center, so it follows the row height.
-  static constexpr int kSectionMenuY = 140;
+  static constexpr int kSectionMenuY = kConfigListY;
   AnimeMenuWidget sectionMenu{.name = "SltSection",
-                              .x = 105,
+                              .x = kSideListX,
                               .y = kSectionMenuY,
-                              .w = 150,
+                              .w = kSideListW,
                               .h = kSectionMenuH,
                               .priority = 3,
-                              .startCurX = 100,
+                              .startCurX = kSideListX - 5,
                               .startCurY = kSectionMenuY + kSectionRowH / 2,
                               .curDir = "RIGHT",
-                              .itemW = 150,
+                              .itemW = kSideListW,
                               .itemH = kSectionRowH,
                               .itemAlpha = 128,
-                              .itemOnType = "FRAME01",
+                              .itemOnType = kWndFrame,
                               .itemOffType = kWndBtnOff,
                               .rows = kSectionCount,
                               .cols = 1,
                               .defaultItem = kSectionCount,
                               .templateCSV = "l_modmgr_section.csv"};
 
-  AnimeMenuWidget modList = ItemList("ModList", 420, "l_modmgr_info.csv");
-  AnimeMenuWidget dlcList = ItemList("DlcList", 470, "l_modmgr_dlcinfo.csv");
-  AnimeMenuWidget langList = ItemList("LangList", 470, "l_modmgr_langinfo.csv");
+  // Same place and rows as the sidebar, shown in its stead.
+  AnimeMenuWidget extrasMenu{
+      .name = "SltExtras",
+      .x = sectionMenu.x,
+      .y = kSectionMenuY,
+      .w = sectionMenu.w,
+      .h = kExtrasCount * kSectionRowH + (kExtrasCount - 1) * kSectionRowGap,
+      .priority = sectionMenu.priority,
+      .startCurX = sectionMenu.startCurX,
+      .startCurY = sectionMenu.startCurY,
+      .curDir = "RIGHT",
+      .itemW = sectionMenu.itemW,
+      .itemH = kSectionRowH,
+      .itemAlpha = sectionMenu.itemAlpha,
+      .itemOnType = kWndFrame,
+      .itemOffType = kWndBtnOff,
+      .rows = kExtrasCount,
+      .cols = 1,
+      .defaultItem = kExtrasCount,
+      .templateCSV = "l_modmgr_section.csv"};
+
+  static constexpr const char *kTableTemplate = "l_modmgr_table.csv";
+  AnimeMenuWidget modList = TableList("ModList");
+  // The official DLC and the content packs in one list.
+  AnimeMenuWidget dlcList = TableList("DlcList");
+  AnimeMenuWidget langList = TableList("LangList");
+
+  // The list and detail panels of a list inside Extras.
+  FloatV extrasPanelVis{"XtPanelVis", -1.0};
+
+  // The caption row over a list inside Extras, with the name column's caption
+  // and one per value column.
+  FloatV captionVis{"CapVis", -1.0};
+  StringV captionName{"CapName", ""};
+  StringV captionCols[kTableColumns]{{"Cap0", ""}, {"Cap1", ""}, {"Cap2", ""}};
 
   // One list per settings page, beside the always-visible sidebar. Filled by
   // the constructor so the page names have a single spelling.
   AnimeMenuWidget settingsList[kSettingsPageCount]{};
 
-  // Read-only achievement list, same full-width geometry as a settings page.
-  AnimeMenuWidget achvList = PageList("AchvList", "l_modmgr_achv.csv");
+  // Read-only achievement list, a list inside Extras with its own rows.
+  static constexpr const char *kAchvTemplate = "l_modmgr_achv.csv";
+  AnimeMenuWidget achvList = TableList("AchvList", kAchvTemplate);
 
   AnimeMenuWidget bindList = BindList("BindList");
 
-  // Rows visible at once. Longer lists scroll (the engine window keeps a
-  // scrollbar). 10 rows of 45px from y=140 end at 610, above the footer line.
-  static constexpr size_t kMaxVisibleRows = 10;
-
   void SetModCount(size_t count);
-  void SetDLCCount(size_t count);
+  void SetContentCount(size_t count);
   void SetLanguageCount(size_t count);
   void SetAchievementCount(size_t count);
   void SetSettingsCounts(const size_t (&pageCounts)[kSettingsPageCount],
-                         int bindRows);
+                         int bindEntries);
 
   void build(CsvBuilder &b) override;
 
 private:
-  // A scrolling content list beside the sidebar (mods, DLC), and the
-  // full-width variant the settings pages and the achievement list share.
-  static constexpr AnimeMenuWidget ItemList(const char *name, int width,
-                                            const char *tpl);
+  // A scrolling list inside Extras, and the full-width list of a settings
+  // page.
+  static constexpr AnimeMenuWidget TableList(const char *name,
+                                             const char *tpl = kTableTemplate);
   static constexpr AnimeMenuWidget PageList(const char *name, const char *tpl);
   static constexpr AnimeMenuWidget BindList(const char *name);
 
   int sectionCount_ = kSectionCount;
   bool standalone_ = true;
 
-  // Shared by the mod and DLC lists: an empty one swaps in the no-data
+  // Shared by the lists inside Extras. An empty one swaps in the no-data
   // template rather than showing a bare frame.
-  static void SetListCount(AnimeMenuWidget &list, size_t count,
-                           const char *tpl);
+  static void SetListCount(AnimeMenuWidget &list, size_t count);
 
   SysMesVars sysmes;
 };
 
-constexpr AnimeMenuWidget ConfigLayout::ItemList(const char *name, int width,
-                                                 const char *tpl) {
+constexpr AnimeMenuWidget ConfigLayout::TableList(const char *name,
+                                                  const char *tpl) {
   return {.name = name,
           .x = kConfigListX,
-          .y = kConfigListY,
-          .w = width,
+          .y = kExtrasListY,
+          .w = kExtrasListW,
           .h = 0,
           .priority = 3,
           .startCurX = 320,
-          .startCurY = 161,
+          .startCurY = kExtrasListY + kSettingRowH / 2,
           .curDir = "RIGHT",
-          .itemW = width,
-          .itemH = kConfigRowH,
+          .itemW = kExtrasListW,
+          .itemH = kSettingRowH,
           .itemAlpha = 128,
-          .itemOnType = "FRAME01",
+          .itemOnType = kWndFrame,
           .itemOffType = kWndBtnOff,
           .rows = 0,
           .cols = 1,
@@ -586,7 +887,7 @@ constexpr AnimeMenuWidget ConfigLayout::PageList(const char *name,
           .itemW = kSettingsPageW,
           .itemH = kSettingRowH,
           .itemAlpha = 128,
-          .itemOnType = "FRAME01",
+          .itemOnType = kWndFrame,
           .itemOffType = "NOWINDOW",
           .rows = 0,
           .cols = 1,
@@ -596,21 +897,21 @@ constexpr AnimeMenuWidget ConfigLayout::PageList(const char *name,
 
 constexpr AnimeMenuWidget ConfigLayout::BindList(const char *name) {
   return {.name = name,
-          .x = kKeybindGridX,
-          .y = kKeybindGridY,
-          .w = kKeybindCellW + kKeybindColStride,
-          .h = 0,
+          .x = kKeybindListX,
+          .y = kKeybindListY,
+          .w = kKeybindListW,
+          .h = kKeybindListH,
           .priority = 3,
-          .startCurX = kKeybindGridX - 5,
-          .startCurY = kKeybindGridY + kKeybindRowH / 2,
+          .startCurX = kKeybindListX - 5,
+          .startCurY = kKeybindListY + kKeybindRowH / 2,
           .curDir = "RIGHT",
-          .itemW = kKeybindCellW,
+          .itemW = kKeybindListW,
           .itemH = kKeybindRowH,
           .itemAlpha = 128,
-          .itemOnType = "FRAME01",
-          .itemOffType = kWndBtnOff,
-          .rows = 0,
-          .cols = kBindGridCols,
+          .itemOnType = kWndFrame,
+          .itemOffType = "NOWINDOW",
+          .rows = kKeybindRowsInView,
+          .cols = 1,
           .defaultItem = 0,
           .templateCSV = "l_modmgr_keybind.csv"};
 }

@@ -8,6 +8,7 @@
  *            See LICENSE file in the project root for full license text.
  */
 #include "engine/menus/config_menu.h"
+#include "core/cvar_table.h"
 #include "core/i18n.h"
 #include "core/logging.h"
 #include "engine/menus/settings_model.h"
@@ -23,6 +24,7 @@
 #include "platform/platform.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cstdlib>
 #include <string>
 #include <utility>
@@ -33,25 +35,29 @@ namespace bd::engine {
 
 namespace {
 
-int SelectableChip(const BindEntry &entry, int chip, int step) {
-  for (int c = chip; c >= 0 && c < kBindChipCount; c += step) {
+// The leave prompt's answers are Save and then Discard.
+constexpr int kLeaveDiscardAnswer = 1;
+
+// A chip, from index toward step, that is not fixed.
+int SelectableChip(const BindEntry &entry, int index, int step) {
+  for (int c = index; c >= 0 && c < kBindChipCount; c += step) {
     if (!entry.ChipFixed(c))
       return c;
   }
   return -1;
 }
 
+int SettleChip(const BindEntry &entry, int index) {
+  if (const int down = SelectableChip(entry, index, -1); down >= 0)
+    return down;
+  const int up = SelectableChip(entry, index, 1);
+  return up >= 0 ? up : 0;
+}
+
 bool LeftButtonDown() {
   return InputSources::Get().Active(
       Source{.type = SourceKind::kKey,
              .code = static_cast<u16>(rex::VirtualKey::kLButton)});
-}
-
-int SettleChip(const BindEntry &entry, int chip) {
-  if (const int down = SelectableChip(entry, chip, -1); down >= 0)
-    return down;
-  const int up = SelectableChip(entry, chip, 1);
-  return up >= 0 ? up : 0;
 }
 
 } // namespace
@@ -69,7 +75,8 @@ bool ConfigMenu::PointerHop() {
   int row = -1;
   f32 x = 0.0f;
   switch (state_) {
-  case State::Section: {
+  case State::Section:
+  case State::Extras: {
     AnimeMenu *content = ContentMenu();
     if (!content || !content->PointerRowX(row, x))
       return false;
@@ -78,17 +85,22 @@ bool ConfigMenu::PointerHop() {
     return true;
   }
   case State::Settings:
+    if (!section_menu_.PointerRowX(row, x))
+      return false;
+    mouse.SpendClick();
+    LeaveSettings(row);
+    return true;
   case State::ModList:
   case State::DLCList:
   case State::LangList:
   case State::AchvList:
-    if (!section_menu_.PointerRowX(row, x))
+    if (!extras_menu_.PointerRowX(row, x))
       return false;
     // Straight onto the row under the pointer, so the preview it opens is the
-    // one being pointed at rather than the one the sidebar last held.
+    // one being pointed at rather than the one the side list last held.
     mouse.SpendClick();
-    section_menu_.SetCursorIndex(row);
-    Transition(State::Section);
+    extras_menu_.SetCursorIndex(row);
+    Transition(State::Extras);
     return true;
   default:
     // A carried mod and a capture are holding the frame for something else.
@@ -113,10 +125,20 @@ void ConfigMenu::HandleSection() {
   }
 }
 
+void ConfigMenu::HandleExtras() {
+  if (CheckAction(Action::Confirm) || CheckButton(Button::Right)) {
+    Transition(ContentState());
+    return;
+  }
+
+  if (CheckAction(Action::Cancel))
+    Transition(State::Section);
+}
+
 // Read-only, so B is the only input the list takes.
 void ConfigMenu::HandleAchvlist() {
   if (CheckAction(Action::Cancel))
-    Transition(State::Section);
+    Transition(State::Extras);
 }
 
 // A bar row sweeps while a direction is held. bdInputCheckButton is edge-gated,
@@ -208,14 +230,75 @@ bool ConfigMenu::SetRowFromPointer(int row, f32 x, bool dragging) {
         return false;
     }
 
-    if (changed) {
-        if (playSound)
-            sfx::Play(sfx::kCursor);
-    }
+    if (changed && playSound)
+        sfx::Play(sfx::kCursor);
     return true;
 }
 
+bool ConfigMenu::HandlePageCommands() {
+  const auto page = settings_page_;
+  if (!SettingsPageEditable(page))
+    return false;
+  if (CheckAction(Action::SaveSettings)) {
+    sfx::Play(sfx::kOpen);
+    CommitSettings(true, State::Settings);
+    return true;
+  }
+  if (CheckAction(Action::ApplySettings)) {
+    if (SettingsPendingCount(page) == 0) {
+      sfx::Play(sfx::kDisabled);
+      return true;
+    }
+    sfx::Play(sfx::kOpen);
+    CommitSettings(false, State::Settings);
+    return true;
+  }
+  if (CheckAction(Action::ResetPage)) {
+    SettingsResetPage(page);
+    sfx::Play(sfx::kCursor);
+    return true;
+  }
+  return false;
+}
+
+void ConfigMenu::CommitSettings(bool save, State next) {
+  const SettingsApplied applied = SettingsApply(settings_page_);
+  if (save)
+    bd::cvars::Get().Flush();
+  REXBD_DEBUG("config {} {}", save ? "saved" : "applied",
+              SettingsPageLabel(settings_page_));
+  if (applied.display) {
+    after_display_ = next;
+    display_saved_ = save;
+    Transition(State::ConfirmDisplay);
+    return;
+  }
+  if (next == State::Section)
+    FinishLeave();
+  else if (next != state_)
+    Transition(next);
+}
+
+void ConfigMenu::LeaveSettings(int slot) {
+  leave_slot_ = slot;
+  if (SettingsPendingCount(settings_page_) > 0) {
+    Transition(State::ConfirmLeave);
+    return;
+  }
+  FinishLeave();
+}
+
+void ConfigMenu::FinishLeave() {
+  if (leave_slot_ >= 0)
+    section_menu_.SetCursorIndex(leave_slot_);
+  leave_slot_ = -1;
+  Transition(State::Section);
+}
+
 void ConfigMenu::HandleSettings() {
+  if (HandlePageCommands())
+    return;
+
   const auto page = settings_page_;
   const int slot = CurrentSettingsList().CursorIndex();
 
@@ -227,7 +310,7 @@ void ConfigMenu::HandleSettings() {
     // A pointer parked on a title leaves the cursor there, so the way back out
     // has to be answered before the nudge returns.
     if (CheckAction(Action::Cancel)) {
-      Transition(State::Section);
+      LeaveSettings(-1);
       return;
     }
     if (!MenuMouse::Get().MouseHasCursor()) {
@@ -294,11 +377,16 @@ void ConfigMenu::HandleSettings() {
           sfx::Play(sfx::kDisabled);
           return;
       }
-      if (SettingsRowAction(page, row) == SettingAction::Keybinds) {
+      switch (SettingsRowAction(page, row)) {
+      case SettingAction::Keybinds:
+        // The cursor starts on the cells of the device the prompts show.
         bind_chip_ = Glyphs::Get().Resolved() == GlyphSet::Keyboard
                          ? 0
                          : kBindPadChip;
         Transition(State::Keybinds);
+        break;
+      case SettingAction::None:
+        break;
       }
       return;
     }
@@ -331,75 +419,74 @@ void ConfigMenu::HandleSettings() {
   }
 
   if (CheckAction(Action::Cancel))
-    Transition(State::Section);
+    LeaveSettings(-1);
 }
 
 int ConfigMenu::FirstBindSlot() const {
-  const int slots = BindEntry::GridRows() * kBindGridCols;
-  for (int col = 0; col < kBindGridCols; ++col)
-    for (int slot = col; slot < slots; slot += kBindGridCols)
-      if (BindAt(slot).Bindable())
-        return slot;
+  const int count = BindEntry::Count();
+  for (int slot = 0; slot < count; ++slot)
+    if (BindAt(slot).Bindable())
+      return slot;
   return 0;
 }
 
-void ConfigMenu::ShowBindPage(int page) {
-  if (page == bind_page_ || page < 0 || page >= kBindPageCount)
+void ConfigMenu::JumpToBindGroup(int group) {
+  const int count = BindEntry::Count();
+  const int header = BindEntry::GroupSlot(group);
+  int row = header;
+  while (row < count && !BindAt(row).Bindable())
+    ++row;
+  if (row >= count)
     return;
-  bind_page_ = page;
-  bind_menu_.SetCursorIndex(FirstBindSlot());
-  last_bind_slot_ = bind_menu_.CursorIndex();
-  conflict_shown_ = false;
+  const int lastTop = std::max(count - kKeybindRowsInView, 0);
+  // Written before the cursor, so the engine finds the row inside the window
+  // and leaves the title at the top.
+  bind_menu_.SetScrollOffset(static_cast<u16>(std::min(header, lastTop)));
+  bind_menu_.SetCursorIndex(row);
+  last_bind_slot_ = row;
   sfx::Play(sfx::kCursor);
-  RefreshKeybindVisuals();
-  SetKeybindChrome(nullptr);
-  GetLayout().SyncVars(task_.AnimeData());
 }
 
-bool ConfigMenu::HandleBindTabs() {
-  if (CheckAction(Action::PrevPage)) {
-    ShowBindPage((bind_page_ + kBindPageCount - 1) % kBindPageCount);
+// The page keys and the first and last item keys all step through the groups.
+bool ConfigMenu::HandleBindGroups() {
+  const int group = BindEntry::GroupOf(bind_menu_.CursorIndex());
+  const int groups = BindEntry::GroupCount();
+  if (CheckAction(Action::FirstItem) || CheckAction(Action::PrevPage)) {
+    JumpToBindGroup((group + groups - 1) % groups);
     return true;
   }
-  if (CheckAction(Action::NextPage)) {
-    ShowBindPage((bind_page_ + 1) % kBindPageCount);
+  if (CheckAction(Action::LastItem) || CheckAction(Action::NextPage)) {
+    JumpToBindGroup((group + 1) % groups);
     return true;
   }
   f32 x = 0.0f, y = 0.0f;
   if (!MenuMouse::Get().MouseHasCursor() || !MenuMouse::CursorInMenuSpace(x, y))
     return false;
-  const int tab = ConfigLayout::BindTabAt(x, y);
-  if (tab < 0 || !CheckAction(Action::Confirm))
+  const int jump = ConfigLayout::BindGroupAt(x, y);
+  if (jump < 0 || !CheckAction(Action::Confirm))
     return false;
-  ShowBindPage(tab);
+  JumpToBindGroup(jump);
   return true;
 }
 
-bool ConfigMenu::SkipBindSpacer() {
+bool ConfigMenu::SkipBindHeader() {
   const int slot = bind_menu_.CursorIndex();
   if (BindAt(slot).Bindable())
     return false;
 
-  const int slots = BindEntry::GridRows() * kBindGridCols;
-  const int delta = slot - last_bind_slot_;
-  int to = -1;
-  if (delta != 0 && delta % kBindGridCols == 0) {
-    int step = delta > 0 ? kBindGridCols : -kBindGridCols;
-    if (std::abs(delta) > kBindGridCols)
-      step = -step;
-    for (int s = slot + step; s >= 0 && s < slots && to < 0; s += step)
-      if (BindAt(s).Bindable())
-        to = s;
-  } else {
-    for (int d = kBindGridCols; d < slots && to < 0; d += kBindGridCols) {
-      if (slot - d >= 0 && BindAt(slot - d).Bindable())
-        to = slot - d;
-      else if (slot + d < slots && BindAt(slot + d).Bindable())
-        to = slot + d;
+  const int count = BindEntry::Count();
+  int dir = slot >= last_bind_slot_ ? 1 : -1;
+  // A jump of more than one row is the engine wrapping past an end.
+  if (std::abs(slot - last_bind_slot_) > 1)
+    dir = -dir;
+  int to = last_bind_slot_;
+  for (int i = 1; i < count; ++i) {
+    const int s = ((slot + dir * i) % count + count) % count;
+    if (BindAt(s).Bindable()) {
+      to = s;
+      break;
     }
   }
-  if (to < 0)
-    to = last_bind_slot_;
   bind_menu_.SetCursorIndex(to);
   last_bind_slot_ = to;
   return true;
@@ -415,25 +502,18 @@ void ConfigMenu::HandleKeybinds() {
   const bool pointer = MenuMouse::Get().MouseHasCursor();
 
   int cursor = list.CursorIndex();
-  if (const BindEntry at = BindAt(cursor); at.Bindable()) {
+  if (BindAt(cursor).Bindable()) {
     last_bind_slot_ = cursor;
-    bind_chip_ = SettleChip(at, bind_chip_);
-  } else if (!pointer && SkipBindSpacer()) {
+  } else if (!pointer && SkipBindHeader()) {
     return;
   }
 
-  if (const BindEntry at = BindAt(cursor); step != 0 && at.Bindable()) {
-    const int chip = SelectableChip(at, bind_chip_ + step, step);
-    const int target = cursor + step;
-    if (chip >= 0) {
-      bind_chip_ = chip;
-      sfx::Play(sfx::kCursor);
-    } else if ((cursor % kBindGridCols == 0) == (step > 0) &&
-               BindAt(target).Bindable()) {
-      list.SetCursorIndex(target);
-      cursor = target;
-      last_bind_slot_ = target;
-      bind_chip_ = SettleChip(BindAt(target), step > 0 ? 0 : kBindPadChip);
+  if (const BindEntry at = BindAt(cursor); at.Bindable()) {
+    bind_chip_ = SettleChip(at, bind_chip_);
+    const int next =
+        step != 0 ? SelectableChip(at, bind_chip_ + step, step) : -1;
+    if (next >= 0) {
+      bind_chip_ = next;
       sfx::Play(sfx::kCursor);
     }
   }
@@ -446,10 +526,10 @@ void ConfigMenu::HandleKeybinds() {
     hoverChip = KeybindItemTemplate::ChipAt(hoverX);
   const BindEntry hovered = BindAt(hoverRow);
   const bool hovering = hovered.Bindable() && hoverChip >= 0;
-  if (hovering && !hovered.ChipFixed(hoverChip))
+  if (hovering)
     bind_chip_ = hoverChip;
 
-  if (HandleBindTabs())
+  if (HandleBindGroups())
     return;
 
   if (CheckAction(Action::Confirm)) {
@@ -523,20 +603,49 @@ void ConfigMenu::HandleModlist() {
   }
 
   if (CheckAction(Action::Cancel))
-    Transition(State::Section);
+    Transition(State::Extras);
+}
+
+// The section title before the packs is an entry like any other, since the
+// engine bounds the cursor by the entry count alone. The pointer stands down,
+// as it does on a settings page.
+bool ConfigMenu::SkipContentBreak() {
+  const int slot = dlclist_menu_.CursorIndex();
+  if (slot != ContentBreakSlot()) {
+    last_content_slot_ = slot;
+    return false;
+  }
+  if (MenuMouse::Get().MouseHasCursor())
+    return false;
+  const int count = static_cast<int>(ContentRowCount());
+  int dir = slot >= last_content_slot_ ? 1 : -1;
+  // A jump of more than one row is the engine wrapping past an end.
+  if (std::abs(slot - last_content_slot_) > 1)
+    dir = -dir;
+  const int to = ((slot + dir) % count + count) % count;
+  dlclist_menu_.SetCursorIndex(to);
+  last_content_slot_ = to;
+  return true;
 }
 
 void ConfigMenu::HandleDLCList() {
-  if (CheckAction(Action::ToggleContent) && vfs::VFS::Get().DLC().Count() > 0) {
-    const int cursor = dlclist_menu_.CursorIndex();
-    ToggleDLC(cursor);
+  if (CheckAction(Action::Cancel)) {
+    Transition(State::Extras);
+    return;
+  }
+  if (SkipContentBreak())
+    return;
+
+  const int dlc = ContentSlotDLC(dlclist_menu_.CursorIndex());
+  if (CheckAction(Action::ToggleContent) && dlc >= 0) {
+    ToggleDLC(dlc);
     RefreshDLCVisuals();
-    REXBD_DEBUG("config toggled dlc[{}]", cursor);
+    REXBD_DEBUG("config toggled dlc[{}]", dlc);
     return;
   }
 
-  if (CheckAction(Action::DeleteContent) && vfs::VFS::Get().DLC().Count() > 0) {
-    delete_index_ = dlclist_menu_.CursorIndex();
+  if (CheckAction(Action::DeleteContent) && dlc >= 0) {
+    delete_index_ = dlc;
     delete_kind_ = DeleteKind::DLC;
     Transition(State::ConfirmDelete);
     return;
@@ -550,11 +659,7 @@ void ConfigMenu::HandleDLCList() {
       wants_restart_ = true;
       Transition(State::Closing);
     }
-    return;
   }
-
-  if (CheckAction(Action::Cancel))
-    Transition(State::Section);
 }
 
 void ConfigMenu::HandleLangList() {
@@ -578,7 +683,7 @@ void ConfigMenu::HandleLangList() {
 #endif
 
   if (CheckAction(Action::Cancel))
-    Transition(State::Section);
+    Transition(State::Extras);
 }
 
 void ConfigMenu::HandleLangAdd() {
@@ -810,6 +915,56 @@ void ConfigMenu::HandleConfirmReboot() {
   // CLOSING is a no-op once the relaunch proceeds. It is the path taken when
   // the reboot was declined or could not start.
   Transition(State::Closing);
+}
+
+// The engine's popup has two answers, so B is the third, which returns to the
+// page and keeps its held values.
+void ConfigMenu::HandleConfirmLeave() {
+  if (!confirm_popup_.Poll())
+    return;
+
+  const bool save = confirm_popup_.Confirmed();
+  const bool discard = !save && !confirm_popup_.Canceled() &&
+                       confirm_popup_.SelectedAnswer() == kLeaveDiscardAnswer;
+  confirm_popup_.Kill();
+
+  if (save) {
+    CommitSettings(true, State::Section);
+  } else if (discard) {
+    SettingsDiscard(settings_page_);
+    REXBD_DEBUG("config discarded {}", SettingsPageLabel(settings_page_));
+    FinishLeave();
+  } else {
+    leave_slot_ = -1;
+    Transition(State::Settings);
+  }
+}
+
+void ConfigMenu::HandleConfirmDisplay() {
+  const bool timedOut =
+      std::chrono::steady_clock::now() >= display_deadline_;
+  if (!timedOut && !confirm_popup_.Poll())
+    return;
+
+  const bool keep = !timedOut && confirm_popup_.Confirmed();
+  confirm_popup_.Kill();
+
+  if (keep) {
+    SettingsKeepDisplay();
+    REXBD_DEBUG("config display settings kept");
+  } else {
+    SettingsRevertDisplay();
+    if (display_saved_)
+      bd::cvars::Get().Flush();
+    REXBD_DEBUG("config display settings reverted{}",
+                timedOut ? " on timeout" : "");
+  }
+  display_saved_ = false;
+
+  if (after_display_ == State::Section)
+    FinishLeave();
+  else
+    Transition(after_display_);
 }
 
 void ConfigMenu::HandleConfirmResetBinds() {

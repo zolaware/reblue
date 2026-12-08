@@ -13,6 +13,7 @@
 #include <atomic>
 #include <mutex>
 #include <string>
+#include <string_view>
 #include <thread>
 #include <vector>
 
@@ -53,6 +54,9 @@ public:
   // What the check found and nothing has answered for yet.
   size_t PendingCount() const;
   u64 PendingBytes() const;
+  // True when the check found a newer version of this pack, or the pack
+  // itself, and nothing has answered for it yet.
+  bool IsPending(std::string_view id) const;
 
   void BeginFetch();
 

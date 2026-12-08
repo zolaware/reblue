@@ -5,6 +5,7 @@
 #include "engine/game_options.h"
 
 #include <cstddef>
+#include <cstdlib>
 #include <iterator>
 #include <string>
 #include <vector>
@@ -325,6 +326,18 @@ void GameOptions::RunAppliers() {
 i32 GameOptions::IntValue(Option o) const { return IntRowOf(o).load(); }
 
 f64 GameOptions::FloatValue(Option o) const { return FloatRowOf(o).load(); }
+
+i32 GameOptions::IntDefault(Option o) const {
+  const std::string text =
+      (bd::cvars::Get().*IntRowOf(o).setting).GetDefaultText();
+  return static_cast<i32>(std::strtol(text.c_str(), nullptr, 10));
+}
+
+f64 GameOptions::FloatDefault(Option o) const {
+  const std::string text =
+      (bd::cvars::Get().*FloatRowOf(o).setting).GetDefaultText();
+  return std::strtod(text.c_str(), nullptr);
+}
 
 bool GameOptions::SetInt(Option o, i32 v) {
   const IntRow &row = IntRowOf(o);

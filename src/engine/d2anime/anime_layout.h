@@ -225,6 +225,11 @@ struct AnimeMessageAbs {
   // the shipped labels half a line below their y. A label sharing a footer
   // with them needs the same placement.
   bool ruby = false;
+  // Single-op expression placed where x would go, for text that starts where
+  // a host measured the text before it to end.
+  const char *xExpr = nullptr;
+  // Float var name emitted in place of fontW, see AnimeMessage::fontWExpr.
+  const char *fontWExpr = nullptr;
 };
 
 struct AnimeTex {

@@ -15,7 +15,6 @@
 #include "engine/menus/settings_rows.h"
 
 #include <algorithm>
-#include <array>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -31,6 +30,8 @@
 #include "engine/language.h"
 #include "platform/platform.h"
 #include "ui/ui.h"
+
+#include <rex/ui/window.h>
 
 namespace bd::engine {
 namespace {
@@ -228,25 +229,25 @@ constexpr KeyAlias kKeyAliases[] = {
 
 using Ctx = engine::ActionContext;
 
-constexpr int kBindColumns = 2;
+constexpr Ctx kExploration[] = {Ctx::Field, Ctx::Battle, Ctx::Mechat};
+constexpr Ctx kMenus[] = {Ctx::General, Ctx::CampMenu, Ctx::MapMenu,
+                          Ctx::Config};
+constexpr Ctx kSystem[] = {Ctx::Misc, Ctx::System};
 
-constexpr Ctx kField[] = {Ctx::Field};
-constexpr Ctx kBattleAndMechat[] = {Ctx::Battle, Ctx::Mechat};
-constexpr Ctx kMenus[] = {Ctx::General, Ctx::CampMenu, Ctx::MapMenu};
-constexpr Ctx kConfigMiscSystem[] = {Ctx::Config, Ctx::Misc, Ctx::System};
-
-using BindColumnSpec = std::span<const Ctx>;
-
-constexpr BindColumnSpec kBindPages[][kBindColumns] = {
-    {kField, kBattleAndMechat},
-    {kMenus, kConfigMiscSystem},
+struct BindGroup {
+  const char *labelKey;
+  std::span<const Ctx> sections;
 };
-static_assert(static_cast<int>(std::size(kBindPages)) == kBindPageCount);
 
-constexpr const char *kBindPageLabelKeys[kBindPageCount] = {
-    "settings.binds.tab_exploration", "settings.binds.tab_menus"};
+constexpr BindGroup kBindGroups[] = {
+    {"settings.binds.group_exploration", kExploration},
+    {"settings.binds.group_menus", kMenus},
+    {"settings.binds.group_system", kSystem},
+};
+static_assert(std::size(kBindGroups) == kBindGroupCount);
 
-using BindPage = std::array<std::vector<BindEntry>, kBindColumns>;
+constexpr const char *kBindDeviceKeys[kBindDeviceCount] = {
+    "settings.binds.device_keyboard", "settings.binds.device_controller"};
 
 const char *BindSectionKey(Ctx context) {
   switch (context) {
@@ -362,16 +363,22 @@ void AppendBindSection(std::vector<BindEntry> &column, Ctx context) {
         {.cell = BindCell::Overlay, .context = context, .overlay = i});
 }
 
-const BindPage &BindPageAt(int page) {
-  static const auto pages = [] {
-    std::array<BindPage, kBindPageCount> out;
-    for (int p = 0; p < kBindPageCount; ++p)
-      for (int c = 0; c < kBindColumns; ++c)
-        for (const Ctx context : kBindPages[p][c])
-          AppendBindSection(out[p][c], context);
+struct BindList {
+  std::vector<BindEntry> entries;
+  int groupSlot[kBindGroupCount] = {};
+};
+
+const BindList &Binds() {
+  static const BindList list = [] {
+    BindList out;
+    for (int g = 0; g < kBindGroupCount; ++g) {
+      out.groupSlot[g] = static_cast<int>(out.entries.size());
+      for (const Ctx context : kBindGroups[g].sections)
+        AppendBindSection(out.entries, context);
+    }
     return out;
   }();
-  return pages[static_cast<size_t>(std::clamp(page, 0, kBindPageCount - 1))];
+  return list;
 }
 
 bool PadSource(const engine::Source &source) {
@@ -398,16 +405,18 @@ void NoteRemoved(std::string *notice, std::string_view label) {
   notice->append(label);
 }
 
+bool PadChip(int chip) { return chip >= kBindPadChip; }
+
 int ChipSource(const BindEntry &entry, int chip) {
   const std::vector<engine::Source> sources =
       engine::Bindings::Get().Sources(entry.action);
   const int count = static_cast<int>(sources.size());
   switch (entry.cell) {
   case BindCell::Button: {
-    int keys = 0;
+    const bool pad = PadChip(chip);
+    int nth = pad ? chip - kBindPadChip : chip;
     for (int i = 0; i < count; ++i) {
-      const bool pad = PadSource(sources[i]);
-      if (chip == kBindPadChip ? pad : (!pad && keys++ == chip))
+      if (PadSource(sources[i]) == pad && nth-- == 0)
         return i;
     }
     return -1;
@@ -590,8 +599,104 @@ const MonitorList &Monitors() {
 // way a keybind row does without its mode.
 bool SingleDisplay() { return platform::UI()->GetDisplays().size() <= 1; }
 
-// A row's option list: static for every row but the two language rows and
-// Monitor, whose options depend on what the install and the host declare.
+// A write of the value a setting already holds notifies nobody, so the window
+// is sized from the display settings again after the display rows change.
+void ApplyWindowSize() {
+  if (rex::ui::IUISystem *ui = platform::UI())
+    ui->ApplyWindowSize();
+}
+
+// === Window size list (SettingSpecial::WindowSize) ===
+// The display bounds and a window size are both in the host's window
+// coordinates, so the two compare directly whatever the display scale.
+
+int ShownIndex(const SettingRow &s);
+
+const SettingRow *MonitorRow() {
+  for (int p = 0; p < kSettingsPageCount; ++p) {
+    const SettingsPageTable &table = Table(static_cast<SettingsPage>(p));
+    for (int i = 0; i < table.count; ++i)
+      if (table.items[i].special == SettingSpecial::Monitor)
+        return &table.items[i];
+  }
+  return nullptr;
+}
+
+// The display the Monitor row shows, held or in effect. Auto is the first one
+// the host lists, where the window opens.
+bool SelectedDisplay(rex::ui::Monitor &out) {
+  const auto displays = platform::UI()->GetDisplays();
+  if (displays.empty())
+    return false;
+  size_t at = 0;
+  if (const SettingRow *monitor = MonitorRow()) {
+    const MonitorList &list = Monitors();
+    const int shown = ShownIndex(*monitor);
+    const int number = shown >= 0 && shown < list.count
+                           ? static_cast<int>(list.opts[shown].num)
+                           : 0;
+    if (number >= 1 && number <= static_cast<int>(displays.size()))
+      at = static_cast<size_t>(number - 1);
+  }
+  out = displays[at];
+  return out.width > 0 && out.height > 0;
+}
+
+struct WindowSizeList {
+  static constexpr int kMaxSizes = 16;
+  SettingOption opts[kMaxSizes] = {};
+  int count = 0;
+  u32 builtW = 0, builtH = 0, builtUsableW = 0, builtUsableH = 0;
+  bool built = false;
+};
+
+constexpr const char *kNativeKey = "opt.native";
+
+// A size lists when it fits the area a window can cover on the display,
+// without the taskbar. Native, the display's own size, always lists.
+const WindowSizeList &WindowSizes(const SettingRow &s) {
+  static WindowSizeList list;
+  rex::ui::Monitor display;
+  const bool known = SelectedDisplay(display);
+  if (list.built && list.builtW == display.width &&
+      list.builtH == display.height &&
+      list.builtUsableW == display.usable_width &&
+      list.builtUsableH == display.usable_height)
+    return list;
+
+  const double dw = static_cast<double>(display.width);
+  const double dh = static_cast<double>(display.height);
+  const double uw = static_cast<double>(display.usable_width);
+  const double uh = static_cast<double>(display.usable_height);
+  list.count = 0;
+  bool native = false;
+  for (int i = 0; i < s.count && list.count + 1 < WindowSizeList::kMaxSizes;
+       ++i) {
+    SettingOption o = s.options[i];
+    const bool sized = o.num > 0.0;
+    const bool isNative = known && sized && o.num == dw && o.num2 == dh;
+    if (known && sized && !isNative && (o.num > uw || o.num2 > uh))
+      continue;
+    if (isNative) {
+      o.key = kNativeKey;
+      native = true;
+    }
+    list.opts[list.count++] = o;
+  }
+  if (known && !native)
+    list.opts[list.count++] = {.num = dw, .key = kNativeKey, .num2 = dh};
+
+  list.builtW = display.width;
+  list.builtH = display.height;
+  list.builtUsableW = display.usable_width;
+  list.builtUsableH = display.usable_height;
+  list.built = true;
+  return list;
+}
+
+// A row's option list. It is static for every row but the two language rows,
+// Monitor and Window Size, whose options depend on what the install and the
+// host declare.
 struct RowOpts {
   const SettingOption *opts;
   int count;
@@ -609,6 +714,10 @@ RowOpts OptsOf(const SettingRow &s) {
   if (s.special == SettingSpecial::Monitor) {
     const MonitorList &m = Monitors();
     return {m.opts, m.count};
+  }
+  if (s.special == SettingSpecial::WindowSize) {
+    const WindowSizeList &l = WindowSizes(s);
+    return {l.opts, l.count};
   }
   return {s.options, s.count};
 }
@@ -633,17 +742,36 @@ int IndexForValue(const SettingRow &s, double cur) {
   return best;
 }
 
-int CurrentIndex(const SettingRow &s) {
-  if (s.special == SettingSpecial::Language) {
-    const u32 locale = LocaleOfCode(bd::cvars::Get().language.GetPending());
-    if (locale == kNoLocale)
-      return 0; // 'auto', empty, or a code nothing recognizes
-    const RowOpts o = OptsOf(s);
-    for (int i = 1; i < o.count; ++i)
-      if (static_cast<u32>(o.opts[i].num) == locale)
-        return i;
+int IndexForCode(const SettingRow &s, const std::string &code) {
+  const u32 locale = LocaleOfCode(code);
+  if (locale == kNoLocale)
+    return 0; // 'auto', empty, or a code nothing recognizes
+  const RowOpts o = OptsOf(s);
+  for (int i = 1; i < o.count; ++i)
+    if (static_cast<u32>(o.opts[i].num) == locale)
+      return i;
+  return 0;
+}
+
+// Two sizes can share a width, so the height decides between them.
+int WindowSizeIndex(const SettingRow &s) {
+  rex::ui::IUISystem *ui = platform::UI();
+  if (!ui)
     return 0;
-  }
+  const double w = ui->GetSettings().window_width.Get();
+  const double h = ui->GetSettings().window_height.Get();
+  const RowOpts o = OptsOf(s);
+  for (int i = 0; i < o.count; ++i)
+    if (o.opts[i].num == w && o.opts[i].num2 == h)
+      return i;
+  return IndexForValue(s, w);
+}
+
+int CurrentIndex(const SettingRow &s) {
+  if (s.special == SettingSpecial::Language)
+    return IndexForCode(s, bd::cvars::Get().language.GetPending());
+  if (s.special == SettingSpecial::WindowSize)
+    return WindowSizeIndex(s);
   return IndexForValue(s, CurrentNum(s));
 }
 
@@ -651,14 +779,26 @@ bool OptionDisabled(const SettingRow &s, const SettingOption &o) {
   return s.optionDisabled && s.optionDisabled(o);
 }
 
+std::string SliderText(const SettingRow &s, double value) {
+  char buf[32];
+  std::snprintf(buf, sizeof(buf), s.sfmt, value);
+  return buf;
+}
+
 // Continuous slider rows. The row's own format decides the precision: the
 // binding is handed what the formatted text parses back to, so a setter that
 // narrows to an integer rounds the way the displayed value does instead of
 // truncating.
+double SnapSlider(const SettingRow &s, double value) {
+  return std::strtod(SliderText(s, value).c_str(), nullptr);
+}
+
 bool WriteSlider(const SettingRow &s, double value) {
-  char buf[32];
-  std::snprintf(buf, sizeof(buf), s.sfmt, value);
-  return s.binding.set && s.binding.set(std::strtod(buf, nullptr));
+  return s.binding.set && s.binding.set(SnapSlider(s, value));
+}
+
+bool SameSlider(const SettingRow &s, double a, double b) {
+  return SliderText(s, a) == SliderText(s, b);
 }
 
 // Discrete rows hand the option to the binding.
@@ -668,6 +808,119 @@ bool WriteValue(const SettingRow &s, const SettingOption &o) {
   if (s.binding.setText)
     return s.binding.setText(o.value);
   return s.binding.set && s.binding.set(o.num);
+}
+
+// === Held values ===
+// A row's value given on its page and not yet applied. Rows are keyed by their
+// table entry, which stays put while the visible indices move with the locale.
+
+struct Held {
+  SettingsPage page = SettingsPage::Game;
+  const SettingRow *row = nullptr;
+  int option = 0;  // discrete rows
+  double num = 0;  // slider rows
+  // A preview row's value from before its first change, which Discard writes
+  // back.
+  int beforeOption = 0;
+  double beforeNum = 0;
+};
+
+std::vector<Held> s_held;
+
+// The value each display row had before the last Apply wrote it.
+struct DisplayBefore {
+  const SettingRow *row = nullptr;
+  SettingOption option{};
+};
+
+std::vector<DisplayBefore> s_displayBefore;
+
+const Held *HeldOf(const SettingRow &s) {
+  for (const Held &h : s_held)
+    if (h.row == &s)
+      return &h;
+  return nullptr;
+}
+
+void Release(const SettingRow &s) {
+  std::erase_if(s_held, [&](const Held &h) { return h.row == &s; });
+}
+
+// A held option stays in range when its list is rebuilt, as the window sizes
+// are when the held display changes.
+int ShownIndex(const SettingRow &s) {
+  const Held *held = HeldOf(s);
+  if (held && held->option < OptsOf(s).count)
+    return held->option;
+  return CurrentIndex(s);
+}
+
+double ShownNum(const SettingRow &s) {
+  const Held *held = HeldOf(s);
+  return held ? held->num : CurrentNum(s);
+}
+
+// A value equal to the one in effect releases the hold, so the count of
+// pending changes reads what Apply would change.
+bool HoldOption(SettingsPage page, const SettingRow &s, int option) {
+  const RowOpts o = OptsOf(s);
+  if (option < 0 || option >= o.count)
+    return false;
+  const Held *held = HeldOf(s);
+  if (s.commit == RowCommit::Preview) {
+    const int before = held ? held->beforeOption : CurrentIndex(s);
+    if (!WriteValue(s, o.opts[option]))
+      return false;
+    Release(s);
+    if (option != before)
+      s_held.push_back({.page = page,
+                        .row = &s,
+                        .option = option,
+                        .beforeOption = before});
+    return true;
+  }
+  Release(s);
+  if (option != CurrentIndex(s))
+    s_held.push_back({.page = page, .row = &s, .option = option});
+  return true;
+}
+
+bool HoldNum(SettingsPage page, const SettingRow &s, double value) {
+  value = SnapSlider(s, value);
+  const Held *held = HeldOf(s);
+  if (s.commit == RowCommit::Preview) {
+    const double before = held ? held->beforeNum : CurrentNum(s);
+    if (!WriteSlider(s, value))
+      return false;
+    Release(s);
+    if (!SameSlider(s, value, before))
+      s_held.push_back(
+          {.page = page, .row = &s, .num = value, .beforeNum = before});
+    return true;
+  }
+  Release(s);
+  if (!SameSlider(s, value, CurrentNum(s)))
+    s_held.push_back({.page = page, .row = &s, .num = value});
+  return true;
+}
+
+// Writes a preview row's earlier value back.
+void Restore(const Held &h) {
+  const SettingRow &s = *h.row;
+  if (s.commit != RowCommit::Preview)
+    return;
+  if (s.ui == RowUi::Slider) {
+    (void)WriteSlider(s, h.beforeNum);
+    return;
+  }
+  const RowOpts o = OptsOf(s);
+  if (h.beforeOption >= 0 && h.beforeOption < o.count)
+    (void)WriteValue(s, o.opts[h.beforeOption]);
+}
+
+bool HasDefault(const SettingRow &s) {
+  return s.ui != RowUi::Action && (s.binding.defaultValue ||
+                                   s.special == SettingSpecial::Language);
 }
 
 int NextEnabledOption(const SettingRow &s, int cur, int dir) {
@@ -834,37 +1087,48 @@ std::string SettingsValueText(SettingsPage page, int index) {
   if (!InRange(page, index))
     return "";
   const SettingRow &s = At(page, index);
-  if (s.ui == RowUi::Slider) {
-    char buf[32];
-    std::snprintf(buf, sizeof(buf), s.sfmt, CurrentNum(s));
-    return buf;
-  }
+  if (s.ui == RowUi::Slider)
+    return SliderText(s, ShownNum(s));
   if (s.ui == RowUi::Action)
     return "";
-  return OptionLabel(s, OptsOf(s).opts[CurrentIndex(s)]);
+  return OptionLabel(s, OptsOf(s).opts[ShownIndex(s)]);
 }
 
-int BindEntry::GridRows() {
-  size_t rows = 0;
-  for (int page = 0; page < kBindPageCount; ++page)
-    for (const auto &column : BindPageAt(page))
-      rows = std::max(rows, column.size());
-  return static_cast<int>(rows);
+int BindEntry::Count() {
+  return static_cast<int>(Binds().entries.size());
 }
 
-std::string BindEntry::PageLabel(int page) {
-  if (page < 0 || page >= kBindPageCount)
+BindEntry BindEntry::At(int slot) {
+  const auto &entries = Binds().entries;
+  if (slot < 0 || slot >= static_cast<int>(entries.size()))
     return {};
-  return Localized(kBindPageLabelKeys[page]);
+  return entries[static_cast<size_t>(slot)];
 }
 
-BindEntry BindEntry::At(int page, int slot) {
-  if (slot < 0)
+int BindEntry::GroupCount() { return kBindGroupCount; }
+
+std::string BindEntry::GroupLabel(int group) {
+  if (group < 0 || group >= kBindGroupCount)
     return {};
-  const auto &column =
-      BindPageAt(page)[static_cast<size_t>(slot % kBindColumns)];
-  const size_t row = static_cast<size_t>(slot / kBindColumns);
-  return row < column.size() ? column[row] : BindEntry{};
+  return Localized(kBindGroups[group].labelKey);
+}
+
+int BindEntry::GroupSlot(int group) {
+  return Binds().groupSlot[std::clamp(group, 0, kBindGroupCount - 1)];
+}
+
+int BindEntry::GroupOf(int slot) {
+  int group = 0;
+  for (int g = 0; g < kBindGroupCount; ++g)
+    if (slot >= Binds().groupSlot[g])
+      group = g;
+  return group;
+}
+
+std::string BindEntry::DeviceLabel(int device) {
+  if (device < 0 || device >= kBindDeviceCount)
+    return {};
+  return Localized(kBindDeviceKeys[device]);
 }
 
 std::string BindEntry::Label() const {
@@ -893,7 +1157,9 @@ std::string BindEntry::ChipToken(int chip) const {
   }
   const std::vector<engine::Source> sources =
       engine::Bindings::Get().Sources(action);
-  if (cell == BindCell::AxisKey && chip == kBindPadChip) {
+  if (cell == BindCell::AxisKey && PadChip(chip)) {
+    if (chip != kBindPadChip)
+      return {};
     for (const engine::Source &source : sources) {
       if (source.type != engine::SourceKind::kPadAxes)
         continue;
@@ -917,9 +1183,9 @@ std::string BindEntry::ChipLegend(int chip) const {
 bool BindEntry::ChipFixed(int chip) const {
   switch (cell) {
   case BindCell::Button:
-    return chip == kBindPadChip && engine::Describe(action).fixedPad;
+    return PadChip(chip) && engine::Describe(action).fixedPad;
   case BindCell::AxisKey:
-    return chip == kBindPadChip;
+    return PadChip(chip);
   case BindCell::Overlay:
     return chip != 0;
   default:
@@ -929,7 +1195,7 @@ bool BindEntry::ChipFixed(int chip) const {
 
 bool BindEntry::ChipAccepts(int chip, const std::string &token) {
   const auto source = bd::platform::HID().ParseInputSource(token);
-  return source && (chip == kBindPadChip) == PadSource(*source);
+  return source && PadChip(chip) == PadSource(*source);
 }
 
 RowUi SettingsRowUi(SettingsPage page, int index) {
@@ -942,14 +1208,6 @@ SettingAction SettingsRowAction(SettingsPage page, int index) {
 
 bool SettingsRestartBound(SettingsPage page, int index) {
   return InRange(page, index) && At(page, index).restart != nullptr;
-}
-
-bool SettingsPageHasRestart(SettingsPage page) {
-  const SettingsPageTable &table = Table(page);
-  for (int i = 0; i < table.count; ++i)
-    if (table.items[i].restart != nullptr && Shown(table.items[i]))
-      return true;
-  return false;
 }
 
 bool SettingsDisabled(SettingsPage page, int index) {
@@ -981,7 +1239,7 @@ int SettingsSelectedOption(SettingsPage page, int index) {
   const SettingRow &s = At(page, index);
   if (s.ui == RowUi::Slider || s.ui == RowUi::Action)
     return 0;
-  return CurrentIndex(s);
+  return ShownIndex(s);
 }
 
 bool SettingsOptionDisabled(SettingsPage page, int index, int option) {
@@ -1002,11 +1260,11 @@ double SettingsSliderFraction(SettingsPage page, int index) {
     const int count = OptsOf(s).count;
     if (count < 2)
       return 0.0;
-    return static_cast<double>(CurrentIndex(s)) / (count - 1);
+    return static_cast<double>(ShownIndex(s)) / (count - 1);
   }
   if (s.ui != RowUi::Slider || s.smax <= s.smin)
     return 0.0;
-  double f = (CurrentNum(s) - s.smin) / (s.smax - s.smin);
+  double f = (ShownNum(s) - s.smin) / (s.smax - s.smin);
   return f < 0.0 ? 0.0 : (f > 1.0 ? 1.0 : f);
 }
 
@@ -1032,7 +1290,7 @@ bool CycleSetting(SettingsPage page, int index, int dir) {
     return false;
 
   if (s.ui == RowUi::Slider) {
-    double cur = CurrentNum(s);
+    double cur = ShownNum(s);
     double next = cur + (dir > 0 ? s.sstep : -s.sstep);
     if (next < s.smin)
       next = s.smin;
@@ -1040,15 +1298,14 @@ bool CycleSetting(SettingsPage page, int index, int dir) {
       next = s.smax;
     if (next == cur)
       return false;
-    return WriteSlider(s, next);
+    return HoldNum(page, s, next);
   }
 
-  const RowOpts o = OptsOf(s);
-  const int cur = CurrentIndex(s);
+  const int cur = ShownIndex(s);
   const int next = NextEnabledOption(s, cur, dir > 0 ? 1 : -1);
   if (next == cur)
     return false;
-  return WriteValue(s, o.opts[next]);
+  return HoldOption(page, s, next);
 }
 
 bool SetSelectedOption(SettingsPage page, int index, int option) {
@@ -1061,9 +1318,9 @@ bool SetSelectedOption(SettingsPage page, int index, int option) {
   const RowOpts o = OptsOf(s);
   if (option < 0 || option >= o.count)
     return false;
-  if (OptionDisabled(s, o.opts[option]))
+  if (OptionDisabled(s, o.opts[option]) || option == ShownIndex(s))
     return false;
-  return WriteValue(s, o.opts[option]);
+  return HoldOption(page, s, option);
 }
 
 bool SetSliderValue(SettingsPage page, int index, double value) {
@@ -1077,7 +1334,98 @@ bool SetSliderValue(SettingsPage page, int index, double value) {
     next = s.smin;
   else if (next > s.smax)
     next = s.smax;
-  return WriteSlider(s, next);
+  if (SameSlider(s, next, ShownNum(s)))
+    return false;
+  return HoldNum(page, s, next);
+}
+
+bool SettingsPageEditable(SettingsPage page) {
+  const SettingsPageTable &table = Table(page);
+  for (int i = 0; i < table.count; ++i)
+    if (Shown(table.items[i]) && table.items[i].ui != RowUi::Action)
+      return true;
+  return false;
+}
+
+int SettingsPendingCount(SettingsPage page) {
+  return static_cast<int>(std::ranges::count_if(
+      s_held, [&](const Held &h) { return h.page == page; }));
+}
+
+SettingsApplied SettingsApply(SettingsPage page) {
+  SettingsApplied out;
+  s_displayBefore.clear();
+  const SettingsPageTable &table = Table(page);
+  for (int i = 0; i < table.count; ++i) {
+    const SettingRow &s = table.items[i];
+    const Held *held = HeldOf(s);
+    if (!held || held->page != page)
+      continue;
+    const Held h = *held;
+    Release(s);
+    if (s.commit == RowCommit::Display) {
+      const RowOpts o = OptsOf(s);
+      s_displayBefore.push_back({.row = &s, .option = o.opts[CurrentIndex(s)]});
+      out.display = true;
+    }
+    if (s.ui == RowUi::Slider) {
+      (void)WriteSlider(s, h.num);
+    } else {
+      const RowOpts o = OptsOf(s);
+      if (h.option < o.count)
+        (void)WriteValue(s, o.opts[h.option]);
+    }
+    REXBD_DEBUG("config applied {}", Localized(s.label));
+  }
+  if (out.display)
+    ApplyWindowSize();
+  return out;
+}
+
+void SettingsDiscard(SettingsPage page) {
+  for (const Held &h : s_held)
+    if (h.page == page)
+      Restore(h);
+  std::erase_if(s_held, [&](const Held &h) { return h.page == page; });
+}
+
+void SettingsDiscardAll() {
+  for (const Held &h : s_held)
+    Restore(h);
+  s_held.clear();
+}
+
+void SettingsResetPage(SettingsPage page) {
+  const SettingsPageTable &table = Table(page);
+  int index = 0;
+  for (int i = 0; i < table.count; ++i) {
+    const SettingRow &s = table.items[i];
+    if (!Shown(s))
+      continue;
+    const int row = index++;
+    if (!HasDefault(s) || SettingsDisabled(page, row))
+      continue;
+    if (s.ui == RowUi::Slider) {
+      (void)HoldNum(page, s,
+                    std::clamp(s.binding.defaultValue(), s.smin, s.smax));
+      continue;
+    }
+    const int option =
+        s.special == SettingSpecial::Language
+            ? IndexForCode(s, bd::cvars::Get().language.GetDefaultText())
+            : IndexForValue(s, s.binding.defaultValue());
+    (void)HoldOption(page, s, option);
+  }
+}
+
+void SettingsKeepDisplay() { s_displayBefore.clear(); }
+
+void SettingsRevertDisplay() {
+  for (const DisplayBefore &d : s_displayBefore)
+    (void)WriteValue(*d.row, d.option);
+  if (!s_displayBefore.empty())
+    ApplyWindowSize();
+  s_displayBefore.clear();
 }
 
 bool BindEntry::SetChip(int chip, const std::string &token,
@@ -1158,10 +1506,9 @@ bool BindEntry::ClearChip(int chip) const {
 
 bool BindEntry::ResetAll() {
   bool any = false;
-  for (const auto &page : kBindPages)
-    for (const BindColumnSpec column : page)
-      for (const Ctx context : column)
-        any = engine::Bindings::Get().ResetContext(context) || any;
+  for (const BindGroup &group : kBindGroups)
+    for (const Ctx context : group.sections)
+      any = engine::Bindings::Get().ResetContext(context) || any;
   for (const OverlayBind &bind : kOverlayBinds)
     any = CvarReset(bind.setting) || any;
   return any;

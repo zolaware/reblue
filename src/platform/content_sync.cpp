@@ -7,6 +7,7 @@
  */
 #include "platform/content_sync.h"
 
+#include <algorithm>
 #include <filesystem>
 #include <string_view>
 #include <thread>
@@ -60,6 +61,12 @@ size_t ContentSync::PendingCount() const {
 }
 
 u64 ContentSync::PendingBytes() const { return pending_bytes_.load(); }
+
+bool ContentSync::IsPending(std::string_view id) const {
+  std::lock_guard lock(mutex_);
+  return std::any_of(pending_.begin(), pending_.end(),
+                     [&](const ContentEntry &entry) { return entry.id == id; });
+}
 
 void ContentSync::Start(const std::string &url) {
   if (url.empty())

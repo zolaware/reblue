@@ -61,7 +61,7 @@ std::filesystem::path ContentCatalog::DownloadPathFor(std::string_view id,
          (std::string(id) + "-" + std::to_string(version) + ".zip");
 }
 
-std::vector<ContentPack> ContentCatalog::Snapshot() const {
+std::vector<ContentPack> ContentCatalog::Packs() const {
   std::lock_guard lock(mutex_);
   return packs_;
 }
@@ -75,7 +75,7 @@ i64 ContentCatalog::InstalledVersion(std::string_view id) const {
 
 std::filesystem::path ContentCatalog::Find(std::string_view name) const {
   std::error_code ec;
-  for (const auto &pack : Snapshot()) {
+  for (const auto &pack : Packs()) {
     auto path = pack.dir / name;
     if (std::filesystem::is_regular_file(path, ec))
       return path;
@@ -112,7 +112,7 @@ size_t ContentCatalog::Mount() {
   Unmount();
 
   size_t overrides = 0;
-  for (const auto &pack : Snapshot()) {
+  for (const auto &pack : Packs()) {
     auto mount = LooseMount::Scan(pack.dir);
     overrides += mount->KeyCount();
 
@@ -134,7 +134,7 @@ void ContentCatalog::Reload() {
   // Mount unconditionally: it unmounts first, dropping a pack that is no
   // longer there.
   const size_t overrides = Mount();
-  if (const size_t count = Snapshot().size(); count != 0)
+  if (const size_t count = Packs().size(); count != 0)
     REXBD_INFO("content {} pack(s), {} override(s)", count, overrides);
 }
 

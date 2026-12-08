@@ -101,6 +101,9 @@ double DisplayModeNum() {
   return ui->GetSettings().fullscreen_exclusive.Get() ? 2.0 : 1.0;
 }
 
+// Auto resets ui.resolution, which is that setting's default.
+constexpr double kResolutionAuto = 0.0;
+
 double RenderResolutionNum() {
   i32 w = 0, h = 0;
   return gpu::Output::ConfiguredResolution(w, h)
@@ -130,7 +133,7 @@ constexpr SettingOption kDisplayMode[] = {
     {.text = "Borderless", .num = 1, .key = "opt.borderless", .num2 = 0},
     {.text = "Fullscreen", .num = 2, .key = "opt.fullscreen", .num2 = 1}};
 constexpr SettingOption kResolution[] = {
-    {.text = "Auto", .num = 0, .value = "", .key = "opt.auto"},
+    {.text = "Auto", .num = kResolutionAuto, .value = "", .key = "opt.auto"},
     {.text = "854x480", .num = 854, .value = "854x480"},
     {.text = "960x540", .num = 960, .value = "960x540"},
     {.text = "1280x720", .num = 1280, .value = "1280x720"},
@@ -139,6 +142,8 @@ constexpr SettingOption kResolution[] = {
     {.text = "2560x1440", .num = 2560, .value = "2560x1440"},
     {.text = "3200x1800", .num = 3200, .value = "3200x1800"},
     {.text = "3840x2160", .num = 3840, .value = "3840x2160"}};
+// Smallest to largest. The row lists those that fit the selected display, and
+// adds the display's own size as Native.
 constexpr SettingOption kWindowSize[] = {
     {.text = "Auto", .num = 0, .key = "opt.auto", .num2 = 0},
     {.text = "1280x720", .num = 1280, .num2 = 720},
@@ -178,6 +183,10 @@ constexpr SettingOption kFPS[] = {
 constexpr SettingOption kOnOff[] = {
     {.text = "Off", .num = 0, .key = "opt.off"},
     {.text = "On", .num = 1, .key = "opt.on"}};
+// On and Off for a row over a setting named for its off state.
+constexpr SettingOption kOnOffInverted[] = {
+    {.text = "Off", .num = 1, .key = "opt.off"},
+    {.text = "On", .num = 0, .key = "opt.on"}};
 constexpr SettingOption kDifficulty[] = {
     {.text = "Normal",
      .num = static_cast<double>(engine::Difficulty::Normal),
@@ -255,8 +264,14 @@ template <engine::Option O> constexpr SettingBinding OptInt() {
                 return static_cast<double>(
                     engine::GameOptions::Get().Value<O>());
               },
-          .set = [](double v) {
-            return engine::GameOptions::Get().SetValue<O>(static_cast<i32>(v));
+          .set =
+              [](double v) {
+                return engine::GameOptions::Get().SetValue<O>(
+                    static_cast<i32>(v));
+              },
+          .defaultValue = [] {
+            return static_cast<double>(
+                engine::GameOptions::Get().DefaultValue<O>());
           }};
 }
 
@@ -267,12 +282,22 @@ template <engine::Option O> constexpr SettingBinding OptPercent() {
             // the save started from.
             return engine::GameOptions::Get().SetValue<O>(
                 FromPercent(SnapPercent(v)));
+          },
+          .defaultValue = [] {
+            return ToPercent(engine::GameOptions::Get().DefaultValue<O>());
           }};
 }
 
 // A bd row writes from code, at the title layer until launch. An SDK row
 // writes at the runtime layer, where the registry's text path put it.
 enum class RowWrite { FromCode, Runtime };
+
+template <typename T> double SettingNum(const std::string &text) {
+  if constexpr (std::is_same_v<T, bool>)
+    return text == "true" ? 1.0 : 0.0;
+  else
+    return std::strtod(text.c_str(), nullptr);
+}
 
 // A restart-bound setting reads as the value the run started with until the
 // next start. Its row shows the value that start will use.
@@ -283,6 +308,10 @@ template <typename T> double ReadSetting(const rex::Setting<T> *setting) {
     return setting->GetPending() ? 1.0 : 0.0;
   else
     return static_cast<double>(setting->GetPending());
+}
+
+template <typename T> double ReadDefault(const rex::Setting<T> *setting) {
+  return setting ? SettingNum<T>(setting->GetDefaultText()) : 0.0;
 }
 
 template <typename T>
@@ -328,7 +357,13 @@ template <auto Member> SettingOf<Member> *InputSetting() {
   return input ? &(input->GetSettings().*Member) : nullptr;
 }
 
+template <auto Member> SettingOf<Member> *GraphicsSetting() {
+  rex::gpu::IGraphicsSystem *graphics = platform::Graphics();
+  return graphics ? &(graphics->GetSettings().*Member) : nullptr;
+}
+
 using rex::apu::AudioSettings;
+using rex::gpu::GraphicsSettings;
 using rex::hid::InputSettings;
 using rex::ui::UISettings;
 
@@ -336,10 +371,21 @@ using rex::ui::UISettings;
 // system that owns it is absent, which leaves the row inert.
 template <auto Setting> double ReadRow() { return ReadSetting(Setting()); }
 
+template <auto Setting> double DefaultRow() { return ReadDefault(Setting()); }
+
+double DisplayModeDefault() {
+  rex::ui::IUISystem *ui = platform::UI();
+  if (!ui || ReadDefault(&ui->GetSettings().fullscreen) == 0.0)
+    return 0.0;
+  return ReadDefault(&ui->GetSettings().fullscreen_exclusive) != 0.0 ? 2.0
+                                                                       : 1.0;
+}
+
 template <auto Setting, RowWrite How = RowWrite::FromCode>
 constexpr SettingBinding CvarRow() {
   return {.get = ReadRow<Setting>,
-          .set = [](double v) { return WriteSetting(Setting(), v, How); }};
+          .set = [](double v) { return WriteSetting(Setting(), v, How); },
+          .defaultValue = DefaultRow<Setting>};
 }
 
 // Two SDK settings one option writes together, from its num and num2. The
@@ -422,32 +468,37 @@ template <size_t N> constexpr int OptCount(const SettingOption (&)[N]) {
 }
 
 // The stock game options first, in the order the guest's own page one lists
-// them, then reblue's gameplay rows.
-constexpr SettingRow kGameplaySettings[] = {
+// them, then reblue's rows.
+constexpr SettingRow kGameSettings[] = {
     {.label = "settings.gameplay.text_speed.label",
      .group = "menu.header.text",
+     .desc = "settings.gameplay.text_speed.desc",
      .binding = OptInt<engine::Option::MsgSpeed>(),
      .options = kTextSpeed,
      .count = OptCount(kTextSpeed)},
     {.label = "settings.gameplay.text_size.label",
      .group = "menu.header.text",
+     .desc = "settings.gameplay.text_size.desc",
      .binding = OptInt<engine::Option::MsgSize>(),
      .options = kTextSize,
      .count = OptCount(kTextSize),
      .hidden = TextSizeHidden},
     {.label = "settings.gameplay.ruby.label",
      .group = "menu.header.text",
+     .desc = "settings.gameplay.ruby.desc",
      .binding = OptInt<engine::Option::Ruby>(),
      .options = kOnOff,
      .count = OptCount(kOnOff),
      .hidden = RubyHidden},
     {.label = "settings.gameplay.subtitles.label",
      .group = "menu.header.text",
+     .desc = "settings.gameplay.subtitles.desc",
      .binding = OptInt<engine::Option::Subtitles>(),
      .options = kOnOff,
      .count = OptCount(kOnOff)},
     {.label = "settings.gameplay.ui_language.label",
      .group = "menu.header.text",
+     .desc = "settings.gameplay.ui_language.desc",
      .binding = {.setText =
                      [](const char *code) {
                        return bd::cvars::Get().language.Set(code).has_value();
@@ -457,42 +508,50 @@ constexpr SettingRow kGameplaySettings[] = {
      .special = SettingSpecial::Language},
     {.label = "settings.gameplay.voice_language.label",
      .group = "menu.header.text",
+     .desc = "settings.gameplay.voice_language.desc",
      .binding = OptInt<engine::Option::VoiceType>(),
      .ui = RowUi::SliderSteps,
      .special = SettingSpecial::VoiceLanguage,
      .hidden = VoiceLanguageHidden},
     {.label = "settings.gameplay.audio_hints.label",
      .group = "menu.header.battle_field",
+     .desc = "settings.gameplay.audio_hints.desc",
      .binding = OptInt<engine::Option::AudioHints>(),
      .options = kOnOff,
      .count = OptCount(kOnOff)},
     {.label = "settings.gameplay.battle_hints.label",
      .group = "menu.header.battle_field",
+     .desc = "settings.gameplay.battle_hints.desc",
      .binding = OptInt<engine::Option::BattleHints>(),
      .options = kOnOff,
      .count = OptCount(kOnOff)},
     {.label = "settings.gameplay.skip_events.label",
      .group = "menu.header.battle_field",
+     .desc = "settings.gameplay.skip_events.desc",
      .binding = OptInt<engine::Option::SkipEvents>(),
      .options = kOnOff,
      .count = OptCount(kOnOff)},
-    {.label = "settings.gameplay.disable_tutorials.label",
+    {.label = "settings.gameplay.show_tutorials.label",
      .group = "menu.header.battle_field",
+     .desc = "settings.gameplay.show_tutorials.desc",
      .binding = CvarRow<BdSetting<&cvars::Table::disable_tutorials>>(),
-     .options = kOnOff,
-     .count = OptCount(kOnOff)},
+     .options = kOnOffInverted,
+     .count = OptCount(kOnOffInverted)},
     {.label = "settings.gameplay.target_first.label",
      .group = "menu.header.battle_field",
+     .desc = "settings.gameplay.target_first.desc",
      .binding = OptInt<engine::Option::TargetFirst>(),
      .options = kTargetFirst,
      .count = OptCount(kTargetFirst)},
     {.label = "settings.gameplay.save_anywhere.label",
      .group = "menu.header.battle_field",
+     .desc = "settings.gameplay.save_anywhere.desc",
      .binding = CvarRow<BdSetting<&cvars::Table::save_anywhere>>(),
      .options = kOnOff,
      .count = OptCount(kOnOff)},
     {.label = "settings.gameplay.difficulty.label",
      .group = "menu.header.battle_field",
+     .desc = "settings.gameplay.difficulty.desc",
      .binding = {.get =
                      [] {
                        return static_cast<double>(
@@ -507,75 +566,23 @@ constexpr SettingRow kGameplaySettings[] = {
      .options = kDifficulty,
      .count = OptCount(kDifficulty),
      .surface = RowSurface::InGame},
-    {.label = "settings.gameplay.camera_invert_x.label",
-     .group = "menu.header.camera",
-     .binding = CvarRow<BdSetting<&cvars::Table::camera_invert_x>>(),
-     .options = kOnOff,
-     .count = OptCount(kOnOff)},
-    {.label = "settings.gameplay.camera_invert_y.label",
-     .group = "menu.header.camera",
-     .binding = CvarRow<BdSetting<&cvars::Table::camera_invert_y>>(),
-     .options = kOnOff,
-     .count = OptCount(kOnOff)},
-    {.label = "settings.gameplay.camera_recenter.label",
-     .group = "menu.header.camera",
-     .binding = CvarRow<BdSetting<&cvars::Table::camera_recenter>>(),
-     .options = kOnOff,
-     .count = OptCount(kOnOff)},
-    {.label = "settings.gameplay.hud.label",
-     .group = "menu.header.interface",
-     .binding = {.get =
-                     [] {
-                       return static_cast<double>(
-                           static_cast<i32>(bd::engine::GetHudMode()));
-                     },
-                 .set =
-                     [](double v) {
-                       return bd::cvars::Get().hud_mode.Set(static_cast<i32>(v)).has_value();
-                     }},
-     .options = kHudMode,
-     .count = OptCount(kHudMode)},
-    {.label = "settings.gameplay.hud_fade_delay.label",
-     .group = "menu.header.interface",
-     .binding = CvarRow<BdSetting<&cvars::Table::hud_fade_delay>>(),
-     .ui = RowUi::Slider,
-     .smin = engine::kHudFadeDelayMin,
-     .smax = engine::kHudFadeDelayMax,
-     .sstep = 1.0,
-     .sfmt = "%.0f"},
-    {.label = "settings.gameplay.show_custom_minimaps.label",
-     .group = "menu.header.interface",
-     .binding = CvarRow<BdSetting<&cvars::Table::show_custom_minimaps>>(),
-     .options = kOnOff,
-     .count = OptCount(kOnOff)},
-    {.label = "settings.gameplay.map_gimmick_markers.label",
-     .group = "menu.header.interface",
-     .binding = CvarRow<BdSetting<&cvars::Table::map_gimmick_markers>>(),
-     .options = kOnOff,
-     .count = OptCount(kOnOff)},
-    {.label = "settings.gameplay.map_exit_markers.label",
-     .group = "menu.header.interface",
-     .binding = CvarRow<BdSetting<&cvars::Table::map_exit_markers>>(),
-     .options = kOnOff,
-     .count = OptCount(kOnOff)},
-    {.label = "settings.gameplay.glyph_set.label",
-     .group = "menu.header.interface",
-     .binding = CvarRow<BdSetting<&cvars::Table::glyph_set>>(),
-     .options = kGlyphSet,
-     .count = OptCount(kGlyphSet)},
-    {.label = "settings.gameplay.pad_glyphs.label",
-     .group = "menu.header.interface",
-     .binding = CvarRow<BdSetting<&cvars::Table::glyph_pad>>(),
+    {.label = "settings.display.fov.label",
+     .group = "menu.header.battle_field",
+     .desc = "settings.display.fov.desc",
+     .binding = CvarRow<BdSetting<&cvars::Table::fov_offset>>(),
      .ui = RowUi::SliderSteps,
-     .options = kPadGlyphSet,
-     .count = OptCount(kPadGlyphSet)},
+     .options = kFOV,
+     .count = OptCount(kFOV),
+     .commit = RowCommit::Preview},
     {.label = "settings.gameplay.update_check.label",
-     .group = "menu.header.advanced",
+     .group = "menu.header.system",
+     .desc = "settings.gameplay.update_check.desc",
      .binding = CvarRow<BdSetting<&cvars::Table::update_check>>(),
      .options = kOnOff,
      .count = OptCount(kOnOff)},
     {.label = "settings.gameplay.update_channel.label",
-     .group = "menu.header.advanced",
+     .group = "menu.header.system",
+     .desc = "settings.gameplay.update_channel.desc",
      .binding = {.get =
                      [] {
                        return static_cast<double>(
@@ -584,53 +591,56 @@ constexpr SettingRow kGameplaySettings[] = {
                  .set =
                      [](double v) {
                        return bd::cvars::Get().update_channel.Set(std::string(bd::ToString(static_cast<UpdateChannel>(static_cast<i32>(v))))).has_value();
+                     },
+                 .defaultValue =
+                     [] {
+                       const bool nightly =
+                           bd::cvars::Get().update_channel.GetDefaultText() ==
+                           bd::ToString(UpdateChannel::Nightly);
+                       return static_cast<double>(
+                           nightly ? UpdateChannel::Nightly
+                                   : UpdateChannel::Stable);
                      }},
      .options = kUpdateChannel,
      .count = OptCount(kUpdateChannel)},
     {.label = "settings.gameplay.developer_mode.label",
-     .group = "menu.header.advanced",
+     .group = "menu.header.system",
+     .desc = "settings.gameplay.developer_mode.desc",
      .binding = CvarRow<BdSetting<&cvars::Table::devmode>>(),
      .options = kOnOff,
      .count = OptCount(kOnOff),
      .restart = BdBase<&cvars::Table::devmode>},
 };
 
-constexpr SettingRow kDisplaySettings[] = {
-    {.label = "settings.display.display_mode.label",
-     .group = "menu.header.window",
-     .binding = {.get = DisplayModeNum,
-                 .setPair = CvarPair<UISetting<&UISettings::fullscreen>,
-                                     UISetting<&UISettings::fullscreen_exclusive>>()},
-     .options = kDisplayMode,
-     .count = OptCount(kDisplayMode)},
-    {.label = "settings.display.monitor.label",
-     .group = "menu.header.window",
-     .binding = CvarRow<UISetting<&UISettings::monitor>, RowWrite::Runtime>(),
-     .ui = RowUi::SliderSteps,
-     .special = SettingSpecial::Monitor},
-    {.label = "settings.display.resolution.label",
-     .group = "menu.header.window",
-     .binding = {.get = RenderResolutionNum, .setText = SetRenderResolution},
-     .ui = RowUi::SliderSteps,
-     .options = kResolution,
-     .count = OptCount(kResolution)},
-    {.label = "settings.display.window_size.label",
-     .group = "menu.header.window",
-     .binding = {.get = ReadRow<UISetting<&UISettings::window_width>>,
-                 .setPair = CvarPair<UISetting<&UISettings::window_width>,
-                                     UISetting<&UISettings::window_height>>()},
-     .ui = RowUi::SliderSteps,
-     .options = kWindowSize,
-     .count = OptCount(kWindowSize),
-     .windowedGated = true},
-    {.label = "settings.display.aspect_ratio.label",
-     .group = "menu.header.window",
-     .binding = CvarRow<BdSetting<&cvars::Table::aspect_ratio>>(),
-     .ui = RowUi::SliderSteps,
-     .options = kAspect,
-     .count = OptCount(kAspect)},
+constexpr SettingRow kUISettings[] = {
+    {.label = "settings.gameplay.hud.label",
+     .group = "menu.header.hud",
+     .desc = "settings.gameplay.hud.desc",
+     .binding = {.get =
+                     [] {
+                       return static_cast<double>(
+                           static_cast<i32>(bd::engine::GetHudMode()));
+                     },
+                 .set =
+                     [](double v) {
+                       return bd::cvars::Get().hud_mode.Set(static_cast<i32>(v)).has_value();
+                     },
+                 .defaultValue =
+                     DefaultRow<BdSetting<&cvars::Table::hud_mode>>},
+     .options = kHudMode,
+     .count = OptCount(kHudMode)},
+    {.label = "settings.gameplay.hud_fade_delay.label",
+     .group = "menu.header.hud",
+     .desc = "settings.gameplay.hud_fade_delay.desc",
+     .binding = CvarRow<BdSetting<&cvars::Table::hud_fade_delay>>(),
+     .ui = RowUi::Slider,
+     .smin = engine::kHudFadeDelayMin,
+     .smax = engine::kHudFadeDelayMax,
+     .sstep = 1.0,
+     .sfmt = "%.0f"},
     {.label = "settings.display.cursor_auto_hide.label",
-     .group = "menu.header.window",
+     .group = "menu.header.hud",
+     .desc = "settings.display.cursor_auto_hide.desc",
      .binding = {.get =
                      [] {
                        rex::ui::IUISystem *ui = platform::UI();
@@ -644,28 +654,99 @@ constexpr SettingRow kDisplaySettings[] = {
                                         .Set(rex::SettingLayer::kRuntime,
                                              static_cast<f64>(static_cast<i32>(v)))
                                         .has_value();
-                     }},
+                     },
+                 .defaultValue =
+                     DefaultRow<UISetting<&UISettings::cursor_timeout>>},
      .ui = RowUi::Slider,
      .smin = 0.0,
      .smax = 30.0,
      .sstep = 1.0,
      .sfmt = "%.0f"},
-    {.label = "settings.display.brightness.label",
-     .group = "menu.header.picture",
-     .binding = OptPercent<engine::Option::Brightness>(),
-     .ui = RowUi::Slider,
-     .smin = 0.0,
-     .smax = 100.0,
-     .sstep = kStockSliderStep,
-     .sfmt = "%.0f%%"},
-    {.label = "settings.display.fov.label",
-     .group = "menu.header.picture",
-     .binding = CvarRow<BdSetting<&cvars::Table::fov_offset>>(),
+    {.label = "settings.gameplay.show_custom_minimaps.label",
+     .group = "menu.header.maps",
+     .desc = "settings.gameplay.show_custom_minimaps.desc",
+     .binding = CvarRow<BdSetting<&cvars::Table::show_custom_minimaps>>(),
+     .options = kOnOff,
+     .count = OptCount(kOnOff)},
+    {.label = "settings.gameplay.map_gimmick_markers.label",
+     .group = "menu.header.maps",
+     .desc = "settings.gameplay.map_gimmick_markers.desc",
+     .binding = CvarRow<BdSetting<&cvars::Table::map_gimmick_markers>>(),
+     .options = kOnOff,
+     .count = OptCount(kOnOff)},
+    {.label = "settings.gameplay.map_exit_markers.label",
+     .group = "menu.header.maps",
+     .desc = "settings.gameplay.map_exit_markers.desc",
+     .binding = CvarRow<BdSetting<&cvars::Table::map_exit_markers>>(),
+     .options = kOnOff,
+     .count = OptCount(kOnOff)},
+    {.label = "settings.gameplay.glyph_set.label",
+     .group = "menu.header.button_icons",
+     .desc = "settings.gameplay.glyph_set.desc",
+     .binding = CvarRow<BdSetting<&cvars::Table::glyph_set>>(),
+     .options = kGlyphSet,
+     .count = OptCount(kGlyphSet)},
+    {.label = "settings.gameplay.pad_glyphs.label",
+     .group = "menu.header.button_icons",
+     .desc = "settings.gameplay.pad_glyphs.desc",
+     .binding = CvarRow<BdSetting<&cvars::Table::glyph_pad>>(),
      .ui = RowUi::SliderSteps,
-     .options = kFOV,
-     .count = OptCount(kFOV)},
+     .options = kPadGlyphSet,
+     .count = OptCount(kPadGlyphSet)},
+};
+
+constexpr SettingRow kVideoSettings[] = {
+    {.label = "settings.display.display_mode.label",
+     .group = "menu.header.window",
+     .desc = "settings.display.display_mode.desc",
+     .binding = {.get = DisplayModeNum,
+                 .setPair = CvarPair<UISetting<&UISettings::fullscreen>,
+                                     UISetting<&UISettings::fullscreen_exclusive>>(),
+                 .defaultValue = DisplayModeDefault},
+     .options = kDisplayMode,
+     .count = OptCount(kDisplayMode),
+     .commit = RowCommit::Display},
+    {.label = "settings.display.monitor.label",
+     .group = "menu.header.window",
+     .desc = "settings.display.monitor.desc",
+     .binding = CvarRow<UISetting<&UISettings::monitor>, RowWrite::Runtime>(),
+     .ui = RowUi::SliderSteps,
+     .special = SettingSpecial::Monitor,
+     .commit = RowCommit::Display},
+    {.label = "settings.display.resolution.label",
+     .group = "menu.header.window",
+     .desc = "settings.display.resolution.desc",
+     .binding = {.get = RenderResolutionNum,
+                 .setText = SetRenderResolution,
+                 .defaultValue = [] { return kResolutionAuto; }},
+     .ui = RowUi::SliderSteps,
+     .options = kResolution,
+     .count = OptCount(kResolution),
+     .commit = RowCommit::Display},
+    {.label = "settings.display.window_size.label",
+     .group = "menu.header.window",
+     .desc = "settings.display.window_size.desc",
+     .binding = {.get = ReadRow<UISetting<&UISettings::window_width>>,
+                 .setPair = CvarPair<UISetting<&UISettings::window_width>,
+                                     UISetting<&UISettings::window_height>>(),
+                 .defaultValue =
+                     DefaultRow<UISetting<&UISettings::window_width>>},
+     .ui = RowUi::SliderSteps,
+     .options = kWindowSize,
+     .count = OptCount(kWindowSize),
+     .windowedGated = true,
+     .special = SettingSpecial::WindowSize,
+     .commit = RowCommit::Display},
+    {.label = "settings.display.aspect_ratio.label",
+     .group = "menu.header.window",
+     .desc = "settings.display.aspect_ratio.desc",
+     .binding = CvarRow<BdSetting<&cvars::Table::aspect_ratio>>(),
+     .ui = RowUi::SliderSteps,
+     .options = kAspect,
+     .count = OptCount(kAspect)},
     {.label = "settings.display.fps_limit.label",
-     .group = "menu.header.frame_rate",
+     .group = "menu.header.window",
+     .desc = "settings.display.fps_limit.desc",
      .binding = {
          .get =
              [] {
@@ -674,23 +755,34 @@ constexpr SettingRow kDisplaySettings[] = {
          .set =
              [](double v) {
                return bd::engine::SetFPSLimit(static_cast<i32>(v));
-             }},
+             },
+         .defaultValue =
+             DefaultRow<GraphicsSetting<&GraphicsSettings::frame_limit>>},
      .ui = RowUi::SliderSteps,
      .options = kFPS,
      .count = OptCount(kFPS)},
     {.label = "settings.display.vsync.label",
-     .group = "menu.header.frame_rate",
+     .group = "menu.header.window",
+     .desc = "settings.display.vsync.desc",
      .binding = {
          .get = [] { return bd::gpu::IsVsyncEnabled() ? 1.0 : 0.0; },
          .set =
-             [](double v) { return bd::gpu::SetVsync(v != 0.0); }},
+             [](double v) { return bd::gpu::SetVsync(v != 0.0); },
+         .defaultValue = DefaultRow<GraphicsSetting<&GraphicsSettings::vsync>>},
      .options = kOnOff,
      .count = OptCount(kOnOff)},
-};
-
-constexpr SettingRow kGraphicsSettings[] = {
+    {.label = "settings.display.brightness.label",
+     .group = "menu.header.window",
+     .desc = "settings.display.brightness.desc",
+     .binding = OptPercent<engine::Option::Brightness>(),
+     .ui = RowUi::Slider,
+     .smin = 0.0,
+     .smax = 100.0,
+     .sstep = kStockSliderStep,
+     .sfmt = "%.0f%%",
+     .commit = RowCommit::Preview},
     {.label = "settings.graphics.quality_preset.label",
-     .group = "menu.header.preset",
+     .group = "menu.header.quality",
      .desc = "settings.graphics.quality_preset.desc",
      .binding = {.get =
                      [] {
@@ -711,19 +803,19 @@ constexpr SettingRow kGraphicsSettings[] = {
                   Preset() != gpu::QualityPreset::Custom;
          }},
     {.label = "settings.graphics.msaa.label",
-     .group = "menu.header.anti_aliasing",
+     .group = "menu.header.quality",
      .desc = "settings.graphics.msaa.desc",
      .binding = CvarRow<BdSetting<&cvars::Table::msaa>>(),
      .options = kMSAA,
      .count = OptCount(kMSAA)},
     {.label = "settings.graphics.supersampling.label",
-     .group = "menu.header.anti_aliasing",
+     .group = "menu.header.quality",
      .desc = "settings.graphics.supersampling.desc",
      .binding = CvarRow<BdSetting<&cvars::Table::supersampling>>(),
      .options = kSuperSampling,
      .count = OptCount(kSuperSampling)},
     {.label = "settings.graphics.anisotropic.label",
-     .group = "menu.header.detail",
+     .group = "menu.header.quality",
      .desc = "settings.graphics.anisotropic.desc",
      .binding = {.get =
                      [] {
@@ -734,30 +826,39 @@ constexpr SettingRow kGraphicsSettings[] = {
                  .set =
                      [](double v) {
                        return bd::cvars::Get().anisotropy.Set(static_cast<i32>(v)).has_value();
+                     },
+                 .defaultValue =
+                     [] {
+                       return DefaultRow<
+                                  BdSetting<&cvars::Table::anisotropy>>() > 0.0
+                                  ? static_cast<double>(kAnisotropyOn)
+                                  : 0.0;
                      }},
      .options = kAniso,
      .count = OptCount(kAniso)},
     {.label = "settings.graphics.shadow_quality.label",
-     .group = "menu.header.detail",
+     .group = "menu.header.quality",
      .desc = "settings.graphics.shadow_quality.desc",
      .binding = {.get = [] { return bd::cvars::Get().shadow_distance.Get(); },
                  .setPair =
                      [](double distance, double dimension) {
                        return SetShadowQuality(distance,
                                                static_cast<i32>(dimension));
-                     }},
+                     },
+                 .defaultValue =
+                     DefaultRow<BdSetting<&cvars::Table::shadow_distance>>},
      .ui = RowUi::SliderSteps,
      .options = kShadowQuality,
      .count = OptCount(kShadowQuality)},
     {.label = "settings.graphics.reflections.label",
-     .group = "menu.header.detail",
+     .group = "menu.header.quality",
      .desc = "settings.graphics.reflections.desc",
      .binding = CvarRow<BdSetting<&cvars::Table::reflection_quality>>(),
      .ui = RowUi::SliderSteps,
      .options = kReflectionQuality,
      .count = OptCount(kReflectionQuality)},
     {.label = "settings.graphics.bloom.label",
-     .group = "menu.header.detail",
+     .group = "menu.header.quality",
      .desc = "settings.graphics.bloom.desc",
      .binding = CvarRow<BdSetting<&cvars::Table::bloom_quality>>(),
      .ui = RowUi::SliderSteps,
@@ -766,13 +867,19 @@ constexpr SettingRow kGraphicsSettings[] = {
     // Counted in percent, so the row reads as how much of the effect is left
     // rather than as the multiplier the setting stores.
     {.label = "settings.graphics.depth_of_field.label",
-     .group = "menu.header.detail",
+     .group = "menu.header.quality",
      .desc = "settings.graphics.depth_of_field.desc",
      .binding = {.get =
                      [] { return bd::cvars::Get().dof_strength.Get() * 100.0; },
                  .set =
                      [](double v) {
                        return bd::cvars::Get().dof_strength.Set(v / 100.0).has_value();
+                     },
+                 .defaultValue =
+                     [] {
+                       return DefaultRow<
+                                  BdSetting<&cvars::Table::dof_strength>>() *
+                              100.0;
                      }},
      .ui = RowUi::Slider,
      .smin = 0.0,
@@ -782,40 +889,48 @@ constexpr SettingRow kGraphicsSettings[] = {
 };
 
 constexpr SettingRow kAudioSettings[] = {
-    {.label = "settings.audio.music.label",
-     .group = "menu.header.volume",
-     .binding = OptPercent<engine::Option::MusicVolume>(),
-     .ui = RowUi::Slider,
-     .smin = 0.0,
-     .smax = 100.0,
-     .sstep = kStockSliderStep,
-     .sfmt = "%.0f%%"},
-    // One row, two buses: the stock screen steps the effect and voice levels
-    // together and reblue keeps that rather than splitting them.
-    {.label = "settings.audio.sound_effects.label",
-     .group = "menu.header.volume",
-     .binding = OptPercent<engine::Option::SeVolume>(),
-     .ui = RowUi::Slider,
-     .smin = 0.0,
-     .smax = 100.0,
-     .sstep = kStockSliderStep,
-     .sfmt = "%.0f%%"},
     {.label = "settings.audio.master_volume.label",
      .group = "menu.header.volume",
+     .desc = "settings.audio.master_volume.desc",
      .binding = CvarRow<AudioSetting<&AudioSettings::gain>, RowWrite::Runtime>(),
      .ui = RowUi::Slider,
      .smin = 0.0,
      .smax = 2.0,
      .sstep = 0.05,
-     .sfmt = "%.2f"},
+     .sfmt = "%.2f",
+     .commit = RowCommit::Preview},
+    {.label = "settings.audio.music.label",
+     .group = "menu.header.volume",
+     .desc = "settings.audio.music.desc",
+     .binding = OptPercent<engine::Option::MusicVolume>(),
+     .ui = RowUi::Slider,
+     .smin = 0.0,
+     .smax = 100.0,
+     .sstep = kStockSliderStep,
+     .sfmt = "%.0f%%",
+     .commit = RowCommit::Preview},
+    // One row, two buses: the stock screen steps the effect and voice levels
+    // together and reblue keeps that rather than splitting them.
+    {.label = "settings.audio.sound_effects.label",
+     .group = "menu.header.volume",
+     .desc = "settings.audio.sound_effects.desc",
+     .binding = OptPercent<engine::Option::SeVolume>(),
+     .ui = RowUi::Slider,
+     .smin = 0.0,
+     .smax = 100.0,
+     .sstep = kStockSliderStep,
+     .sfmt = "%.0f%%",
+     .commit = RowCommit::Preview},
     {.label = "settings.audio.mute_unfocused.label",
      .group = "menu.header.volume",
+     .desc = "settings.audio.mute_unfocused.desc",
      .binding = CvarRow<AudioSetting<&AudioSettings::mute_unfocused>,
                         RowWrite::Runtime>(),
      .options = kOnOff,
      .count = OptCount(kOnOff)},
     {.label = "settings.audio.center_level.label",
-     .group = "menu.header.surround",
+     .group = "menu.header.speakers",
+     .desc = "settings.audio.center_level.desc",
      .binding = CvarRow<AudioSetting<&AudioSettings::center>, RowWrite::Runtime>(),
      .ui = RowUi::Slider,
      .smin = 0.0,
@@ -823,7 +938,8 @@ constexpr SettingRow kAudioSettings[] = {
      .sstep = 0.05,
      .sfmt = "%.2f"},
     {.label = "settings.audio.surround_level.label",
-     .group = "menu.header.surround",
+     .group = "menu.header.speakers",
+     .desc = "settings.audio.surround_level.desc",
      .binding =
          CvarRow<AudioSetting<&AudioSettings::surround>, RowWrite::Runtime>(),
      .ui = RowUi::Slider,
@@ -832,7 +948,8 @@ constexpr SettingRow kAudioSettings[] = {
      .sstep = 0.05,
      .sfmt = "%.2f"},
     {.label = "settings.audio.lfe_level.label",
-     .group = "menu.header.surround",
+     .group = "menu.header.speakers",
+     .desc = "settings.audio.lfe_level.desc",
      .binding = CvarRow<AudioSetting<&AudioSettings::lfe>, RowWrite::Runtime>(),
      .ui = RowUi::Slider,
      .smin = 0.0,
@@ -843,21 +960,43 @@ constexpr SettingRow kAudioSettings[] = {
 
 constexpr SettingRow kControlsSettings[] = {
     {.label = "settings.controls.bindings.label",
-     .group = "menu.header.input",
+     .group = "menu.header.bindings",
+     .desc = "settings.controls.bindings.desc",
      .ui = RowUi::Action,
      .action = SettingAction::Keybinds},
     {.label = "settings.binds.mouse_input",
-     .group = "menu.header.input",
+     .group = "menu.header.bindings",
+     .desc = "settings.binds.mouse_input_desc",
      .binding = CvarRow<BdSetting<&cvars::Table::mouse_input>>(),
      .options = kOnOff,
      .count = OptCount(kOnOff)},
     {.label = "settings.binds.keyboard_input",
-     .group = "menu.header.input",
+     .group = "menu.header.bindings",
+     .desc = "settings.binds.keyboard_input_desc",
      .binding = CvarRow<BdSetting<&cvars::Table::keyboard_input>>(),
+     .options = kOnOff,
+     .count = OptCount(kOnOff)},
+    {.label = "settings.gameplay.camera_invert_x.label",
+     .group = "menu.header.camera",
+     .desc = "settings.gameplay.camera_invert_x.desc",
+     .binding = CvarRow<BdSetting<&cvars::Table::camera_invert_x>>(),
+     .options = kOnOff,
+     .count = OptCount(kOnOff)},
+    {.label = "settings.gameplay.camera_invert_y.label",
+     .group = "menu.header.camera",
+     .desc = "settings.gameplay.camera_invert_y.desc",
+     .binding = CvarRow<BdSetting<&cvars::Table::camera_invert_y>>(),
+     .options = kOnOff,
+     .count = OptCount(kOnOff)},
+    {.label = "settings.gameplay.camera_recenter.label",
+     .group = "menu.header.camera",
+     .desc = "settings.gameplay.camera_recenter.desc",
+     .binding = CvarRow<BdSetting<&cvars::Table::camera_recenter>>(),
      .options = kOnOff,
      .count = OptCount(kOnOff)},
     {.label = "settings.controls.camera_speed.label",
      .group = "menu.header.controller",
+     .desc = "settings.controls.camera_speed.desc",
      .binding = CvarRow<BdSetting<&cvars::Table::camera_speed>>(),
      .ui = RowUi::Slider,
      .smin = engine::kCameraSpeedMin,
@@ -866,6 +1005,7 @@ constexpr SettingRow kControlsSettings[] = {
      .sfmt = "%.2f"},
     {.label = "settings.controls.vibration.label",
      .group = "menu.header.controller",
+     .desc = "settings.controls.vibration.desc",
      .binding = {.get =
                      [] {
                        return bd::engine::IsVibrationEnabled() ? 1.0 : 0.0;
@@ -873,55 +1013,63 @@ constexpr SettingRow kControlsSettings[] = {
                  .set =
                      [](double v) {
                        return bd::engine::SetVibration(v != 0.0);
-                     }},
+                     },
+                 .defaultValue =
+                     DefaultRow<InputSetting<&InputSettings::vibration>>},
      .options = kOnOff,
      .count = OptCount(kOnOff)},
     {.label = "settings.controls.background_input.label",
      .group = "menu.header.controller",
+     .desc = "settings.controls.background_input.desc",
      .binding = CvarRow<InputSetting<&InputSettings::background_input>,
                         RowWrite::Runtime>(),
      .options = kOnOff,
      .count = OptCount(kOnOff)},
     {.label = "settings.controls.mouse_sensitivity.label",
      .group = "menu.header.keyboard_mouse",
+     .desc = "settings.controls.mouse_sensitivity.desc",
      .binding = CvarRow<InputSetting<&InputSettings::mnk_sensitivity>,
                         RowWrite::Runtime>(),
      .ui = RowUi::Slider,
      .smin = 0.25,
      .smax = 10.0,
      .sstep = 0.25},
-    {.label = "settings.controls.mouse_cursor_sfx.label",
-     .group = "menu.header.keyboard_mouse",
-     .binding = CvarRow<BdSetting<&cvars::Table::mouse_cursor_sfx>>(),
-     .options = kOnOff,
-     .count = OptCount(kOnOff)},
-    {.label = "settings.controls.mouse_edge_scroll.label",
-     .group = "menu.header.keyboard_mouse",
-     .binding = CvarRow<BdSetting<&cvars::Table::mouse_edge_scroll>>(),
-     .options = kOnOff,
-     .count = OptCount(kOnOff)},
     {.label = "settings.controls.mouse_cursor_opacity.label",
      .group = "menu.header.keyboard_mouse",
+     .desc = "settings.controls.mouse_cursor_opacity.desc",
      .binding = CvarRow<BdSetting<&cvars::Table::mouse_cursor_opacity>>(),
      .ui = RowUi::Slider,
      .smin = static_cast<double>(engine::kMouseCursorOpacityMin),
      .smax = static_cast<double>(engine::kMouseCursorOpacityMax),
      .sstep = 5.0,
      .sfmt = "%.0f"},
+    {.label = "settings.controls.mouse_cursor_sfx.label",
+     .group = "menu.header.keyboard_mouse",
+     .desc = "settings.controls.mouse_cursor_sfx.desc",
+     .binding = CvarRow<BdSetting<&cvars::Table::mouse_cursor_sfx>>(),
+     .options = kOnOff,
+     .count = OptCount(kOnOff)},
+    {.label = "settings.controls.mouse_edge_scroll.label",
+     .group = "menu.header.keyboard_mouse",
+     .desc = "settings.controls.mouse_edge_scroll.desc",
+     .binding = CvarRow<BdSetting<&cvars::Table::mouse_edge_scroll>>(),
+     .options = kOnOff,
+     .count = OptCount(kOnOff)},
 };
 
 // Order matches SettingsPage, which is also sidebar order.
 constexpr SettingsPageTable kPages[kSettingsPageCount] = {
-    {"settings.page.gameplay", kGameplaySettings,
-     static_cast<int>(std::size(kGameplaySettings))},
-    {"settings.page.display", kDisplaySettings,
-     static_cast<int>(std::size(kDisplaySettings))},
-    {"settings.page.graphics", kGraphicsSettings,
-     static_cast<int>(std::size(kGraphicsSettings))},
+    {"settings.page.game", kGameSettings,
+     static_cast<int>(std::size(kGameSettings))},
+    {"settings.page.ui", kUISettings, static_cast<int>(std::size(kUISettings))},
+    {"settings.page.video", kVideoSettings,
+     static_cast<int>(std::size(kVideoSettings))},
     {"settings.page.audio", kAudioSettings,
      static_cast<int>(std::size(kAudioSettings))},
     {"settings.page.controls", kControlsSettings,
      static_cast<int>(std::size(kControlsSettings))},
+    // Extras opens a side list of screens and holds no rows.
+    {"settings.page.extras", nullptr, 0},
 };
 
 } // namespace

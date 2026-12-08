@@ -125,8 +125,11 @@ public:
   bool ChordUV(Action action, UVRect &mod, UVRect &key) const;
 
   static void DeclareChordCap(CsvBuilder &b, const char *posVar);
+  // A non-null xOffsetVar names a float the host sets to move the cap that
+  // far right of single.x.
   static void EmitChordCap(CsvBuilder &b, const AnimeTexAbs &single,
-                           const char *posVar);
+                           const char *posVar,
+                           const char *xOffsetVar = nullptr);
   void PushChordCap(D2AnimeTask &task, const char *posVar, const HelpUv &uv,
                     Action action) const;
 

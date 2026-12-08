@@ -44,6 +44,9 @@ public:
   // Re-scans and re-mounts.
   void Reload();
 
+  // The installed packs, in id order.
+  std::vector<ContentPack> Packs() const;
+
   // 0 when no pack with that id is installed.
   i64 InstalledVersion(std::string_view id) const;
 
@@ -70,8 +73,6 @@ private:
   size_t Mount();
   void Unmount();
   void Discover();
-
-  std::vector<ContentPack> Snapshot() const;
 
   std::filesystem::path root_;
   FileSystem *files_ = nullptr;

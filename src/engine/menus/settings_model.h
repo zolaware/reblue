@@ -20,13 +20,14 @@ enum class Action : int;
 enum class ActionContext : u8;
 
 enum class SettingsPage : int {
-  Gameplay = 0,
-  Display = 1,
-  Graphics = 2,
+  Game = 0,
+  UI = 1,
+  Video = 2,
   Audio = 3,
   Controls = 4,
+  Extras = 5,
 };
-inline constexpr int kSettingsPageCount = 5;
+inline constexpr int kSettingsPageCount = 6;
 
 // How a row is rendered and driven.
 enum class RowUi : int {
@@ -95,9 +96,6 @@ RowUi SettingsRowUi(SettingsPage page, int index);
 
 SettingAction SettingsRowAction(SettingsPage page, int index);
 
-// True when any row on the page is restart-bound (footnote visibility).
-bool SettingsPageHasRestart(SettingsPage page);
-
 bool SettingsDisabled(SettingsPage page, int index);
 
 // Discrete rows (Buttons / SliderSteps): option list and selected index.
@@ -126,8 +124,40 @@ bool SetSelectedOption(SettingsPage page, int index, int option);
 // range). Returns true on success.
 bool SetSliderValue(SettingsPage page, int index, double value);
 
+// A page holds the values its rows are given until Apply, and every reader
+// above shows the held value. A preview row writes through as it is adjusted
+// and returns to its earlier value on Discard.
+
+// True when the page has a row that holds a value, as against a page of rows
+// that each open a screen.
+bool SettingsPageEditable(SettingsPage page);
+
+int SettingsPendingCount(SettingsPage page);
+
+struct SettingsApplied {
+  bool display = false; // a display row was written, see SettingsKeepDisplay
+};
+
+// Writes every held value of the page through its row's binding, in row order,
+// and releases them.
+SettingsApplied SettingsApply(SettingsPage page);
+
+void SettingsDiscard(SettingsPage page);
+void SettingsDiscardAll();
+
+// Holds each row's default, for the rows that have one and are not grayed out.
+void SettingsResetPage(SettingsPage page);
+
+// The display rows the last Apply wrote keep their new values, or go back to
+// the values they had before it.
+void SettingsKeepDisplay();
+void SettingsRevertDisplay();
+
 enum class BindCell : u8 { Blank, Header, Button, AxisKey, Overlay };
 
+// One row of the binding list. The list is every section in jump group
+// order, each led by its title. A chip index runs over the keyboard's chips
+// and then the controller's.
 struct BindEntry {
   BindCell cell = BindCell::Blank;
   engine::ActionContext context{};
@@ -140,10 +170,19 @@ struct BindEntry {
            cell == BindCell::Overlay;
   }
 
-  static int GridRows();
-  static std::string PageLabel(int page);
-  static BindEntry At(int page, int slot);
+  static int Count();
+  static BindEntry At(int slot);
+
+  // The entries on the left of the list that jump to a run of sections.
+  static int GroupCount();
+  static std::string GroupLabel(int group);
+  // The group's first section title.
+  static int GroupSlot(int group);
+  static int GroupOf(int slot);
+
+  static std::string DeviceLabel(int device);
   static bool ChipAccepts(int chip, const std::string &token);
+  // Every bind of every device, and the overlay binds.
   static bool ResetAll();
 
   std::string Label() const;
@@ -154,10 +193,23 @@ struct BindEntry {
   bool ClearChip(int chip) const;
 };
 
+inline constexpr int kBindGroupCount = 3;
+inline constexpr int kBindKeyboard = 0;
+inline constexpr int kBindController = 1;
+inline constexpr int kBindDeviceCount = 2;
+// Two keyboard chips and one controller chip. The controller chip shows an
+// action's first pad source, and a rebind or a clear acts on that one,
+// leaving a second pad source as it is.
 inline constexpr int kBindKeyChips = 2;
+inline constexpr int kBindPadChips = 1;
 inline constexpr int kBindPadChip = kBindKeyChips;
-inline constexpr int kBindChipCount = kBindKeyChips + 1;
-
-inline constexpr int kBindPageCount = 2;
+inline constexpr int kBindChipCount = kBindKeyChips + kBindPadChips;
+// Each device's first chip and its chip count, in device order.
+inline constexpr int kBindDeviceFirstChip[kBindDeviceCount] = {0, kBindPadChip};
+inline constexpr int kBindDeviceChips[kBindDeviceCount] = {kBindKeyChips,
+                                                           kBindPadChips};
+constexpr int BindDeviceOf(int chip) {
+  return chip >= kBindPadChip ? kBindController : kBindKeyboard;
+}
 
 } // namespace bd::engine

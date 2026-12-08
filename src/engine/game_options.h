@@ -82,6 +82,13 @@ public:
       return SetInt(O, v);
   }
 
+  template <Option O> auto DefaultValue() const {
+    if constexpr (std::is_same_v<OptionValue<O>, f64>)
+      return FloatDefault(O);
+    else
+      return IntDefault(O);
+  }
+
   // The new game voice pick writes the engine global alone, the way the
   // engine's own cursor does there, so a pick backed out of is not persisted.
   bool SetEngineVoiceType(i32 v);
@@ -93,6 +100,8 @@ private:
 
   i32 IntValue(Option o) const;
   f64 FloatValue(Option o) const;
+  i32 IntDefault(Option o) const;
+  f64 FloatDefault(Option o) const;
   bool SetInt(Option o, i32 v);
   bool SetFloat(Option o, f64 v);
   void OnSettingChanged(Option o);

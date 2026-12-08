@@ -81,9 +81,6 @@ struct EncyclopediaGeometry {
 // EnableColor / DisableColor per row.
 class AchievementRowTemplate : public ToggleRowTemplate {
 public:
-  // Two callers with different pane widths share this template: the config
-  // menu's full-width list and the camp screen's right-hand pane. A template
-  // CSV carries one geometry, so each gets its own instance.
   AchievementRowTemplate(int rowW, int rowH, int scoreX)
       : ToggleRowTemplate(0, 0, rowW, rowH, kRowPri), scoreX_(scoreX) {
     wndType.set(kWndBtnOff);
@@ -115,16 +112,9 @@ public:
   // between it and the screen edge.
   static constexpr int kScreenRowW = 600, kScreenRowH = 42;
   static constexpr int kScreenScoreX = 505;
-  // Config menu: the same full-width geometry as a settings page, so the rows
-  // sit on that pitch and the rules under them line up across the sections.
-  static constexpr int kConfigRowW = kSettingsPageW;
-  static constexpr int kConfigRowH = kSettingRowH;
-  static constexpr int kConfigScoreX = 830;
-
-  // Writes a list's visible rows from the achievement catalog. Both the config
-  // menu's list and the camp screen's use this template, so they share the
-  // spelling of every variable it declares. 'fade' scales the alphas so a list
-  // can arrive behind a transition rather than pop in whole.
+  // Writes a list's visible rows from the achievement catalog. 'fade' scales
+  // the alphas so a list can arrive behind a transition rather than pop in
+  // whole.
   static void PopulateNames(const AnimeMenu &menu);
   static void RefreshVisuals(AnimeMenu menu, f32 fade = 1.0f);
 
@@ -157,8 +147,6 @@ private:
   int scoreX_;
 
 public:
-  // Full-width rows for the config menu's list (l_modmgr_achv.csv).
-  static AchievementRowTemplate &Config();
   // Narrow rows for the camp Encyclopedia screen (L_dia_ach_row.csv).
   static AchievementRowTemplate &Screen();
 };

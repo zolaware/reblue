@@ -109,6 +109,9 @@ enum class Action : int {
   DeleteContent,
   ToggleContent,
   InstallContent,
+  SaveSettings,
+  ApplySettings,
+  ResetPage,
 
   MachineGun,
   Missile,

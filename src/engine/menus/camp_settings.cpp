@@ -81,6 +81,7 @@ void CampSettings::Tick() {
     } else {
       // The camp went too, and took the menu's task tree with it.
       open_ = false;
+      menu_.DiscardSettings();
       bd::cvars::Get().Flush();
     }
   }

@@ -17,8 +17,16 @@
 namespace bd::engine {
 
 // The rows whose options are not known at compile time: Language narrows to
-// what the install declared, VoiceLanguage to the voice tracks it carries.
-enum class SettingSpecial { None, Language, VoiceLanguage, Monitor };
+// what the install declared, VoiceLanguage to the voice tracks it carries,
+// Monitor to the displays the host reports, and WindowSize to the row's own
+// sizes that fit the selected display.
+enum class SettingSpecial {
+  None,
+  Language,
+  VoiceLanguage,
+  Monitor,
+  WindowSize,
+};
 
 struct SettingOption {
   const char *text; // notation ("1280x720", "4x"), used when key is null
@@ -42,6 +50,19 @@ struct SettingBinding {
   bool (*set)(double) = nullptr;
   bool (*setPair)(double, double) = nullptr; // two values, one row
   bool (*setText)(const char *) = nullptr;   // string-valued rows (Language)
+  // The value Reset Page holds, in the form get returns. Null leaves the row
+  // out of a reset.
+  double (*defaultValue)() = nullptr;
+};
+
+// When a value given to a row reaches its setting.
+enum class RowCommit : u8 {
+  // Held by the page until Apply.
+  Pending,
+  // Written while the row is adjusted, and restored on Discard.
+  Preview,
+  // Held until Apply, then kept or reverted by the display prompt.
+  Display,
 };
 
 struct SettingRow {
@@ -69,6 +90,7 @@ struct SettingRow {
   // InGame for a value of the loaded save.
   RowSurface surface = RowSurface::Both;
   SettingAction action = SettingAction::None;
+  RowCommit commit = RowCommit::Pending;
 };
 
 struct SettingsPageTable {

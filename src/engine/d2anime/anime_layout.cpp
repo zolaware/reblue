@@ -130,7 +130,10 @@ CsvBuilder &CsvBuilder::message(const AnimeMessage &m) {
 CsvBuilder &CsvBuilder::message(const AnimeMessageAbs &m, Key k) {
   std::string alpha =
       m.alphaExpr ? std::string(m.alphaExpr) : std::format("{}", m.alpha);
+  std::string xf = m.xExpr ? std::string(m.xExpr) : std::format("{}", m.x);
   std::string yf = m.yExpr ? std::string(m.yExpr) : std::format("{}", m.y);
+  const std::string fontW =
+      m.fontWExpr ? std::string(m.fontWExpr) : std::format("{}", m.fontW);
   std::string r = std::format("{}", m.r);
   std::string g = std::format("{}", m.g);
   std::string bl = std::format("{}", m.b);
@@ -142,7 +145,7 @@ CsvBuilder &CsvBuilder::message(const AnimeMessageAbs &m, Key k) {
   }
   std::string row = std::format(
       "{},{},{},{},{},{},{},{},{},{},{}",
-      KeyHead(k, "message", m.frameStart, m.frameInterval), m.x, yf, m.fontW,
+      KeyHead(k, "message", m.frameStart, m.frameInterval), xf, yf, fontW,
       m.fontH, m.priority, alpha, r, g, bl, m.contentVar);
   // Column 13 is the font name, 14 the alignment, then LineCnt, OffSetY, Ruby.
   if (m.posType || m.font || m.ruby) {

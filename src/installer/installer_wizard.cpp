@@ -731,13 +731,13 @@ void InstallerWizard::DrawOptions() {
 
   SectionHeader(i18n::Text("installer.section.display").c_str());
   if (BeginRows("##display_rows")) {
-    DrawSettingRow(engine::SettingsPage::Display,
+    DrawSettingRow(engine::SettingsPage::Video,
                    "settings.display.display_mode.label");
-    DrawSettingRow(engine::SettingsPage::Display,
+    DrawSettingRow(engine::SettingsPage::Video,
                    "settings.display.resolution.label");
-    DrawSettingRow(engine::SettingsPage::Display,
+    DrawSettingRow(engine::SettingsPage::Video,
                    "settings.display.window_size.label");
-    DrawSettingRow(engine::SettingsPage::Display,
+    DrawSettingRow(engine::SettingsPage::Video,
                    "settings.display.aspect_ratio.label");
     ImGui::EndTable();
   }
@@ -745,11 +745,11 @@ void InstallerWizard::DrawOptions() {
   ImGui::Dummy(ImVec2(0, 6));
   SectionHeader(i18n::Text("installer.section.graphics").c_str());
   if (BeginRows("##graphics_rows")) {
-    DrawSettingRow(engine::SettingsPage::Graphics,
+    DrawSettingRow(engine::SettingsPage::Video,
                    "settings.graphics.quality_preset.label");
-    DrawSettingRow(engine::SettingsPage::Graphics,
+    DrawSettingRow(engine::SettingsPage::Video,
                    "settings.graphics.msaa.label");
-    DrawSettingRow(engine::SettingsPage::Graphics,
+    DrawSettingRow(engine::SettingsPage::Video,
                    "settings.graphics.supersampling.label");
     ImGui::EndTable();
   }
@@ -773,8 +773,10 @@ void InstallerWizard::DrawSettingRow(engine::SettingsPage page,
         return engine::SettingsOptionDisabled(page, row, i);
       },
       [this, page, row, label](int i) {
-        if (engine::SetSelectedOption(page, row, i))
-          RecordPick(page, label, i);
+        if (!engine::SetSelectedOption(page, row, i))
+          return;
+        (void)engine::SettingsApply(page);
+        RecordPick(page, label, i);
       });
 }
 

@@ -102,7 +102,7 @@ void AchievementRowTemplate::buildValue(CsvBuilder &b) {
 
 void AchievementRowTemplate::PopulateNames(const AnimeMenu &menu) {
   const auto &rows = Achievements::Get().Rows();
-  const char *score = Config().score.name();
+  const char *score = Screen().score.name();
   menu.ForEachSlot([&](int, int i, AnimeData vb) {
     if (i < 0 || i >= static_cast<int>(rows.size())) {
       vb.SetText("Name", std::string());
@@ -119,7 +119,7 @@ void AchievementRowTemplate::RefreshVisuals(AnimeMenu menu, f32 fade) {
   const auto &rows = Achievements::Get().Rows();
   const u32 enColor = menu.EnableColor();
   const u32 disColor = menu.DisableColor();
-  const auto &row = Config();
+  const auto &row = Screen();
 
   menu.ForEachRow(rows.size(), [&](int slot, int i, AnimeData vb) {
     const bool unlocked = rows[i].unlocked;
@@ -669,11 +669,6 @@ AchievementsLayout &AchievementsLayout::Get() {
 AchievementsTransitionLayout &AchievementsTransitionLayout::Get() {
   static AchievementsTransitionLayout s_transition;
   return s_transition;
-}
-
-AchievementRowTemplate &AchievementRowTemplate::Config() {
-  static AchievementRowTemplate s_row(kConfigRowW, kConfigRowH, kConfigScoreX);
-  return s_row;
 }
 
 AchievementRowTemplate &AchievementRowTemplate::Screen() {
