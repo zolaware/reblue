@@ -6,6 +6,7 @@
  *            All rights reserved.
  * @license   BSD 3-Clause License
  */
+#include <charconv>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -22,6 +23,7 @@
 #include "engine/game.h"
 #include "engine/game_options.h"
 #include "engine/game_tables.h"
+#include "engine/script_man_task.h"
 #include "engine/stat_breakdown.h"
 
 using bd::engine::Game;
@@ -498,3 +500,32 @@ void bd::commands::GameOptionsDump(std::string_view) {
           o.Value<Option::ScreenPosY>());
 }
 
+void bd::commands::StageWarp(std::string_view args) {
+  if (!bd::cvars::Get().devmode.Get()) {
+    REXBD_WARN("stage_warp needs devmode");
+    return;
+  }
+
+  constexpr const char *kUsage =
+      "usage: stage_warp <stem> <spawn>. stem is bgNN_NN, dgNN_NN or biNNxNN, "
+      "spawn is an entry id";
+
+  args = rex::string::Trim(args);
+  const size_t split = args.find_first_of(" \t");
+  if (split == std::string_view::npos) {
+    REXBD_WARN("{}", kUsage);
+    return;
+  }
+  const std::string_view stem = args.substr(0, split);
+  const std::string_view spawnText = rex::string::Trim(args.substr(split));
+
+  u32 spawn = 0;
+  const auto [end, ec] = std::from_chars(
+      spawnText.data(), spawnText.data() + spawnText.size(), spawn);
+  if (ec != std::errc() || end != spawnText.data() + spawnText.size()) {
+    REXBD_WARN("{}", kUsage);
+    return;
+  }
+
+  bd::engine::ScriptManTask::RequestWarp(stem, spawn);
+}

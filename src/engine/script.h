@@ -12,6 +12,7 @@
 
 #include <cstddef>
 #include <string>
+#include <string_view>
 
 #include <rex/types.h>
 
@@ -32,6 +33,8 @@ enum class AreaCategory : u32 {
   Sp = 7,
   Bt = 8,
 };
+
+enum class StemResult : u8 { Ok, Malformed, Unsupported };
 
 // One SCA opcode record, as the script VM is about to run it.
 class ScaOp : public Object {
@@ -58,6 +61,13 @@ public:
 
   bool Busy() const;
 
+  // The stage the Script moves to next, which the map change and the camp
+  // warp both record ahead of the load.
+  bool SetNextStage(u32 category, u32 combinedNum);
+
+  // The state the camp warp leaves the Script in once the load is queued.
+  bool EnterWarpedState();
+
   engine::SceneFile Scene() const;
   std::string ScenePath() const;
 
@@ -75,6 +85,12 @@ public:
   // Mirrors bdStageNameBuild: the stem from a category and a combinedNum,
   // empty for a category with no stem.
   static void BuildName(char *out, size_t cap, u32 cat, u32 num);
+
+  // The inverse of BuildName for a field stem such as bg99_03 or bi01a02.
+  // Unsupported names a cube, world, event or battle stage, which has a stem
+  // but no field scene to load.
+  static StemResult ParseName(std::string_view stem, AreaCategory &category,
+                              u32 &combinedNum);
 };
 
 } // namespace bd::engine

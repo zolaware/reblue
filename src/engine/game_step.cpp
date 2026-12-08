@@ -18,6 +18,7 @@
 #include "engine/game.h"
 #include "engine/hud_fade.h"
 #include "engine/input/dispatch.h"
+#include "engine/script_man_task.h"
 
 REX_DETOUR(bdMainGameStep, void, (u32 step)) {
   bd::engine::OnGameStep();
@@ -25,6 +26,7 @@ REX_DETOUR(bdMainGameStep, void, (u32 step)) {
   bd::engine::HudFade::Get().Poll();
   bd::engine::CutscenePause::Get().Poll();
   bd::engine::Game::Get().RunTasks(bd::engine::StepPhase::Before);
+  bd::engine::ScriptManTask::PollWarp();
   if (bd::engine::TickDue())
     bd::FrameMeter::Get().TickBegin();
   original(step);

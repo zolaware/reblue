@@ -29,6 +29,16 @@ constexpr size_t kStageNameCap = 32;
 
 constexpr u32 kScenePathCap = 0x40;
 
+constexpr u32 kAreaDivisor = 100;
+constexpr u32 kIndoorAreaScale = 10000;
+constexpr size_t kStemLength = 7;
+constexpr size_t kPrefixLength = 2;
+
+// The state and next state the camp warp leaves its Script in once the new map
+// is loading.
+constexpr u32 kStateWarped = 3;
+constexpr u32 kStateIdle = 0;
+
 struct ScaOp_t {
   /* 0x00 */ u8 _pad00[0x10];
   /* 0x10 */ be_u32 group;
@@ -39,9 +49,13 @@ struct Script_t {
   /* 0x000 */ u8 _pad000[0x6C];
   /* 0x06C */ be_u32 category;
   /* 0x070 */ be_u32 combinedNum;
-  u8 _pad074[0x130 - 0x074];
-  be_u32 routine;
-  u8 _pad134[0x160 - 0x134];
+  /* 0x074 */ u8 _pad074[0x078 - 0x074];
+  /* 0x078 */ be_u32 nextCategory;
+  /* 0x07C */ be_u32 nextCombinedNum;
+  /* 0x080 */ u8 _pad080[0x130 - 0x080];
+  /* 0x130 */ be_u32 state;
+  /* 0x134 */ be_u32 nextState;
+  /* 0x138 */ u8 _pad138[0x160 - 0x138];
   /* 0x160 */ be_u32 scene;
   /* 0x164 */ char scenePath[kScenePathCap];
   /* 0x1A4 */ u8 _pad1A4[0x4A8 - (0x164 + kScenePathCap)];
@@ -52,7 +66,10 @@ struct Script_t {
 };
 static_assert(offsetof(Script_t, category) == 0x06C);
 static_assert(offsetof(Script_t, combinedNum) == 0x070);
-static_assert(offsetof(Script_t, routine) == 0x130);
+static_assert(offsetof(Script_t, nextCategory) == 0x078);
+static_assert(offsetof(Script_t, nextCombinedNum) == 0x07C);
+static_assert(offsetof(Script_t, state) == 0x130);
+static_assert(offsetof(Script_t, nextState) == 0x134);
 static_assert(offsetof(Script_t, scene) == 0x160);
 static_assert(offsetof(Script_t, scenePath) == 0x164);
 static_assert(offsetof(Script_t, currentOp) == 0x4A8);
@@ -105,7 +122,48 @@ std::string StageDisplayName(u32 cat, u32 num) {
   return {};
 }
 
+bool IsDigit(char c) { return c >= '0' && c <= '9'; }
+
+u32 TwoDigits(const std::string &s, size_t at) {
+  return static_cast<u32>((s[at] - '0') * 10 + (s[at + 1] - '0'));
+}
+
 } // namespace
+
+StemResult Script::ParseName(std::string_view stem, AreaCategory &category,
+                             u32 &combinedNum) {
+  const std::string s = rex::string::utf8_lower_ascii(stem);
+
+  if (s.size() < kPrefixLength)
+    return StemResult::Malformed;
+  const std::string prefix = s.substr(0, kPrefixLength);
+  if (prefix == "wc" || prefix == "wd" || prefix == "eb" || prefix == "bt")
+    return StemResult::Unsupported;
+  if (s.size() != kStemLength)
+    return StemResult::Malformed;
+
+  if (prefix == "bg" || prefix == "dg") {
+    if (!IsDigit(s[2]) || !IsDigit(s[3]) || s[4] != '_' || !IsDigit(s[5]) ||
+        !IsDigit(s[6]))
+      return StemResult::Malformed;
+    category = prefix == "bg" ? AreaCategory::Bg : AreaCategory::Dg;
+    combinedNum = TwoDigits(s, 2) * kAreaDivisor + TwoDigits(s, 5);
+    return StemResult::Ok;
+  }
+
+  if (prefix == "bi") {
+    if (!IsDigit(s[2]) || !IsDigit(s[3]) || s[4] < 'a' || s[4] > 'z' ||
+        !IsDigit(s[5]) || !IsDigit(s[6]))
+      return StemResult::Malformed;
+    category = AreaCategory::Bi;
+    combinedNum = TwoDigits(s, 2) * kIndoorAreaScale +
+                  static_cast<u32>(s[4] - 'a') * kAreaDivisor +
+                  TwoDigits(s, 5);
+    return StemResult::Ok;
+  }
+
+  return StemResult::Malformed;
+}
 
 void Script::BuildName(char *out, size_t cap, u32 cat, u32 num) {
   if (cap == 0)
@@ -183,7 +241,25 @@ ScaOp Script::CurrentOp() const {
 
 bool Script::Busy() const {
   const auto *self = Self<Script_t>();
-  return self && static_cast<u32>(self->routine) != 0;
+  return self && static_cast<u32>(self->state) != 0;
+}
+
+bool Script::SetNextStage(u32 category, u32 combinedNum) {
+  auto *self = Self<Script_t>();
+  if (!self)
+    return false;
+  self->nextCategory = category;
+  self->nextCombinedNum = combinedNum;
+  return true;
+}
+
+bool Script::EnterWarpedState() {
+  auto *self = Self<Script_t>();
+  if (!self)
+    return false;
+  self->state = kStateWarped;
+  self->nextState = kStateIdle;
+  return true;
 }
 
 engine::SceneFile Script::Scene() const {

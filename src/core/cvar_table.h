@@ -71,6 +71,7 @@ void PadLogStop(std::string_view args);
 void PadLogSave(std::string_view args);
 void PadLogLoad(std::string_view args);
 void PadLogPlay(std::string_view args);
+void StageWarp(std::string_view args);
 
 } // namespace bd::commands
 
@@ -396,6 +397,10 @@ public:
               Command(bd::commands::PadLogLoad));
   REX_COMMAND(pad_log_play, "Play back the loaded pad log (devmode)",
               Command(bd::commands::PadLogPlay));
+  REX_COMMAND(stage_warp,
+              "Warp to a stage: stage_warp <stem> <spawn>, such as stage_warp "
+              "bg99_01 3 (devmode)",
+              Command(bd::commands::StageWarp));
 
   void SetProfile(std::filesystem::path config_file);
   void Flush();
