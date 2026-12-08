@@ -332,6 +332,7 @@
 0x8214B938 = { name = "bdFieldVoiceSoundBankLoad", size = 0x254 }
 0x8214BB90 = { name = "bdSystemSoundBankInit", size = 0xF8 }
 0x8214BC88 = { name = "bdPlaySoundEffect", size = 0x204 }
+0x8214BE90 = { name = "bdSoundEffectIdByName", size = 0xB4 }
 0x8214CC18 = { name = "bdLoadCommonStrings", size = 0xE4 }
 0x8214CD00 = { name = "bdNormalizeAngle", size = 0x5C }
 0x8214CD60 = { name = "bdVec3RotateByMatrix", size = 0x68 }
@@ -597,7 +598,7 @@
 0x82190298 = { name = "bdResourceLoadRelease", size = 0x8C }
 0x821903B8 = { name = "bdSoundBankLoad", size = 0x144 }
 0x82190500 = { name = "bdSoundBankUnload", size = 0x88 }
-0x82190588 = { name = "bdSoundBankPrepare", size = 0x1EC }
+0x82190588 = { name = "Sound__SOUNDBANK__Prepare", size = 0x1EC }
 0x82190778 = { name = "bdSoundBankPlay", size = 0x180 }
 0x821908F8 = { name = "bdSoundBankPlayCue", size = 0x370 }
 0x82190D48 = { name = "PadVibrationCore__Draw" }
@@ -612,16 +613,18 @@
 0x82199D78 = { name = "bdHdbHeaderParse", size = 0x154 }
 0x82199ED0 = { name = "bdHdbByteSwapFirstTableHeader", size = 0x120 }
 0x82199FF0 = { name = "bdHdbHeaderParseSwapped", size = 0xD4 }
-0x8219A118 = { name = "bdMessageImportConstruct", size = 0x154 }
+0x8219A118 = { name = "Import__ctor_2", size = 0x154 }
 0x8219BBB8 = { name = "ScriptManTask__dtor", size = 0x1B4 }
 0x8219BD70 = { name = "ScriptManTask__Init", size = 0xC9C }
 0x8219D608 = { name = "bdMapEventTrigger", size = 0xFC }
 0x8219D708 = { name = "ScriptManTask__Update", size = 0x36F4 }
 0x821A0E98 = { name = "bdScriptCharFindAnimEntry", size = 0xDC }
 0x821A0F78 = { name = "bdFieldHUDUpdate", size = 0x13D4 }
+0x821A2350 = { name = "bdFieldSceneLoadMap", size = 0xC0 }
 0x821A2410 = { name = "ScriptManTask__UnloadScript" }
+0x821A29C0 = { name = "bdFieldPlacePlayerAtSpawn", size = 0x148 }
 0x821A3340 = { name = "bdScriptSceneInit", size = 0x15C }
-0x821A34A0 = { name = "bdBattleDataCopyEntry", size = 0x60 }
+0x821A34A0 = { name = "ScriptManTask__CopyEnemyRow", size = 0x60 }
 0x821A3CA8 = { name = "bdScriptCharSetStatus", size = 0xBC }
 0x821A3D68 = { name = "bdFieldCharSetAnimPause", size = 0x7C }
 0x821A3DE8 = { name = "bdScriptOpenChoiceMenu", size = 0x244 }
@@ -667,7 +670,7 @@
 0x821B2590 = { name = "bdFieldCameraCopyData", size = 0x1D0 }
 0x821B2760 = { name = "bdScriptCleanupState", size = 0x27C }
 0x821B29E0 = { name = "bdScriptDataLoad", size = 0x10D0 }
-0x821B3AB0 = { name = "bdFieldCameraFindTarget", size = 0x294 }
+0x821B3AB0 = { name = "bdFieldGimmickCreateItemDrop", size = 0x294 }
 0x821B3D48 = { name = "bdFieldGimmickActivate", size = 0x11C }
 0x821B3E68 = { name = "bdScriptOpShowMessage", size = 0x5E4 }
 0x821B4450 = { name = "bdScriptOpFadeTransition", size = 0x238 }
@@ -693,7 +696,7 @@
 0x821B8A10 = { name = "bdScriptOpDismissParty", size = 0x308 }
 0x821B8D18 = { name = "bdScriptOpPartyChange", size = 0x6E4 }
 0x821B96F0 = { name = "bdScriptOpWait", size = 0x2A0 }
-0x821B9990 = { name = "bdScriptOpGosub", size = 0x234 }
+0x821B9990 = { name = "bdScriptOpBattle", size = 0x234 }
 0x821B9BC8 = { name = "bdScriptOpPlayBGM", size = 0x298 }
 0x821B9E60 = { name = "bdScriptOpPlaySE", size = 0xAC }
 0x821B9F10 = { name = "bdEventSceneTransition", size = 0x1520 }
@@ -704,6 +707,7 @@
 0x821BD868 = { name = "bdScriptOpFaceTarget", size = 0x4FC }
 0x821BECD8 = { name = "bdLoadEventPack", size = 0xA8 }
 0x821BF050 = { name = "bdScriptOpQuestPatch", size = 0x1B0 }
+0x821C0E20 = { name = "ImpItemSkill__ctor", size = 0x1C4 }
 0x821C2E78 = { name = "bdShopTaskConstruct", size = 0x368 }
 0x821CA0B0 = { name = "Shop__MainTask__UpdateCount" }
 0x821CE1D8 = { name = "gsContentInfoFile__Dtor", size = 0x5C }
@@ -752,6 +756,7 @@
 0x821E7990 = { name = "bdEventSceneCameraDispatch", size = 0xC0 }
 0x821E7CA0 = { name = "bdEventSceneCharacterPositionIter", size = 0x32C }
 0x821E86D0 = { name = "bdEventSceneSubtitleTimerUpdate", size = 0x1F8 }
+0x821E88C8 = { name = "BtlMotionScript__Control__PushStationEffect", size = 0xCC }
 0x821EB928 = { name = "bdSummonPackLoad", size = 0xF8 }
 0x821ECCD0 = { name = "bdEventSceneCallbackUpdate", size = 0x1CC }
 0x821EDEF0 = { name = "bdBattleCsvReadEntry", size = 0x13C }
@@ -795,6 +800,9 @@
 0x82214808 = { name = "bdXmlNodeAddChild", size = 0xC8 }
 0x82217DE8 = { name = "bdShadowStencilDrawIndexed", size = 0x13C }
 0x8221E230 = { name = "bdDepthStencilDrawIndexed", size = 0x64 }
+0x8221F5B0 = { name = "TemplateChara_Npc___ctor", size = 0x190 }
+0x82221508 = { name = "NpcTask__SetPosition", size = 0x94 }
+0x822215A0 = { name = "NpcTask__SetRotation", size = 0xAC }
 0x82221910 = { name = "AnimeData_helper_1910", size = 0x260 }
 0x822229F8 = { name = "bdNpcCharacterInit", size = 0x1A0 }
 0x82222B98 = { name = "bdNpcMotionCmdLoad", size = 0x234 }
@@ -982,13 +990,19 @@
 0x822AC558 = { name = "bdScriptSkipWhitespace", size = 0x68 }
 0x822AC5C0 = { name = "bdScriptSkipToken", size = 0x94 }
 0x822B27B0 = { name = "bdCharaEffectResourceLoad", size = 0x9D4 }
+0x822B54C0 = { name = "bdCharaIdTableLoad", size = 0x234 }
 0x822B57C8 = { name = "bdCharaModelPackListLoad", size = 0x1D0 }
 0x822B5998 = { name = "bdCharacterDataInit", size = 0x1DC }
 0x822B60C0 = { name = "bdParseModelNameToId", size = 0x148 }
+0x822B62A8 = { name = "bdCharaDisplayName", size = 0x60 }
 0x822B6308 = { name = "bdCharaModelPathResolve", size = 0x17C }
+0x822B67A0 = { name = "std__vector_CharaModelPack_t__PushBack", size = 0xC0 }
+0x822B6940 = { name = "std__vector_NamelistChrRow_t__Insert", size = 0x3E4 }
+0x822B6D28 = { name = "std__vector_IdChrModelRow_t__Insert", size = 0x3D4 }
 0x822B7BD0 = { name = "Chara__ctor" }
 0x822B8188 = { name = "bdCharaModelInit", size = 0x8D8 }
 0x822B9D30 = { name = "bdCharaModelVariantCheck", size = 0xF4 }
+0x822BA4C8 = { name = "Chara__AddSkill", size = 0xBC }
 0x822BC9B8 = { name = "AnimeData_method_C9B8", size = 0x218 }
 0x822BCBD0 = { name = "AnimeData_method_CBD0", size = 0x1CC }
 0x822BE9B0 = { name = "bdItemModelLoad", size = 0x198 }
@@ -1036,11 +1050,15 @@
 0x822F8458 = { name = "RecObjTask__ctor", size = 0x1B4 }
 0x822FA8B8 = { name = "bdItemModelProcessStep", size = 0x7A0 }
 0x822FB058 = { name = "CampDiary__SetState" }
+0x822FCCF8 = { name = "Gmk_GmkWindow_Create", size = 0x50 }
 0x822FF590 = { name = "Gmk__ReactGim__vf13" }
 0x82300960 = { name = "Gmk__FitItemSelectColumns", size = 0x190 }
 0x82300AF0 = { name = "Gmk__UpdateItemSelectState", size = 0x8A0 }
 0x823075D0 = { name = "bdGimmickActModelPathBuild", size = 0x7C }
 0x82307650 = { name = "bdGimmickModelPathResolve", size = 0x434 }
+0x823086B0 = { name = "Gmk__SetPosition", size = 0x130 }
+0x823087E0 = { name = "Gmk__SetRotation", size = 0xF8 }
+0x823089D0 = { name = "Gmk__Base__SetVisibility", size = 0x104 }
 0x82308E70 = { name = "bdGimmickPackLoad", size = 0xB8 }
 0x82308F28 = { name = "bdSoundStopByHandle", size = 0x48 }
 0x82313710 = { name = "bdEgTableLoad", size = 0x2F0 }
@@ -1059,6 +1077,8 @@
 0x82356E70 = { name = "Chara_CopyStatBlock" }
 0x823572A0 = { name = "bdSaveBlockRestoreConfig", size = 0x208 }
 0x823575F0 = { name = "bdLoadGameTask", size = 0x70 }
+0x823577E0 = { name = "bdInventoryAddItem", size = 0x118 }
+0x823578F8 = { name = "bdInventoryRemoveItem", size = 0x70 }
 0x82357B50 = { name = "bdItemSetTableLoad", size = 0x1D8 }
 0x82357D28 = { name = "bdFlagListLoad", size = 0x21C }
 0x82357F48 = { name = "bdBook2CashTableLoad", size = 0x190 }
@@ -1076,7 +1096,8 @@
 0x82361680 = { name = "bdGameDownloadAnalyzeCreate", size = 0xC4 }
 0x82363B78 = { name = "bdFieldCameraStickUpdate" }
 0x82367EC0 = { name = "bdSceneTransitionLoadStep", size = 0x158 }
-0x82368630 = { name = "bdPhenomeTableFindById", size = 0x50 }
+0x82368630 = { name = "ITEM__TABLE__FindById", size = 0x50 }
+0x82368EE0 = { name = "ITEM__TABLE__AddRow", size = 0x1F8 }
 0x82369710 = { name = "bdTrophyUnlock", size = 0x178 }
 0x82369EC0 = { name = "bdShadowMotionCmdLoad", size = 0x248 }
 0x8236BD28 = { name = "bdSoundListLoad", size = 0x3F0 }
@@ -1087,11 +1108,12 @@
 0x8236EBF0 = { name = "bdReverbListLoad", size = 0x464 }
 0x8236F0F8 = { name = "bdReverbMapLinkLoad", size = 0x328 }
 0x8236F420 = { name = "bdReverbMapLinkBoxLoad", size = 0x4C4 }
+0x82370D48 = { name = "bdPlayRecordBestiaryComplete", size = 0xA0 }
 0x823718A8 = { name = "bdGameShadowLightConstruct", size = 0x19C }
 0x82372990 = { name = "bdDefenseTargetListLoad", size = 0x22C }
 0x82373B18 = { name = "bdEventMessageInit", size = 0x190 }
 0x823747A0 = { name = "bdEventPackLoad", size = 0x2A8 }
-0x82375C50 = { name = "bdItemTableFindById", size = 0x50 }
+0x82375C50 = { name = "SKILL__TABLE__FindById", size = 0x50 }
 0x82380050 = { name = "SelMesWinTask_ctor", size = 0x174 }
 0x823801C8 = { name = "SelMesWinTask__Dtor", size = 0x74 }
 0x82380240 = { name = "SelMesWinTask_Create", size = 0x58 }
@@ -1160,6 +1182,7 @@
 0x82393E30 = { name = "bdMapDataInit", size = 0x2E8 }
 0x82395060 = { name = "bdMapInitCameraTableLoad", size = 0x1E4 }
 0x82398E90 = { name = "bdMapPathBuild", size = 0x1F4 }
+0x82399088 = { name = "PartsLocate__Create", size = 0x11C }
 0x8239AFF8 = { name = "MiniMapTask__DrawWidget" }
 0x8239BA30 = { name = "bdMinimapLoad", size = 0x1AC }
 0x8239C260 = { name = "MiniMapTask_LoadAreaFloors" }
@@ -1195,6 +1218,7 @@
 0x823E8228 = { name = "bdDebugLoadGameState", size = 0xA80 }
 0x823E8DF8 = { name = "bdDebugFileWriteString", size = 0xB8 }
 0x823E8EB0 = { name = "bdViewerLightSetup", size = 0xC8 }
+0x823EF980 = { name = "PopUpTask__Create", size = 0x60 }
 0x823F20A0 = { name = "bdEventListLoad", size = 0x2B4 }
 0x823F2568 = { name = "bdLoadEventEnvPreset", size = 0x628 }
 0x823F59E0 = { name = "bdEventSceneCreate", size = 0x1B8 }
