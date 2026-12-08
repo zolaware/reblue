@@ -62,6 +62,10 @@ constexpr u32 kPlainReturnCallers[] = {
     0x82497C68, 0x82497C70, 0x824D5C68, 0x824D5C70, 0x826726E0, 0x8216FD00,
 };
 
+constexpr u32 kSoundBankReadFormats[] = {
+    0x8206CBC8, 0x8206CD4C, 0x8206CD88, 0x8206CDC0, 0x8206CE74, 0x8206CEA4,
+};
+
 constexpr u32 kRDataBegin = 0x82000400;
 constexpr u32 kRDataEnd = 0x8209F458;
 constexpr u32 kStackWindow = 0x10000;
@@ -117,6 +121,14 @@ constexpr i32 kStderr = 2;
 bool IsPlainReturnCaller(u64 lr) {
   for (const u32 caller : addr::kPlainReturnCallers) {
     if (lr == caller)
+      return true;
+  }
+  return false;
+}
+
+bool IsSoundBankReadFormat(u32 fmt) {
+  for (const u32 format : addr::kSoundBankReadFormats) {
+    if (fmt == format)
       return true;
   }
   return false;
@@ -253,6 +265,7 @@ REX_EXTERN(__imp__rex_DebugPrint);
 
 REX_HOOK_RAW(rex_DebugPrint) {
   if (bd::cvars::Get().devmode.Get() && !bd::engine::IsPlainReturnCaller(ctx.lr) &&
+      !bd::engine::IsSoundBankReadFormat(ctx.r3.u32) &&
       bd::engine::IsFormatAddress(ctx.r3.u32, ctx.r1.u32)) {
     auto &out = rex::kernel::GetCurrent().GetDebugOutput();
     if (out.IsEnabled()) {
