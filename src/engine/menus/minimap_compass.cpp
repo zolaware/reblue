@@ -47,7 +47,7 @@ constexpr float kCompassMarkerZFloor = 20.09f;
 constexpr float kCompassArrowZ = 20.088f;
 constexpr rex::ui::Color kCompassArrowColor = rex::ui::Color::FromARGB8(0xB0FFFFFFu);
 // The widget stands down on the maps past this id, and so do the markers.
-constexpr u32 kCompassMapIdCap = 1810;
+constexpr u32 kCompassChapterCap = 1810;
 // A marker this close to the center can stand on the arrow, which earns the
 // arrow a second draw on top, the way the area map keeps the player above its
 // dots.
@@ -99,7 +99,7 @@ void MiniMapMarkers::Draw(const MiniMapTask &miniMap) {
   if (fade <= 0.0f)
     return;
   const ScriptManTask root = Game::Get().ScriptManTask();
-  if (root.MapId() >= kCompassMapIdCap)
+  if (root.Chapter() >= kCompassChapterCap)
     return;
   const MiniMapDB db = miniMap.Floor();
   if (!db.Ready())

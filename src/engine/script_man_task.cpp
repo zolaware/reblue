@@ -23,7 +23,7 @@ namespace {
 
 struct ScriptManTask_t {
   /* 0x000 */ u8 _pad000[0x668];
-  /* 0x668 */ be_u32 mapId;
+  /* 0x668 */ be_u32 chapter;
   /* 0x66C */ u8 _pad66C[0x6A0 - 0x66C];
   /* 0x6A0 */ be_u32 sceneState;
   /* 0x6A4 */ u8 _pad6A4[0x6F8 - 0x6A4];
@@ -33,7 +33,7 @@ struct ScriptManTask_t {
   /* 0x724 */ u8 _pad724[0x77C - 0x724];
   /* 0x77C */ be_u32 miniMapTask;
 };
-static_assert(offsetof(ScriptManTask_t, mapId) == 0x668);
+static_assert(offsetof(ScriptManTask_t, chapter) == 0x668);
 static_assert(offsetof(ScriptManTask_t, sceneState) == 0x6A0);
 static_assert(offsetof(ScriptManTask_t, scriptVars) == 0x6F8);
 static_assert(offsetof(ScriptManTask_t, script) == 0x720);
@@ -41,9 +41,9 @@ static_assert(offsetof(ScriptManTask_t, miniMapTask) == 0x77C);
 
 } // namespace
 
-u32 ScriptManTask::MapId() const {
+u32 ScriptManTask::Chapter() const {
   const auto *self = Self<ScriptManTask_t>();
-  return self ? static_cast<u32>(self->mapId) : 0;
+  return self ? static_cast<u32>(self->chapter) : 0;
 }
 
 u32 ScriptManTask::SceneState() const {

@@ -31,7 +31,7 @@ public:
   ScriptManTask() = default;
   explicit ScriptManTask(u32 address) : Task(address) {}
 
-  u32 MapId() const;
+  u32 Chapter() const;
   u32 SceneState() const;
 
   engine::Script Script() const;
