@@ -12,6 +12,7 @@
 #include <vector>
 
 #include <rex/ppc/hook.h>
+#include <rex/ppc/midasm.h>
 
 #include "engine/chara.h"
 #include "engine/events.h"
@@ -86,6 +87,24 @@ List<PlyTask> FieldPlayerEntity::Roster() const {
 
 PlyTask FieldPlayerEntity::Leader() const { return Party().At(0); }
 
+Player FieldPlayerEntity::PartyMember(u32 slotId) const {
+  for (const PlyTask &task : Party()) {
+    const Player player = task.Chara();
+    if (player && player.SlotId() == slotId)
+      return player;
+  }
+  return {};
+}
+
+Player FieldPlayerEntity::RosterMember(u32 slotId) const {
+  for (const PlyTask &task : Roster()) {
+    const Player player = task.Chara();
+    if (player && player.SlotId() == slotId)
+      return player;
+  }
+  return {};
+}
+
 bool FieldPlayerEntity::HasControl() const {
   const auto *self = Self<FieldPlayerEntity_t>();
   if (!self)
@@ -118,7 +137,7 @@ size_t FieldPlayerEntity::ActiveCount() const {
 
 } // namespace bd::engine
 
-// Two sites publish PartyMemberAdded, and both diff the marching list rather
+// Two sites publish MemberAdded, and both diff the marching list rather
 // than reading their arguments. bdPartyAddMember builds the PlyTask nodes, one
 // per character, and every caller is a construction path, so on its own the
 // event would fire at load and never again. Joining an existing party is the
@@ -127,8 +146,8 @@ size_t FieldPlayerEntity::ActiveCount() const {
 // two questions the arguments cannot: bdPartyAddMember registers a member on
 // the roster whether or not it marches, and the opcode both adds and removes.
 
-// PlayerSpawned rides the same call and is not a second spelling of
-// PartyMemberAdded. bdPartyAddMember builds the PlyTask and links it to the
+// MemberSpawned rides the same call and is not a second spelling of
+// MemberAdded. bdPartyAddMember builds the PlyTask and links it to the
 // roster whatever r5 says, and bdGameTaskUpdate has two alternative session
 // init blocks: one passes r5 = 0 for all five members and threads the marching
 // list by hand afterwards, so the marching diff sees nothing at all, and the
@@ -143,9 +162,9 @@ REX_DETOUR(bdPartyAddMember, u32, (u32 entity, u32 id, u32 marching)) {
   // running engine code can relink the list it reads.
   const bd::engine::PlyTask joined = bd::engine::JoinedSince(entity, before);
   if (spawned)
-    bd::engine::Events::Publish(bd::engine::PlayerSpawned{spawned.Address()});
+    bd::engine::Events::Publish(bd::engine::MemberSpawned{spawned.Address()});
   if (joined)
-    bd::engine::Events::Publish(bd::engine::PartyMemberAdded{joined.Address()});
+    bd::engine::Events::Publish(bd::engine::MemberAdded{joined.Address()});
   return result;
 }
 
@@ -155,7 +174,7 @@ REX_DETOUR(bdScriptOpPartyChange, u32, (u32 script, u32 operands)) {
   const u32 result = original(script, operands);
   const bd::engine::PlyTask joined = bd::engine::JoinedSince(entity, before);
   if (joined)
-    bd::engine::Events::Publish(bd::engine::PartyMemberAdded{joined.Address()});
+    bd::engine::Events::Publish(bd::engine::MemberAdded{joined.Address()});
   return result;
 }
 
@@ -171,3 +190,10 @@ REX_DETOUR(bdPartySetLeader, u32, (u32 entity, i32 member)) {
     bd::engine::Events::Publish(bd::engine::PartyLeaderChanged{after});
   return result;
 }
+
+REX_MIDASM_HOOK(bdFieldLeaderStoreHook, (PPCRegister & r11)) {
+  if (r11.u32)
+    bd::engine::Events::Publish(bd::engine::PartyLeaderChanged{r11.u32});
+}
+REX_MIDASM_AT(bdFieldLeaderStoreHook, 0x822D81B8, after, r11);
+REX_MIDASM_AT(bdFieldLeaderStoreHook, 0x823AEE4C, after, r11);

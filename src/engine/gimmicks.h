@@ -11,11 +11,18 @@
  */
 #pragma once
 
+#include <functional>
+#include <map>
 #include <optional>
+#include <string>
 #include <string_view>
 #include <vector>
 
 #include <rex/types.h>
+
+#include "engine/chara.h"
+#include "engine/events.h"
+#include "engine/task.h"
 
 namespace bd::engine {
 
@@ -71,6 +78,11 @@ struct Marker {
   f32 z = 0.0f;
 };
 
+struct ItemOrigin {
+  ItemSource source = ItemSource::kScript;
+  std::optional<ItemLocationKey> location;
+};
+
 // A Box or Zone entry whose active block changes the map.
 enum class ExitKind : u32 { WalkIn, Confirm };
 
@@ -99,6 +111,7 @@ public:
   Gimmicks &operator=(const Gimmicks &) = delete;
 
   void Init();
+  void Build(const Script &script);
 
   // True once the engine's flag array resolves. Every tally is zero until
   // then.
@@ -115,6 +128,15 @@ public:
   // Everything placed on one map, taken or not.
   std::vector<Marker> Markers(std::string_view stem) const;
 
+  std::optional<ItemLocationKey> ChestAt(const Script &script,
+                                         u32 entryId) const;
+  std::optional<ItemLocationKey> ScriptAddAt(const Script &script, u32 entryId,
+                                             u32 record) const;
+  std::vector<ItemLocationKey> Locations(std::string_view stem) const;
+
+  std::optional<std::vector<ItemLocationKey>>
+  StockLocations(std::string_view stem);
+
   // The exits open right now. The active block of an entry follows the
   // chapter and the script variables, so this runs the engine's own block
   // selection and must be called on the guest thread.
@@ -126,11 +148,39 @@ private:
 
   struct Stage;
 
-  void Build(const Script &script);
   void Drop(const Script &script);
   const Stage *Find(std::string_view stem) const;
 
   std::vector<Stage> stages_;
+  std::map<std::string, std::vector<ItemLocationKey>, std::less<>> stock_;
+};
+
+// The link task a scene entry of type Link builds, which a treasure chest is.
+// Its gimmick instance, a list of parts, sits at +0x80 and is zero until the
+// model is built. Every method refuses and reads a fallback until then.
+class GimmickTask : public Task {
+public:
+  GimmickTask() = default;
+  explicit GimmickTask(u32 address) : Task(address) {}
+
+  bool HasInstance() const;
+
+  // Where the first part sits.
+  std::optional<Vec3> Position() const;
+
+  std::optional<f32> Yaw() const;
+
+  // Moves every part.
+  bool SetPosition(const Vec3 &position);
+  bool SetYaw(f32 radians);
+
+  // The instance's visible word. The engine's inactive refresh clears it and
+  // every part's own, and nothing sets them again until an active refresh.
+  u32 Visible() const;
+
+  // Runs the instance's own visibility setter over every part. Refuses an
+  // instance whose class does not use the shared setter.
+  bool SetVisible(u32 visible);
 };
 
 } // namespace bd::engine

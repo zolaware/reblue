@@ -23,8 +23,11 @@
 #include <string>
 #include <vector>
 
+#include "core/guest_global.h"
 #include "core/logging.h"
 #include "core/memory_helpers.h"
+#include "engine/lua/lua_mods.h"
+#include "engine/save/mod_row_swap.h"
 #include "engine/save/save_manager.h"
 #include "engine/save/save_types.h"
 #include "core/cvar_table.h"
@@ -189,6 +192,30 @@ u32 bdSaveGameWriteThumbnail_hook(u32 /*task*/, u32 /*filenamePtr*/) {
   return 1;
 }
 REX_HOOK(bdSaveGameWriteThumbnail, bdSaveGameWriteThumbnail_hook);
+
+// Its callers are bdSaveGameWrite, which writes the block to the slot, and
+// the two that keep it as the game over retry point: script opcode 5046 and
+// ScriptManTask::Update after a retry.
+REX_DETOUR(bdSaveBlockCapture, u32, (u32 task)) {
+  bd::engine::LuaMods::Get().CaptureSaveData();
+  const u32 result = original(task);
+  bd::engine::ModRowSwap::Get().Extract();
+  return result;
+}
+
+REX_DETOUR(bdSaveGameWrite, u32, (u32 task)) {
+  const u32 result = original(task);
+  const auto *screen = bd::mem::try_at<const bd::engine::SaveDataTask>(task);
+  if (screen && i32(screen->writeFailed) == 0)
+    bd::engine::SaveStore::Get().SaveModData();
+  return result;
+}
+
+REX_DETOUR(bdSaveGameLoad, u32, (u32 task, u32 slot)) {
+  const u32 result = original(task, slot);
+  bd::engine::SaveStore::Get().LoadModData();
+  return result;
+}
 
 // Midasm hook body, name externed by the generated dispatch.
 // Camp_IsSaveAvailable answers "is an in-range save point present?". Camp's top

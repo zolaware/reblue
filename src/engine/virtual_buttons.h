@@ -26,4 +26,22 @@ public:
   HostPointerClaim &operator=(const HostPointerClaim &) = delete;
 };
 
+// Held for as long as a dialog needs the keyboard.
+class HostKeyboardClaim {
+public:
+  // True while a host dialog needs the keyboard, so the key binds drive
+  // nothing but the actions that close it.
+  static bool Held();
+
+  // True while a host dialog has a text box focused, so the bind that closes
+  // the dialog does not fire on a key the box is typing.
+  static bool Typing();
+  static void SetTyping(bool typing);
+
+  HostKeyboardClaim();
+  ~HostKeyboardClaim();
+  HostKeyboardClaim(const HostKeyboardClaim &) = delete;
+  HostKeyboardClaim &operator=(const HostKeyboardClaim &) = delete;
+};
+
 } // namespace bd::engine

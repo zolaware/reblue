@@ -84,7 +84,7 @@ CustomAchievement s_achievements[] = {
 };
 
 // Not cleared on a return to title: nothing publishes that edge, and clearing
-// it from SaveLoaded would race the new game's first StageLoaded.
+// it from SaveLoaded would race the new game's first PostMapLoaded.
 std::string s_stage;
 
 CustomAchievement *Find(u32 id) {
@@ -122,7 +122,7 @@ void EvaluateLevelTriggered() {
     Unlock(kFungusCollector);
 }
 
-// The two stage predicates. Evaluated on StageLoaded and again on SaveLoaded,
+// The two stage predicates. Evaluated on PostMapLoaded and again on SaveLoaded,
 // because save-anywhere puts a save inside either stage and the order the two
 // events publish in on a continue is not established.
 void EvaluateStageTriggered() {
@@ -172,7 +172,7 @@ void Achievements::Init() {
     EvaluateLevelTriggered();
   });
 
-  Events::Subscribe<StageLoaded>([this](const StageLoaded &e) {
+  Events::Subscribe<PostMapLoaded>([this](const PostMapLoaded &e) {
     Register();
     // e.script, never the ScriptManTask's own: the engine appends the
     // incoming Script at the tail of its chain, so the root still resolves the
@@ -181,7 +181,8 @@ void Achievements::Init() {
     EvaluateStageTriggered();
   });
 
-  Events::Subscribe<SummonBegan>([](const SummonBegan &) { Unlock(kLeWoah); });
+  Events::Subscribe<SummonStarted>(
+      [](const SummonStarted &) { Unlock(kLeWoah); });
 
   Events::Subscribe<GoldChanged>([](const GoldChanged &e) {
     if (e.current >= kGoldForCashman)
@@ -192,13 +193,13 @@ void Achievements::Init() {
       [](const BattleEnded &) { EvaluateLevelTriggered(); });
 
   // Nothings are not inventory items. They are search points that gave nothing,
-  // counted in a script global, so ItemGained never sees one.
+  // counted in a script global, so PostItemAdded never sees one.
   Events::Subscribe<NothingCollected>([](const NothingCollected &e) {
     if (e.total >= kNothingsForFungusCollector)
       Unlock(kFungusCollector);
   });
 
-  Events::Subscribe<EnemyKilled>([](const EnemyKilled &e) {
+  Events::Subscribe<EnemyKO>([](const EnemyKO &e) {
     if (e.enemy.TypeId() == kPooSnakeTypeId)
       Unlock(kCloacaMaxima);
   });

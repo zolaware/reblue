@@ -16,6 +16,7 @@
 #include "engine/menus/camp_rank_main_task.h"
 #include "engine/menus/config_menu.h"
 #include "engine/menus/field_encounter_menu.h"
+#include "engine/menus/list_menu.h"
 #include "engine/menus/mechatt_map_main_task.h"
 #include "engine/menus/shop_main_task.h"
 #include "engine/menus/title_task.h"

@@ -10,6 +10,8 @@
 #pragma once
 
 #include <cstddef>
+#include <optional>
+#include <vector>
 
 #include <rex/types.h>
 
@@ -26,6 +28,18 @@ public:
 
   // d2anime\L_ftr.csv, the prompt band along the bottom.
   D2AnimeTask Layout() const;
+};
+
+class CampDataTask : public Task {
+public:
+  CampDataTask() = default;
+  explicit CampDataTask(u32 address) : Task(address) {}
+
+  std::optional<u32> CategoryOf(u32 itemId) const;
+
+  // The enemy ids of the bestiary entries in file order. Empty when the task
+  // or an entry is unreadable.
+  std::optional<std::vector<u32>> EnemyDictionaryIds() const;
 };
 
 // Camp__MainTask__Update's state while the top menu holds the pad. The
@@ -55,6 +69,8 @@ public:
   D2AnimeTask TopMenu() const;
 
   CampFtrTask Ftr() const;
+
+  CampDataTask Data() const;
 };
 
 } // namespace bd::engine

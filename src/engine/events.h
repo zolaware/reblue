@@ -11,6 +11,9 @@
 #include <array>
 #include <cstddef>
 #include <functional>
+#include <optional>
+#include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -25,8 +28,8 @@ namespace bd::engine {
 
 // Publish and subscribe over engine state changes. Three rules bind every user.
 //
-// Engine thread only. Every publisher is an engine hook, so every subscriber runs
-// on the engine thread and hands off its own slow work. The bus does not
+// Engine thread only. Every publisher runs on the engine thread, so every
+// subscriber does too and hands off its own slow work. The bus does not
 // marshal.
 //
 // Handles are callback-scoped. A PlyTask, EneTask or BattleCameraTask is valid
@@ -39,19 +42,19 @@ namespace bd::engine {
 // ---- Battle ----
 
 struct BattleStarted {
-  static constexpr const char *kName = "BattleStarted";
+  static constexpr const char *kName = "OnBattleStarted";
   engine::BattleCameraTask battle;
   std::array<u32, 2> Trace() const { return {0, 0}; }
 };
 
 struct BattleEnded {
-  static constexpr const char *kName = "BattleEnded";
+  static constexpr const char *kName = "OnBattleEnded";
   engine::BattleCameraTask battle;
   std::array<u32, 2> Trace() const { return {0, 0}; }
 };
 
 struct EnemySpawned {
-  static constexpr const char *kName = "EnemySpawned";
+  static constexpr const char *kName = "OnEnemySpawned";
   explicit EnemySpawned(u32 taskAddress) : enemy(taskAddress) {}
   engine::EneTask enemy;
   std::array<u32, 2> Trace() const {
@@ -59,9 +62,9 @@ struct EnemySpawned {
   }
 };
 
-struct EnemyKilled {
-  static constexpr const char *kName = "EnemyKilled";
-  explicit EnemyKilled(u32 taskAddress) : enemy(taskAddress) {}
+struct EnemyKO {
+  static constexpr const char *kName = "OnEnemyKO";
+  explicit EnemyKO(u32 taskAddress) : enemy(taskAddress) {}
   engine::EneTask enemy;
   std::array<u32, 2> Trace() const {
     return {static_cast<u32>(enemy.TypeId()), enemy.Address()};
@@ -69,57 +72,60 @@ struct EnemyKilled {
 };
 
 struct GameOverShown {
-  static constexpr const char *kName = "GameOverShown";
+  static constexpr const char *kName = "OnGameOverShown";
   std::array<u32, 2> Trace() const { return {0, 0}; }
 };
 
-struct SummonBegan {
-  static constexpr const char *kName = "SummonBegan";
+struct SummonStarted {
+  static constexpr const char *kName = "OnSummonStarted";
   std::array<u32, 2> Trace() const { return {0, 0}; }
 };
 
 // ---- Field and session ----
 
+enum class SaveStart : u8 { kNewGame, kLoadGame, kNewGamePlus, kRetry };
+
 struct SaveLoaded {
-  static constexpr const char *kName = "SaveLoaded";
-  std::array<u32, 2> Trace() const { return {0, 0}; }
+  static constexpr const char *kName = "OnSaveLoaded";
+  SaveStart start = SaveStart::kNewGame;
+  std::array<u32, 2> Trace() const { return {static_cast<u32>(start), 0}; }
 };
 
-struct StageLoaded {
-  static constexpr const char *kName = "StageLoaded";
+struct PostMapLoaded {
+  static constexpr const char *kName = "OnPostMapLoaded";
   engine::Script script;
   std::array<u32, 2> Trace() const {
     return {script.CombinedNum(), script.Category()};
   }
 };
 
-// Arrives after StageLoaded for the incoming stage, not before it: the engine
+// Arrives after PostMapLoaded for the incoming map, not before it: the engine
 // appends the new Script to the tail of its chain and initializes it there,
 // and the outgoing one is only torn down once it reaches its own teardown.
 //
-// It means the stage was replaced, not that the field is gone. A wholesale
+// It means the map was replaced, not that the field is gone. A wholesale
 // field shutdown such as a return to title destroys Scripts without this pop.
-struct StageUnloading {
-  static constexpr const char *kName = "StageUnloading";
+struct PreMapUnloaded {
+  static constexpr const char *kName = "OnPreMapUnloaded";
   engine::Script script;
   std::array<u32, 2> Trace() const { return {script.CombinedNum(), 0}; }
 };
 
-struct PlayerSpawned {
-  static constexpr const char *kName = "PlayerSpawned";
-  explicit PlayerSpawned(u32 taskAddress) : player(taskAddress) {}
-  engine::PlyTask player;
+struct MemberSpawned {
+  static constexpr const char *kName = "OnMemberSpawned";
+  explicit MemberSpawned(u32 taskAddress) : member(taskAddress) {}
+  engine::PlyTask member;
   std::array<u32, 2> Trace() const {
-    return {player.Chara().SlotId(), player.Address()};
+    return {member.Chara().SlotId(), member.Address()};
   }
 };
 
-struct PlayerDied {
-  static constexpr const char *kName = "PlayerDied";
-  explicit PlayerDied(u32 taskAddress) : player(taskAddress) {}
-  engine::PlyTask player;
+struct MemberKO {
+  static constexpr const char *kName = "OnMemberKO";
+  explicit MemberKO(u32 taskAddress) : member(taskAddress) {}
+  engine::PlyTask member;
   std::array<u32, 2> Trace() const {
-    return {player.Chara().SlotId(), player.Address()};
+    return {member.Chara().SlotId(), member.Address()};
   }
 };
 
@@ -127,35 +133,74 @@ struct PlayerDied {
 // the title keeps in a script global of its own and the Nothing Man reads back
 // in his dialogue. Carries the new total, the one number a subscriber wants.
 struct NothingCollected {
-  static constexpr const char *kName = "NothingCollected";
+  static constexpr const char *kName = "OnNothingCollected";
   u32 total = 0;
   std::array<u32, 2> Trace() const { return {total, 0}; }
 };
 
 // ---- Inventory ----
 
-// GoldChanged publishes only from the script gold opcode, and ItemGained only
-// from the script item opcode. engine/item_save_data.cpp names the routes that
-// reach the same save data without publishing.
+// GoldChanged publishes only from the script gold opcode. PostItemAdded and
+// ItemRemoved publish from bdInventoryAddItem and bdInventoryRemoveItem.
+// bdSaveBlockRestoreItems (0x823570A8) writes the slots with neither.
 struct GoldChanged {
-  static constexpr const char *kName = "GoldChanged";
+  static constexpr const char *kName = "OnGoldChanged";
   u32 previous = 0;
   u32 current = 0;
   std::array<u32, 2> Trace() const { return {previous, current}; }
 };
 
-struct ItemGained {
-  static constexpr const char *kName = "ItemGained";
+enum class ItemSource : u8 {
+  kScript,
+  kChest,
+  kSearchPoint,
+  kVictoryDrop,
+  kShop,
+  kSteal,
+  kBattle,
+  kCamp,
+  kEquipment,
+  kMinigame,
+  kDownload,
+  kMod,
+};
+
+struct ItemLocationKey {
+  std::string key;
+  ItemSource source = ItemSource::kScript;
+  std::string map;
+  std::optional<u32> entry;
+  std::optional<u32> enemy;
+  std::optional<u32> var;
+  std::optional<u32> value;
+  std::optional<u32> flag;
+  std::optional<u32> item;
+  std::optional<u32> shop;
+  std::optional<u32> kind; // the GimmickKind of a search point
+};
+
+struct PostItemAdded {
+  static constexpr const char *kName = "OnPostItemAdded";
   u32 itemId = 0;
   u32 count = 0;
+  std::optional<ItemSource> source;
+  std::optional<ItemLocationKey> location;
+  std::array<u32, 2> Trace() const { return {itemId, count}; }
+};
+
+struct ItemRemoved {
+  static constexpr const char *kName = "OnItemRemoved";
+  u32 itemId = 0;
+  u32 count = 0;
+  std::optional<ItemSource> source;
   std::array<u32, 2> Trace() const { return {itemId, count}; }
 };
 
 // ---- Party ----
 
-struct PartyMemberAdded {
-  static constexpr const char *kName = "PartyMemberAdded";
-  explicit PartyMemberAdded(u32 taskAddress) : member(taskAddress) {}
+struct MemberAdded {
+  static constexpr const char *kName = "OnMemberAdded";
+  explicit MemberAdded(u32 taskAddress) : member(taskAddress) {}
   engine::PlyTask member;
   std::array<u32, 2> Trace() const {
     return {member.Chara().SlotId(), member.Address()};
@@ -163,7 +208,7 @@ struct PartyMemberAdded {
 };
 
 struct PartyLeaderChanged {
-  static constexpr const char *kName = "PartyLeaderChanged";
+  static constexpr const char *kName = "OnPartyLeaderChanged";
   explicit PartyLeaderChanged(u32 taskAddress) : leader(taskAddress) {}
   engine::PlyTask leader;
   std::array<u32, 2> Trace() const {
@@ -171,22 +216,56 @@ struct PartyLeaderChanged {
   }
 };
 
-// ---- Cutscene ----
+// ---- Event ----
 
-struct CutsceneStarted {
-  static constexpr const char *kName = "CutsceneStarted";
+struct EventStarted {
+  static constexpr const char *kName = "OnEventStarted";
   i32 eventId = -1;
   std::array<u32, 2> Trace() const {
     return {static_cast<u32>(eventId), 0};
   }
 };
 
-struct CutsceneEnded {
-  static constexpr const char *kName = "CutsceneEnded";
+struct EventEnded {
+  static constexpr const char *kName = "OnEventEnded";
   i32 eventId = -1;
   std::array<u32, 2> Trace() const {
     return {static_cast<u32>(eventId), 0};
   }
+};
+
+struct StaffRollStarted {
+  static constexpr const char *kName = "OnStaffRollStarted";
+  std::array<u32, 2> Trace() const { return {0, 0}; }
+};
+
+// Every event above, which is every event a Lua handler can hear. A consumer
+// that has to handle all of them folds over this list, so one it does not cover
+// fails to compile. The host only events below stay out of it.
+template <class... E> struct EventList {};
+using AllEvents = EventList<
+    BattleStarted, BattleEnded, EnemySpawned, EnemyKO, GameOverShown,
+    SummonStarted, SaveLoaded, PostMapLoaded, PreMapUnloaded, MemberSpawned,
+    MemberKO, NothingCollected, GoldChanged, PostItemAdded, ItemRemoved,
+    MemberAdded, PartyLeaderChanged, EventStarted, EventEnded,
+    StaffRollStarted>;
+
+// ---- Host only ----
+
+// A mod's Lua state is closing, or one run owner of a state is being removed.
+// Published before anything of the state is torn down.
+struct PreModUnloaded {
+  static constexpr const char *kName = "OnPreModUnloaded";
+  std::string_view folder;               // the mod state
+  std::optional<std::string_view> owner; // empty: the whole state closes
+  std::array<u32, 2> Trace() const { return {0, 0}; }
+};
+
+// The skill, item and effect tables were rebuilt from their files and the
+// host read state was refreshed.
+struct TablesReloaded {
+  static constexpr const char *kName = "OnTablesReloaded";
+  std::array<u32, 2> Trace() const { return {0, 0}; }
 };
 
 class Events {

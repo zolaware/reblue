@@ -23,15 +23,22 @@ public:
   // The highest two-bit flag the block has room for.
   static constexpr u32 kFlagMax = 0x257F;
 
+  static constexpr u32 kGlobalCount = 4096;
+
   ScriptVars() = default;
   explicit ScriptVars(u32 address) : Object(address) {}
 
   // Global script variable N, indexed from 0 for what the script calls 256.
   // Chest and barrier flag ids index this directly.
   u32 Global(u32 index) const;
+  bool SetGlobal(u32 index, u32 value);
 
   // Two-bit script flag, set by a search point when it is used up.
   u32 Flag(u32 id) const;
+
+  // Stores the low two bits of value. False for an id above kFlagMax or an
+  // object that does not resolve.
+  bool SetFlag(u32 id, u32 value);
 
   u32 NothingsCollected() const;
 };

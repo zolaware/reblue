@@ -297,8 +297,8 @@ REX_DETOUR(bdSetRenderState, void, (u32 offset, u32 value)) {
   original(offset, value);
 }
 
-// Visual__UnitNormal__vf05 restores 0xF through this setter without going
-// through bdSetRenderState, so the cache keeps the 7 vf03 wrote while the
+// Visual__UnitNormal__End restores 0xF through this setter without going
+// through bdSetRenderState, so the cache keeps the 7 Begin wrote while the
 // device holds 0xF. The next bdSetRenderState of that same 7 is skipped on the
 // console, so the cache is left alone and the device value rides as an override.
 REX_DETOUR(D3DDevice_SetRenderState_ColorWriteEnable, void,

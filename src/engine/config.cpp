@@ -64,7 +64,7 @@ struct Config_t {
 
   /* 0x158 */ u8 _pad158[0x0C];
 
-  // Selects both the alternate formula in Player_CalcBattleParams and the _new
+  // Selects both the alternate formula in Player__CalcBattleParams and the _new
   // variants of every shipped data table.
   /* 0x164 */ be_u32 newTables;
 

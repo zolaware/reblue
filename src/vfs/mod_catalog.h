@@ -21,6 +21,7 @@ namespace bd::vfs {
 struct ModPackage {
   std::string folder; // directory under <install>/mods, and the order-file key
   std::string name;   // display name from mod.toml, falling back to folder
+  std::string id;
   std::string author;
   std::string version;
   std::string description;
@@ -42,6 +43,10 @@ public:
   void SetProfile(const std::filesystem::path &profile);
   void Reload();
   void Flush();
+
+  // Advances whenever the package list is rebuilt or loses an entry, so a
+  // consumer holding state derived from it can tell that state went stale.
+  u64 Revision() const { return revision_; }
 
   size_t Count() const { return packages_.size(); }
   const ModPackage &At(size_t i) const;
@@ -76,6 +81,7 @@ private:
   FileSystem *files_ = nullptr;
   std::vector<ModPackage> packages_; // load order, with .enabled on the record
   std::vector<std::string> mount_names_; // for UnmountMods
+  u64 revision_ = 0;
 };
 
 } // namespace bd::vfs

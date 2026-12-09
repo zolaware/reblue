@@ -17,6 +17,8 @@
 
 #include "core/cvar_table.h"
 
+#include <rex/string/text.h>
+
 #include "core/logging.h"
 #include "core/parse.h"
 #include "engine/effect_names.h"
@@ -218,7 +220,8 @@ void bd::commands::GameTableName(std::string_view args) {
   const u32 id = static_cast<u32>((*idx)[0]);
   const auto &t = bd::engine::GameTables::Get();
   REXBD_INFO("tables id {} item    rec=0x{:X} name=\"{}\"", id,
-          t.ItemRecord(id), t.ItemName(id));
+          bd::engine::GameTables::ItemTable().Get(id).Address(),
+          t.ItemName(id));
   REXBD_INFO("tables id {} skill   rec=0x{:X} name=\"{}\"", id,
           t.SkillRecord(id), t.SkillName(id));
 }
@@ -498,6 +501,14 @@ void bd::commands::GameOptionsDump(std::string_view) {
           o.Value<Option::MusicVolume>(), o.Value<Option::SeVolume>(),
           o.Value<Option::Brightness>(), o.Value<Option::ScreenPosX>(),
           o.Value<Option::ScreenPosY>());
+}
+
+void bd::commands::TablesReload(std::string_view) {
+  if (!bd::cvars::Get().devmode.Get()) {
+    REXBD_WARN("tables_reload needs devmode");
+    return;
+  }
+  bd::engine::ScriptManTask::ReloadTables();
 }
 
 void bd::commands::StageWarp(std::string_view args) {

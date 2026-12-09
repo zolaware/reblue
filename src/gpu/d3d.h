@@ -329,7 +329,7 @@ static_assert(offsetof(D3DDevice, rbBlendControl1) == 0x28D8);
 static_assert(offsetof(D3DDevice, rbBlendControl2) == 0x28DC);
 static_assert(offsetof(D3DDevice, rbBlendControl3) == 0x28E0);
 
-// D3DResource_GetType (0x82480AD8) decodes the type from D3DResource:
+// D3DResource_GetType decodes the type from D3DResource:
 //   base = Common & 0xF
 //     1 -> VertexBuffer
 //     2 -> IndexBuffer

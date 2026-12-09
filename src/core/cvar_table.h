@@ -61,6 +61,13 @@ void GameGimmicks(std::string_view args);
 void GameGimmicksByType(std::string_view args);
 void GameGimmickPoints(std::string_view args);
 void GameEvents(std::string_view args);
+void LuaReload(std::string_view args);
+void LuaStatus(std::string_view args);
+void LuaRun(std::string_view args);
+void LuaStop(std::string_view args);
+void LuaExec(std::string_view args);
+void LuaScratchReset(std::string_view args);
+void LuaDocs(std::string_view args);
 void InputBinds(std::string_view args);
 void InputResetBinds(std::string_view args);
 void InputSourcesDump(std::string_view args);
@@ -72,6 +79,7 @@ void PadLogSave(std::string_view args);
 void PadLogLoad(std::string_view args);
 void PadLogPlay(std::string_view args);
 void StageWarp(std::string_view args);
+void TablesReload(std::string_view args);
 void SsScatterReset(std::string_view args);
 void AOReset(std::string_view args);
 
@@ -377,6 +385,33 @@ public:
               Command(bd::commands::GameGimmickPoints));
   REX_COMMAND(game_events, "Print the most recently published engine events",
               Command(bd::commands::GameEvents));
+  REX_COMMAND(lua_reload,
+              "Reload Lua scripts. Takes a mod folder, or nothing for every "
+              "mod",
+              Command(bd::commands::LuaReload));
+  REX_COMMAND(lua_run,
+              "Run a Lua file once in the scratch state: lua_run <path>. A "
+              "relative path is under the scripts folder beside mods "
+              "(devmode)",
+              Command(bd::commands::LuaRun));
+  REX_COMMAND(lua_stop,
+              "Remove the handlers and models a Lua file created in the "
+              "scratch state, without running it: lua_stop <path> (devmode)",
+              Command(bd::commands::LuaStop));
+  REX_COMMAND(lua_exec,
+              "Run the rest of the line as Lua in the scratch state: lua_exec "
+              "<code> (devmode)",
+              Command(bd::commands::LuaExec));
+  REX_COMMAND(lua_scratch_reset,
+              "Close the scratch Lua state, dropping its handlers and models (devmode)",
+              Command(bd::commands::LuaScratchReset));
+  REX_COMMAND(lua_docs,
+              "Write the Lua API reference as Markdown, LuaLS and "
+              "Notepad++ files. Takes an output folder, or nothing for docs "
+              "in the scripts folder (devmode)",
+              Command(bd::commands::LuaDocs));
+  REX_COMMAND(lua_status, "List loaded Lua mods with their handlers and memory",
+              Command(bd::commands::LuaStatus));
   REX_COMMAND(input_binds, "Dump every action and the inputs bound to it",
               Command(bd::commands::InputBinds));
   REX_COMMAND(input_reset_binds, "Reset every input bind to its default",
@@ -403,6 +438,10 @@ public:
               "Warp to a stage: stage_warp <stem> <spawn>, such as stage_warp "
               "bg99_01 3 (devmode)",
               Command(bd::commands::StageWarp));
+  REX_COMMAND(tables_reload,
+              "Experimental: destroy and rebuild the skill, item and effect "
+              "tables in place, on an idle field (devmode)",
+              Command(bd::commands::TablesReload));
 
   void SetProfile(std::filesystem::path config_file);
   void Flush();

@@ -16,8 +16,11 @@
 #include "engine/frame_clock.h"
 #include "engine/frame_interp.h"
 #include "engine/game.h"
+#include "engine/gmk_window.h"
 #include "engine/hud_fade.h"
 #include "engine/input/dispatch.h"
+#include "engine/lua/lua_models.h"
+#include "engine/lua/lua_mods.h"
 #include "engine/script_man_task.h"
 
 REX_DETOUR(bdMainGameStep, void, (u32 step)) {
@@ -27,9 +30,15 @@ REX_DETOUR(bdMainGameStep, void, (u32 step)) {
   bd::engine::CutscenePause::Get().Poll();
   bd::engine::Game::Get().RunTasks(bd::engine::StepPhase::Before);
   bd::engine::ScriptManTask::PollWarp();
+  bd::engine::LuaModels::Get().Step();
   if (bd::engine::TickDue())
     bd::FrameMeter::Get().TickBegin();
   original(step);
+  bd::engine::Script::PollWalks();
+  bd::engine::Script::PollAdded();
+  bd::engine::LuaMods::Get().Step();
+  bd::engine::GmkWindow::Get().Step();
   bd::engine::Game::Get().RunTasks(bd::engine::StepPhase::After);
+  bd::engine::ScriptManTask::PollTablesReload();
   bd::engine::RunDispatch();
 }

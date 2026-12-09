@@ -11,10 +11,17 @@
 #include <cstring>
 
 #include <rex/kernel/title_runtime.h>
+#include <rex/ppc/hook.h>
 
 namespace bd::mem {
 
 namespace {
+
+constexpr u32 kCRTHeap = 0;
+constexpr u32 kNoZeroFill = 0;
+
+REX_IMPORT(__imp__hcHeapAlloc, TitleHeapAlloc, u32(u32, u32, u32));
+REX_IMPORT(__imp__hcHeapFree, TitleHeapFree, u32(u32, u32));
 
 std::atomic<rex::kernel::GuestMemory *> s_memory{nullptr};
 
@@ -45,6 +52,13 @@ u32 SystemAlloc(u32 size, u32 alignment) {
 void SystemFree(u32 address) {
   if (rex::kernel::GuestMemory *mem = memory(); mem && address)
     (void)mem->Free(address);
+}
+
+u32 TitleAlloc(u32 bytes) { return TitleHeapAlloc(kCRTHeap, bytes, kNoZeroFill); }
+
+void TitleFree(u32 address) {
+  if (address)
+    TitleHeapFree(kCRTHeap, address);
 }
 
 void Zero(u32 address, u32 length) {

@@ -1,6 +1,6 @@
 /**
  * @file    core/parse.h
- * @brief   Whole-token integer parsing.
+ * @brief   Whole-token integer parsing and the ASCII digit test.
  *
  * @copyright Copyright (c) 2026 Tom Clay <tomc@tctechstuff.com>
  *            All rights reserved.
@@ -15,6 +15,8 @@
 #include <string_view>
 
 namespace bd {
+
+inline bool IsDigit(char c) { return c >= '0' && c <= '9'; }
 
 // nullopt unless the whole text is one number that fits T.
 template <std::integral T>

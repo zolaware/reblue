@@ -16,8 +16,8 @@
 
 namespace bd::engine {
 
-// The states of Camp_Shadow_SetState that the Shadow entry opens on, the
-// portrait column and the class list beside it.
+// The states of Camp__Shadow__MainTask__SetState that the Shadow entry opens
+// on, the portrait column and the class list beside it.
 enum class CampShadowState : u32 {
   Character = 1,
   Class = 2,

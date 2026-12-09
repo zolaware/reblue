@@ -20,7 +20,7 @@
 
 namespace bd::engine {
 
-// One derived stat, split into the sources Player_CalcBattleParams sums. final
+// One derived stat, split into the sources Player__CalcBattleParams sums. final
 // is what the engine actually stored, so a mismatch against the sum shows
 // rather than hides.
 //
@@ -75,7 +75,7 @@ public:
   const std::vector<EquippedSkill> &Skills() const { return skills_; }
   const std::vector<EquippedItem> &Items() const { return items_; }
 
-  // Which of the two Player_CalcBattleParams formulas, and which shipped data
+  // Which of the two Player__CalcBattleParams formulas, and which shipped data
   // tables, are live.
   bool UsesNewTables() const { return newTables_; }
 

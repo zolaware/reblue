@@ -54,6 +54,31 @@ private:
 // Rows appended to shipped database tables, keyed by the table's path.
 using DbRows = std::unordered_map<Key, std::vector<std::string>>;
 
+// A row of a shipped table replaced in place. The row is the one whose cell in
+// `column` equals `match`, or the one at `index` counting the rows that are not
+// blank. Every match is replaced. With no `index`, a table that has no such
+// row gets `row` appended after its last row that is not blank. With `remove`,
+// every match is taken out and nothing is appended. `separator` splits the
+// cells of the table.
+struct RowEdit {
+  u32 column = 0;
+  std::string match;
+  std::optional<size_t> index;
+  std::string row;
+  bool remove = false;
+  char separator = ',';
+};
+
+using DbEdits = std::unordered_map<Key, std::vector<RowEdit>>;
+
+// Text appended to the end of a shipped table as written, keyed by its path.
+using DbBlocks = std::unordered_map<Key, std::vector<std::string>>;
+
+// Text put into a shipped table as written, ahead of its first line past the
+// first that is empty or starts with a comma, keyed by its path. A table with
+// no such line gets the text at its end.
+using DbInserts = std::unordered_map<Key, std::vector<std::string>>;
+
 enum class MountKind : u8 { Generated, Loose, Archive, ShippedPack };
 
 const char *ToString(MountKind kind);
@@ -123,8 +148,14 @@ public:
   // Rows for a database\ table also extend its download\ alias. A table that
   // ends in a row keyed -1 keeps that row last, because the engine scans such
   // a table up to it.
-  void AddPatch(std::string name, int priority, DbRows rows);
+  // A table's edits apply before its appended rows, and its blocks and then
+  // its inserts after them. Edits, blocks and inserts are not copied to the
+  // download\ alias, the caller names each key it means.
+  void AddPatch(std::string name, int priority, DbRows rows,
+                DbEdits edits = {}, DbBlocks blocks = {},
+                DbInserts inserts = {});
   void Remove(std::string_view name);
+  u64 Revision() const { return revision_.load(std::memory_order_acquire); }
 
   // What a patch on the key extends: the first Overlay mount holding it, then
   // the loose disc file, then the Fallback tier.
@@ -146,12 +177,24 @@ public:
   std::vector<DirEntry> List(const Key &dir) const;
 
 private:
+  struct Patch {
+    DbRows rows;
+    DbEdits edits;
+    DbBlocks blocks;
+    DbInserts inserts;
+
+    bool Holds(const Key &key) const {
+      return rows.contains(key) || edits.contains(key) ||
+             blocks.contains(key) || inserts.contains(key);
+    }
+  };
+
   struct Entry {
     std::string name;
     int priority = 0;
     u64 seq = 0;
     std::shared_ptr<Mount> mount;
-    std::shared_ptr<const DbRows> patch;
+    std::shared_ptr<const Patch> patch;
   };
 
   struct Composed {

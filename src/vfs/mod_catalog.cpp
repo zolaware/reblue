@@ -127,6 +127,8 @@ ModPackage ModCatalog::ParseTOML(const std::filesystem::path &mod_dir,
     MergeDbRows(*tbl, toml_path, pkg.db);
     auto mod = (*tbl)["mod"];
 
+    if (auto v = mod["id"].value<std::string>())
+      pkg.id = *v;
     if (auto v = mod["name"].value<std::string>())
       pkg.name = *v;
     if (auto v = mod["author"].value<std::string>())
@@ -210,12 +212,14 @@ void ModCatalog::Reload() {
     REXBD_INFO("mods no mods/ directory at {}", mods_root_.string());
     UnmountMods();
     packages_.clear();
+    ++revision_;
     return;
   }
 
   Discover();
   REXBD_INFO("mods reloaded {} mod(s), {} override(s)", CountEnabled(packages_),
           MountMods());
+  ++revision_;
 }
 
 void ModCatalog::Flush() {
@@ -313,6 +317,7 @@ bool ModCatalog::Remove(size_t i) {
   REXBD_INFO("mods deleted mod folder '{}'", mod_dir.string());
 
   packages_.erase(packages_.begin() + static_cast<ptrdiff_t>(i));
+  ++revision_;
 
   Flush();
   return true;
@@ -342,7 +347,7 @@ size_t ModCatalog::MountMods() {
     mount_names_.push_back(std::move(name));
 
     // Registered after the mod's own files so it sits above them: rows a mod
-    // declares extend a table it also ships whole.
+    // defines extend a table it also ships whole.
     if (pkg.db.empty())
       continue;
     files_->AddPatch(patch_name, kPriorityMod, pkg.db);

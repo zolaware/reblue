@@ -658,8 +658,8 @@ void DrainEvictedNativeTextures(u32 slot) {
 // preload table releases a native texture's last reference. hcgTextureCacheAdd
 // registered flt_82DBB148[k] with bdAllocRenderBuffer's return (== the
 // g_native_mirrors key) and unk_82DBB170[k] with the XPhysical allocation. That
-// free path calls XPhysicalFree directly, bypassing LoadTexture__vf03, so the
-// host mirror must be evicted here.
+// free path calls XPhysicalFree directly, bypassing LoadTexture__Release, so
+// the host mirror must be evicted here.
 //   r25 = flt_82DBB148[k] = mirror key   r26 = unk_82DBB170[k] = XPhysical
 //   marker
 REX_MIDASM_HOOK(bdPreloadTableFreeTextureHook, (PPCRegister &r25, PPCRegister &r26)) {

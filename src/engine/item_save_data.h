@@ -9,12 +9,16 @@
 #pragma once
 
 #include <cstddef>
+#include <optional>
 
 #include <rex/types.h>
 
+#include "engine/events.h"
 #include "engine/object.h"
 
 namespace bd::engine {
+
+struct ItemOrigin;
 
 class ItemSaveData : public Object {
 public:
@@ -29,12 +33,26 @@ public:
 
   u32 Gold() const;
   bool SetGold(u32 v); // clamps to 99999999
+  u32 Medals() const;
+
+  static constexpr size_t kSlotCount = 512;
 
   size_t SlotCount() const; // fixed at 512, empty slots included
   Item At(size_t slot) const;
   bool SetAt(size_t slot, u32 itemId, u32 count); // count clamps to 99
 
   size_t UsedCount() const; // slots with a non-zero id
+
+  u32 Count(u32 itemId) const;
+
+  static void SetOrigin(const ItemOrigin &origin);
+  static void ClearOrigin();
+
+  static void SetShopTable(std::optional<u32> table);
+
+  static void PublishChange(u32 itemId, u32 before, u32 after,
+                            std::optional<ItemSource> source,
+                            std::optional<ItemLocationKey> location = {});
 };
 
 } // namespace bd::engine

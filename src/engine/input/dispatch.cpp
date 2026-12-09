@@ -7,6 +7,7 @@
 #include "engine/input/action_state.h"
 #include "engine/input/input_sources.h"
 #include "platform/platform.h"
+#include "ui/ui.h"
 
 namespace bd::engine {
 
@@ -35,6 +36,8 @@ void ToggleOverlay() {
   (void)overlay.Set(!overlay.Get());
 }
 
+void ToggleDevPanel() { bd::ui::DevPanel::Toggle(); }
+
 void TogglePause() { CutscenePause::Get().Toggle(); }
 
 bool PauseAvailable() { return CutscenePause::Get().Available(); }
@@ -52,6 +55,7 @@ void PrepareDefaults() {
     RegisterDefault(Action::Overlay, ToggleOverlay, nullptr);
     RegisterDefault(Action::Mindows, ToggleDebugOverlay, DevmodeOn);
     RegisterDefault(Action::DebugKeyboard, ToggleDebugKeyboard, DevmodeOn);
+    RegisterDefault(Action::DevPanel, ToggleDevPanel, DevmodeOn);
     return true;
   }();
   (void)once;

@@ -15,7 +15,7 @@ namespace bd::engine {
 namespace {
 
 // The five u16 slots of a stat block, in the order the final assignments at the
-// tail of Player_CalcBattleParams read them.
+// tail of Player__CalcBattleParams read them.
 enum class BlockStat : u32 {
   kAttack = 0,
   kAgility = 1,

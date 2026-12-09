@@ -20,6 +20,8 @@ public:
   explicit GameTask(u32 address) : Task(address) {}
 
   u32 UnlockedSlots() const;
+  u32 MapCategory() const;
+  u32 MapCombinedNum() const;
   u32 ShutdownFlag() const;
   bool IsSlotUnlocked(u32 slotId) const;
 };

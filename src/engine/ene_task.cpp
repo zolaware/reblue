@@ -8,9 +8,17 @@
 
 #include <cstddef>
 
+#include "core/memory_helpers.h"
+
 namespace bd::engine {
 
+namespace addr {
+inline constexpr u32 kEneTaskSecondVftable = 0x82070554;
+} // namespace addr
+
 namespace {
+
+constexpr u32 kSecondVftableBeforeChara = 8;
 
 struct EneTask_t {
   /* 0x0000 */ u8 _pad0000[0x70];
@@ -35,8 +43,11 @@ static_assert(sizeof(EneTask_t) == 0x1E28);
 } // namespace
 
 EneTask EneTask::FromChara(const engine::Chara &chara) {
-  return chara ? EneTask(chara.Address() - offsetof(EneTask_t, chara))
-               : EneTask();
+  if (!chara || bd::mem::try_load<u32>(chara.Address() -
+                                       kSecondVftableBeforeChara) !=
+                    addr::kEneTaskSecondVftable)
+    return EneTask();
+  return EneTask(chara.Address() - offsetof(EneTask_t, chara));
 }
 
 List<EneTask> EneTask::GroupFrom(u32 head) {

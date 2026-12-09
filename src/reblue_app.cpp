@@ -130,6 +130,7 @@ constexpr rex::ui::OverlayConfig kReblueOverlays[] = {
     {"fade", rex::KeyChord{}, CreateOverlay<bd::ui::FadeOverlay>},
     {"pause", rex::KeyChord{}, CreateOverlay<bd::ui::PauseOverlay>},
     {"perf", rex::KeyChord{}, CreateOverlay<bd::ui::PerfOverlay>},
+    {bd::ui::DevPanel::kName, rex::KeyChord{}, CreateOverlay<bd::ui::DevPanel>},
 };
 
 } // namespace
@@ -169,7 +170,12 @@ rex::Result<void> ReblueApp::OnInit() {
   bd::engine::SettingsInit();
 
   bd::engine::Achievements::Get().Init();
+  bd::engine::LuaMods::Get().Init();
+  bd::engine::GameTables::Get().Init();
+  bd::engine::Player::Init();
+  bd::engine::Chara::Init();
   bd::engine::Gimmicks::Get().Init();
+  bd::engine::GmkWindow::Get().Init();
 
   REXBD_INFO("re:Blue v" REBLUE_VERSION_STRING " [" REXGLUE_BUILD_CONFIG
           "] " REBLUE_BUILD_PLATFORM);

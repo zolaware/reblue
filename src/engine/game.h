@@ -9,7 +9,9 @@
  */
 #pragma once
 
+#include <array>
 #include <mutex>
+#include <span>
 #include <vector>
 
 #include <rex/utility.h>
@@ -41,6 +43,17 @@ enum class EngineMode : u8 {
 };
 
 const char *ToString(EngineMode mode);
+
+inline constexpr std::array<EnumEntry, 6> kGameModeEntries{{
+    EnumEntry::Of("unknown", EngineMode::Unknown),
+    EnumEntry::Of("title_or_menu", EngineMode::TitleOrMenu),
+    EnumEntry::Of("field_active", EngineMode::FieldActive),
+    EnumEntry::Of("field_transition", EngineMode::FieldTransition),
+    EnumEntry::Of("battle", EngineMode::Battle),
+    EnumEntry::Of("loading", EngineMode::Loading),
+}};
+
+inline constexpr EnumSet kGameModeSet{"game_mode", kGameModeEntries};
 
 // Where in bdMainGameStep a posted task runs: before the engine step or right
 // after it.

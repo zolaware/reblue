@@ -15,9 +15,9 @@
 
 namespace bd::engine {
 
-// The two states of Camp_Recover_SetState the screen opens between. Both
-// draw L_rvr_top.csv, the item list on the left and the caster list on the
-// right, and hand the pad to one of them.
+// The two states of Camp__Recover__MainTask__SetState the screen opens
+// between. Both draw L_rvr_top.csv, the item list on the left and the caster
+// list on the right, and hand the pad to one of them.
 enum class CampRecoverState : u32 {
   UseItem = 1,
   CastSpell = 3,

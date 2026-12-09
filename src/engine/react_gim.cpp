@@ -27,25 +27,6 @@ namespace bd::engine {
 
 namespace {
 
-struct ReactGim_t {
-  /* 0x000 */ u8 base[0x788]; // Gmk::Base
-  /* 0x788 */ u8 unk_0x788[0x9C];
-  /* 0x824 */ u8 point[SearchPoint::kStride];
-  /* 0x938 */ u8 unk_0x938[0x04];
-  /* 0x93C */ be_u32 selectState;
-  /* 0x940 */ be_i32 selectTimer;
-  /* 0x944 */ be_i32 selectedMember; // a slot id, or -1 for the whole party
-  /* 0x948 */ be_u32 memberSelect;   // CommandSelectTask*
-  /* 0x94C */ be_u32 statusPanel;    // SimpleStatusTask*
-};
-static_assert(offsetof(ReactGim_t, point) == 0x824);
-static_assert(offsetof(ReactGim_t, selectState) == 0x93C);
-static_assert(offsetof(ReactGim_t, selectTimer) == 0x940);
-static_assert(offsetof(ReactGim_t, selectedMember) == 0x944);
-static_assert(offsetof(ReactGim_t, memberSelect) == 0x948);
-static_assert(offsetof(ReactGim_t, statusPanel) == 0x94C);
-static_assert(sizeof(ReactGim_t) == 0x950);
-
 // The value the status screen shows and the search point total behind it.
 struct BoostedStat {
   const char *tag;

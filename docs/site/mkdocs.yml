@@ -1,0 +1,64 @@
+site_name: reblue Lua API
+site_description: Documentation of the reblue Lua API for mods
+docs_dir: pages
+strict: true
+
+theme:
+  name: material
+  logo: assets/reblue.png
+  favicon: assets/reblue.png
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: custom
+      accent: custom
+      toggle:
+        icon: material/brightness-7
+        name: Switch to dark mode
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: custom
+      accent: custom
+      toggle:
+        icon: material/brightness-4
+        name: Switch to light mode
+  features:
+    - navigation.sections
+    - navigation.top
+    - navigation.footer
+    - toc.follow
+    - content.code.copy
+    - search.suggest
+
+plugins:
+  - search
+  - awesome-nav
+
+extra_css:
+  - stylesheets/extra.css
+
+extra_javascript:
+  - javascripts/extra.js
+
+markdown_extensions:
+  - tables
+  - abbr
+  - attr_list
+  - admonition
+  - md_in_html
+  - toc:
+      permalink: true
+  - pymdownx.snippets:
+      base_path:
+        - docs/site/includes
+        - includes
+      check_paths: true
+      auto_append:
+        - abbreviations.md
+  - pymdownx.superfences:
+      custom_fences:
+        - name: mermaid
+          class: diagram
+          format: !!python/name:pymdownx.superfences.fence_code_format
+  - pymdownx.tabbed:
+      alternate_style: true

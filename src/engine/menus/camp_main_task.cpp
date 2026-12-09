@@ -17,9 +17,12 @@
 #include "engine/d2anime/anime_mouse.h"
 #include "engine/d2anime/anime_var.h"
 #include "engine/game.h"
+#include "engine/game_tables.h"
 #include "engine/input/action_state.h"
 #include "engine/input/actions.h"
 #include "engine/menus/config_layout.h"
+#include "engine/play_record.h"
+#include "engine/script_man_task.h"
 
 namespace bd::engine {
 
@@ -68,11 +71,65 @@ struct CampMainTask_t {
   /* 0x00C4 */ PartyPanel_t party;
   /* 0x080C */ u8 unk_0x080C[0x16AC - 0x080C];
   /* 0x16AC */ be_u32 ftrTask;
+  /* 0x16B0 */ u8 unk_0x16B0[0x16C8 - 0x16B0];
+  /* 0x16C8 */ be_u32 dataTask;
 };
 static_assert(offsetof(CampMainTask_t, state) == 0x6C);
 static_assert(offsetof(CampMainTask_t, layouts) == 0x78);
 static_assert(offsetof(CampMainTask_t, party) == 0xC4);
 static_assert(offsetof(CampMainTask_t, ftrTask) == 0x16AC);
+static_assert(offsetof(CampMainTask_t, dataTask) == 0x16C8);
+
+struct ItmConvEntry_t {
+  /* 0x00 */ be_u32 itemId;
+  /* 0x04 */ be_u32 number;
+  /* 0x08 */ be_u32 category;
+};
+static_assert(offsetof(ItmConvEntry_t, itemId) == 0x00);
+static_assert(offsetof(ItmConvEntry_t, number) == 0x04);
+static_assert(offsetof(ItmConvEntry_t, category) == 0x08);
+static_assert(sizeof(ItmConvEntry_t) == 0x0C);
+
+// bdItmConvLoad fills a vector of ItmConvEntry_t pointers, first and last.
+// The ene_dic parser fills a vector of entry pointers, each entry starting
+// with the enemy id.
+struct CampDataTask_t {
+  /* 0x000 */ u8 unk_0x000[0x158];
+  /* 0x158 */ be_u32 itmConvVector;
+  /* 0x15C */ be_u32 itmConvFirst;
+  /* 0x160 */ be_u32 itmConvLast;
+  /* 0x164 */ u8 unk_0x164[0x168 - 0x164];
+  /* 0x168 */ be_u32 enemyDicVector;
+  /* 0x16C */ be_u32 enemyDicFirst;
+  /* 0x170 */ be_u32 enemyDicLast;
+};
+static_assert(offsetof(CampDataTask_t, itmConvVector) == 0x158);
+static_assert(offsetof(CampDataTask_t, itmConvFirst) == 0x15C);
+static_assert(offsetof(CampDataTask_t, itmConvLast) == 0x160);
+static_assert(offsetof(CampDataTask_t, enemyDicVector) == 0x168);
+static_assert(offsetof(CampDataTask_t, enemyDicFirst) == 0x16C);
+static_assert(offsetof(CampDataTask_t, enemyDicLast) == 0x170);
+
+// bdItmConvLoad passes each entry pointer to the push through its frame slot.
+constexpr u32 kItmConvSlot = 0x50;
+
+// 0x821D56B8 pushes the pointer at r4 onto the vector at r3.
+REX_IMPORT(__imp__bdScriptParseToken, PushItmConvEntry, void(u32, u32));
+
+void AppendModItems(u32 task, u32 slot) {
+  for (const ItemListEntry &item : GameTables::Get().ItemListEntries()) {
+    const u32 block = mem::TitleAlloc(sizeof(ItmConvEntry_t));
+    auto *entry = mem::at<ItmConvEntry_t>(block);
+    if (!entry || !mem::store<u32>(slot, block)) {
+      mem::TitleFree(block);
+      return;
+    }
+    entry->itemId = item.id;
+    entry->number = item.number;
+    entry->category = item.category;
+    PushItmConvEntry(task + offsetof(CampDataTask_t, itmConvVector), slot);
+  }
+}
 
 struct CampFtrTask_t {
   /* 0x0000 */ u8 _pad0000[0x78];
@@ -133,12 +190,8 @@ u32 TakeLeaderClick() {
   g_leaderClick = LeaderClick{};
   if (!slotId)
     return 0;
-  for (const PlyTask &member : Game::Get().FieldPlayerEntity().Party()) {
-    const Player chara = member.Chara();
-    if (chara.SlotId() == slotId)
-      return chara.CanLead() ? slotId : 0;
-  }
-  return 0;
+  const Player chara = Game::Get().FieldPlayerEntity().PartyMember(slotId);
+  return chara && chara.CanLead() ? slotId : 0;
 }
 
 } // namespace
@@ -191,7 +244,78 @@ CampFtrTask CampMainTask::Ftr() const {
   return CampFtrTask(self ? static_cast<u32>(self->ftrTask) : 0);
 }
 
+CampDataTask CampMainTask::Data() const {
+  const auto *self = Self<CampMainTask_t>();
+  return CampDataTask(self ? static_cast<u32>(self->dataTask) : 0);
+}
+
+std::optional<u32> CampDataTask::CategoryOf(u32 itemId) const {
+  const auto *self = Self<CampDataTask_t>();
+  if (!self || !(Flags() & kTaskFlagInitialized))
+    return std::nullopt;
+  const u32 first = self->itmConvFirst;
+  const u32 last = self->itmConvLast;
+  if (!first || last < first)
+    return std::nullopt;
+  for (u32 at = first; at < last; at += sizeof(be_u32)) {
+    const auto *slot = mem::try_at<const be_u32>(at);
+    if (!slot)
+      return std::nullopt;
+    const auto *entry =
+        mem::try_at<const ItmConvEntry_t>(static_cast<u32>(*slot));
+    if (entry && static_cast<u32>(entry->itemId) == itemId)
+      return static_cast<u32>(entry->category);
+  }
+  return std::nullopt;
+}
+
+std::optional<std::vector<u32>> CampDataTask::EnemyDictionaryIds() const {
+  const auto *self = Self<CampDataTask_t>();
+  if (!self)
+    return std::nullopt;
+  const u32 first = self->enemyDicFirst;
+  const u32 last = self->enemyDicLast;
+  std::vector<u32> ids;
+  if (!first || last < first)
+    return ids;
+  for (u32 at = first; at < last; at += sizeof(be_u32)) {
+    const auto *slot = mem::try_at<const be_u32>(at);
+    const auto *id =
+        slot ? mem::try_at<const be_u32>(static_cast<u32>(*slot)) : nullptr;
+    if (!id)
+      return std::nullopt;
+    ids.push_back(static_cast<u32>(*id));
+  }
+  return ids;
+}
+
 } // namespace bd::engine
+
+// Whether every bestiary entry has a defeat count, which unlocks trophy 41.
+// The zako variants db.enemy_zako:Add added do not count.
+u32 bdPlayRecordBestiaryComplete_hook(u32 record) {
+  const bd::engine::CampMainTask camp = bd::engine::CampMainTask::Get();
+  if (!camp)
+    return 0;
+  const std::optional<std::vector<u32>> ids =
+      camp.Data().EnemyDictionaryIds();
+  if (!ids)
+    return 0;
+  const bd::engine::GameTables &tables = bd::engine::GameTables::Get();
+  for (const u32 id : *ids) {
+    if (tables.EnemyRow(id))
+      continue;
+    const u32 word = id >= bd::engine::kEnemyBossIdBase
+                         ? id - bd::engine::kEnemyBossIdBase +
+                               bd::engine::kPlayRecordBossDefeatWord
+                         : id + bd::engine::kPlayRecordZakoDefeatWord - 1;
+    if (bd::mem::try_load<u32>(record +
+                               word * static_cast<u32>(sizeof(u32))) == 0)
+      return 0;
+  }
+  return 1;
+}
+REX_HOOK(bdPlayRecordBestiaryComplete, bdPlayRecordBestiaryComplete_hook);
 
 REX_DETOUR(bdCampMainTaskConstruct, u32, (u32 taskVA, u32 parent)) {
   const u32 result = original(taskVA, parent);
@@ -216,6 +340,13 @@ REX_MIDASM_HOOK(bdCampLeaderPickHook, (PPCRegister & r31)) {
     r31.u64 = slotId;
 }
 REX_MIDASM_AT(bdCampLeaderPickHook, 0x822D8180, before, r31);
+
+// bdItmConvLoad after it appends the 51 ids of its code, with its task in r25.
+REX_MIDASM_HOOK(bdItmConvModItemsHook, (u32 task, PPCContext & ctx)) {
+  bd::engine::AppendModItems(task, ctx.r1.u32 + rex::ppc::kRedZone +
+                                       bd::engine::kItmConvSlot);
+}
+REX_MIDASM_AT(bdItmConvModItemsHook, 0x822DCF80, before, r25, ctx);
 
 // The Warp screen's blocked state reads Confirm and Cancel through
 // bdInputCheckButton after Camp_Warp_SetState cleared the warp menu's

@@ -41,9 +41,9 @@ static_assert(offsetof(CampShadowMainTask_t, menus) == 0x1624);
 // A click on another portrait while the class list holds the pad, replayed as
 // the stock Cancel, move, Confirm. The class list's Cancel drops back to the
 // portraits, and the portraits' Confirm rebinds the character and reopens the
-// class list on that character's own class, which Camp_Shadow_SetState does on
-// the way out of the portrait state. Writing the state directly would skip
-// both transitions.
+// class list on that character's own class, which
+// Camp__Shadow__MainTask__SetState does on the way out of the portrait state.
+// Writing the state directly would skip both transitions.
 enum class SwitchStep : u8 {
   None,
   BackOut,

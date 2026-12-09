@@ -32,13 +32,15 @@
 #include "vfs/file_system.h"
 #include "vfs/vfs.h"
 
-// bdGetDiscForStage(a1): a1=0 used as a bool (non-zero requests disc change),
-// a1=1 compared against current disc / stored as save metadata. Return 0 for
-// a1=0 (no GameDiscChange) and 1 for a1=1 (saves show "Disc 1").
 REX_MIDASM_BRANCH(bdSkipDiscNumberStore, ()) { return true; }
 REX_MIDASM_AT(bdSkipDiscNumberStore, 0x820CEAA8, before, 0x820CEAAC);
 
-u32 bdGetDiscForStage_hook(u32 a1) { return (a1 == 0) ? 0 : 1; }
+// Mode 0 wants the disc only for an exact match of stage (category, combined
+// number, chapter), mode 1 wants the disc of the current chapter. A one disc
+// install answers 0 for mode 0 and disc 1 for mode 1.
+u32 bdGetDiscForStage_hook(u32 mode, [[maybe_unused]] u32 stage) {
+  return (mode == 0) ? 0 : 1;
+}
 
 REX_HOOK(bdGetDiscForStage, bdGetDiscForStage_hook);
 

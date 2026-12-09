@@ -39,7 +39,7 @@ namespace {
 
 using bd::gpu::ResolveGuestBufferVa;
 
-// Guest LoadTexture resource object (LoadTexture__vf03 at 0x8217ACF0). Only
+// Guest LoadTexture resource object (LoadTexture__Release). Only
 // the two host-read fields are modeled, and the rest of the object is opaque.
 struct LoadTextureResource {
   u8 pad0[0xBC];
@@ -548,11 +548,11 @@ REX_DETOUR(bdAllocRenderBuffer, u32,
   return result;
 }
 
-// LoadTexture__vf03 releases a texture resource object. A native malloc
+// LoadTexture__Release releases a texture resource object. A native malloc
 // texture has its XPhysical data slot set, so its registry entry is evicted
 // before the original frees and zeroes the fields. DDS textures leave that
 // slot at 0 and are left alone.
-REX_DETOUR(LoadTexture__vf03, u32, (u32 self)) {
+REX_DETOUR(LoadTexture__Release, u32, (u32 self)) {
   const auto *res = bd::mem::at<const LoadTextureResource>(self);
   if (res && u32(res->xphysicalData)) {
     bd::gpu::EvictNativeTexture(res->textureVa);

@@ -256,56 +256,56 @@ REX_MIDASM_HOOK(bdSsScatterClearColorHook,
 }
 REX_MIDASM_AT(bdSsScatterClearColorHook, 0x82187EC8, before, f29, f30, f31);
 
-REX_MIDASM_HOOK(Visual__UnitNormal__vf03EventHook, ()) {
+REX_MIDASM_HOOK(Visual__UnitNormal__BeginEventHook, ()) {
   bd::engine::g_renderGroups.BeginUnit("Normal");
 }
-REX_MIDASM_AT(Visual__UnitNormal__vf03EventHook, 0x82186BA0, before);
+REX_MIDASM_AT(Visual__UnitNormal__BeginEventHook, 0x82186BA0, before);
 
-REX_MIDASM_HOOK(Visual__UnitShadow__vf03EventHook, ()) {
+REX_MIDASM_HOOK(Visual__UnitShadow__BeginEventHook, ()) {
   bd::engine::g_renderGroups.BeginUnit("Shadow");
 }
-REX_MIDASM_AT(Visual__UnitShadow__vf03EventHook, 0x82187168, before);
+REX_MIDASM_AT(Visual__UnitShadow__BeginEventHook, 0x82187168, before);
 
-REX_MIDASM_HOOK(Visual__UnitCubeShadowMap__vf03EventHook, ()) {
+REX_MIDASM_HOOK(Visual__UnitCubeShadowMap__BeginEventHook, ()) {
   bd::engine::g_renderGroups.BeginUnit("CubeShadowMap");
 }
-REX_MIDASM_AT(Visual__UnitCubeShadowMap__vf03EventHook, 0x821873E0, before);
+REX_MIDASM_AT(Visual__UnitCubeShadowMap__BeginEventHook, 0x821873E0, before);
 
-REX_MIDASM_HOOK(Visual__UnitReflect__vf03EventHook, ()) {
+REX_MIDASM_HOOK(Visual__UnitReflect__BeginEventHook, ()) {
   bd::engine::g_renderGroups.BeginUnit("Reflect");
 }
-REX_MIDASM_AT(Visual__UnitReflect__vf03EventHook, 0x821875F8, before);
+REX_MIDASM_AT(Visual__UnitReflect__BeginEventHook, 0x821875F8, before);
 
-REX_MIDASM_HOOK(Visual__UnitWaterBottom__vf03EventHook, ()) {
+REX_MIDASM_HOOK(Visual__UnitWaterBottom__BeginEventHook, ()) {
   bd::engine::g_renderGroups.BeginUnit("WaterBottom");
 }
-REX_MIDASM_AT(Visual__UnitWaterBottom__vf03EventHook, 0x82187878, before);
+REX_MIDASM_AT(Visual__UnitWaterBottom__BeginEventHook, 0x82187878, before);
 
-REX_MIDASM_HOOK(Visual__UnitCubeReflect__vf03EventHook, ()) {
+REX_MIDASM_HOOK(Visual__UnitCubeReflect__BeginEventHook, ()) {
   bd::engine::g_renderGroups.BeginUnit("CubeReflect");
 }
-REX_MIDASM_AT(Visual__UnitCubeReflect__vf03EventHook, 0x82187AB0, before);
+REX_MIDASM_AT(Visual__UnitCubeReflect__BeginEventHook, 0x82187AB0, before);
 
-REX_MIDASM_HOOK(Visual__UnitSsScatter__vf03EventHook, ()) {
+REX_MIDASM_HOOK(Visual__UnitSsScatter__BeginEventHook, ()) {
   bd::engine::g_renderGroups.BeginUnit("SsScatter");
 }
-REX_MIDASM_AT(Visual__UnitSsScatter__vf03EventHook, 0x82187CD0, before);
+REX_MIDASM_AT(Visual__UnitSsScatter__BeginEventHook, 0x82187CD0, before);
 
-REX_MIDASM_HOOK(Visual__UnitFresco__vf03EventHook, ()) {
+REX_MIDASM_HOOK(Visual__UnitFresco__BeginEventHook, ()) {
   bd::engine::g_renderGroups.BeginUnit("Fresco");
 }
-REX_MIDASM_AT(Visual__UnitFresco__vf03EventHook, 0x82188300, before);
+REX_MIDASM_AT(Visual__UnitFresco__BeginEventHook, 0x82188300, before);
 
-REX_MIDASM_HOOK(Visual__UnitDoor__vf03EventHook, ()) {
+REX_MIDASM_HOOK(Visual__UnitDoor__BeginEventHook, ()) {
   bd::engine::g_renderGroups.BeginUnit("Door");
 }
-REX_MIDASM_AT(Visual__UnitDoor__vf03EventHook, 0x821885A0, before);
+REX_MIDASM_AT(Visual__UnitDoor__BeginEventHook, 0x821885A0, before);
 
 // r30 is the unit, after its depth resolve and before its color resolve.
-REX_MIDASM_HOOK(Visual__UnitNormal__vf05AOHook, (PPCRegister &r30)) {
+REX_MIDASM_HOOK(Visual__UnitNormal__EndAOHook, (PPCRegister &r30)) {
   bd::engine::DrawMainViewAO(r30.u32);
 }
-REX_MIDASM_AT(Visual__UnitNormal__vf05AOHook, 0x821870A4, before, r30);
+REX_MIDASM_AT(Visual__UnitNormal__EndAOHook, 0x821870A4, before, r30);
 
 // Every unit's vf05 runs from here, as the tail call on the flushed unit.
 REX_DETOUR(bdShaderSystemFlush, u32, (u32 unit)) {

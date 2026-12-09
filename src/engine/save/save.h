@@ -7,4 +7,5 @@
  */
 #pragma once
 
+#include "engine/save/mod_row_swap.h"
 #include "engine/save/save_manager.h"

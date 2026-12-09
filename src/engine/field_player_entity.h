@@ -30,6 +30,11 @@ public:
   List<PlyTask> Roster() const;
   PlyTask Leader() const;
 
+  // The member with the slot id, empty when none is in the marching party or
+  // on the roster.
+  Player PartyMember(u32 slotId) const;
+  Player RosterMember(u32 slotId) const;
+
   // Whether the player is steering the leader, rather than a cutscene or
   // script moving the party.
   bool HasControl() const;

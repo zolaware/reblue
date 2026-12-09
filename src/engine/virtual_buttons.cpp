@@ -25,6 +25,8 @@ namespace bd::engine {
 namespace {
 
 std::atomic<int> g_hostPointerClaims{0};
+std::atomic<int> g_hostKeyboardClaims{0};
+std::atomic<bool> g_hostTyping{false};
 
 } // namespace
 
@@ -38,6 +40,26 @@ HostPointerClaim::HostPointerClaim() {
 
 HostPointerClaim::~HostPointerClaim() {
   g_hostPointerClaims.fetch_sub(1, std::memory_order_relaxed);
+}
+
+bool HostKeyboardClaim::Held() {
+  return g_hostKeyboardClaims.load(std::memory_order_relaxed) > 0;
+}
+
+bool HostKeyboardClaim::Typing() {
+  return g_hostTyping.load(std::memory_order_relaxed);
+}
+
+void HostKeyboardClaim::SetTyping(bool typing) {
+  g_hostTyping.store(typing, std::memory_order_relaxed);
+}
+
+HostKeyboardClaim::HostKeyboardClaim() {
+  g_hostKeyboardClaims.fetch_add(1, std::memory_order_relaxed);
+}
+
+HostKeyboardClaim::~HostKeyboardClaim() {
+  g_hostKeyboardClaims.fetch_sub(1, std::memory_order_relaxed);
 }
 
 } // namespace bd::engine

@@ -3183,7 +3183,7 @@ REX_MIDASM_HOOK(bdDofFocusLerpHook, (PPCRegister &r11)) {
 }
 REX_MIDASM_AT(bdDofFocusLerpHook, 0x821865B8, before, r11);
 
-REX_DETOUR(Visual__RenderInfo__vf04, void, (u32 info, i32 flag)) {
+REX_DETOUR(Visual__RenderInfo__BeginFrame, void, (u32 info, i32 flag)) {
   ServeShaderEye();
   original(info, flag);
 }

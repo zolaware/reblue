@@ -49,7 +49,6 @@ REX_GUEST_GLOBAL(be_f32, kScreenPosY, 0x82DEB198);
 REX_GUEST_GLOBAL(be_i32, kAudioHints, 0x82DC40DC);
 REX_GUEST_GLOBAL(be_i32, kCtlNormalType, 0x82DC40E0);
 REX_GUEST_GLOBAL(be_i32, kCtlMechattType, 0x82DC40E4);
-REX_GUEST_GLOBAL(be_u32, kContentTask, 0x82DC9A80);
 // Each holds a pointer to a bus name.
 REX_GUEST_GLOBAL(be_u32, kSoundBusDefault, 0x82774488);
 REX_GUEST_GLOBAL(be_u32, kSoundBusMusic, 0x8277448C);

@@ -168,6 +168,8 @@ constexpr ActionDesc kDescs[kActionCount] = {
      ActionKind::Dispatched, -1, -1, AxisPair::None, "F3"},
     {"mindows", "settings.action.mindows", ActionContext::System, kAllOwners,
      ActionKind::Dispatched, -1, -1, AxisPair::None, "Slash,Ctrl+Alt+M"},
+    {"dev_panel", "settings.action.dev_panel", ActionContext::System,
+     kAllOwners, ActionKind::Dispatched, -1, -1, AxisPair::None, "F8"},
     {"debug_keyboard", "settings.action.debug_keyboard", ActionContext::System,
      kAllOwners, ActionKind::Dispatched, -1, -1, AxisPair::None,
      "Ctrl+Shift+Backspace"},
@@ -362,6 +364,8 @@ constexpr bool MaySharePairsAreOptIn() {
 
 static_assert(kDescs[static_cast<int>(Action::Mindows)].context ==
               ActionContext::System);
+static_assert(kDescs[static_cast<int>(Action::DevPanel)].kind ==
+              ActionKind::Dispatched);
 static_assert(kDescs[static_cast<int>(Action::Aim)].axis == AxisPair::Left);
 static_assert(kDescs[static_cast<int>(Action::QteAction2)].fixedPad);
 static_assert(HostActionsTakeNoId());

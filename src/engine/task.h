@@ -30,6 +30,9 @@ public:
   bool IsDead() const;
   void Kill();
 
+  // Sets or clears bits of the flags word, false when the task is gone.
+  bool SetFlag(u32 bits, bool on);
+
   Task Parent() const;
   Task FirstChild() const;
   Task NextSibling() const;
@@ -55,5 +58,15 @@ private:
 };
 
 inline constexpr u32 kTaskDeadSentinel = 0xDEAD0000;
+
+// A task with this bit and its whole subtree are skipped by the update walk
+// and the draw walk.
+inline constexpr u32 kTaskFlagHidden = 4;
+
+// Set once the task's own Init (vtable slot 1) has returned nonzero.
+inline constexpr u32 kTaskFlagInitialized = 2;
+
+// The update walk runs the Init of a task with this bit and skips its update.
+inline constexpr u32 kTaskFlagSuspended = 1;
 
 } // namespace bd::engine

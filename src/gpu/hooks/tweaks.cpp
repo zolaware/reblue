@@ -147,12 +147,12 @@ f32 SceneRenderScale() {
 }
 
 void WatchStageChanges() {
-  bd::engine::Events::Subscribe<bd::engine::StageLoaded>(
-      [](const bd::engine::StageLoaded &) {
+  bd::engine::Events::Subscribe<bd::engine::PostMapLoaded>(
+      [](const bd::engine::PostMapLoaded &) {
         g_stageEpoch.fetch_add(1, std::memory_order_relaxed);
       });
-  bd::engine::Events::Subscribe<bd::engine::StageUnloading>(
-      [](const bd::engine::StageUnloading &) {
+  bd::engine::Events::Subscribe<bd::engine::PreMapUnloaded>(
+      [](const bd::engine::PreMapUnloaded &) {
         g_stageEpoch.fetch_add(1, std::memory_order_relaxed);
       });
 }

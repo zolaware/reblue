@@ -25,6 +25,8 @@ REX_GUEST_GLOBAL(be_u32, kGameTask, 0x82DC97B0); // root field task
 REX_GUEST_GLOBAL(be_u32, kScriptManTask,
                  0x82DC98E4); // field scene root (nulled by dtor)
 REX_GUEST_GLOBAL(be_u32, kLoaderTask, 0x82DC97F4); // asset-slot manager
+REX_GUEST_GLOBAL(be_u32, kCollisionWorld,
+                 0x82DC98AC); // bdSkeletonSetAllBoneFlags' first argument
 REX_GUEST_GLOBAL(be_u32, kSequenceControl,
                  0x827A7EC0); // top-level module dispatcher
 REX_GUEST_GLOBAL(be_u32, kMindowsActivePanel,
@@ -79,6 +81,10 @@ REX_GUEST_GLOBAL(be_u32, kPreRestartTask,
 inline constexpr u32 kBarrierFlagList =
     0x82DC4108; // bdFlagListLoad's elemental barrier flags and their colors
 inline constexpr u32 kChestFlagList = 0x82DC4114; // treasure chest flags
+inline constexpr u32 kItemSetTable =
+    0x82DC4120; // bdItemSetTableLoad's record count and records
+REX_GUEST_GLOBAL(be_u32, kGmkWindowBusy,
+                 0x82DC40F0); // non-zero while an item drop window is up
 } // namespace addr
 
 // The values bdRenderViewSubmit stores in g_cameraRenderMode before each unit.

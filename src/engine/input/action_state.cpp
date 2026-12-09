@@ -10,6 +10,7 @@
 #include "engine/input/dispatch.h"
 #include "engine/input/input_sources.h"
 #include "engine/d2anime/anime_mouse.h"
+#include "engine/virtual_buttons.h"
 #include "platform/platform.h"
 
 namespace bd::engine {
@@ -32,6 +33,10 @@ bool Consumed(std::span<const Source> list, const Source &source) {
       return true;
   }
   return false;
+}
+
+bool HeldByOverlay(const Source &source) {
+  return source.type == SourceKind::kKey && HostKeyboardClaim::Held();
 }
 
 } // namespace
@@ -61,7 +66,10 @@ void InputActions::Resolve() {
     const auto active = [&](const Source &s) {
       return in.Active(s) &&
              (action == Action::Mindows || action == Action::DebugKeyboard ||
-              !debugKeyboard || !InputSources::IsKeyboard(s));
+              !debugKeyboard || !InputSources::IsKeyboard(s) ||
+              (action == Action::DevPanel && HostKeyboardClaim::Held())) &&
+             (action == Action::DevPanel ? !HostKeyboardClaim::Typing()
+                                         : !HeldByOverlay(s));
     };
     bool down = false;
     for (const Source &s : sources) {
@@ -102,7 +110,7 @@ void InputActions::Resolve() {
     bool down = false;
     for (const Source &s : binds.FrameSources(action)) {
       if (Consumed({consumed, size_t(consumedCount)}, s) ||
-          !in.DeviceEnabled(s))
+          HeldByOverlay(s) || !in.DeviceEnabled(s))
         continue;
       if (in.Active(s)) {
         down = true;
@@ -175,7 +183,7 @@ void InputActions::Resolve() {
       continue;
     const int pair = static_cast<int>(desc.axis);
     for (const Source &s : binds.FrameSources(action)) {
-      if (!in.DeviceEnabled(s))
+      if (!in.DeviceEnabled(s) || HeldByOverlay(s))
         continue;
       for (int c = 0; c < 2; ++c) {
         const f32 value = in.Axis(s, c);

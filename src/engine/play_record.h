@@ -15,6 +15,11 @@
 
 namespace bd::engine {
 
+// bdPlayRecordCountDefeat counts zako id N in word N + 15 and boss number N in
+// word N + 527.
+inline constexpr u32 kPlayRecordZakoDefeatWord = 16;
+inline constexpr u32 kPlayRecordBossDefeatWord = 527;
+
 class PlayRecord : public Object {
 public:
   PlayRecord() = default;
@@ -27,6 +32,13 @@ public:
   u32 BattlesWon() const;
   u32 Escapes() const;
   u32 SurroundWins() const;
+  u32 PlayTime() const;
+
+  // bdPlayRecordMarkItem 0x823708E0 sets bit id - 1 for ids 1 to 512.
+  void MarkItem(u32 id);
+
+  // The defeat count of zako ids 1 to 512.
+  void SetZakoDefeats(u32 id, u32 count);
 };
 
 } // namespace bd::engine

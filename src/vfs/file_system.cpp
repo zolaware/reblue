@@ -42,6 +42,155 @@ std::string_view Terminator(std::string_view text) {
   return text.substr(start);
 }
 
+// Rows the table lacks go in ahead of a -1 terminator row.
+void AppendRows(std::string &text, const std::vector<std::string> &rows) {
+  std::unordered_set<std::string> present;
+  const std::string_view view = text;
+  for (size_t at = 0; at < view.size();) {
+    const size_t nl = view.find('\n', at);
+    present.insert(Fold(view.substr(
+        at, nl == std::string_view::npos ? std::string_view::npos : nl - at)));
+    if (nl == std::string_view::npos)
+      break;
+    at = nl + 1;
+  }
+
+  const std::string terminator(Terminator(text));
+  text.resize(text.size() - terminator.size());
+  if (!text.empty() && text.back() != '\n')
+    text += "\r\n";
+  for (const std::string &row : rows) {
+    const std::string_view line = rex::string::Trim(std::string_view(row));
+    if (!present.insert(Fold(line)).second)
+      continue;
+    text += line;
+    text += "\r\n";
+  }
+  text += terminator;
+}
+
+void AppendBlocks(std::string &text, const std::vector<std::string> &blocks) {
+  for (const std::string &block : blocks) {
+    if (!text.empty() && text.back() != '\n')
+      text += "\r\n";
+    text += block;
+  }
+}
+
+// The enemy table readers stop at the first line past the header that starts
+// with a comma. Their line reader 0x8219B550 ends no line inside double quotes.
+size_t TableEnd(std::string_view text) {
+  bool quoted = false;
+  for (size_t at = 0, line = 0; at < text.size(); ++line) {
+    const char first = text[at];
+    if (line > 0 && (first == ',' || first == '\r' || first == '\n'))
+      return at;
+    size_t i = at;
+    for (; i < text.size(); ++i) {
+      const char c = text[i];
+      if (quoted) {
+        if (c == '"' && i + 1 < text.size() && text[i + 1] == '"')
+          ++i;
+        else if (c == '"')
+          quoted = false;
+      } else if (c == '"') {
+        quoted = true;
+      } else if (c == '\n') {
+        break;
+      }
+    }
+    at = i + 1;
+  }
+  return std::string_view::npos;
+}
+
+void InsertBlocks(std::string &text, const std::vector<std::string> &blocks) {
+  const size_t end = TableEnd(text);
+  if (end == std::string_view::npos) {
+    AppendBlocks(text, blocks);
+    return;
+  }
+  std::string inserted;
+  for (const std::string &block : blocks)
+    inserted += block;
+  text.insert(end, inserted);
+}
+
+std::string RowCell(std::string_view row, u32 column, char separator) {
+  size_t at = 0;
+  for (u32 i = 0; i < column; ++i) {
+    const size_t comma = row.find(separator, at);
+    if (comma == std::string_view::npos)
+      return {};
+    at = comma + 1;
+  }
+  const size_t comma = row.find(separator, at);
+  return std::string(rex::string::Trim(row.substr(
+      at, comma == std::string_view::npos ? std::string_view::npos
+                                          : comma - at)));
+}
+
+std::string EditedText(std::string_view text,
+                       const std::vector<RowEdit> &edits) {
+  std::vector<std::string> lines;
+  for (size_t at = 0; at <= text.size();) {
+    const size_t nl = text.find('\n', at);
+    lines.emplace_back(text.substr(
+        at, nl == std::string_view::npos ? std::string_view::npos : nl - at));
+    if (nl == std::string_view::npos)
+      break;
+    at = nl + 1;
+  }
+
+  const auto replaced = [](std::string &line, const std::string &row) {
+    const bool cr = !line.empty() && line.back() == '\r';
+    line = row;
+    if (cr)
+      line += '\r';
+  };
+
+  for (const RowEdit &edit : edits) {
+    bool found = false;
+    size_t position = 0;
+    for (auto line = lines.begin(); line != lines.end();) {
+      if (rex::string::Trim(std::string_view(*line)).empty()) {
+        ++line;
+        continue;
+      }
+      const bool hit = edit.index ? position == *edit.index
+                                  : RowCell(*line, edit.column,
+                                            edit.separator) == edit.match;
+      ++position;
+      if (!hit) {
+        ++line;
+        continue;
+      }
+      found = true;
+      if (edit.remove) {
+        line = lines.erase(line);
+        continue;
+      }
+      replaced(*line, edit.row);
+      ++line;
+    }
+    if (found || edit.index || edit.remove)
+      continue;
+    while (!lines.empty() &&
+           rex::string::Trim(std::string_view(lines.back())).empty())
+      lines.pop_back();
+    lines.push_back(edit.row + '\r');
+    lines.emplace_back();
+  }
+
+  std::string out;
+  for (size_t i = 0; i < lines.size(); ++i) {
+    if (i)
+      out += '\n';
+    out += lines[i];
+  }
+  return out;
+}
+
 } // namespace
 
 TableText TableText::Decode(std::span<const u8> bytes) {
@@ -162,8 +311,9 @@ void FileSystem::Add(std::string name, int priority,
   Insert({std::move(name), priority, 0, std::move(mount), nullptr});
 }
 
-void FileSystem::AddPatch(std::string name, int priority, DbRows rows) {
-  if (rows.empty())
+void FileSystem::AddPatch(std::string name, int priority, DbRows rows,
+                          DbEdits edits, DbBlocks blocks, DbInserts inserts) {
+  if (rows.empty() && edits.empty() && blocks.empty() && inserts.empty())
     return;
 
   DbRows aliased;
@@ -176,9 +326,11 @@ void FileSystem::AddPatch(std::string name, int priority, DbRows rows) {
   }
 
   REXBD_DEBUG("vfs patch '{}' prio {} ({} tables)", name, priority,
-              rows.size());
+              rows.size() + edits.size() + blocks.size() + inserts.size());
   Insert({std::move(name), priority, 0, nullptr,
-          std::make_shared<const DbRows>(std::move(rows))});
+          std::make_shared<const Patch>(
+              Patch{std::move(rows), std::move(edits), std::move(blocks),
+                    std::move(inserts)})});
 }
 
 void FileSystem::Insert(Entry entry) {
@@ -225,7 +377,7 @@ std::vector<FileSystem::Entry> FileSystem::Snapshot(Tier tier,
 std::optional<StatResult> FileSystem::Stat(const Key &key, Tier tier) const {
   for (const auto &e : Snapshot(tier)) {
     if (e.patch) {
-      if (!e.patch->contains(key))
+      if (!e.patch->Holds(key))
         continue;
       auto hit = Read(key, tier);
       if (!hit)
@@ -302,15 +454,15 @@ std::optional<ReadResult> FileSystem::Read(const Key &key, Tier tier) const {
   // first.
   u64 revision = 0;
   const std::vector<Entry> snapshot = Snapshot(tier, &revision);
-  std::vector<const std::vector<std::string> *> patches;
+  std::vector<const Patch *> patches;
   for (const auto &e : snapshot) {
     if (e.mount) {
       if (e.mount->Stat(key))
         break;
       continue;
     }
-    if (const auto it = e.patch->find(key); it != e.patch->end())
-      patches.push_back(&it->second);
+    if (e.patch->Holds(key))
+      patches.push_back(e.patch.get());
   }
   if (patches.empty())
     return ReadUnpatched(key, tier);
@@ -330,27 +482,30 @@ std::optional<ReadResult> FileSystem::Read(const Key &key, Tier tier) const {
   }
 
   const TableText table = TableText::Decode(base->bytes);
-  std::unordered_set<std::string> present;
-  for (const std::string_view row : table.Rows())
-    present.insert(Fold(row));
   std::string text(table.Text());
-  const std::string terminator(Terminator(text));
-  text.resize(text.size() - terminator.size());
-  if (!text.empty() && text.back() != '\n')
-    text += "\r\n";
 
   size_t offered = 0;
   for (auto it = patches.rbegin(); it != patches.rend(); ++it) {
-    for (const std::string &row : **it) {
-      const std::string_view line = rex::string::Trim(std::string_view(row));
-      if (!present.insert(Fold(line)).second)
-        continue;
-      text += line;
-      text += "\r\n";
+    if (const auto edits = (*it)->edits.find(key);
+        edits != (*it)->edits.end()) {
+      text = EditedText(text, edits->second);
+      offered += edits->second.size();
     }
-    offered += (*it)->size();
+    if (const auto rows = (*it)->rows.find(key); rows != (*it)->rows.end()) {
+      AppendRows(text, rows->second);
+      offered += rows->second.size();
+    }
+    if (const auto blocks = (*it)->blocks.find(key);
+        blocks != (*it)->blocks.end()) {
+      AppendBlocks(text, blocks->second);
+      offered += blocks->second.size();
+    }
+    if (const auto inserts = (*it)->inserts.find(key);
+        inserts != (*it)->inserts.end()) {
+      InsertBlocks(text, inserts->second);
+      offered += inserts->second.size();
+    }
   }
-  text += terminator;
   base->bytes = table.Encode(text);
   REXBD_DEBUG("vfs '{}' from '{}' extended by {} patch(es), {} row(s)",
               key.str(), base->mount, patches.size(), offered);

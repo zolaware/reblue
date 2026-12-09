@@ -18,7 +18,7 @@ namespace bd::engine {
 
 namespace {
 
-constexpr u32 kGlobalCount = 4096;
+constexpr u32 kGlobalCount = ScriptVars::kGlobalCount;
 constexpr u32 kFlagsPerWord = 16;
 constexpr u32 kFlagWordCount = ScriptVars::kFlagMax / kFlagsPerWord + 1;
 constexpr u32 kVarNothings = 2385; // lifetime Nothings-collected total
@@ -39,6 +39,24 @@ u32 ScriptVars::Global(u32 index) const {
   return static_cast<u32>(self->globals[index]);
 }
 
+bool ScriptVars::SetGlobal(u32 index, u32 value) {
+  auto *self = Self<ScriptVars_t>();
+  if (!self || index >= kGlobalCount)
+    return false;
+  self->globals[index] = value;
+  return true;
+}
+
+bool ScriptVars::SetFlag(u32 id, u32 value) {
+  auto *self = Self<ScriptVars_t>();
+  if (!self || id > kFlagMax)
+    return false;
+  const u32 shift = 2u * (id % kFlagsPerWord);
+  be_u32 &word = self->flags[id / kFlagsPerWord];
+  word = (static_cast<u32>(word) & ~(3u << shift)) | ((value & 3u) << shift);
+  return true;
+}
+
 u32 ScriptVars::Flag(u32 id) const {
   const auto *self = Self<ScriptVars_t>();
   if (!self || id > kFlagMax)
@@ -56,7 +74,7 @@ u32 ScriptVars::NothingsCollected() const { return Global(kVarNothings); }
 // lifetime Nothings total is the only one in the title. That case sits inside
 // a jump table with no boundary of its own, so the count is read on either
 // side of the step rather than off the store.
-REX_DETOUR(Gmk__ReactGim__vf13, void, (u32 gimmick)) {
+REX_DETOUR(Gmk__ReactGim__Update, void, (u32 gimmick)) {
   const auto &game = bd::engine::Game::Get();
   const u32 before = game.ScriptManTask().Vars().NothingsCollected();
   original(gimmick);

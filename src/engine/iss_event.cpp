@@ -78,13 +78,13 @@ void PublishStarted() {
   const i32 eventId =
       g_pendingStarted.exchange(kNoEvent, std::memory_order_relaxed);
   if (eventId != kNoEvent)
-    Events::Publish(CutsceneStarted{eventId});
+    Events::Publish(EventStarted{eventId});
 }
 
 void PublishEnded() {
   const i32 eventId = g_pendingEnded.exchange(kNoEvent, std::memory_order_relaxed);
   if (eventId != kNoEvent)
-    Events::Publish(CutsceneEnded{eventId});
+    Events::Publish(EventEnded{eventId});
 }
 
 } // namespace
@@ -185,4 +185,11 @@ REX_MIDASM_AT(bdEventSceneDestroyedHook, 0x823F5D9C, before, r31);
 REX_DETOUR(issEvent__dtor, void, (u32 event)) {
   original(event);
   bd::engine::PublishEnded();
+}
+
+// Built by bdEventPackLoad for event 371 and by the StaffRoll sequence.
+REX_DETOUR(StaffRoll__ctor, u32, (u32 roll, u32 parent)) {
+  const u32 result = original(roll, parent);
+  bd::engine::Events::Publish(bd::engine::StaffRollStarted{});
+  return result;
 }

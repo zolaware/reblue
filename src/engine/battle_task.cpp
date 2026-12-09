@@ -9,12 +9,16 @@
 #include <algorithm>
 #include <atomic>
 #include <cstddef>
+#include <optional>
+#include <utility>
 #include <vector>
 
 #include <rex/ppc/hook.h>
 #include <rex/kernel/types/memory.h>
+#include <rex/ppc/call.h>
 #include <rex/ppc/context.h>
 #include <rex/ppc/midasm.h>
+#include <rex/ppc/stack.h>
 
 #include "core/memory_helpers.h"
 #include "engine/chara.h"
@@ -22,11 +26,17 @@
 #include "engine/ene_pty_task.h"
 #include "engine/events.h"
 #include "engine/game.h"
+#include "engine/game_tables.h"
+#include "engine/lua/lua_events.h"
+#include "engine/lua/lua_mods.h"
 #include "engine/ply_task.h"
 #include "engine/script_man_task.h"
 
 REX_IMPORT(__imp__Btl__Result__CateUnlockTask__SetExplan, CateUnlockSetExplan,
            void(u32));
+REX_IMPORT(__imp__PopUpTask__Create, PopUpTaskCreate, u32(u32, u32));
+REX_IMPORT(__imp__BtlMotionScript__ManagerTask__PushStationEffect,
+           PushStationEffect, void(u32, u32, u32));
 
 namespace bd::engine {
 
@@ -82,9 +92,16 @@ struct BattleTask_t {
   /* 0x084 */ u8 _pad084[0x094 - 0x084];
   /* 0x094 */ be_u32 phase;
   /* 0x098 */ be_u32 subPhase;
-  /* 0x09C */ u8 _pad09C[0x118 - 0x09C];
+  /* 0x09C */ u8 _pad09C[0x10C - 0x09C];
+  /* 0x10C */ be_u32 gold;
+  /* 0x110 */ u8 _pad110[0x118 - 0x110];
   /* 0x118 */ rex::kernel::GuestStdVector<BattleCommand_t, rex::kernel::GuestStdVectorLayout::kWithAllocator> commands;
-  /* 0x128 */ u8 _pad128[0x1C0 - 0x128];
+  /* 0x128 */ u8 _pad128[0x158 - 0x128];
+  /* 0x158 */ rex::kernel::GuestStdVector<rex::kernel::be_ptr<BattleCharaTask_t>,
+                                          rex::kernel::GuestStdVectorLayout::kWithAllocator> actionOrder;
+  /* 0x168 */ rex::kernel::GuestStdVector<rex::kernel::be_ptr<BattleCharaTask_t>,
+                                          rex::kernel::GuestStdVectorLayout::kWithAllocator> charas;
+  /* 0x178 */ u8 _pad178[0x1C0 - 0x178];
   /* 0x1C0 */ BattleSelection_t selection;
   /* 0x1DC */ u8 _pad1DC[0x1F8 - 0x1DC];
   /* 0x1F8 */ be_u32 actionStep;
@@ -99,11 +116,46 @@ static_assert(offsetof(BattleTask_t, enemyGroups) == 0x07C);
 static_assert(offsetof(BattleTask_t, loadState) == 0x080);
 static_assert(offsetof(BattleTask_t, phase) == 0x094);
 static_assert(offsetof(BattleTask_t, subPhase) == 0x098);
+static_assert(offsetof(BattleTask_t, gold) == 0x10C);
 static_assert(offsetof(BattleTask_t, commands) == 0x118);
+static_assert(offsetof(BattleTask_t, actionOrder) == 0x158);
+static_assert(offsetof(BattleTask_t, charas) == 0x168);
 static_assert(offsetof(BattleTask_t, selection) == 0x1C0);
 static_assert(offsetof(BattleTask_t, actionStep) == 0x1F8);
 static_assert(offsetof(BattleTask_t, currentActor) == 0x230);
 static_assert(offsetof(BattleTask_t, targetShape) == 0x244);
+
+// What PopUpTask__Create copies into the task it builds.
+struct PopUpDesc_t {
+  /* 0x00 */ be_u32 frame;
+  /* 0x04 */ be_u32 delay;
+  /* 0x08 */ be_f32 position[3];
+  /* 0x14 */ be_f32 slide[3]; // screen units the popup eases out by
+  /* 0x20 */ be_u32 color;
+  /* 0x24 */ be_u32 text;
+  /* 0x28 */ be_i32 value;
+  /* 0x2C */ be_u32 kind;
+  /* 0x30 */ be_u32 digitStyle;
+};
+static_assert(sizeof(PopUpDesc_t) == 0x34);
+static_assert(offsetof(PopUpDesc_t, position) == 0x08);
+static_assert(offsetof(PopUpDesc_t, color) == 0x20);
+static_assert(offsetof(PopUpDesc_t, kind) == 0x2C);
+
+// Kinds below this one are the word plates of BattlePlate.
+constexpr u32 kPopUpNumber = 9;
+constexpr u32 kPlateColor = 0xFFFFFFFF;
+
+// One of the five places the engine's result code slides a popup to, the one
+// up and to the right of the chara.
+constexpr f32 kPopUpSlideX = 48.0f;
+constexpr f32 kPopUpSlideY = -64.0f;
+
+constexpr size_t kMaxCharas = 32;
+constexpr u32 kGlowNoDelay = 0;
+
+// The most gold the party can hold, which the result screen adds this to.
+constexpr u64 kBattleGoldMax = 99999999;
 
 constexpr u32 kLoadStateLoaded = 0;
 
@@ -154,6 +206,24 @@ void OnBattleManagerSeen(u32 address) {
   g_captured.store(packed, std::memory_order_relaxed);
 }
 
+bool ShowPopUp(u32 charaTask, const Chara &chara, u32 kind, i32 value,
+               u32 color) {
+  if (!charaTask)
+    return false;
+  rex::ppc::StackFrame frame;
+  const auto desc = frame.Push<PopUpDesc_t>();
+  const Vec3 at = chara.Position();
+  desc->position[0] = at[0];
+  desc->position[1] = at[1];
+  desc->position[2] = at[2];
+  desc->slide[0] = kPopUpSlideX;
+  desc->slide[1] = kPopUpSlideY;
+  desc->color = color;
+  desc->value = value;
+  desc->kind = kind;
+  return PopUpTaskCreate(charaTask, desc.GetGuestAddress()) != 0;
+}
+
 // Every enemy reachable from the manager, in group then chain order.
 std::vector<EneTask> EnemiesIn(const BattleTask &task) {
   std::vector<EneTask> out;
@@ -189,6 +259,202 @@ PlyTask MemberFromParams(u32 params) {
   return Game::Get().FieldPlayerEntity().Roster().Contains(task.Address())
              ? task
              : PlyTask();
+}
+
+Chara CharaFromParams(u32 params) {
+  if (!params)
+    return {};
+  if (const Chara chara = Chara::FromParams(params); chara.IsEnemy())
+    return chara;
+  if (const PlyTask member = MemberFromParams(params))
+    return member.Chara();
+  return {};
+}
+
+constexpr size_t kMaxSkillsInUse = 16;
+constexpr i64 kMaxDamage = 0x7FFFFFFF;
+
+// The skill each SKILL__TABLE__Use on the stack is running the effect of.
+std::vector<u32> g_skillsInUse;
+
+constexpr size_t kMaxItemsInUse = 16;
+
+// The item each bdItemApplyEffects on the stack is running the effects of.
+std::vector<u32> g_itemsInUse;
+
+constexpr u32 kEffectHPChange = 38;
+constexpr u32 kElementNone = 1;
+constexpr u32 kElementBits = 7;
+
+// The resist the engine's element loop starts from before it keeps the lowest.
+constexpr i32 kResistLoopStart = 200;
+
+// Slots of the effect step's frame, as offsets from its stack pointer. The
+// value and the percent slots mirror their registers.
+constexpr u32 kEffectValueSlot = 0x90;
+constexpr u32 kEffectPercentSlot = 0x50;
+constexpr u32 kEffectDurationSlot = 0x58;
+
+// The effect step under way, which applies one row to one target. Its sites
+// run in order inside one call, so the frame tells a nested or later call
+// apart, and the entry site starts it clean whichever way the last one left.
+struct EffectStep {
+  u32 frame = 0;
+  u32 row = 0;
+  u32 target = 0;
+  u32 source = 0;
+  u32 kind = 0;
+  bool staged = false;
+  std::optional<i32> resistOverride;
+  BattleDamage damage;
+};
+
+EffectStep g_effectStep;
+
+BattleDamage DamageOf(const EffectStep &step) {
+  BattleDamage damage;
+  damage.owner = CharaFromParams(step.source);
+  damage.target = CharaFromParams(step.target);
+  damage.skill = g_skillsInUse.empty() ? 0 : g_skillsInUse.back();
+  damage.kind = step.kind;
+  const auto *row =
+      step.row ? mem::try_at<const EffectRow_t>(step.row) : nullptr;
+  if (!row)
+    return damage;
+  damage.effect = BattleEffect{static_cast<u32>(row->id),
+                               static_cast<u32>(row->type),
+                               static_cast<u32>(row->param),
+                               static_cast<u32>(row->mode),
+                               row->value,
+                               row->rate,
+                               row->duration};
+  const u32 mask = static_cast<u32>(row->param);
+  damage.elementMask = mask ? mask : kElementNone;
+  return damage;
+}
+
+// The lowest stored resist among the elements of a mask, which is where the
+// engine's own loop starts before the target's states adjust it.
+std::optional<i32> StoredResist(const Chara &target, u32 elementMask) {
+  if (!target)
+    return std::nullopt;
+  i32 lowest = kResistLoopStart;
+  for (u32 bit = 0; bit < kElementBits; ++bit)
+    if (elementMask & (1u << bit))
+      lowest = std::min(lowest, target.ElementResist(bit));
+  return lowest;
+}
+
+void OfferDamageStages(PPCRegister &value, PPCRegister &defense,
+                       PPCRegister &percent, PPCRegister &critical,
+                       PPCRegister &guard, u32 frame) {
+  EffectStep &step = g_effectStep;
+  if (step.frame != frame || step.staged)
+    return;
+  const LuaMods &mods = LuaMods::Get();
+  if (!mods.HasHandlers(kLuaPreDamageAppliedEvent) &&
+      !mods.HasHandlers(kLuaPostDamageAppliedEvent))
+    return;
+  const auto *row =
+      step.row ? mem::try_at<const EffectRow_t>(step.row) : nullptr;
+  if (!row || static_cast<u32>(row->type) != kEffectHPChange)
+    return;
+
+  BattleDamage &damage = step.damage;
+  damage = DamageOf(step);
+  damage.base =
+      static_cast<i32>(std::clamp<i64>(-i64{value.s32}, 0, kMaxDamage));
+  damage.defense = defense.s32;
+  damage.percent = percent.s32;
+  damage.criticalBonus = critical.s32;
+  damage.guard = guard.f64;
+  damage.resist = StoredResist(damage.target, damage.elementMask);
+
+  const BattleDamage offered = damage;
+  RunBattleDamage(damage);
+
+  if (damage.base && damage.base != offered.base) {
+    value.s64 = -i64{*damage.base};
+    mem::try_store<u32>(frame + kEffectValueSlot, value.u32);
+  }
+  if (damage.defense && damage.defense != offered.defense)
+    defense.s64 = *damage.defense;
+  if (damage.percent && damage.percent != offered.percent) {
+    percent.s64 = *damage.percent;
+    mem::try_store<u32>(frame + kEffectPercentSlot, percent.u32);
+  }
+  if (damage.criticalBonus && damage.criticalBonus != offered.criticalBonus)
+    critical.s64 = *damage.criticalBonus;
+  if (damage.guard && damage.guard != offered.guard)
+    guard.f64 = static_cast<f32>(*damage.guard);
+  if (damage.resist && damage.resist != offered.resist)
+    step.resistOverride = damage.resist;
+  step.staged = true;
+}
+
+void ApplyResistStage(PPCRegister &resist, u32 frame) {
+  EffectStep &step = g_effectStep;
+  if (!step.staged || step.frame != frame)
+    return;
+  if (step.resistOverride)
+    resist.s64 = *step.resistOverride;
+  step.damage.resist = resist.s32;
+}
+
+void NotePercentStage(u32 percent, u32 critical, u32 frame) {
+  EffectStep &step = g_effectStep;
+  if (!step.staged || step.frame != frame)
+    return;
+  step.damage.criticalBonus = static_cast<i32>(critical);
+  step.damage.percent = static_cast<i32>(percent + critical);
+}
+
+void ReportDamage(i32 change, i32 critical, u32 target, u32 frame) {
+  EffectStep step = std::exchange(g_effectStep, {});
+  if (!LuaMods::Get().HasHandlers(kLuaPostDamageAppliedEvent))
+    return;
+  const bool known = step.frame == frame;
+  BattleDamage damage;
+  if (known && step.staged) {
+    damage = step.damage;
+  } else {
+    if (change >= 0)
+      return;
+    if (!known) {
+      step = {};
+      step.target = target;
+    }
+    damage = DamageOf(step);
+    damage.criticalBonus = critical;
+  }
+  damage.absorbed = change > 0;
+  const i64 size = change < 0 ? -i64{change} : i64{change};
+  damage.amount = static_cast<u32>(std::min(size, kMaxDamage));
+  RunBattleDamageDealt(damage);
+}
+
+// Runs the function of an effect row written in Lua and leaves its result code
+// in result. False for every other row, with every register as found.
+bool ApplyLuaEffect(u32 type, u32 row, u32 target, u32 source, i32 value,
+                    PPCRegister &result, u32 frame) {
+  if (type != kEffectEngineTypeLua)
+    return false;
+  const auto *slot = mem::try_at<const EffectRow_t>(row);
+  const i32 key = slot ? static_cast<i32>(slot->id) : 0;
+  LuaEffectApply apply;
+  apply.effect = key > static_cast<i32>(kEffectKeyBase)
+                     ? static_cast<u32>(key) - kEffectKeyBase
+                     : 0;
+  apply.target = CharaFromParams(target);
+  apply.source = CharaFromParams(source);
+  apply.value = value;
+  apply.duration = mem::try_load<i32>(frame + kEffectDurationSlot);
+  apply.rate = slot ? static_cast<i32>(slot->rate) : 0;
+  apply.skill = g_skillsInUse.empty() ? 0 : g_skillsInUse.back();
+  apply.item = g_itemsInUse.empty() ? 0 : g_itemsInUse.back();
+  apply.inBattle = static_cast<bool>(Game::Get().BattleCameraTask());
+  result.u64 = RunLuaEffect(apply);
+  return true;
 }
 
 } // namespace
@@ -307,6 +573,59 @@ u32 BattleTask::SelectionAddress() const {
   return address ? address + offsetof(BattleTask_t, selection) : 0;
 }
 
+u32 BattleTask::Gold() const {
+  const auto *self = Self<BattleTask_t>();
+  return self ? static_cast<u32>(self->gold) : 0;
+}
+
+bool BattleTask::AddGold(u32 amount) {
+  auto *self = mem::try_at<BattleTask_t>(Address());
+  if (!self)
+    return false;
+  const u64 total = u64{static_cast<u32>(self->gold)} + amount;
+  self->gold = static_cast<u32>(std::min<u64>(total, kBattleGoldMax));
+  return true;
+}
+
+Task BattleTask::CharaTask(const Chara &chara) const {
+  const auto *self = mem::try_at<const BattleTask_t>(Address());
+  if (!self || !chara)
+    return {};
+  const u32 first = self->charas.first.GetAddress();
+  const size_t count = std::min(self->charas.size(), kMaxCharas);
+  for (size_t i = 0; i < count; ++i) {
+    const auto *slot = mem::try_at<const be_u32>(
+        first + static_cast<u32>(i * sizeof(be_u32)));
+    if (!slot)
+      break;
+    const u32 address = static_cast<u32>(*slot);
+    const auto *task = mem::try_at<const BattleCharaTask_t>(address);
+    if (task && static_cast<u32>(task->chara) == chara.Address())
+      return Task(address);
+  }
+  return {};
+}
+
+bool BattleTask::ShowNumber(const Chara &chara, i32 number, u32 color) {
+  return ShowPopUp(CharaTask(chara).Address(), chara, kPopUpNumber, number,
+                   color);
+}
+
+bool BattleTask::ShowPlate(const Chara &chara, BattlePlate plate) {
+  return ShowPopUp(CharaTask(chara).Address(), chara, static_cast<u32>(plate), 0,
+                   kPlateColor);
+}
+
+bool BattleTask::Glow(const Chara &chara, BattleGlow glow) {
+  const auto *task =
+      mem::try_at<const BattleCharaTask_t>(CharaTask(chara).Address());
+  const u32 control = task ? static_cast<u32>(task->motionControl) : 0;
+  if (!control || !mem::try_at<u8>(control))
+    return false;
+  PushStationEffect(control, static_cast<u32>(glow), kGlowNoDelay);
+  return true;
+}
+
 engine::BattleTask Game::BattleTask() const { return Captured(); }
 
 } // namespace bd::engine
@@ -342,9 +661,17 @@ REX_MIDASM_HOOK(bdEnemySpawnLinkHook, (PPCRegister &r3)) {
 }
 REX_MIDASM_AT(bdEnemySpawnLinkHook, 0x82201EE4, after, r3);
 
+// The pointer to the ground attribute word of the ray hit under an enemy,
+// which the next instruction loads to pick its idle motion. Ground with no
+// attribute leaves it null, and the hook skips the load as for no ground hit.
+REX_MIDASM_BRANCH(bdEnemyGroundAttributeHook, (PPCRegister &attributeVa)) {
+  return attributeVa.u32 == 0;
+}
+REX_MIDASM_AT(bdEnemyGroundAttributeHook, 0x82204CA0, before, 0x82204D04, r11);
+
 // Chara_AddStatus, which the whole title funnels a death through: the knocked
 // out index is the one that also zeroes current HP. It is generic over every
-// combatant, so PlayerDied publishes from here rather than from the field, and
+// combatant, so MemberKO publishes from here rather than from the field, and
 // the two events differ only in which side the block rebases to.
 REX_DETOUR(Chara_AddStatus, void,
            (u32 params, i32 status, i32 value, i32 extra, u32 source)) {
@@ -361,15 +688,115 @@ REX_DETOUR(Chara_AddStatus, void,
   original(params, status, value, extra, source);
 
   if (enemy)
-    bd::engine::Events::Publish(bd::engine::EnemyKilled{enemy.Address()});
+    bd::engine::Events::Publish(bd::engine::EnemyKO{enemy.Address()});
   else if (member)
-    bd::engine::Events::Publish(bd::engine::PlayerDied{member.Address()});
+    bd::engine::Events::Publish(bd::engine::MemberKO{member.Address()});
 }
+
+// The effect call inside SKILL__TABLE__Use, bracketed so a loss of HP under
+// it can name the skill.
+REX_MIDASM_HOOK(bdSkillEffectBeginHook, (PPCRegister &r29)) {
+  if (bd::engine::g_skillsInUse.size() >= bd::engine::kMaxSkillsInUse)
+    bd::engine::g_skillsInUse.clear();
+  bd::engine::g_skillsInUse.push_back(r29.u32);
+}
+REX_MIDASM_AT(bdSkillEffectBeginHook, 0x823760EC, before, r29);
+
+REX_MIDASM_HOOK(bdSkillEffectEndHook, ()) {
+  if (!bd::engine::g_skillsInUse.empty())
+    bd::engine::g_skillsInUse.pop_back();
+}
+REX_MIDASM_AT(bdSkillEffectEndHook, 0x823760F0, before);
+
+// The bdItemApplyEffects call of BattleCharaTask__ApplyActionToTarget and of
+// bdItemUse, with the item id in r3.
+REX_MIDASM_HOOK(bdItemEffectBeginHook, (u32 item)) {
+  if (bd::engine::g_itemsInUse.size() >= bd::engine::kMaxItemsInUse)
+    bd::engine::g_itemsInUse.clear();
+  bd::engine::g_itemsInUse.push_back(item);
+}
+REX_MIDASM_AT(bdItemEffectBeginHook, 0x822CAE3C, before, r3);
+REX_MIDASM_AT(bdItemEffectBeginHook, 0x823686CC, before, r3);
+
+REX_MIDASM_HOOK(bdItemEffectEndHook, ()) {
+  if (!bd::engine::g_itemsInUse.empty())
+    bd::engine::g_itemsInUse.pop_back();
+}
+REX_MIDASM_AT(bdItemEffectEndHook, 0x822CAE40, before);
+REX_MIDASM_AT(bdItemEffectEndHook, 0x823686D0, before);
+
+// The shared apply target of bdSkillEffectApply, after the chance roll and the
+// mode stage, with the duration in the frame. 0x8237DD7C is its epilogue.
+REX_MIDASM_BRANCH(bdLuaEffectApplyHook,
+                  (u32 type, u32 row, u32 target, u32 source, u32 value,
+                   PPCRegister &r3, PPCContext &ctx)) {
+  return bd::engine::ApplyLuaEffect(type, row, target, source,
+                                    static_cast<i32>(value), r3,
+                                    ctx.r1.u32 + rex::ppc::kRedZone);
+}
+REX_MIDASM_AT(bdLuaEffectApplyHook, 0x8237DBC4, before, 0x8237DD7C, r4, r29,
+              r17, r25, r20, r3, ctx);
+
+// The effect step, once its arguments are in the registers that hold them
+// for the whole call.
+REX_MIDASM_HOOK(bdEffectStepBeginHook,
+                (u32 row, u32 target, u32 source, u32 kind, PPCContext &ctx)) {
+  bd::engine::EffectStep &step = bd::engine::g_effectStep;
+  step = {};
+  step.frame = ctx.r1.u32 + rex::ppc::kRedZone;
+  step.row = row;
+  step.target = target;
+  step.source = source;
+  step.kind = kind;
+}
+REX_MIDASM_AT(bdEffectStepBeginHook, 0x8237B48C, before, r19, r17, r22, r26,
+              ctx);
+
+// Where the physical and the magic path of a formula row join, with the base
+// value, the defense, the percent and the guard each in the register the
+// engine reads next. The handlers run here, once for the hit.
+REX_MIDASM_HOOK(bdDamageStagesHook,
+                (PPCRegister &r20, PPCRegister &r30, PPCRegister &r18,
+                 PPCRegister &r14, PPCRegister &f27, PPCContext &ctx)) {
+  bd::engine::OfferDamageStages(r20, r30, r18, r14, f27,
+                                ctx.r1.u32 + rex::ppc::kRedZone);
+}
+REX_MIDASM_AT(bdDamageStagesHook, 0x8237C460, before, r20, r30, r18, r14, f27,
+              ctx);
+
+// The effective element resist, just before the engine branches on it.
+REX_MIDASM_HOOK(bdDamageResistHook, (PPCRegister &r31, PPCContext &ctx)) {
+  bd::engine::ApplyResistStage(r31, ctx.r1.u32 + rex::ppc::kRedZone);
+}
+REX_MIDASM_AT(bdDamageResistHook, 0x8237CAA4, before, r31, ctx);
+
+REX_MIDASM_HOOK(bdDamagePercentHook,
+                (u32 percent, u32 critical, PPCContext &ctx)) {
+  bd::engine::NotePercentStage(percent, critical,
+                                 ctx.r1.u32 + rex::ppc::kRedZone);
+}
+REX_MIDASM_AT(bdDamagePercentHook, 0x8237CD94, before, r18, r14, ctx);
+
+// The one call that adds a signed change to current HP.
+REX_MIDASM_HOOK(bdDamageDealtHook,
+                (PPCRegister &r20, PPCRegister &r14, u32 target,
+                 PPCContext &ctx)) {
+  bd::engine::ReportDamage(r20.s32, r14.s32, target,
+                           ctx.r1.u32 + rex::ppc::kRedZone);
+}
+REX_MIDASM_AT(bdDamageDealtHook, 0x8237D8F0, after, r20, r14, r17, ctx);
+
+// The one read of the action's skill id while a motion script timeline builds.
+REX_MIDASM_HOOK(bdMotionScriptSkillTestHook, (PPCRegister &r11)) {
+  if (const u32 stock = bd::engine::GameTables::Get().ScriptOf(r11.u32))
+    r11.u64 = stock;
+}
+REX_MIDASM_AT(bdMotionScriptSkillTestHook, 0x821F3394, after, r11);
 
 // Reached only for battle event scenes with step id 76, which is a Corporeal
 // special attack cinematic beginning and pack\summon\swNN.ipk loading.
 REX_DETOUR(bdSummonPackLoad, void, (u32 scene)) {
-  bd::engine::Events::Publish(bd::engine::SummonBegan{});
+  bd::engine::Events::Publish(bd::engine::SummonStarted{});
   original(scene);
 }
 

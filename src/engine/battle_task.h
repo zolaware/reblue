@@ -9,16 +9,181 @@
  */
 #pragma once
 
+#include <array>
 #include <cstddef>
+#include <optional>
 
 #include <rex/kernel/types/memory.h>
 #include <rex/types.h>
 
+#include "engine/chara.h"
 #include "engine/ene_task.h"
 #include "engine/list.h"
+#include "engine/mirror.h"
 #include "engine/task.h"
 
 namespace bd::engine {
+
+inline constexpr u32 kDamageKindPhysical = 1;
+inline constexpr u32 kDamageKindMagic = 2;
+
+// The effect row one application of damage runs, as the row reads while the
+// engine applies it.
+struct BattleEffect {
+  u32 id = 0;
+  u32 type = 0;
+  u32 param = 0;
+  u32 mode = 0;
+  i32 value = 0;
+  i32 rate = 0;
+  i32 duration = 0;
+};
+
+// One effect row taking HP off one target. owner and target are empty for
+// anything that is not a party member or an enemy, and skill is zero when the
+// row did not come from a skill being used. The stages are the terms of the
+// engine's formula in the order it computes them, and each is empty until the
+// engine has reached it. Only a row in the formula mode has any but the
+// critical bonus.
+struct BattleDamage {
+  Chara owner;
+  Chara target;
+  u32 skill = 0;
+  u32 kind = 0;
+  u32 elementMask = 0;
+  std::optional<BattleEffect> effect;
+
+  std::optional<i32> base;
+  std::optional<i32> defense;
+  std::optional<i32> percent;
+  std::optional<i32> resist;
+  std::optional<i32> criticalBonus;
+  std::optional<f64> guard;
+
+  u32 amount = 0;
+  bool absorbed = false;
+};
+
+// The word plates a PopUpTask plays over a chara, numbered as the engine
+// numbers them.
+enum class BattlePlate : u32 {
+  kMiss = 0,
+  kGuard = 1,
+  kCritical = 2,
+  kDefend = 3,
+  kQuick = 4,
+  kSlow = 5,
+  kShield = 6,
+  kShell = 7,
+  kReflection = 8,
+};
+
+// The colors the engine's own result code gives a number over a chara.
+enum class BattleNumberColor : u32 {
+  kDamage = 0xFFFFFFFF,
+  kHeal = 0xFF00FF7F,
+  kMPDamage = 0xFFF960BB,
+  kMPHeal = 0xFF7F3FFF,
+};
+
+// The recover glows, by the station effect kind the engine queues for each.
+enum class BattleGlow : u32 {
+  kHP = 3,
+  kMP = 4,
+};
+
+enum class BattlePhase : u32 {
+  kResult = 0,
+  kAction = 1,
+  kTransition = 2,
+};
+
+enum class BattleResult : u32 {
+  kWon = 0,
+  kLost = 1,
+};
+
+inline constexpr std::array<EnumEntry, 3> kBattlePhaseEntries{{
+    {.name = "result",
+     .value = static_cast<u32>(BattlePhase::kResult),
+     .text = "The battle shows its result screen."},
+    {.name = "action",
+     .value = static_cast<u32>(BattlePhase::kAction),
+     .text = "The battle starts the next action."},
+    {.name = "transition",
+     .value = static_cast<u32>(BattlePhase::kTransition),
+     .text = "The battle moves into or out of the fight."},
+}};
+
+inline constexpr std::array<EnumEntry, 2> kBattleResultEntries{{
+    {.name = "won",
+     .value = static_cast<u32>(BattleResult::kWon),
+     .text = "The party won the battle."},
+    {.name = "lost",
+     .value = static_cast<u32>(BattleResult::kLost),
+     .text = "The party lost the battle."},
+}};
+
+inline constexpr std::array<EnumEntry, 2> kGlowEntries{{
+    {.name = "hp",
+     .value = static_cast<u32>(BattleGlow::kHP),
+     .text = "The glow of an HP recovery."},
+    {.name = "mp",
+     .value = static_cast<u32>(BattleGlow::kMP),
+     .text = "The glow of an MP recovery."},
+}};
+
+inline constexpr std::array<EnumEntry, 4> kPopupColorEntries{{
+    {.name = "damage",
+     .value = static_cast<u32>(BattleNumberColor::kDamage),
+     .text = "The color of a damage number."},
+    {.name = "heal",
+     .value = static_cast<u32>(BattleNumberColor::kHeal),
+     .text = "The color of an HP recovery number."},
+    {.name = "mp_damage",
+     .value = static_cast<u32>(BattleNumberColor::kMPDamage),
+     .text = "The color of an MP damage number."},
+    {.name = "mp_heal",
+     .value = static_cast<u32>(BattleNumberColor::kMPHeal),
+     .text = "The color of an MP recovery number."},
+}};
+
+inline constexpr std::array<EnumEntry, 9> kPopupPlateEntries{{
+    {.name = "miss",
+     .value = static_cast<u32>(BattlePlate::kMiss),
+     .text = "The miss plate."},
+    {.name = "guard",
+     .value = static_cast<u32>(BattlePlate::kGuard),
+     .text = "The guard plate."},
+    {.name = "critical",
+     .value = static_cast<u32>(BattlePlate::kCritical),
+     .text = "The critical plate."},
+    {.name = "defend",
+     .value = static_cast<u32>(BattlePlate::kDefend),
+     .text = "The defend plate."},
+    {.name = "quick",
+     .value = static_cast<u32>(BattlePlate::kQuick),
+     .text = "The quick plate."},
+    {.name = "slow",
+     .value = static_cast<u32>(BattlePlate::kSlow),
+     .text = "The slow plate."},
+    {.name = "shield",
+     .value = static_cast<u32>(BattlePlate::kShield),
+     .text = "The shield plate."},
+    {.name = "shell",
+     .value = static_cast<u32>(BattlePlate::kShell),
+     .text = "The shell plate."},
+    {.name = "reflection",
+     .value = static_cast<u32>(BattlePlate::kReflection),
+     .text = "The reflection plate."},
+}};
+
+inline constexpr EnumSet kBattlePhaseSet{"battle_phase", kBattlePhaseEntries};
+inline constexpr EnumSet kBattleResultSet{"battle_result",
+                                          kBattleResultEntries};
+inline constexpr EnumSet kGlowSet{"glow", kGlowEntries};
+inline constexpr EnumSet kPopupColorSet{"popup_color", kPopupColorEntries};
+inline constexpr EnumSet kPopupPlateSet{"popup_plate", kPopupPlateEntries};
 
 // The region an action covers. Mode 0 and kShapeEverything both mean the
 // player is not choosing one target out of many.
@@ -62,12 +227,15 @@ struct BattleCharaTask_t {
   /* 0x15C */ be_u32 chara;
   /* 0x160 */ u8 _pad160[0x1B8 - 0x160];
   /* 0x1B8 */ Vec3_t worldPos;
-  /* 0x1C4 */ u8 _pad1C4[0x638 - 0x1C4];
+  /* 0x1C4 */ u8 _pad1C4[0x558 - 0x1C4];
+  /* 0x558 */ be_i32 stolenItem;
+  /* 0x55C */ u8 _pad55C[0x638 - 0x55C];
 };
 static_assert(offsetof(BattleCharaTask_t, parts) == 0x124);
 static_assert(offsetof(BattleCharaTask_t, motionControl) == 0x13C);
 static_assert(offsetof(BattleCharaTask_t, chara) == 0x15C);
 static_assert(offsetof(BattleCharaTask_t, worldPos) == 0x1B8);
+static_assert(offsetof(BattleCharaTask_t, stolenItem) == 0x558);
 static_assert(sizeof(BattleCharaTask_t) == 0x638);
 
 class BattleShape : public Object {
@@ -145,6 +313,20 @@ public:
 
   // The block the engine's own selectable test is handed a patched copy of.
   u32 SelectionAddress() const;
+
+  // The gold the result screen pays out. The engine adds to it during a
+  // battle, so a gain a mod grants belongs here and not in the party's gold.
+  u32 Gold() const;
+  bool AddGold(u32 amount);
+
+  // The battle's task for a chara, empty when the chara is not in this battle.
+  Task CharaTask(const Chara &chara) const;
+
+  // Engine thread. Each is false when the chara is not in this battle. The
+  // number shows as its absolute value, color is 0xAARRGGBB.
+  bool ShowNumber(const Chara &chara, i32 number, u32 color);
+  bool ShowPlate(const Chara &chara, BattlePlate plate);
+  bool Glow(const Chara &chara, BattleGlow glow);
 };
 
 } // namespace bd::engine

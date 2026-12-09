@@ -137,7 +137,8 @@ void Mindows::OnInputEvent(const rex::InputEvent &event) {
     return;
   }
   if (event.type != Type::kKeyDown || event.handled || event.repeat ||
-      event.key == VK::kNone || !KeyboardEnabled())
+      event.key == VK::kNone || !KeyboardEnabled() ||
+      engine::HostKeyboardClaim::Held())
     return;
 
   const auto character = EditorCharacter(event);
@@ -155,7 +156,7 @@ void Mindows::PollKeyboard(bool publish) {
   if (!entry)
     return;
 
-  const bool forward = KeyboardEnabled();
+  const bool forward = KeyboardEnabled() && !engine::HostKeyboardClaim::Held();
   const auto toggle =
       engine::Bindings::Get().FrameSources(engine::Action::DebugKeyboard);
 

@@ -83,6 +83,15 @@ void Task::Kill() {
   task->flags = static_cast<u32>(task->flags) | kTaskDeadSentinel;
 }
 
+bool Task::SetFlag(u32 bits, bool on) {
+  auto *task = Self<TaskBase_t>();
+  if (!task)
+    return false;
+  const u32 flags = task->flags;
+  task->flags = on ? (flags | bits) : (flags & ~bits);
+  return true;
+}
+
 Task Task::Parent() const {
   const auto *self = Self<TaskBase_t>();
   return Task(self ? static_cast<u32>(self->parent) : 0);

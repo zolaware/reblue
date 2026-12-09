@@ -5,7 +5,7 @@
  *          outside any hooked D3D create API, so HostResourceHeap has no
  *          GuestTexture for them. The bdAllocRenderBuffer hook decodes the
  *          Xenos fetch constant, untiles the DXT data and registers a host BC
- *          mirror here. LoadTexture__vf03 evicts on free.
+ *          mirror here. LoadTexture__Release evicts on free.
  * @copyright Copyright (c) 2026 Tom Clay <tomc@tctechstuff.com>
  *            All rights reserved.
  * @license   BSD 3-Clause License

@@ -38,6 +38,12 @@ u32 SystemAlloc(u32 size, u32 alignment);
 void SystemFree(u32 address);
 void Zero(u32 address, u32 length);
 
+// Engine thread. The title CRT heap, which the game's own free() returns to.
+// TitleAlloc is zero when the heap gives no memory. TitleFree takes a block from
+// TitleAlloc or from the game's malloc.
+u32 TitleAlloc(u32 bytes);
+void TitleFree(u32 address);
+
 // T is the type as stored in memory, a be<> scalar for byte-swapped fields.
 // at() swaps nothing itself. Null when the kernel is down or va is 0.
 template <typename T> inline T *at(u32 va) {
