@@ -73,6 +73,7 @@ void PadLogLoad(std::string_view args);
 void PadLogPlay(std::string_view args);
 void StageWarp(std::string_view args);
 void SsScatterReset(std::string_view args);
+void AOReset(std::string_view args);
 
 } // namespace bd::commands
 
@@ -458,6 +459,32 @@ public:
 
   REX_COMMAND(reset, "Reset every bd.ssscatter setting to its default",
               Command(bd::commands::SsScatterReset));
+};
+
+class AOTable : public rex::SettingOwner {
+public:
+  AOTable() : SettingOwner("bd.ao") {}
+
+  static AOTable &Get();
+
+  REX_SETTING(bool, scene, false,
+              "Darken creases and contact areas of the main view with screen "
+              "space ambient occlusion. Experimental.");
+  REX_SETTING(f64, strength, 1.0, "Strength of the ambient occlusion.",
+              rex::Range{0.0, 1.0});
+  REX_SETTING(f64, radius, 5.0,
+              "Radius of the ambient occlusion in world units.");
+  REX_SETTING(f64, fade_start, 5000.0,
+              "View distance at which the ambient occlusion starts to fade "
+              "out.");
+  REX_SETTING(f64, fade_end, 10000.0,
+              "View distance at which the ambient occlusion is gone.");
+  REX_SETTING(bool, view, false,
+              "Show the ambient occlusion term in place of the scene. Needs "
+              "bd.devmode.");
+
+  REX_COMMAND(reset, "Reset every bd.ao setting to its default",
+              Command(bd::commands::AOReset));
 };
 
 inline Table &Get() { return Table::Get(); }

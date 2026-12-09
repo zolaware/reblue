@@ -62,6 +62,7 @@ inline constexpr u32 kReflectSlots = 0x82DD7170;
 inline constexpr u32 kReflectSlotsEnd = 0x82DD7D78;
 REX_GUEST_GLOBAL(be_u32, kCameraRenderVO, 0x82DBA92C);
 REX_GUEST_GLOBAL(be_u32, kCameraViewList, 0x82DC9854);
+REX_GUEST_GLOBAL(be_u32, kCameraRenderMode, 0x8277405C); // g_cameraRenderMode
 REX_GUEST_GLOBAL(be_u32, kParticleModelPool, 0x82DC9BB0);
 REX_GUEST_GLOBAL(be_u32, kParticleModelPoolCount, 0x82DC9BB8);
 inline constexpr u32 kGameRequest =
@@ -79,5 +80,11 @@ inline constexpr u32 kBarrierFlagList =
     0x82DC4108; // bdFlagListLoad's elemental barrier flags and their colors
 inline constexpr u32 kChestFlagList = 0x82DC4114; // treasure chest flags
 } // namespace addr
+
+// The values bdRenderViewSubmit stores in g_cameraRenderMode before each unit.
+enum class CameraRenderMode : u32 {
+  kMain = 3,
+  kSsScatterPrepass = 6,
+};
 
 } // namespace bd::engine

@@ -221,6 +221,7 @@ rex::Result<void> ReblueApp::OnConfigure(rex::SettingsRegistry &settings) {
   REX_TRY_VOID(rex::GetLogger().AddCategories(rex::log::kReblueLog));
   REX_TRY_VOID(settings.Register(bd::cvars::Table::Get()));
   REX_TRY_VOID(settings.Register(bd::cvars::SsScatterTable::Get()));
+  REX_TRY_VOID(settings.Register(bd::cvars::AOTable::Get()));
 
   const auto title = [&settings](std::string_view name, std::string_view value) {
     if (auto set = settings.SetText(rex::SettingLayer::kTitle, name, value);

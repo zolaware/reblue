@@ -22,11 +22,13 @@
 #include <rex/platform/perf.h>
 
 
+#include "core/cvar_table.h"
 #include "core/logging.h"
 #include "core/memory_helpers.h"
 #include "gpu/backend.h"
 #include "gpu/d3d.h"
 #include "gpu/format.h"
+#include "gpu/host_resource_heap.h"
 #include "gpu/output.h"
 
 namespace bd::gpu {
@@ -594,6 +596,260 @@ bool Video::PrefilterBlurSourceLocked(u32 device_guest) {
     return false;
   s.prefiltered_slot0 = scratch;
   return true;
+}
+
+namespace {
+
+// D3DX matrix elements in a row major float[16].
+constexpr u32 kProjection11 = 0;
+constexpr u32 kProjection22 = 5;
+constexpr u32 kProjection33 = 10;
+constexpr u32 kProjection34 = 11;
+constexpr u32 kProjection43 = 14;
+
+// A right handed D3DX perspective projection carries -1 in _34. An orthographic
+// one carries 0, and its depth is not view distance.
+constexpr f32 kPerspectiveW = -1.0f;
+constexpr f32 kPerspectiveWTolerance = 1.0e-3f;
+
+// Shortest fade band, in view distance. smoothstep over an empty band is
+// undefined.
+constexpr f32 kMinFadeBand = 1.0e-3f;
+
+struct AOScratch {
+  std::unique_ptr<GuestTexture> occlusion;
+  std::unique_ptr<GuestTexture> blur;
+  u32 width = 0;
+  u32 height = 0;
+  u32 generation = 0;
+  // A failed target or pipeline is retried only after the size or the
+  // generation changes.
+  bool failed = false;
+};
+
+// Leaked like VideoState. A static that holds GPU objects at exit aborts.
+AOScratch &ao_scratch() {
+  static AOScratch &a = *new AOScratch;
+  return a;
+}
+
+void RetireAOTargetLocked(VideoState &s, std::unique_ptr<GuestTexture> &t) {
+  if (!t)
+    return;
+  RetireTextureBindingsLocked(s, t.get());
+  Video::ParkTextureUntilFenceLocked(std::move(t->textureHolder));
+  Video::ParkTextureUntilFenceLocked(std::move(t->textureView));
+  t.reset();
+}
+
+std::unique_ptr<GuestTexture> CreateAOTargetLocked(VideoState &s, u32 width,
+                                                   u32 height,
+                                                   std::string_view tag) {
+  auto t = std::make_unique<GuestTexture>(ResourceType::RenderTarget);
+  t->SetSize(width, height);
+  t->format = kAOFormat;
+  t->mipLevels = 1;
+  t->viewDimension = plume::RenderTextureViewDimension::TEXTURE_2D;
+
+  const plume::RenderTextureDesc desc =
+      plume::RenderTextureDesc::ColorTarget(width, height, kAOFormat);
+  t->textureHolder = CreateHostTexture(s.device.get(), desc, tag);
+  if (!t->textureHolder)
+    return nullptr;
+  t->texture = t->textureHolder.get();
+  if (BindTextureSRVLocked(s, t.get()) == kInvalidDescriptorIndex)
+    return nullptr;
+  return t;
+}
+
+bool GetOrCreateAOScratchLocked(VideoState &s, u32 width, u32 height) {
+  auto &cache = ao_scratch();
+  const u32 generation = Output::Generation();
+  if (generation != cache.generation || width != cache.width ||
+      height != cache.height) {
+    RetireAOTargetLocked(s, cache.occlusion);
+    RetireAOTargetLocked(s, cache.blur);
+    cache.width = width;
+    cache.height = height;
+    cache.generation = generation;
+    cache.failed = false;
+  }
+  if (cache.failed)
+    return false;
+  if (!cache.occlusion)
+    cache.occlusion = CreateAOTargetLocked(s, width, height, "ao-occlusion");
+  if (!cache.blur)
+    cache.blur = CreateAOTargetLocked(s, width, height, "ao-blur");
+  cache.failed = !cache.occlusion || !cache.blur;
+  return !cache.failed;
+}
+
+void DrawAOPassLocked(VideoState &s, plume::RenderFramebuffer *fb,
+                      const GuestTexture *target,
+                      plume::RenderPipeline *pipeline,
+                      const AOPushConstants &push) {
+  s.command_list->setFramebuffer(fb);
+  SetFullViewport(s, target);
+  s.command_list->setPipeline(pipeline);
+  s.command_list->setGraphicsPushConstants(kCopyPushConstantRangeIndex, &push,
+                                           kCopyPushConstantByteOffset,
+                                           sizeof(push));
+  s.command_list->drawInstanced(3, 1, 0, 0);
+
+  s.command_list->setFramebuffer(nullptr);
+  s.current_pso = nullptr;
+  s.dirtyStates.pipelineState = true;
+  s.draw_framebuffer_bound = false;
+}
+
+void TransitionLocked(VideoState &s, GuestTexture *t,
+                      plume::RenderTextureLayout layout) {
+  plume::RenderTextureBarrier b(t->texture, layout);
+  s.command_list->barriers(plume::RenderBarrierStage::GRAPHICS, &b, 1);
+  t->layout = layout;
+}
+
+} // namespace
+
+void Video::DrawAmbientOcclusion(u32 depth_texture_va, const f32 *projection) {
+  auto &settings = ::bd::cvars::AOTable::Get();
+  if (!settings.scene.Get() || !projection)
+    return;
+  const f64 strength = settings.strength.Get();
+  const f64 radius = settings.radius.Get();
+  if (!(strength > 0.0) || !(radius > 0.0))
+    return;
+
+  const f32 m11 = projection[kProjection11];
+  const f32 m22 = projection[kProjection22];
+  const f32 m33 = projection[kProjection33];
+  const f32 m43 = projection[kProjection43];
+  if (!(std::fabs(projection[kProjection34] - kPerspectiveW) <=
+        kPerspectiveWTolerance) ||
+      !std::isfinite(m11) || !(m11 > 0.0f) || !std::isfinite(m22) ||
+      !(m22 > 0.0f) || !std::isfinite(m33) || !std::isfinite(m43))
+    return;
+
+  GuestTexture *depth =
+      HostResourceHeap::FromGuest<GuestTexture>(depth_texture_va);
+  if (!depth)
+    return;
+
+  auto &s = state();
+  std::lock_guard lock(s.mutex);
+  if (!s.ready)
+    return;
+
+  // An aliased resolve left the depth in the surface it came from.
+  GuestTexture *depth_src =
+      depth->sourceSurface && depth->sourceSurface->texture
+          ? depth->sourceSurface
+          : depth;
+  if (!depth_src->texture ||
+      depth_src->sampleCount != plume::RenderSampleCount::COUNT_1 ||
+      depth_src->layout == plume::RenderTextureLayout::UNKNOWN)
+    return;
+  GuestTexture *rt = nullptr;
+  GuestTexture *ds = nullptr;
+  ResolveEffectiveTargets(s, rt, ds);
+  if (!rt || !rt->texture || IsDepthFormat(rt->format) ||
+      rt->layout == plume::RenderTextureLayout::UNKNOWN || rt == depth_src)
+    return;
+
+  BeginCommandList(s);
+  if (!s.command_list_open)
+    return;
+  EventScopeLocked event_scope(s, "Ambient occlusion");
+
+  const u32 width = std::max<u32>(1u, Video::OutputWidth() / 2u);
+  const u32 height = std::max<u32>(1u, Video::OutputHeight() / 2u);
+  if (!GetOrCreateAOScratchLocked(s, width, height)) {
+    REXBD_WARN_FIRST(1, "ambient occlusion: {}x{} targets unavailable", width,
+                     height);
+    return;
+  }
+  GuestTexture *occlusion = ao_scratch().occlusion.get();
+  GuestTexture *blur = ao_scratch().blur.get();
+
+  if (BindTextureSRVLocked(s, depth_src) == kInvalidDescriptorIndex) {
+    REXBD_WARN_FIRST(1, "ambient occlusion: depth fmt={} not sampleable",
+                     static_cast<u32>(depth_src->format));
+    return;
+  }
+
+  const bool view = settings.view.Get() && ::bd::cvars::Get().devmode.Get();
+  plume::RenderPipeline *occlusion_pipeline = GetOrCreateAOOcclusionPipeline(s);
+  plume::RenderPipeline *blur_pipeline = GetOrCreateAOBlurPipeline(s);
+  plume::RenderPipeline *composite_pipeline =
+      GetOrCreateAOCompositePipeline(s, rt->format, rt->sampleCount, view);
+  plume::RenderFramebuffer *occlusion_fb =
+      GetOrCreateFramebuffer(s, occlusion, nullptr);
+  plume::RenderFramebuffer *blur_fb = GetOrCreateFramebuffer(s, blur, nullptr);
+  plume::RenderFramebuffer *rt_fb = GetOrCreateFramebuffer(s, rt, nullptr);
+  if (!occlusion_pipeline || !blur_pipeline || !composite_pipeline ||
+      !occlusion_fb || !blur_fb || !rt_fb) {
+    REXBD_WARN_FIRST(1, "ambient occlusion: pipeline or framebuffer for fmt={} "
+                        "samples={} unavailable",
+                     static_cast<u32>(rt->format),
+                     static_cast<u32>(rt->sampleCount));
+    ao_scratch().failed = true;
+    return;
+  }
+
+  AOPushConstants push{};
+  push.depthDescriptorIndex = depth_src->descriptorIndex;
+  push.params[kAOParamProjectionM11] = m11;
+  push.params[kAOParamProjectionM22] = m22;
+  push.params[kAOParamProjectionM33] = m33;
+  push.params[kAOParamProjectionM43] = m43;
+  push.params[kAOParamInverseDepthWidth] =
+      1.0f / static_cast<f32>(std::max<u32>(1u, depth_src->hostWidth));
+  push.params[kAOParamInverseDepthHeight] =
+      1.0f / static_cast<f32>(std::max<u32>(1u, depth_src->hostHeight));
+  push.params[kAOParamInverseOcclusionWidth] = 1.0f / static_cast<f32>(width);
+  push.params[kAOParamInverseOcclusionHeight] =
+      1.0f / static_cast<f32>(height);
+  push.params[kAOParamRadius] = static_cast<f32>(radius);
+  push.params[kAOParamStrength] = static_cast<f32>(strength);
+  const f32 fade_start = static_cast<f32>(settings.fade_start.Get());
+  push.params[kAOParamFadeStart] = fade_start;
+  push.params[kAOParamFadeEnd] =
+      std::max(static_cast<f32>(settings.fade_end.Get()),
+               fade_start + kMinFadeBand);
+
+  const bool discard_occlusion =
+      occlusion->layout == plume::RenderTextureLayout::UNKNOWN;
+  plume::RenderTextureBarrier pre[2] = {
+      plume::RenderTextureBarrier(depth_src->texture,
+                                  plume::RenderTextureLayout::SHADER_READ),
+      plume::RenderTextureBarrier(occlusion->texture,
+                                  plume::RenderTextureLayout::COLOR_WRITE),
+  };
+  s.command_list->barriers(plume::RenderBarrierStage::GRAPHICS, pre,
+                           std::size(pre));
+  depth_src->layout = plume::RenderTextureLayout::SHADER_READ;
+  occlusion->layout = plume::RenderTextureLayout::COLOR_WRITE;
+  if (discard_occlusion)
+    s.command_list->discardTexture(occlusion->texture);
+  DrawAOPassLocked(s, occlusion_fb, occlusion, occlusion_pipeline, push);
+  TransitionLocked(s, occlusion, plume::RenderTextureLayout::SHADER_READ);
+
+  const bool discard_blur = blur->layout == plume::RenderTextureLayout::UNKNOWN;
+  TransitionLocked(s, blur, plume::RenderTextureLayout::COLOR_WRITE);
+  if (discard_blur)
+    s.command_list->discardTexture(blur->texture);
+  push.occlusionDescriptorIndex = occlusion->descriptorIndex;
+  DrawAOPassLocked(s, blur_fb, blur, blur_pipeline, push);
+  TransitionLocked(s, blur, plume::RenderTextureLayout::SHADER_READ);
+
+  // A draw onto the target pays its pending resolve links first, as the
+  // engine's own draws do in BindDrawFramebufferLocked.
+  MaterializeInboundLocked(s, rt);
+  MaterializeOutboundLocked(s, rt);
+  if (rt->layout != plume::RenderTextureLayout::COLOR_WRITE)
+    TransitionLocked(s, rt, plume::RenderTextureLayout::COLOR_WRITE);
+  push.occlusionDescriptorIndex = blur->descriptorIndex;
+  DrawAOPassLocked(s, rt_fb, rt, composite_pipeline, push);
 }
 
 } // namespace bd::gpu

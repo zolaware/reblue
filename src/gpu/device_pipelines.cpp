@@ -20,9 +20,13 @@
 #include "gpu/backend.h"
 #include "gpu/bindless_allocator.h"
 #include "gpu/format.h"
+#include "gpu/frame.h"
 #include "gpu/settings.h"
 
 #if defined(REBLUE_D3D12)
+#include "src/gpu/shaders/hlsl/ao_blur_ps.hlsl.dxil.h"
+#include "src/gpu/shaders/hlsl/ao_composite_ps.hlsl.dxil.h"
+#include "src/gpu/shaders/hlsl/ao_occlusion_ps.hlsl.dxil.h"
 #include "src/gpu/shaders/hlsl/copy_color_ps.hlsl.dxil.h"
 #include "src/gpu/shaders/hlsl/copy_depth_ps.hlsl.dxil.h"
 #include "src/gpu/shaders/hlsl/copy_vs.hlsl.dxil.h"
@@ -35,6 +39,9 @@
 #include "src/gpu/shaders/hlsl/resolve_msaa_depth_4x.hlsl.dxil.h"
 #include "src/gpu/shaders/hlsl/resolve_msaa_depth_8x.hlsl.dxil.h"
 #else
+#include "src/gpu/shaders/hlsl/ao_blur_ps.hlsl.spirv.h"
+#include "src/gpu/shaders/hlsl/ao_composite_ps.hlsl.spirv.h"
+#include "src/gpu/shaders/hlsl/ao_occlusion_ps.hlsl.spirv.h"
 #include "src/gpu/shaders/hlsl/copy_color_ps.hlsl.spirv.h"
 #include "src/gpu/shaders/hlsl/copy_depth_ps.hlsl.spirv.h"
 #include "src/gpu/shaders/hlsl/copy_vs.hlsl.spirv.h"
@@ -108,10 +115,11 @@ bool BuildNullTextureDescriptors(VideoState &s) {
   return true;
 }
 
-std::unique_ptr<plume::RenderPipeline>
-BuildFullscreenPipeline(VideoState &s, plume::RenderShader *ps,
-                        plume::RenderFormat rt_format,
-                        plume::RenderFormat ds_format, const char *tag) {
+std::unique_ptr<plume::RenderPipeline> BuildFullscreenPipeline(
+    VideoState &s, plume::RenderShader *ps, plume::RenderFormat rt_format,
+    plume::RenderFormat ds_format, const char *tag,
+    const plume::RenderBlendDesc &blend = plume::RenderBlendDesc::Copy(),
+    plume::RenderSampleCounts samples = plume::RenderSampleCount::COUNT_1) {
   plume::RenderGraphicsPipelineDesc desc;
   desc.pipelineLayout = s.pipeline_layout.get();
   desc.vertexShader = s.copy_vs.get();
@@ -119,6 +127,7 @@ BuildFullscreenPipeline(VideoState &s, plume::RenderShader *ps,
   desc.depthFunction = plume::RenderComparisonFunction::ALWAYS;
   desc.primitiveTopology = plume::RenderPrimitiveTopology::TRIANGLE_LIST;
   desc.cullMode = plume::RenderCullMode::NONE;
+  desc.multisampling.sampleCount = samples;
   if (ds_format != plume::RenderFormat::UNKNOWN) {
     desc.depthEnabled = true;
     desc.depthWriteEnabled = true;
@@ -129,7 +138,7 @@ BuildFullscreenPipeline(VideoState &s, plume::RenderShader *ps,
     desc.depthWriteEnabled = false;
     desc.renderTargetCount = 1;
     desc.renderTargetFormat[0] = rt_format;
-    desc.renderTargetBlend[0] = plume::RenderBlendDesc::Copy();
+    desc.renderTargetBlend[0] = blend;
     desc.depthTargetFormat = plume::RenderFormat::UNKNOWN;
   }
   return CreateHostGraphicsPipeline(s.device.get(), desc, tag);
@@ -145,6 +154,49 @@ plume::RenderSamplerDesc ClampSamplerDesc(plume::RenderFilter filter,
   desc.addressV = plume::RenderTextureAddressMode::CLAMP;
   desc.addressW = plume::RenderTextureAddressMode::CLAMP;
   return desc;
+}
+
+constexpr u8 kColorWriteRGB =
+    static_cast<u8>(plume::RenderColorWriteEnable::RED) |
+    static_cast<u8>(plume::RenderColorWriteEnable::GREEN) |
+    static_cast<u8>(plume::RenderColorWriteEnable::BLUE);
+
+// Multiplies the scene color by the occlusion term, or with view set replaces
+// it. Alpha is never written.
+plume::RenderBlendDesc AOCompositeBlend(bool view) {
+  plume::RenderBlendDesc blend = plume::RenderBlendDesc::Copy();
+  if (!view) {
+    blend.blendEnabled = true;
+    blend.srcBlend = plume::RenderBlend::ZERO;
+    blend.dstBlend = plume::RenderBlend::SRC_COLOR;
+    blend.blendOp = plume::RenderBlendOperation::ADD;
+    blend.srcBlendAlpha = plume::RenderBlend::ZERO;
+    blend.dstBlendAlpha = plume::RenderBlend::ONE;
+    blend.blendOpAlpha = plume::RenderBlendOperation::ADD;
+  }
+  blend.renderTargetWriteMask = kColorWriteRGB;
+  return blend;
+}
+
+u64 AOCompositeKey(plume::RenderFormat format,
+                   plume::RenderSampleCounts samples, bool view) {
+  return (static_cast<u64>(format) << 16) | (static_cast<u64>(samples) << 1) |
+         (view ? 1u : 0u);
+}
+
+plume::RenderPipeline *
+GetOrCreateAOPipeline(VideoState &s,
+                      std::unique_ptr<plume::RenderPipeline> &pipeline,
+                      plume::RenderShader *ps, const char *tag) {
+  if (pipeline)
+    return pipeline.get();
+  pipeline = BuildFullscreenPipeline(s, ps, kAOFormat,
+                                     plume::RenderFormat::UNKNOWN, tag);
+  if (!pipeline) {
+    REXBD_ERROR("Plume createGraphicsPipeline for {} failed", tag);
+    return nullptr;
+  }
+  return pipeline.get();
 }
 
 } // namespace
@@ -225,18 +277,16 @@ bool BuildPipelineLayout(VideoState &s) {
   layout_builder.addRootDescriptor(
       0, 5, plume::RenderRootDescriptorType::UNORDERED_ACCESS);
 
-  // register(b3, space4) in the copy helpers, PIXEL-only. 4 dwords:
-  // [0] primary SRV slot, [1] secondary SRV slot, [2]/[3] per-pass floats.
-  layout_builder.addPushConstant(3, 4, sizeof(u32) * 4,
+  // register(b3, space4) in the helper shaders, PIXEL-only.
+  layout_builder.addPushConstant(3, 4, kCopyPushConstantBlockSize,
                                  plume::RenderShaderStageFlag::PIXEL);
 #else
   // Single VERTEX|PIXEL push range (see the binding model note on VideoState):
-  // guest VS/PS/Shared device addresses at [0,24), copy helper block at
-  // [24,40).
-  layout_builder.addPushConstant(0, 4,
-                                 kCopyPushConstantByteOffset + sizeof(u32) * 4,
-                                 plume::RenderShaderStageFlag::VERTEX |
-                                     plume::RenderShaderStageFlag::PIXEL);
+  // guest VS/PS/Shared device addresses at [0,24), helper block at [24,88).
+  layout_builder.addPushConstant(
+      0, 4, kCopyPushConstantByteOffset + kCopyPushConstantBlockSize,
+      plume::RenderShaderStageFlag::VERTEX |
+          plume::RenderShaderStageFlag::PIXEL);
 
   // Sun occlusion counter UAV, set 4: one set per frame slot, pointed at the
   // lazily created counter by Occlusion::Begin.
@@ -285,6 +335,20 @@ bool BuildCopyPipeline(VideoState &s) {
   s.copy_depth_ps->setName("copy_depth_ps");
   s.gamma_correction_ps->setName("gamma_correction_ps");
   s.occlusion_count_ps->setName("pfx_occlusion_count_ps");
+
+  s.ao_occlusion_ps = s.device->createShader(
+      REBLUE_SHADER_BLOB(ao_occlusion_ps), "main", kHostShaderFormat);
+  s.ao_blur_ps = s.device->createShader(REBLUE_SHADER_BLOB(ao_blur_ps), "main",
+                                        kHostShaderFormat);
+  s.ao_composite_ps = s.device->createShader(
+      REBLUE_SHADER_BLOB(ao_composite_ps), "main", kHostShaderFormat);
+  if (!s.ao_occlusion_ps || !s.ao_blur_ps || !s.ao_composite_ps) {
+    REXBD_ERROR("Plume createShader for ambient occlusion helpers failed");
+    return false;
+  }
+  s.ao_occlusion_ps->setName("ao_occlusion_ps");
+  s.ao_blur_ps->setName("ao_blur_ps");
+  s.ao_composite_ps->setName("ao_composite_ps");
 
   s.resolve_msaa_color_ps[0] = s.device->createShader(
       REBLUE_SHADER_BLOB(resolve_msaa_color_2x), "main", kHostShaderFormat);
@@ -406,6 +470,37 @@ GetOrCreateResolveMSAAPipeline(VideoState &s, plume::RenderFormat dst_format,
     return nullptr;
   auto *raw = pipeline.get();
   s.resolve_msaa_pipelines.emplace(key, std::move(pipeline));
+  return raw;
+}
+
+plume::RenderPipeline *GetOrCreateAOOcclusionPipeline(VideoState &s) {
+  return GetOrCreateAOPipeline(s, s.ao_occlusion_pipeline,
+                               s.ao_occlusion_ps.get(), "ao-occlusion");
+}
+
+plume::RenderPipeline *GetOrCreateAOBlurPipeline(VideoState &s) {
+  return GetOrCreateAOPipeline(s, s.ao_blur_pipeline, s.ao_blur_ps.get(),
+                               "ao-blur");
+}
+
+plume::RenderPipeline *
+GetOrCreateAOCompositePipeline(VideoState &s, plume::RenderFormat format,
+                               plume::RenderSampleCounts samples, bool view) {
+  const u64 key = AOCompositeKey(format, samples, view);
+  auto it = s.ao_composite_pipelines.find(key);
+  if (it != s.ao_composite_pipelines.end())
+    return it->second.get();
+  auto pipeline = BuildFullscreenPipeline(
+      s, s.ao_composite_ps.get(), format, plume::RenderFormat::UNKNOWN,
+      "ao-composite", AOCompositeBlend(view), samples);
+  if (!pipeline) {
+    REXBD_ERROR("Plume createGraphicsPipeline for ao-composite (fmt={}, "
+                "samples={}) failed",
+                static_cast<int>(format), samples);
+    return nullptr;
+  }
+  auto *raw = pipeline.get();
+  s.ao_composite_pipelines.emplace(key, std::move(pipeline));
   return raw;
 }
 

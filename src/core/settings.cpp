@@ -61,6 +61,11 @@ SsScatterTable &SsScatterTable::Get() {
   return *table;
 }
 
+AOTable &AOTable::Get() {
+  static AOTable *table = new AOTable();
+  return *table;
+}
+
 void Table::SetProfile(std::filesystem::path config_file) {
   config_file_ = std::move(config_file);
 }
@@ -77,6 +82,11 @@ void Table::Flush() {
 void commands::SsScatterReset(std::string_view) {
   for (rex::SettingBase *setting :
        cvars::SsScatterTable::Get().GetOwnedSettings())
+    CvarReset(setting->GetName());
+}
+
+void commands::AOReset(std::string_view) {
+  for (rex::SettingBase *setting : cvars::AOTable::Get().GetOwnedSettings())
     CvarReset(setting->GetName());
 }
 

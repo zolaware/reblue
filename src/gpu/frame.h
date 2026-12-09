@@ -27,6 +27,34 @@ struct CopyPushConstants {
   float param1;
 };
 
+// Size of the helper push constant block both backends reserve. The copy
+// passes write CopyPushConstants into its first 16 bytes.
+inline constexpr u32 kCopyPushConstantBlockSize = 64;
+
+// Matches AOPushConstants in ao_common.hlsli.
+struct AOPushConstants {
+  u32 depthDescriptorIndex;
+  u32 occlusionDescriptorIndex;
+  f32 params[14];
+};
+static_assert(sizeof(AOPushConstants) == kCopyPushConstantBlockSize);
+
+inline constexpr plume::RenderFormat kAOFormat = plume::RenderFormat::R8_UNORM;
+
+// AOPushConstants::params indices. Linear view depth is m43 / (d + m33).
+inline constexpr u32 kAOParamProjectionM11 = 0;
+inline constexpr u32 kAOParamProjectionM22 = 1;
+inline constexpr u32 kAOParamProjectionM33 = 2;
+inline constexpr u32 kAOParamProjectionM43 = 3;
+inline constexpr u32 kAOParamInverseDepthWidth = 4;
+inline constexpr u32 kAOParamInverseDepthHeight = 5;
+inline constexpr u32 kAOParamInverseOcclusionWidth = 6;
+inline constexpr u32 kAOParamInverseOcclusionHeight = 7;
+inline constexpr u32 kAOParamRadius = 8;
+inline constexpr u32 kAOParamStrength = 9;
+inline constexpr u32 kAOParamFadeStart = 10;
+inline constexpr u32 kAOParamFadeEnd = 11;
+
 void BeginCommandList(VideoState &s);
 
 // Replay and close the group stack on a command list that is open. Every list

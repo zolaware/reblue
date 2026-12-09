@@ -49,7 +49,9 @@ inline constexpr bool g_mvk = false;
   REBLUE_BLOB_SYMBOL(name), sizeof(REBLUE_BLOB_SYMBOL(name))
 
 // One shared VERTEX|PIXEL push constant range, since VUID 00292 lets a stage
-// appear in only one: guest addresses at [0,24), copy helper block at [24,40).
+// appear in only one: guest addresses at [0,24), helper block at [24,88).
+// The copy passes write the first 16 bytes of the helper block, the ambient
+// occlusion passes all of it.
 #if defined(REBLUE_D3D12)
 inline constexpr u32 kCopyPushConstantRangeIndex = 0;
 inline constexpr u32 kCopyPushConstantByteOffset = 0;

@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <format>
+#include <iterator>
 #include <string_view>
 
 #include <rex/ppc/context.h>
@@ -18,6 +19,7 @@
 #include "core/cvar_table.h"
 #include "core/guest_global.h"
 #include "core/memory_helpers.h"
+#include "engine/camera_view.h"
 #include "engine/state_layout.h"
 #include "gpu/gpu.h"
 
@@ -105,6 +107,39 @@ std::string_view PostEffectName(u32 object) {
       return c.name;
   }
   return kUnknownPostEffect;
+}
+
+// Visual::UnitBase, its leading fields.
+struct VisualUnitBase_t {
+  /* 0x00 */ be_u32 vtable;
+  /* 0x04 */ be_u32 colorScreen;
+  /* 0x08 */ be_u32 depthScreen;
+  /* 0x0C */ be_u32 viewParams;
+};
+static_assert(offsetof(VisualUnitBase_t, depthScreen) == 0x08);
+static_assert(offsetof(VisualUnitBase_t, viewParams) == 0x0C);
+
+void DrawMainViewAO(u32 unit) {
+  if (!cvars::AOTable::Get().scene.Get())
+    return;
+  const auto mode =
+      static_cast<CameraRenderMode>(mem::global_load(addr::kCameraRenderMode));
+  if (mode != CameraRenderMode::kMain || mem::global_load(addr::kViewId) != 0)
+    return;
+  const auto *self = mem::try_at<const VisualUnitBase_t>(unit);
+  if (!self)
+    return;
+  const auto *depth =
+      mem::try_at<const VisualScreen_t>(u32(self->depthScreen));
+  const auto *params =
+      mem::try_at<const CameraViewParams_t>(u32(self->viewParams));
+  const u32 texture = depth ? u32(depth->texture) : 0;
+  if (!texture || !params)
+    return;
+  f32 projection[16];
+  for (size_t i = 0; i < std::size(projection); ++i)
+    projection[i] = params->proj[i];
+  gpu::Video::DrawAmbientOcclusion(texture, projection);
 }
 
 struct VisualRender_t {
@@ -265,6 +300,12 @@ REX_MIDASM_HOOK(Visual__UnitDoor__vf03EventHook, ()) {
   bd::engine::g_renderGroups.BeginUnit("Door");
 }
 REX_MIDASM_AT(Visual__UnitDoor__vf03EventHook, 0x821885A0, before);
+
+// r30 is the unit, after its depth resolve and before its color resolve.
+REX_MIDASM_HOOK(Visual__UnitNormal__vf05AOHook, (PPCRegister &r30)) {
+  bd::engine::DrawMainViewAO(r30.u32);
+}
+REX_MIDASM_AT(Visual__UnitNormal__vf05AOHook, 0x821870A4, before, r30);
 
 // Every unit's vf05 runs from here, as the tail call on the flushed unit.
 REX_DETOUR(bdShaderSystemFlush, u32, (u32 unit)) {

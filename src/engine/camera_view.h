@@ -32,6 +32,13 @@ static_assert(offsetof(CameraViewParams_t, at) == 0x12C);
 static_assert(offsetof(CameraViewParams_t, renderList) == 0x178);
 static_assert(sizeof(CameraViewParams_t) == 0x198);
 
+// Visual::Screen, the color or depth target of a camera view.
+struct VisualScreen_t {
+  /* 0x00 */ be_u32 vtable;
+  /* 0x04 */ be_u32 texture;
+};
+static_assert(offsetof(VisualScreen_t, texture) == 0x04);
+
 // Only the fields the host reads or writes. The list is linked through next and
 // the main view is the first node whose id is zero.
 struct CameraView_t {

@@ -113,14 +113,15 @@ struct VideoState {
   //   root  1   : PS float constants (b1, space4).
   //   root  2   : SharedConstants     (b2, space4).
   //   root  3   : occlusion counter UAV (u0, space5).
-  //   push  0   : 16 bytes at (b3, space4), PIXEL stage, the copy/resolve
-  //   helper
-  //               block, whose layout matches the shared PushConstants block.
+  //   push  0   : 64 bytes at (b3, space4), PIXEL stage, the helper block.
+  //               The copy/resolve passes write CopyPushConstants into its
+  //               first 16 bytes, the ambient occlusion passes
+  //               AOPushConstants into all of it.
   // Vulkan:
-  //   push  0   : bytes [0,40), VERTEX|PIXEL. [0,24) = VS/PS/Shared
+  //   push  0   : bytes [0,88), VERTEX|PIXEL. [0,24) = VS/PS/Shared
   //               constant buffer device addresses, read by the guest
   //               shaders' [[vk::push_constant]] block via vk::RawBufferLoad,
-  //               and [24,40) = the copy/resolve helper block.
+  //               and [24,88) = the helper block.
   //   slot 4    : occlusion counter UAV (per-frame set, bound only for the
   //               occlusion count draw).
   std::unique_ptr<plume::RenderPipelineLayout> pipeline_layout;
@@ -165,6 +166,15 @@ struct VideoState {
   std::unordered_map<plume::RenderFormat,
                      std::unique_ptr<plume::RenderPipeline>>
       resolve_pipelines_by_format;
+
+  std::unique_ptr<plume::RenderShader> ao_occlusion_ps;
+  std::unique_ptr<plume::RenderShader> ao_blur_ps;
+  std::unique_ptr<plume::RenderShader> ao_composite_ps;
+  std::unique_ptr<plume::RenderPipeline> ao_occlusion_pipeline;
+  std::unique_ptr<plume::RenderPipeline> ao_blur_pipeline;
+  // Keyed by AOCompositeKey(target format, sample count, view).
+  std::unordered_map<u64, std::unique_ptr<plume::RenderPipeline>>
+      ao_composite_pipelines;
 
   std::string backend_info;
 
@@ -329,6 +339,13 @@ plume::RenderPipeline *
 GetOrCreateResolveMSAAPipeline(VideoState &s, plume::RenderFormat dst_format,
                                plume::RenderSampleCounts src_samples,
                                bool depth);
+plume::RenderPipeline *GetOrCreateAOOcclusionPipeline(VideoState &s);
+plume::RenderPipeline *GetOrCreateAOBlurPipeline(VideoState &s);
+// With view set, the composite writes the occlusion term in place of the
+// scene instead of multiplying the scene by it.
+plume::RenderPipeline *
+GetOrCreateAOCompositePipeline(VideoState &s, plume::RenderFormat format,
+                               plume::RenderSampleCounts samples, bool view);
 bool DiagShouldLog(u64 site, const GuestTexture *t, u32 *n_out);
 void DestroyResourceNow(u32 guest_va, ResourceType type);
 void ParkTextureGPUObjects(GuestTexture *tex);

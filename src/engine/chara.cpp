@@ -46,7 +46,6 @@ REX_GUEST_GLOBAL(be_u32, kCharaBaseStatTable, 0x82DC9B44);
 // g_charaClassMaxRank. 16, or 99 when bdLoadFixedGameData reads the newTables
 // data set.
 REX_GUEST_GLOBAL(be_u32, kCharaClassMaxRank, 0x8276FCB4);
-REX_GUEST_GLOBAL(be_u32, kCameraRenderMode, 0x8277405C); // g_cameraRenderMode
 REX_GUEST_GLOBAL(be_i32, kShadowLightType, 0x82774168);  // g_shadowLightType
 REX_GUEST_GLOBAL(be_u32, kD3DDevice, 0x827A84D4);        // g_pD3DDevice
 } // namespace addr
@@ -348,11 +347,6 @@ std::unordered_set<u32> g_destroyedCharas;
 // thread.
 std::mutex g_liveCharasMutex;
 std::unordered_set<u32> g_liveCharas;
-
-enum class CameraRenderMode : u32 {
-  kMain = 3,
-  kSsScatterPrepass = 6,
-};
 
 // bdCameraRender turns a model with this render pass into toon technique 1, or
 // mirror technique 11, on every draw.
