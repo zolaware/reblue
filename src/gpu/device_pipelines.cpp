@@ -11,6 +11,8 @@
  */
 #include "gpu/device.h"
 
+#include <string>
+
 #include <plume_render_interface.h>
 #include <plume_render_interface_builders.h>
 
@@ -278,6 +280,11 @@ bool BuildCopyPipeline(VideoState &s) {
     REXBD_ERROR("Plume createShader for copy helpers failed");
     return false;
   }
+  s.copy_vs->setName("copy_vs");
+  s.copy_color_ps->setName("copy_color_ps");
+  s.copy_depth_ps->setName("copy_depth_ps");
+  s.gamma_correction_ps->setName("gamma_correction_ps");
+  s.occlusion_count_ps->setName("pfx_occlusion_count_ps");
 
   s.resolve_msaa_color_ps[0] = s.device->createShader(
       REBLUE_SHADER_BLOB(resolve_msaa_color_2x), "main", kHostShaderFormat);
@@ -291,11 +298,16 @@ bool BuildCopyPipeline(VideoState &s) {
       REBLUE_SHADER_BLOB(resolve_msaa_depth_4x), "main", kHostShaderFormat);
   s.resolve_msaa_depth_ps[2] = s.device->createShader(
       REBLUE_SHADER_BLOB(resolve_msaa_depth_8x), "main", kHostShaderFormat);
+  constexpr const char *kMsaaSuffix[3] = {"2x", "4x", "8x"};
   for (int i = 0; i < 3; i++) {
     if (!s.resolve_msaa_color_ps[i] || !s.resolve_msaa_depth_ps[i]) {
       REXBD_ERROR("Plume createShader for MSAA resolve helpers failed");
       return false;
     }
+    s.resolve_msaa_color_ps[i]->setName(
+        std::string("resolve_msaa_color_") + kMsaaSuffix[i]);
+    s.resolve_msaa_depth_ps[i]->setName(
+        std::string("resolve_msaa_depth_") + kMsaaSuffix[i]);
   }
 
   // Present-time gamma pass: copy_color plus a pow(color, Gamma) PS.

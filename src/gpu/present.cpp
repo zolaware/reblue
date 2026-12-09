@@ -96,6 +96,7 @@ void RebuildSwapChain(VideoState &s) {
 
 bool SubmitAndPresentLocked(VideoState &s, u32 texture_index) {
   const u32 cur = s.frame.load(std::memory_order_relaxed);
+  EndOpenEventsLocked(s);
   s.command_lists[cur]->end();
   s.command_list_open = false;
 
@@ -109,6 +110,9 @@ bool SubmitAndPresentLocked(VideoState &s, u32 texture_index) {
                                  s.fences[cur].get());
   }
   s.command_list_submitted[cur] = true;
+  s.open_events.clear();
+  s.events_enabled.store(bd::cvars::Get().devmode.Get(),
+                         std::memory_order_relaxed);
   ApplyVsync(s);
   REX_PROFILE_SCOPE("PresentSwap");
   return s.swap_chain->present(texture_index, signals, 1);
@@ -135,6 +139,7 @@ void RecordPresentPass(VideoState &s, GuestTexture *rt,
                        plume::RenderTexture *back,
                        plume::RenderFramebuffer *back_fb) {
   BD_GPU_ZONE("RecordPresentPass");
+  EventScopeLocked present_scope(s, "Present");
   if (rt->layout != plume::RenderTextureLayout::SHADER_READ) {
     const bool needs_discard =
         (rt->layout == plume::RenderTextureLayout::UNKNOWN);
@@ -195,6 +200,7 @@ void RecordPresentPass(VideoState &s, GuestTexture *rt,
                                                 static_cast<i32>(swap_h)));
 
   if (s.overlay_draw_hook) {
+    EventScopeLocked overlay_scope(s, "ImGui overlay");
     s.overlay_draw_hook(s.command_list, back_fb, swap_w, swap_h);
   }
 
@@ -386,6 +392,7 @@ void Video::PresentOverlayFrame() {
   s.command_list->setScissors(plume::RenderRect(0, 0, static_cast<i32>(swap_w),
                                                 static_cast<i32>(swap_h)));
   if (s.overlay_draw_hook) {
+    EventScopeLocked overlay_scope(s, "ImGui overlay");
     s.overlay_draw_hook(s.command_list, back_fb, swap_w, swap_h);
   }
   s.command_list->setFramebuffer(nullptr);

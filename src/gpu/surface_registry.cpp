@@ -7,6 +7,7 @@
  */
 #include "gpu/surface_registry.h"
 
+#include <format>
 #include <functional>
 #include <mutex>
 #include <rex/platform/perf.h>
@@ -114,7 +115,11 @@ GuestTexture *CreateSurface(u32 width, u32 height, u32 guest_format,
 
   auto *device = Video::HostDevice();
   if (device) {
-    surface->textureHolder = CreateHostTexture(device, desc, "rt-surface");
+    surface->textureHolder = CreateHostTexture(
+        device, desc,
+        std::format("surface {}x{} x{} {}", surface->hostWidth,
+                    surface->hostHeight, sample_count,
+                    is_depth ? "depth" : "color"));
     surface->texture = surface->textureHolder.get();
     if (surface->texture && !is_depth) {
       plume::RenderTextureViewDesc view_desc =

@@ -11,6 +11,7 @@
 
 #include <functional>
 #include <memory>
+#include <string_view>
 #include <rex/platform/native_window.h>
 #include <rex/types.h>
 
@@ -51,6 +52,13 @@ public:
   // Draw-time backstop for a draw that beats the first Clear. The caller holds
   // state().mutex.
   static void OpenCommandListLocked();
+
+  // Group the commands recorded between the two calls under one name in a
+  // capture. Both return before locking while bd.devmode was off at the last
+  // present. A group open at a command list boundary continues on the next list.
+  static void BeginEvent(std::string_view name);
+  static void EndEvent();
+  static bool EventsEnabled();
 
   static void Clear(u32 flags, u32 color_argb, float depth, u32 stencil);
 

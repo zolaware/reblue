@@ -48,6 +48,7 @@ void BeginCommandList(VideoState &s) {
   s.draw_framebuffer_bound = false;
   s.last_resolved_dst = nullptr;
   s.command_list->begin();
+  BeginOpenEventsLocked(s);
   if (!s.null_texture_barriers_submitted) {
     plume::RenderTextureBarrier barriers[kNullTextureDescriptorCount];
     for (u32 i = 0; i < kNullTextureDescriptorCount; ++i) {
@@ -228,10 +229,74 @@ void AdvanceAndWaitReused(VideoState &s) {
   ResetFrame(slot);
 }
 
+void BeginOpenEventsLocked(VideoState &s) {
+  for (const std::string &name : s.open_events)
+    s.command_list->beginEvent(name);
+}
+
+void EndOpenEventsLocked(VideoState &s) {
+  if (!s.command_list_open)
+    return;
+  for (size_t i = 0; i < s.open_events.size(); ++i)
+    s.command_list->endEvent();
+}
+
+namespace {
+
+void PushEventLocked(VideoState &s, std::string_view name) {
+  s.open_events.emplace_back(name);
+  if (s.command_list_open)
+    s.command_list->beginEvent(s.open_events.back());
+}
+
+void PopEventLocked(VideoState &s) {
+  if (s.open_events.empty())
+    return;
+  s.open_events.pop_back();
+  if (s.command_list_open)
+    s.command_list->endEvent();
+}
+
+} // namespace
+
+EventScopeLocked::EventScopeLocked(VideoState &s, std::string_view name)
+    : s_(s) {
+  if (!s.events_enabled.load(std::memory_order_relaxed))
+    return;
+  PushEventLocked(s, name);
+  pushed_ = true;
+}
+
+EventScopeLocked::~EventScopeLocked() {
+  if (pushed_)
+    PopEventLocked(s_);
+}
+
+void Video::BeginEvent(std::string_view name) {
+  auto &s = state();
+  if (!s.events_enabled.load(std::memory_order_relaxed))
+    return;
+  std::lock_guard lock(s.mutex);
+  PushEventLocked(s, name);
+}
+
+void Video::EndEvent() {
+  auto &s = state();
+  if (!s.events_enabled.load(std::memory_order_relaxed))
+    return;
+  std::lock_guard lock(s.mutex);
+  PopEventLocked(s);
+}
+
+bool Video::EventsEnabled() {
+  return state().events_enabled.load(std::memory_order_relaxed);
+}
+
 void SubmitOpenListLocked(VideoState &s) {
   if (!s.command_list_open)
     return;
   const u32 cur = s.frame.load(std::memory_order_relaxed);
+  EndOpenEventsLocked(s);
   s.command_lists[cur]->end();
   s.command_list_open = false;
   const plume::RenderCommandList *lists[] = {s.command_lists[cur].get()};

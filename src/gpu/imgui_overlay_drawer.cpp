@@ -159,6 +159,8 @@ bool ImGuiOverlayDrawer::TryInitDeviceResources() {
     REXBD_ERROR("ImGui overlay: createShader failed");
     return false;
   }
+  vs_->setName("imgui_vs");
+  ps_->setName("imgui_ps");
 
   // Own layout (reblue's shared layout lacks the VERTEX ortho push constant
   // b0,space2). Never .create() the set builders: that exhausts plume's single

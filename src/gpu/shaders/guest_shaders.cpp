@@ -11,6 +11,7 @@
 #include "gpu/device.h"
 
 #include <algorithm>
+#include <format>
 #include <memory>
 #include <mutex>
 #include <vector>
@@ -152,6 +153,16 @@ bool BloomMaskClampBlob(u64 hash, const void *&blob, size_t &size) {
   }
 }
 
+std::unique_ptr<plume::RenderShader>
+NameGuestShader(std::unique_ptr<plume::RenderShader> sh, const GuestShader *gs,
+                u64 hash) {
+  if (sh) {
+    sh->setName(std::format(
+        "{} {:016X}", gs->type == ResourceType::PixelShader ? "ps" : "vs", hash));
+  }
+  return sh;
+}
+
 // Publishes the first shader built for gs, a concurrent builder's copy is
 // dropped before any caller can observe it.
 plume::RenderShader *PublishShader(GuestShader *gs,
@@ -204,8 +215,10 @@ plume::RenderShader *GetOrLinkShader(GuestShader *gs, u32 specConstants) {
   const void *clampBlob = nullptr;
   size_t clampSize = 0;
   if (BloomMaskClampBlob(entry->hash, clampBlob, clampSize)) {
-    return PublishShader(gs, device->createShader(clampBlob, clampSize, "main",
-                                                  kHostShaderFormat));
+    return PublishShader(
+        gs, NameGuestShader(device->createShader(clampBlob, clampSize, "main",
+                                                 kHostShaderFormat),
+                            gs, entry->hash));
   }
 
 #if !defined(REBLUE_D3D12)
@@ -224,9 +237,11 @@ plume::RenderShader *GetOrLinkShader(GuestShader *gs, u32 specConstants) {
              entry->hash);
     return nullptr;
   }
-  return PublishShader(gs,
-                       device->createShader(spirv.data(), spirv.size(), "main",
-                                            plume::RenderShaderFormat::SPIRV));
+  return PublishShader(
+      gs, NameGuestShader(device->createShader(spirv.data(), spirv.size(),
+                                               "main",
+                                               plume::RenderShaderFormat::SPIRV),
+                          gs, entry->hash));
 #else
   const u8 *cache = DxilCache();
   if (!cache)
@@ -246,8 +261,10 @@ plume::RenderShader *GetOrLinkShader(GuestShader *gs, u32 specConstants) {
   if (entry->specConstantsMask == 0) {
     // The cache DXIL is already a complete vs/ps.
     return PublishShader(
-        gs, device->createShader(cache + entry->dxilOffset, entry->dxilSize,
-                                 "main", plume::RenderShaderFormat::DXIL));
+        gs, NameGuestShader(
+                device->createShader(cache + entry->dxilOffset, entry->dxilSize,
+                                     "main", plume::RenderShaderFormat::DXIL),
+                gs, entry->hash));
   }
 
   // Spec constant shaders ship as DXIL libraries with an unresolved
@@ -273,6 +290,7 @@ plume::RenderShader *GetOrLinkShader(GuestShader *gs, u32 specConstants) {
     sh = device->createShader(linked.data(), linked.size(), "main",
                               plume::RenderShaderFormat::DXIL);
   }
+  sh = NameGuestShader(std::move(sh), gs, entry->hash);
   std::lock_guard lock(g_shader_link_mutex);
   auto [it, inserted] = gs->linkedShaders.try_emplace(masked, std::move(sh));
   return it->second.get();

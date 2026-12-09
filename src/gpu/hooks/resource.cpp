@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <atomic>
 #include <cstring>
+#include <format>
 #include <mutex>
 #include <unordered_set>
 
@@ -134,7 +135,10 @@ bd::gpu::GuestTexture *D3DDevice_CreateTexture_hook(u32 width, u32 height,
   auto *device = bd::gpu::Video::HostDevice();
   if (device) {
     texture->textureHolder =
-        bd::gpu::CreateHostTexture(device, desc, "guest-texture");
+        bd::gpu::CreateHostTexture(
+            device, desc,
+            std::format("texture {}x{}", texture->hostWidth,
+                        texture->hostHeight));
     texture->texture = texture->textureHolder.get();
     // Sampleable view + bindless registration for 2D non-depth textures.
     // Without a descriptorIndex the copy_color path in Present can't sample an

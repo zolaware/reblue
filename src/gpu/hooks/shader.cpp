@@ -107,6 +107,9 @@ GetOrCreateBlitShader(bd::gpu::ResourceType type, const void *blob,
     bd::gpu::HostResourceHeap::Free(shader);
     return nullptr;
   }
+  shader->shader->setName(type == bd::gpu::ResourceType::VertexShader
+                              ? "bd_2d_blit_vs"
+                              : "bd_2d_blit_ps");
   *cache_slot = shader;
   return shader;
 }

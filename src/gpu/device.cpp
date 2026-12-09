@@ -16,6 +16,8 @@
 #include <format>
 #include <memory>
 #include <mutex>
+#include <string>
+#include <string_view>
 #include <thread>
 #include <unordered_map>
 #include <unordered_set>
@@ -673,6 +675,7 @@ void Video::RecreateTexture(GuestTexture *tex) {
 
   tex->textureHolder = CreateHostTexture(device, desc, "resized-texture");
   tex->texture = tex->textureHolder.get();
+  tex->roleNamed = false;
   if (!tex->texture) {
     REXBD_ERROR("Texture resize to {}x{} failed", width, height);
     return;
@@ -726,6 +729,7 @@ void Video::Shutdown() {
   // Whatever the guest was recording is abandoned: ending the list keeps plume
   // consistent, and it is never submitted.
   if (s.command_list_open && s.command_list) {
+    EndOpenEventsLocked(s);
     s.command_list->end();
     s.command_list_open = false;
   }
@@ -893,9 +897,10 @@ CreateHostBuffer(plume::RenderDevice *device,
 
 std::unique_ptr<plume::RenderTexture>
 CreateHostTexture(plume::RenderDevice *device,
-                  const plume::RenderTextureDesc &desc, const char *tag) {
+                  const plume::RenderTextureDesc &desc, std::string_view tag) {
+  const std::string name(tag.empty() ? "?" : tag);
   if (!device) {
-    REXBD_ERROR("CreateHostTexture({}): no host device", tag ? tag : "?");
+    REXBD_ERROR("CreateHostTexture({}): no host device", name);
     return nullptr;
   }
   auto texture = device->createTexture(desc);
@@ -909,20 +914,21 @@ CreateHostTexture(plume::RenderDevice *device,
   ) {
     REXBD_ERROR(
         "CreateHostTexture({}) failed: backend resource null ({}x{} fmt={})",
-        tag ? tag : "?", desc.width, desc.height,
-        static_cast<u32>(desc.format));
-    CheckDeviceRemoved(tag ? tag : "texture");
+        name, desc.width, desc.height, static_cast<u32>(desc.format));
+    CheckDeviceRemoved(tag.empty() ? "texture" : name.c_str());
     return nullptr;
   }
+  texture->setName(name);
   return texture;
 }
 
 std::unique_ptr<plume::RenderPipeline>
 CreateHostGraphicsPipeline(plume::RenderDevice *device,
                            const plume::RenderGraphicsPipelineDesc &desc,
-                           const char *tag) {
+                           std::string_view tag) {
+  const std::string name(tag.empty() ? "?" : tag);
   if (!device) {
-    REXBD_ERROR("CreateHostGraphicsPipeline({}): no host device", tag ? tag : "?");
+    REXBD_ERROR("CreateHostGraphicsPipeline({}): no host device", name);
     return nullptr;
   }
   auto pipeline = device->createGraphicsPipeline(desc);
@@ -939,10 +945,11 @@ CreateHostGraphicsPipeline(plume::RenderDevice *device,
 #endif
   ) {
     REXBD_ERROR("CreateHostGraphicsPipeline({}) failed: backend pipeline null",
-             tag ? tag : "?");
-    CheckDeviceRemoved(tag ? tag : "pipeline");
+             name);
+    CheckDeviceRemoved(tag.empty() ? "pipeline" : name.c_str());
     return nullptr;
   }
+  pipeline->setName(name);
   return pipeline;
 }
 

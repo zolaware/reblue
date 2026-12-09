@@ -17,6 +17,7 @@
 #include <rex/platform/native_window.h>
 #include <rex/types.h>
 #include <string>
+#include <string_view>
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
@@ -41,14 +42,14 @@ CreateHostBuffer(plume::RenderDevice *device,
                  const plume::RenderBufferDesc &desc, const char *tag);
 std::unique_ptr<plume::RenderTexture>
 CreateHostTexture(plume::RenderDevice *device,
-                  const plume::RenderTextureDesc &desc, const char *tag);
+                  const plume::RenderTextureDesc &desc, std::string_view tag);
 // Same false-safety for graphics pipelines, where binding the null-backed
 // wrapper derefs inside SetPipelineState. Routes device loss to
 // CheckDeviceRemoved. Every host createGraphicsPipeline call goes through this.
 std::unique_ptr<plume::RenderPipeline>
 CreateHostGraphicsPipeline(plume::RenderDevice *device,
                            const plume::RenderGraphicsPipelineDesc &desc,
-                           const char *tag);
+                           std::string_view tag);
 
 // Device removal makes every later create* and map() fail, which otherwise
 // cascades into a silent null resource deref. Safe before device creation.
@@ -218,6 +219,11 @@ struct VideoState {
   // Lets Present() begin on demand if no Clear/draw opened it yet (the first
   // few boot frames).
   bool command_list_open = false;
+
+  // Sampled from bd.devmode at present. open_events is the stack of group names
+  // and is touched only under mutex.
+  std::atomic<bool> events_enabled{false};
+  std::vector<std::string> open_events;
   bool command_list_submitted[kNumFrames] =
       {}; // per-slot: submitted, fence not yet awaited at reuse
 

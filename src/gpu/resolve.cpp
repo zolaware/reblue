@@ -15,6 +15,7 @@
 #include <limits>
 #include <memory>
 #include <mutex>
+#include <string>
 #include <vector>
 
 #include <plume_render_interface.h>
@@ -86,6 +87,7 @@ GuestTexture *SampledTexture(const VideoState &s, GuestTexture *tex) {
 bool CopySurfaceToTextureLocked(VideoState &s, GuestTexture *src,
                                 GuestTexture *dst, const char *reason,
                                 bool area_filter) {
+  EventScopeLocked event_scope(s, reason);
   if (!dst || !dst->texture || !src || !src->texture || src == dst) {
     return false;
   }
@@ -392,6 +394,12 @@ void Video::TrackResolveSource(u32 flags, GuestTexture *dst, u32 level,
   dst->resolveFace = face;
   const int exp_bias = static_cast<i32>(flags) >> kResolveExponentBiasShift;
   dst->resolveExpScale = static_cast<float>(std::ldexp(1.0, exp_bias));
+  if (s.events_enabled.load(std::memory_order_relaxed) &&
+      !s.open_events.empty() && !dst->roleNamed) {
+    dst->texture->setName(s.open_events.front() +
+                          ((flags & kResolveDepthStencil) ? " depth" : " color"));
+    dst->roleNamed = true;
+  }
   GuestTexture *src = ResolveSourceForFlagsLocked(s, flags);
   if (!src || !src->texture || src == dst) {
     DetachSourceSurfaceLocked(s, dst);
@@ -427,6 +435,7 @@ void Video::ResolveRtToTexture(GuestTexture *dst) {
     return;
 
   if (CanAliasResolveLocked(src, dst)) {
+    EventScopeLocked event_scope(s, "Resolve (alias)");
     s.last_resolved_dst = dst;
     NoteTileContentLocked(s, dst);
     s.draw_framebuffer_bound = false;

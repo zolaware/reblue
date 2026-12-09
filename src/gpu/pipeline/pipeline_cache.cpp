@@ -11,8 +11,10 @@
  */
 #include "gpu/pipeline/pipeline_cache.h"
 
+#include <format>
 #include <memory>
 #include <mutex>
+#include <string>
 #include <unordered_map>
 
 #include <rex/hash.h>
@@ -199,6 +201,10 @@ std::unique_ptr<plume::RenderPipeline> Build(const PipelineState &state) {
     desc.stencilBackFace = desc.stencilFrontFace;
   }
 
+  const std::string name =
+      std::format("pipeline {:016X} {:016X}", ShaderHash(state.vertexShader),
+                  ShaderHash(state.pixelShader));
+
   desc.primitiveTopology = state.primitiveTopology;
   desc.cullMode = state.cullMode;
   desc.fillMode = state.fillMode;
@@ -256,7 +262,7 @@ std::unique_ptr<plume::RenderPipeline> Build(const PipelineState &state) {
   desc.specConstants = nullptr;
   desc.specConstantsCount = 0;
 
-  return CreateHostGraphicsPipeline(device, desc, "pipeline");
+  return CreateHostGraphicsPipeline(device, desc, name);
 #else
   // SPIR-V keeps g_SpecConstants as Vulkan specialization constant id 0
   // as the recompiler emits it, so supply the masked value per pipeline. The
@@ -279,7 +285,7 @@ std::unique_ptr<plume::RenderPipeline> Build(const PipelineState &state) {
     desc.specConstantsCount = 0;
   }
 
-  return CreateHostGraphicsPipeline(device, desc, "pipeline");
+  return CreateHostGraphicsPipeline(device, desc, name);
 #endif
 }
 

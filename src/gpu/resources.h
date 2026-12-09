@@ -88,6 +88,7 @@ struct GuestTexture {
   bool cpuWritten = false;
   // The first GPU write decides once whether this texture takes the host scale.
   bool scaleDecided = false;
+  bool roleNamed = false;
   bool framebufferAttached = false;
   std::unordered_map<const plume::RenderTexture *,
                      std::unique_ptr<plume::RenderFramebuffer>>

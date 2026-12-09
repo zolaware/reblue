@@ -8,18 +8,104 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <format>
+#include <string_view>
 
 #include <rex/ppc/context.h>
+#include <rex/ppc/hook.h>
 #include <rex/ppc/midasm.h>
 
 #include "core/cvar_table.h"
 #include "core/guest_global.h"
 #include "core/memory_helpers.h"
 #include "engine/state_layout.h"
+#include "gpu/gpu.h"
 
 namespace bd::engine {
 
+namespace addr {
+// The camera view being rendered, 0 to 15, set by bdCameraRenderSetup.
+REX_GUEST_GLOBAL(be_u32, kViewId, 0x82DC98C8);
+
+struct PostEffectClass {
+  u32 vtable;
+  std::string_view name;
+};
+
+// The RTTI vtables of the mcl post effect classes.
+inline constexpr PostEffectClass kPostEffectClasses[] = {
+    {0x82070B34, "posteffect_manager"}, {0x8206C84C, "gaussian_filter"},
+    {0x820709B0, "copy_filter"},        {0x820709C8, "dof_quoter_filter"},
+    {0x820709E0, "brightpass_filter"},  {0x820709F8, "bloom_filter"},
+    {0x82070A14, "dof_glare_filter"},   {0x82070A2C, "mergetex_filter"},
+    {0x82070A44, "heatshimmer_filter"}, {0x82070A5C, "dof_filter"},
+    {0x82070A74, "lenz_flare_filter"},  {0x82070A8C, "fisheye_filter"},
+    {0x82070AA4, "discolor_filter"},    {0x82070ABC, "noise_filter"},
+    {0x82070AD4, "reverse_filter"},     {0x82070AEC, "ntsc_filter"},
+    {0x82070B04, "colorcoord_filter"},  {0x82070B1C, "packed_filter"},
+};
+} // namespace addr
+
 namespace {
+
+constexpr std::string_view kUnknownPostEffect = "post filter";
+constexpr size_t kGroupNameBytes = 32;
+
+// bdRenderViewSubmit runs each unit's vf03, its render list and
+// bdShaderSystemFlush in sequence, so units never nest.
+class RenderGroups {
+public:
+  void BeginUnit(std::string_view unit) {
+    EndUnit();
+    if (!gpu::Video::EventsEnabled())
+      return;
+    char name[kGroupNameBytes];
+    const auto out = std::format_to_n(name, sizeof(name), "{} {}", unit,
+                                      mem::global_load(addr::kViewId));
+    gpu::Video::BeginEvent({name, static_cast<size_t>(out.out - name)});
+    unitOpen_ = true;
+  }
+
+  void EndUnit() {
+    EndStage();
+    if (!unitOpen_)
+      return;
+    gpu::Video::EndEvent();
+    unitOpen_ = false;
+  }
+
+  void BeginStage(u32 stage) {
+    EndStage();
+    if (!gpu::Video::EventsEnabled())
+      return;
+    char name[kGroupNameBytes];
+    const auto out = std::format_to_n(name, sizeof(name), "stage {}", stage);
+    gpu::Video::BeginEvent({name, static_cast<size_t>(out.out - name)});
+    stageOpen_ = true;
+  }
+
+  void EndStage() {
+    if (!stageOpen_)
+      return;
+    gpu::Video::EndEvent();
+    stageOpen_ = false;
+  }
+
+private:
+  bool unitOpen_ = false;
+  bool stageOpen_ = false;
+};
+
+RenderGroups g_renderGroups;
+
+std::string_view PostEffectName(u32 object) {
+  const u32 vtable = mem::load<u32>(object);
+  for (const addr::PostEffectClass &c : addr::kPostEffectClasses) {
+    if (c.vtable == vtable)
+      return c.name;
+  }
+  return kUnknownPostEffect;
+}
 
 struct VisualRender_t {
   /* 0x0000 */ u8 _pad0000[0x1A38];
@@ -134,3 +220,88 @@ REX_MIDASM_HOOK(bdSsScatterClearColorHook,
     channel->f64 = std::clamp(channel->f64 * backlight, 0.0, 1.0);
 }
 REX_MIDASM_AT(bdSsScatterClearColorHook, 0x82187EC8, before, f29, f30, f31);
+
+REX_MIDASM_HOOK(Visual__UnitNormal__vf03EventHook, ()) {
+  bd::engine::g_renderGroups.BeginUnit("Normal");
+}
+REX_MIDASM_AT(Visual__UnitNormal__vf03EventHook, 0x82186BA0, before);
+
+REX_MIDASM_HOOK(Visual__UnitShadow__vf03EventHook, ()) {
+  bd::engine::g_renderGroups.BeginUnit("Shadow");
+}
+REX_MIDASM_AT(Visual__UnitShadow__vf03EventHook, 0x82187168, before);
+
+REX_MIDASM_HOOK(Visual__UnitCubeShadowMap__vf03EventHook, ()) {
+  bd::engine::g_renderGroups.BeginUnit("CubeShadowMap");
+}
+REX_MIDASM_AT(Visual__UnitCubeShadowMap__vf03EventHook, 0x821873E0, before);
+
+REX_MIDASM_HOOK(Visual__UnitReflect__vf03EventHook, ()) {
+  bd::engine::g_renderGroups.BeginUnit("Reflect");
+}
+REX_MIDASM_AT(Visual__UnitReflect__vf03EventHook, 0x821875F8, before);
+
+REX_MIDASM_HOOK(Visual__UnitWaterBottom__vf03EventHook, ()) {
+  bd::engine::g_renderGroups.BeginUnit("WaterBottom");
+}
+REX_MIDASM_AT(Visual__UnitWaterBottom__vf03EventHook, 0x82187878, before);
+
+REX_MIDASM_HOOK(Visual__UnitCubeReflect__vf03EventHook, ()) {
+  bd::engine::g_renderGroups.BeginUnit("CubeReflect");
+}
+REX_MIDASM_AT(Visual__UnitCubeReflect__vf03EventHook, 0x82187AB0, before);
+
+REX_MIDASM_HOOK(Visual__UnitSsScatter__vf03EventHook, ()) {
+  bd::engine::g_renderGroups.BeginUnit("SsScatter");
+}
+REX_MIDASM_AT(Visual__UnitSsScatter__vf03EventHook, 0x82187CD0, before);
+
+REX_MIDASM_HOOK(Visual__UnitFresco__vf03EventHook, ()) {
+  bd::engine::g_renderGroups.BeginUnit("Fresco");
+}
+REX_MIDASM_AT(Visual__UnitFresco__vf03EventHook, 0x82188300, before);
+
+REX_MIDASM_HOOK(Visual__UnitDoor__vf03EventHook, ()) {
+  bd::engine::g_renderGroups.BeginUnit("Door");
+}
+REX_MIDASM_AT(Visual__UnitDoor__vf03EventHook, 0x821885A0, before);
+
+// Every unit's vf05 runs from here, as the tail call on the flushed unit.
+REX_DETOUR(bdShaderSystemFlush, u32, (u32 unit)) {
+  bd::engine::g_renderGroups.EndStage();
+  const u32 result = original(unit);
+  bd::engine::g_renderGroups.EndUnit();
+  return result;
+}
+
+// r4 is the stage id of the render list node.
+REX_MIDASM_HOOK(bdSceneSubmitRenderListStageHook, (PPCRegister &r4)) {
+  bd::engine::g_renderGroups.BeginStage(r4.u32);
+}
+REX_MIDASM_AT(bdSceneSubmitRenderListStageHook, 0x821843F4, before, r4);
+
+// The slot array holds the one posteffect_manager, and r3 is the slot object
+// whose vf00 the bctrl calls.
+REX_MIDASM_HOOK(bdEffectSlotArrayApplyBeginHook, (PPCRegister &r3)) {
+  if (bd::gpu::Video::EventsEnabled())
+    bd::gpu::Video::BeginEvent(bd::engine::PostEffectName(r3.u32));
+}
+REX_MIDASM_AT(bdEffectSlotArrayApplyBeginHook, 0x82184904, before, r3);
+
+REX_MIDASM_HOOK(bdEffectSlotArrayApplyEndHook, ()) {
+  bd::gpu::Video::EndEvent();
+}
+REX_MIDASM_AT(bdEffectSlotArrayApplyEndHook, 0x82184908, before);
+
+// The two helpers that run one mcl::pe_processor (a post filter) on a target,
+// called by posteffect_manager::Render and UnitSsScatter vf05.
+REX_MIDASM_HOOK(PeProcessorBeginHook, (PPCRegister &r3)) {
+  if (bd::gpu::Video::EventsEnabled())
+    bd::gpu::Video::BeginEvent(bd::engine::PostEffectName(r3.u32));
+}
+REX_MIDASM_AT(PeProcessorBeginHook, 0x8221E700, before, r3);
+REX_MIDASM_AT(PeProcessorBeginHook, 0x8221E758, before, r3);
+
+REX_MIDASM_HOOK(PeProcessorEndHook, ()) { bd::gpu::Video::EndEvent(); }
+REX_MIDASM_AT(PeProcessorEndHook, 0x8221E74C, before);
+REX_MIDASM_AT(PeProcessorEndHook, 0x8221E7A4, before);

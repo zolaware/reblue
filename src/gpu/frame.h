@@ -10,6 +10,8 @@
  */
 #pragma once
 
+#include <string_view>
+
 #include <rex/types.h>
 
 #include <plume_render_interface.h>
@@ -26,6 +28,24 @@ struct CopyPushConstants {
 };
 
 void BeginCommandList(VideoState &s);
+
+// Replay and close the group stack on a command list that is open. Every list
+// calls the second one immediately before end().
+void BeginOpenEventsLocked(VideoState &s);
+void EndOpenEventsLocked(VideoState &s);
+
+// A group for a host pass whose caller holds s.mutex.
+class EventScopeLocked {
+public:
+  EventScopeLocked(VideoState &s, std::string_view name);
+  ~EventScopeLocked();
+  EventScopeLocked(const EventScopeLocked &) = delete;
+  EventScopeLocked &operator=(const EventScopeLocked &) = delete;
+
+private:
+  VideoState &s_;
+  bool pushed_ = false;
+};
 
 void DrainSlot(VideoState &s, u32 slot);
 
