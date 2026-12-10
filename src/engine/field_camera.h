@@ -8,9 +8,24 @@
  */
 #pragma once
 
+#include <chrono>
+
 #include <rex/types.h>
 
 namespace bd::engine {
+
+// Motion taken after a longer gap than this is discarded, to prevent a jump
+// when look resumes.
+inline constexpr auto kStaleLook = std::chrono::milliseconds(250);
+
+// Radians of turn per count of mouse motion, with the invert settings
+// applied. Yaw follows dx and pitch follows dy.
+struct LookGain {
+  f32 yaw = 0.0f;
+  f32 pitch = 0.0f;
+};
+
+LookGain MouseLookGain();
 
 struct PendingLook {
   f32 yaw = 0.0f;

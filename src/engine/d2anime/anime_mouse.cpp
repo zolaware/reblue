@@ -7,6 +7,7 @@
 #include "engine/d2anime/anime_mouse.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 
 #include <rex/ppc/hook.h>
@@ -16,6 +17,7 @@
 #include "engine/d2anime/anime_input.h"
 #include "engine/d2anime/anime_menu.h"
 #include "engine/d2anime/command_select_task.h"
+#include "engine/field_camera.h"
 #include "engine/game.h"
 #include "engine/input/action_state.h"
 #include "engine/input/binding_registry.h"
@@ -113,6 +115,31 @@ constexpr InputOwner kOwnerPrecedence[] = {
 constexpr OwnerMask kMenuOwners =
     LiveIn(InputOwner::Menu, InputOwner::Encounter, InputOwner::BattleTarget);
 
+struct MechatAim {
+  std::chrono::steady_clock::time_point taken;
+  f32 yaw = 0.0f;
+  f32 pitch = 0.0f;
+};
+MechatAim g_mechatAim;
+
+// Once per aim tick. Motion from a tick that skips aim, such as a turn, is
+// discarded.
+void TakeMechatAim(bool aiming) {
+  const auto now = std::chrono::steady_clock::now();
+  const bool stale = now - g_mechatAim.taken > kStaleLook;
+  g_mechatAim.taken = now;
+  const rex::PointerDelta motion = platform::HID().TakeMotion();
+  g_mechatAim.yaw = 0.0f;
+  g_mechatAim.pitch = 0.0f;
+  const MenuMouse &mouse = MenuMouse::Get();
+  if (!aiming || stale || mouse.Owner() != InputOwner::Mechat ||
+      !mouse.LookActive())
+    return;
+  const LookGain gain = MouseLookGain();
+  g_mechatAim.yaw = motion.dx * gain.yaw;
+  g_mechatAim.pitch = motion.dy * gain.pitch;
+}
+
 } // namespace
 
 InputOwner MenuMouse::Owner() const {
@@ -143,10 +170,12 @@ bool MenuMouse::MenuOwnsInput() const {
   return menuOwnsInput_.load(std::memory_order_relaxed);
 }
 
-void MenuMouse::UpdateMouseLook() {
-  platform::SetLookActive(InputSources::Get().MouseEnabled() &&
-                          !MenuOwnsInput() && !HostPointerClaim::Held());
+bool MenuMouse::LookActive() const {
+  return InputSources::Get().MouseEnabled() && !MenuOwnsInput() &&
+         !HostPointerClaim::Held();
 }
+
+void MenuMouse::UpdateMouseLook() { platform::SetLookActive(LookActive()); }
 
 MenuMouse &MenuMouse::Get() {
   static MenuMouse s;
@@ -739,6 +768,25 @@ REX_MIDASM_HOOK(bdMechatPlayerUpdateHook, ()) {
   bd::engine::MenuMouse::Get().MarkInputOwned(bd::engine::InputOwner::Mechat);
 }
 REX_MIDASM_AT(bdMechatPlayerUpdateHook, 0x820F3B40, before);
+
+// r11 holds the turning flag of mgMS::PlayerActionUnit, set while a turn runs
+// and the aim is skipped.
+REX_MIDASM_HOOK(bdMechatAimTakeHook, (PPCRegister & r11)) {
+  bd::engine::TakeMechatAim(r11.u32 == 0);
+}
+REX_MIDASM_AT(bdMechatAimTakeHook, 0x820FE5C8, before, r11);
+
+// f12 and f13 hold this tick's yaw and pitch turn from the stick, before they
+// are added to the angles and the pitch is clamped. Stick right and stick up
+// each give a negative turn here, and the mouse follows the same signs.
+REX_MIDASM_HOOK(bdMechatAimHook, (PPCRegister & f12, PPCRegister & f13)) {
+  auto &aim = bd::engine::g_mechatAim;
+  f12.f64 += aim.yaw;
+  f13.f64 += aim.pitch;
+  aim.yaw = 0.0f;
+  aim.pitch = 0.0f;
+}
+REX_MIDASM_AT(bdMechatAimHook, 0x820FE7A0, before, f12, f13);
 
 REX_MIDASM_HOOK(bdScriptWindowStateHook, (PPCRegister & r11)) {
   using bd::engine::ScriptWindowState;

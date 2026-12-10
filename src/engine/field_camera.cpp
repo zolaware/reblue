@@ -17,6 +17,7 @@
 #include <rex/types.h>
 
 #include "core/cvar_table.h"
+#include "engine/d2anime/anime_mouse.h"
 #include "engine/field_camera.h"
 #include "engine/frame_clock.h"
 #include "engine/frame_interp.h"
@@ -90,8 +91,6 @@ constexpr u32 kSteerLingerTicks = 4;
 constexpr u32 kStickActivityMax = 15;
 
 constexpr f32 kRadiansPerCount = 0.0004f;
-
-constexpr auto kStaleLook = std::chrono::milliseconds(250);
 
 f32 RadiansPerCount() {
   const f64 sensitivity = platform::HID().GetSettings().mnk_sensitivity.Get();
@@ -213,9 +212,9 @@ public:
     if (static_cast<u32>(self->scriptedMove) != 0)
       return false;
 
-    const f32 gain = RadiansPerCount();
-    turn.yawPerCount = bd::cvars::Get().camera_invert_x.Get() ? gain : -gain;
-    turn.pitchPerCount = bd::cvars::Get().camera_invert_y.Get() ? -gain : gain;
+    const LookGain gain = MouseLookGain();
+    turn.yawPerCount = gain.yaw;
+    turn.pitchPerCount = gain.pitch;
 
     const f32 pitch = self->pitch;
     turn.pitchLow = std::min(-static_cast<f32>(self->pitchLimitNeg), pitch);
@@ -254,9 +253,12 @@ void MouseLook(u32 camera, u32 activityBefore) {
   const bool stale = now - g_lastLook > kStaleLook;
   g_lastLook = now;
 
+  // Mechat aims with the motion while it holds input.
+  const bool mechat = MenuMouse::Get().Owner() == InputOwner::Mechat;
   f32 dx = 0.0f;
   f32 dy = 0.0f;
-  const auto motion = platform::HID().TakeMotion();
+  const rex::PointerDelta motion =
+      mechat ? rex::PointerDelta{} : platform::HID().TakeMotion();
   const bool moved = motion.dx != 0.0f || motion.dy != 0.0f;
   if (moved) {
     dx = motion.dx;
@@ -267,7 +269,7 @@ void MouseLook(u32 camera, u32 activityBefore) {
     dy = 0.0f;
   }
 
-  const bool enabled = InputSources::Get().MouseEnabled() &&
+  const bool enabled = !mechat && InputSources::Get().MouseEnabled() &&
                        Game::Get().FieldPlayerEntity().HasControl();
   const InputActions &actions = InputActions::Get();
   if (!enabled || actions.Axis(AxisPair::Right, 1) != 0.0f ||
@@ -313,6 +315,12 @@ f32 PitchTarget(u32 camera, f32 spring) {
 }
 
 } // namespace
+
+LookGain MouseLookGain() {
+  const f32 gain = RadiansPerCount();
+  return {bd::cvars::Get().camera_invert_x.Get() ? gain : -gain,
+          bd::cvars::Get().camera_invert_y.Get() ? -gain : gain};
+}
 
 bool PendingMouseLook(u64 tick, f32 alpha, PendingLook &out) {
   const auto motion = platform::HID().PeekMotion();

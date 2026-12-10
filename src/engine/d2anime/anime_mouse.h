@@ -47,6 +47,9 @@ public:
   // hook.
   bool MenuOwnsInput() const;
 
+  // True while mouse look holds the pointer. That needs the mouse on, and no
+  // menu or host window that wants the cursor.
+  bool LookActive() const;
   void UpdateMouseLook();
 
   // Whether the pointer, rather than the pad, currently owns the cursor. The
