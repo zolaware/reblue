@@ -51,6 +51,8 @@ void RewriteName(u32 va, const char *prefix) {
 
 } // namespace
 
+void bd::engine::MiniMapTask::ResetHostState() { g_redirect = StemRedirect{}; }
+
 // bdMinimapLoad(db, nameVA, dbNameVA).
 REX_DETOUR(bdMinimapLoad, u32, (u32 db, u32 name, u32 dbName)) {
   if (g_redirect.active) {

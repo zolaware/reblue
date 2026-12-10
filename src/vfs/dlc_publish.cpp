@@ -222,6 +222,12 @@ void DLCCatalog::MountArchives() {
       packages.begin(), packages.end(),
       [](const DLCPackage &a, const DLCPackage &b) { return a.name < b.name; });
 
+  // A pack disabled since the last launch stops answering before the enabled
+  // packs register again.
+  for (const auto &pack : packages)
+    if (!pack.enabled)
+      UnmountArchives(pack);
+
   i32 packs = 0, archives = 0;
   for (const auto &pack : packages) {
     if (!pack.enabled || pack.download_dir.empty())

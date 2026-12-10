@@ -238,10 +238,9 @@ struct WarpState {
   u32 polls = 0;
 };
 
-WarpState &Warp() {
-  static WarpState state;
-  return state;
-}
+WarpState g_warp;
+
+WarpState &Warp() { return g_warp; }
 
 // The free movement combination from the RE notes: walking around the field
 // with no script, scene event, movie, fade or battle running. Empty when free.
@@ -1101,6 +1100,29 @@ void ScriptManTask::PollWarp() {
   WarpState &warp = Warp();
   if (warp.phase == WarpPhase::Fading)
     FinishWarp(warp);
+}
+
+void ScriptManTask::ResetHostState() {
+  g_battleLost = false;
+  g_battleReturns = 0;
+  g_warp = WarpState{};
+  ReloadState &reload = g_reload;
+  {
+    std::scoped_lock lock(reload.mutex);
+    reload.outcomes.clear();
+    reload.blocker.clear();
+  }
+  reload.phase = ReloadPhase::Idle;
+  reload.serial = 0;
+  reload.manager = 0;
+  reload.managerUID = 0;
+  reload.oldTask = 0;
+  reload.newTask = 0;
+  reload.phaseTick = 0;
+  reload.steps = 0;
+  reload.lastFlags = 0;
+  reload.lastWords = {};
+  reload.before = Picture{};
 }
 
 } // namespace bd::engine

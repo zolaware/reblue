@@ -120,8 +120,7 @@ public:
               "Ctrl+Alt+M) and debug keyboard input.");
   REX_SETTING(std::string, language, "auto",
               "UI text language: auto, us, jp, de, fr, es, it, kr, tw, cn, "
-              "po. Requires restart.",
-              rex::kRequiresRestart);
+              "po. Applied when the game restarts.");
   REX_SETTING(bool, i18n_keys, false,
               "Show catalog keys instead of translated text, so a string on "
               "screen names the entry that produced it.");

@@ -409,6 +409,17 @@ void ItemSaveData::PublishChange(u32 itemId, u32 before, u32 after,
     Events::Publish(ItemRemoved{itemId, before - after, source});
 }
 
+void ItemSaveData::ResetHostState() {
+  g_itemSource.reset();
+  g_itemLocation.reset();
+  g_shopTable.reset();
+  g_addStopped = false;
+  g_cartReplacements.clear();
+  g_heldPoint.reset();
+  g_itemDrop = 0;
+  g_addReplacement.reset();
+}
+
 size_t ItemSaveData::UsedCount() const {
   const auto *self = Self<ItemSaveData_t>();
   if (!self)

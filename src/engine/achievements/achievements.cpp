@@ -162,6 +162,8 @@ void Achievements::Register() {
   }
 }
 
+void Achievements::Reset() { s_stage.clear(); }
+
 void Achievements::Init() {
   for (const EmbeddedAsset &icon : EmbeddedGroup("achievements"))
     rex::ppc::RegisterEmbeddedMetadataAsset(icon.name, icon.data, icon.size);

@@ -109,6 +109,10 @@ public:
   // two, which must not count as the deliberate move that hands hover it back.
   void ArmWheelGuard();
 
+  // After the title unloaded. Releases every menu handle and the row filter
+  // and returns the pointer state to its startup values.
+  void Reset();
+
 private:
   // Walks the focused list a row at a time while the pointer is held above or
   // below its rows, which reaches entries outside the scroll window.

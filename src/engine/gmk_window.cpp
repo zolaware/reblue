@@ -115,6 +115,13 @@ void GmkWindow::Clear() {
     Finish();
 }
 
+void GmkWindow::Reset() {
+  waiting_.clear();
+  live_.Reset();
+  record_ = 0;
+  open_ = false;
+}
+
 bool GmkWindow::Open(const Message &message) {
   const ScriptManTask manager = Game::Get().ScriptManTask();
   if (!manager)

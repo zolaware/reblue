@@ -252,9 +252,9 @@ struct VideoState {
   GuestTexture *render_target = nullptr;
   GuestTexture *depth_stencil = nullptr;
 
-  // Allocated in Direct3D_CreateDevice and held for device lifetime. BD binds
-  // its own HDR intermediates as RT[0], so this is only a Present fallback for
-  // when nothing has been drawn yet.
+  // Allocated by CreateHostDevice at each title launch and destroyed by
+  // DetachTitle. BD binds its own HDR intermediates as RT[0]. This is only a
+  // Present fallback for when nothing has been drawn yet.
   GuestTexture *back_buffer_surface = nullptr;
 
   GuestTexture *last_drawn_rt = nullptr;
@@ -348,6 +348,11 @@ GetOrCreateAOCompositePipeline(VideoState &s, plume::RenderFormat format,
                                plume::RenderSampleCounts samples, bool view);
 bool DiagShouldLog(u64 site, const GuestTexture *t, u32 *n_out);
 void DestroyResourceNow(u32 guest_va, ResourceType type);
+// Each sets a hook file's state to its value before the first title launch.
+// Addresses are zeroed, never freed.
+void ResetBlitShaders();
+void ResetSurfaceLevels();
+void ResetBeginVertices();
 void ParkTextureGPUObjects(GuestTexture *tex);
 plume::RenderColor ArgbToRenderColor(u32 argb);
 

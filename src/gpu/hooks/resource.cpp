@@ -517,6 +517,11 @@ u32 D3DResource_Unlock_hook(u32 resource, u32 /*a2*/, u32 /*a3*/) {
 
 } // namespace
 
+void bd::gpu::ResetSurfaceLevels() {
+  std::lock_guard<std::mutex> lk(g_surface_level_mutex);
+  g_surface_levels.clear();
+}
+
 REX_HOOK(D3DDevice_CreateSurface, D3DDevice_CreateSurface_hook);
 REX_HOOK(D3DDevice_CreateTexture, D3DDevice_CreateTexture_hook);
 REX_HOOK(D3DDevice_CreateVertexBuffer, D3DDevice_CreateVertexBuffer_hook);

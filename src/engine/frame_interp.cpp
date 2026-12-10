@@ -2112,6 +2112,7 @@ struct EffEmitterMotion {
 
 std::unordered_map<u32, EffParticleHistory> g_effHistory;
 std::unordered_map<u32, EffEmitterMotion> g_effEmitterMotion;
+u64 g_effPrunedTick = 0;
 
 template <typename F> void ForEachEffEmitter(const EffSystem_t *sys, F &&fn) {
   if (!sys)
@@ -2342,10 +2343,9 @@ void CaptureEffParticles(const EffSystem_t *sys) {
     h.captured = h.spawned;
     h.served = false;
   });
-  static u64 prunedTick = 0;
-  if (prunedTick == tick)
+  if (g_effPrunedTick == tick)
     return;
-  prunedTick = tick;
+  g_effPrunedTick = tick;
   for (auto it = g_effHistory.begin(); it != g_effHistory.end();) {
     if (tick - it->second.tick > kEffHistoryLinger)
       it = g_effHistory.erase(it);
@@ -2414,6 +2414,8 @@ void BlendEffParticles(const EffSystem_t *sys) {
   });
 }
 
+bool g_compassBlinkActive = false;
+
 } // namespace
 
 REX_MIDASM_HOOK(bdParticleSpawnHook, (PPCRegister &r31)) {
@@ -2443,16 +2445,15 @@ REX_DETOUR(bdEffectStepUpdate, void, (EffTask_t *effect)) {
 }
 
 REX_MIDASM_BRANCH(bdCompassBlinkHoldHook, (PPCRegister &r11)) {
-  static bool blinkActive = false;
   if (r11.u32 != 0) {
-    blinkActive = true;
+    g_compassBlinkActive = true;
     return false;
   }
   if (bd::engine::TickDue()) {
-    blinkActive = false;
+    g_compassBlinkActive = false;
     return false;
   }
-  return blinkActive;
+  return g_compassBlinkActive;
 }
 REX_MIDASM_AT(bdCompassBlinkHoldHook, 0x8239CBF4, before, 0x8239CBF8, r11);
 
@@ -2661,6 +2662,7 @@ struct EffLightHistory {
 };
 
 std::unordered_map<u32, EffLightHistory> g_effLights;
+u64 g_lightPrunedTick = 0;
 
 bool LightEntryInTable(u32 entry) {
   return entry >= addr::kLightEntries.GetAddress() &&
@@ -2714,10 +2716,9 @@ void RestoreEffLights(const std::vector<u32> &lerped) {
 }
 
 void PruneEffLights(u64 tick) {
-  static u64 prunedTick = 0;
-  if (prunedTick == tick)
+  if (g_lightPrunedTick == tick)
     return;
-  prunedTick = tick;
+  g_lightPrunedTick = tick;
   std::erase_if(g_effLights, [tick](const auto &kv) {
     return tick - kv.second.tick > kEffHistoryLinger;
   });
@@ -3088,6 +3089,69 @@ bool SparseFrame() {
   }
   return EventSceneEngaged() && g_tickNodeDraws >= kSparseMinNodes &&
          nodes * 2 < g_tickNodeDraws;
+}
+
+// The scratch slots are zeroed, not freed. The host heap sits in the memory
+// the title released.
+void ResetFrameInterp() {
+  std::lock_guard<std::mutex> lock(g_interpMutex);
+  g_frame = 0;
+  g_cutTick.store(~0ull, std::memory_order_relaxed);
+  g_steerTick.store(~0ull, std::memory_order_relaxed);
+  g_views.clear();
+  g_viewScratch = 0;
+  g_frameLook = FrameLook{};
+  g_globalViews.clear();
+  g_projScratch = 0;
+  g_vec3Tracks.clear();
+  for (u32 &slot : g_vec3Scratch)
+    slot = 0;
+  g_cameraPoints.clear();
+  g_cameraPointScratch = 0;
+  g_worldScratch = 0;
+  g_objSnapshots.clear();
+  g_worldKey = 0;
+  g_nodeScope = 0;
+  g_listObject = 0;
+  g_listSeq = 0;
+  g_recordKeys.clear();
+  g_recordSeq = 0;
+  g_boneArrays.clear();
+  g_boneRanges.clear();
+  g_cameraPassSeq.store(0, std::memory_order_relaxed);
+  g_animeClocks.clear();
+  g_debugTextTick = DebugTextTick{};
+  g_tickCounters.clear();
+  g_evtDrive.clear();
+  g_evtTickAdvanced.clear();
+  g_evtTickScaled.clear();
+  g_evtRestartedVO.clear();
+  g_evtEngagedUntil.store(0.0, std::memory_order_relaxed);
+  g_evtEngaged.store(false, std::memory_order_relaxed);
+  g_hostEvtDrive = false;
+  g_evtWindowClosing = false;
+  g_camSaves.clear();
+  g_evtCameras.clear();
+  g_evtObjectHides.clear();
+  g_evtActorHides.clear();
+  g_nodeDraws.store(0, std::memory_order_relaxed);
+  g_tickNodeDraws = 0;
+  g_drawTickDue = true;
+  g_swapTickDue = true;
+  g_plyBlinkWindow.clear();
+  g_effHistory.clear();
+  g_effEmitterMotion.clear();
+  g_effPrunedTick = 0;
+  g_compassBlinkActive = false;
+  g_frostPrim = FrostPrimCapture{};
+  g_itemDropText = ItemDropTextCapture{};
+  g_effLights.clear();
+  g_lightPrunedTick = 0;
+  g_hudAnchors = HUDAnchorTable{};
+  g_hudView = MatrixTrack{};
+  g_hudProj = MatrixTrack{};
+  g_hudLastCall = 0.0;
+  g_hudScratch = 0;
 }
 
 } // namespace bd::engine

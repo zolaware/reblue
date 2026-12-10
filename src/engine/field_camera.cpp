@@ -338,6 +338,21 @@ bool PendingMouseLook(u64 tick, f32 alpha, PendingLook &out) {
   return out.yaw != 0.0f || out.pitch != 0.0f;
 }
 
+void ResetFieldCamera() {
+  {
+    std::lock_guard lock(g_shared.mutex);
+    g_shared.live = false;
+    g_shared.tick = 0;
+    g_shared.latest = {};
+    for (TurnRecord &r : g_shared.history)
+      r = {};
+    g_shared.next = 0;
+  }
+  g_pitchHeld = false;
+  g_lastLook = {};
+  g_resetPending = false;
+}
+
 } // namespace bd::engine
 
 REX_DETOUR(bdFieldCameraStickUpdate, void, (u32 camera)) {

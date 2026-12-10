@@ -129,6 +129,12 @@ Mindows &Mindows::Get() {
   return instance;
 }
 
+void Mindows::ResetKeys() {
+  std::lock_guard lock(g_queueMutex);
+  g_keyQueue.Clear();
+  g_editorCharacter = 0;
+}
+
 void Mindows::OnInputEvent(const rex::InputEvent &event) {
   using Type = rex::InputEvent::Type;
   if (event.type == Type::kFocusLost) {

@@ -80,6 +80,15 @@ HudFade &HudFade::Get() {
   return s;
 }
 
+void HudFade::Reset() {
+  alpha_ = 1.0f;
+  idle_ = 0.0;
+  lastPoll_ = 0.0;
+  g_hudDrawn = false;
+  g_lastDrawnAt = 0.0;
+  g_partyCardsFaded = false;
+}
+
 void HudFade::Poll() {
   const double now = NowSeconds();
   const double dt =

@@ -41,6 +41,9 @@ public:
   // degrees and a scale. False when the engine has no memory for it.
   static bool BuildTransform(const Vec3 &position, const Vec3 &rotation,
                              const Vec3 &scale, ModelMatrix &out);
+
+  // After the title unloaded. Clears the matrix scratch address.
+  static void ResetHostState();
 };
 
 class MapTask : public Task {

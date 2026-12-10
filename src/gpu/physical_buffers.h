@@ -37,4 +37,7 @@ void SwapCopy(void *dst, const void *src, u32 size, u32 element_size);
 // from the per-slot post-fence drain, so no in-flight list references them.
 void DrainBufferGraveyard(u32 slot);
 
+// Frees every physical buffer and block. Only while the GPU is idle.
+void ResetPhysicalBuffers();
+
 } // namespace bd::gpu

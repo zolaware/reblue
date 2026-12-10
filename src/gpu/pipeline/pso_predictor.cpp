@@ -389,6 +389,19 @@ void OnDeclRegistered(u32 slotVa, u8 stride) {
   EmitAssetDeclLocked(asset, rec);
 }
 
+void ResetPredictions() {
+  std::lock_guard<std::mutex> lock(g_mutex);
+  for (auto &tech : g_slots)
+    for (auto &col : tech)
+      for (TableSlot &slot : col)
+        slot = TableSlot{};
+  g_tableSnapshotted = false;
+  g_assets.clear();
+  g_modelTechs.clear();
+  g_modelAssets.clear();
+  g_emitted.clear();
+}
+
 void ReemitPredictions() {
   std::lock_guard<std::mutex> lock(g_mutex);
   g_emitted.clear();

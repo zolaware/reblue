@@ -167,6 +167,10 @@ public:
   static void PollWalks();
   static void ClearWalks(const Script &script);
 
+  // After the title unloaded. Clears the hidden, added and labeled entries,
+  // the walks and the host text without touching game memory.
+  static void ResetHostState();
+
   // Stops the NPC entry for the conversation that is starting on it, ending
   // a walk WalkEntry started.
   bool HoldEntryForTalk(u32 id);

@@ -32,9 +32,11 @@ bool DeleteDLC(int index);
 void ToggleDLC(int index);
 bool IsDLCEnabled(int index);
 
-// True once DLC has been installed or deleted this session. Latched until the
-// next process launch (DLC mounts at boot, so applying it needs a restart).
+// True once DLC or a mod has been installed, toggled or deleted, or a mod
+// moved, since the title launched. Both apply at the next restart.
 bool DlcChanged();
+bool ModsChanged();
+void ResetContentChanges();
 
 void RefreshLanguages();
 size_t LanguageCount();

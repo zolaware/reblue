@@ -81,6 +81,12 @@ bool SofdecPlayer::Playing() {
   return NowNs() < g_untilNs.load(std::memory_order_relaxed);
 }
 
+void SofdecPlayer::ResetHostState() {
+  g_untilNs.store(0, std::memory_order_relaxed);
+  g_player.store(0, std::memory_order_relaxed);
+  g_held.store(0, std::memory_order_relaxed);
+}
+
 i32 SofdecPlayer::Status() const {
   const auto *self = Self<SofdecPlayer_t>();
   return self ? static_cast<i32>(self->status) : kNoStatus;

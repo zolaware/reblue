@@ -151,6 +151,12 @@ void DrawMouseCursor() {
 
 } // namespace
 
+void ResetMouseCursor() {
+  g_cursor.Reset();
+  g_loadStarted = false;
+  g_visible.store(false, std::memory_order_relaxed);
+}
+
 void MouseCursorTick() {
   // Stands down for reblue's own ImGui surfaces, keeping the system arrow on
   // screen and the drawn one off it while the debug menu is up. The

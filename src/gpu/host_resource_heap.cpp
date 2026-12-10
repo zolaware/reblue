@@ -12,6 +12,8 @@
 #include <mutex>
 #include <shared_mutex>
 #include <unordered_map>
+#include <utility>
+#include <vector>
 
 namespace bd::gpu {
 
@@ -47,6 +49,17 @@ bool HostResourceHeap::GetType(u32 guest_va, ResourceType *out_type) {
     return false;
   *out_type = it->second;
   return true;
+}
+
+void HostResourceHeap::Reset() {
+  std::unique_lock lock(g_registry_mutex);
+  g_registry.clear();
+}
+
+std::vector<std::pair<u32, ResourceType>> HostResourceHeap::Entries() {
+  std::shared_lock lock(g_registry_mutex);
+  return std::vector<std::pair<u32, ResourceType>>(g_registry.begin(),
+                                                   g_registry.end());
 }
 
 } // namespace bd::gpu

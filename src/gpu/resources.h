@@ -251,6 +251,9 @@ plume::RenderShader *GetOrLinkShader(GuestShader *shader, u32 specConstants);
 // By microcode hash (== ShaderCacheEntry::hash). nullptr if not yet created.
 GuestShader *FindGuestShaderByHash(u64 hash);
 
+// Unlinks every cache entry from the shader a title load created for it.
+void ResetShaderCacheEntries();
+
 // 4x4 neutral-white, process lifetime. SetTexture substitutes it for content
 // textures reblue cannot resolve.
 GuestTexture *GetOrCreateDebugTexture();

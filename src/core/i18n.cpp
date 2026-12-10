@@ -102,7 +102,7 @@ std::filesystem::path OverrideFolder() {
   return dir.is_absolute() ? dir : AppRootFolder() / dir;
 }
 
-void Reload() {
+void LoadCatalog() {
   g_catalog.clear();
   g_markers.clear();
   g_fallbacks.clear();
@@ -167,7 +167,7 @@ void SetLocale(u32 locale) {
     if (g_loaded && locale == g_localeId)
       return;
     g_localeId = locale;
-    Reload();
+    LoadCatalog();
   }
   REXBD_INFO("i18n locale {} ({})", engine::Locale(locale).Code(),
           engine::Locale(locale).Name());
@@ -191,6 +191,12 @@ void SyncLocale() {
                 .Id());
 }
 
+void Reload() {
+  std::lock_guard lock(g_mutex);
+  g_loaded = false;
+  engine::ReloadGameTerms();
+}
+
 u32 CurrentLocale() {
   std::lock_guard lock(g_mutex);
   return g_localeId;
@@ -200,7 +206,7 @@ void SetGameTermResolver(GameTermResolver resolver) {
   std::lock_guard lock(g_mutex);
   g_resolver = std::move(resolver);
   if (g_loaded)
-    Reload();
+    LoadCatalog();
 }
 
 std::string LanguageName(std::string_view code) {
@@ -227,14 +233,14 @@ std::string Bytes(u64 bytes) {
 bool HasText(std::string_view key) {
   std::lock_guard lock(g_mutex);
   if (!g_loaded)
-    Reload();
+    LoadCatalog();
   return Lookup(key, engine::Locale(g_localeId).CodeLower()) != nullptr;
 }
 
 std::string Text(std::string_view key) {
   std::lock_guard lock(g_mutex);
   if (!g_loaded)
-    Reload();
+    LoadCatalog();
 
   if (bd::cvars::Get().i18n_keys.Get())
     return KeyMarker(key);

@@ -302,4 +302,9 @@ GuestVertexDeclaration *FindVertexDeclarationByHash(u64 hash) {
   return it != g_declByHash.end() ? it->second : nullptr;
 }
 
+void ResetVertexDeclarations() {
+  std::lock_guard<std::mutex> lock(g_declByHashMutex);
+  g_declByHash.clear();
+}
+
 } // namespace bd::gpu

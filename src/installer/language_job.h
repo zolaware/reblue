@@ -46,6 +46,7 @@ public:
   void Cancel();
 
   bool Changed() const;
+  void ResetChanged();
 
 private:
   LanguageJob();

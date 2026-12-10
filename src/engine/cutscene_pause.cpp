@@ -29,6 +29,12 @@ void CutscenePause::Toggle() {
     Pause();
 }
 
+void CutscenePause::Reset() {
+  movie_ = SofdecPlayer();
+  frozen_.store(false, std::memory_order_relaxed);
+  active_.store(false, std::memory_order_relaxed);
+}
+
 void CutscenePause::Poll() {
   if (Active() && !Holding())
     Resume();

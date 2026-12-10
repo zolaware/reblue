@@ -170,6 +170,13 @@ public:
   bool Update(const MechattMapMainTask &screen);
   void Draw(const MechattMapMainTask &screen);
 
+  // The prompt mount is a host one and outlives the title.
+  void Reset() {
+    const bool mounted = mounted_;
+    *this = AreaMap();
+    mounted_ = mounted;
+  }
+
 private:
   struct HiddenAnime {
     D2AnimeTask task;
@@ -754,6 +761,8 @@ void RestoreMapCrossfade(const MechattMapMainTask &screen) {
 }
 
 } // namespace
+
+void MechattMapMainTask::ResetHostState() { AreaMap::Get().Reset(); }
 
 } // namespace bd::engine
 

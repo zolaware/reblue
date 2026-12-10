@@ -124,6 +124,8 @@ void AdvanceCharacterSwitch(const CampShadowMainTask &task) {
 
 } // namespace
 
+void CampShadowMainTask::ResetHostState() { g_switch = CharacterSwitch{}; }
+
 CampShadowState CampShadowMainTask::State() const {
   const auto *self = Self<CampShadowMainTask_t>();
   return static_cast<CampShadowState>(self ? static_cast<u32>(self->state)

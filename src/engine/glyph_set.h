@@ -97,6 +97,10 @@ public:
   // the next acquire, so the values never survive on their own.
   void Rebind();
 
+  // After the title unloaded. Clears the name block address and the bound
+  // variables.
+  void Reset();
+
   // What Auto currently resolves to. Never Auto itself.
   GlyphSet Resolved() const { return resolved_; }
 

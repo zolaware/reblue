@@ -391,6 +391,14 @@ public:
            fade_ == ConfigFade::Hold;
   }
 
+  void Reset() {
+    menu_.Reset();
+    create_ = false;
+    closing_ = false;
+    fade_ = ConfigFade::None;
+    exitHoldStart_ = {};
+  }
+
 private:
   bd::engine::ConfigMenu menu_;
   bool create_ = false;
@@ -400,6 +408,12 @@ private:
 };
 
 } // namespace
+
+void bd::engine::TitleTask::ResetHostState() {
+  TitleSettings::Get().Reset();
+  s_debug_seq_id = kSequenceNotRegistered;
+  s_debug_resolved = false;
+}
 
 REX_MIDASM_HOOK(bdTitleActionButtonHook, (PPCRegister &r5)) {
   Action action;

@@ -36,6 +36,10 @@ public:
   // view has to veil both.
   D2AnimeTask Fade() const;
   D2AnimeTask Layout() const;
+
+  // After the title unloaded. Takes the area map view down without touching
+  // game memory.
+  static void ResetHostState();
 };
 
 } // namespace bd::engine

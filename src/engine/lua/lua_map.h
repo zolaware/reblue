@@ -149,6 +149,9 @@ public:
   // The scene buffer of the script task is about to be freed.
   void OnSceneFreed(const Script &script);
 
+  // After the title unloaded. Clears every script task's bookkeeping.
+  void Reset();
+
 private:
   // What Lua defined and recorded for one script task.
   struct ScriptEntries {

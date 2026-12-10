@@ -45,9 +45,20 @@ public:
   // refuses to open a list and every recording path no-ops.
   static void BeginShutdown();
 
-  // Device, queue and guest-owned resources are deliberately leaked: plume's
-  // device release calls vkDestroyDevice with no child tracking.
+  // Device and queue are deliberately leaked. plume's device release calls
+  // vkDestroyDevice with no child tracking.
   static void Shutdown();
+
+  // From the title unload, after every game thread has stopped and before
+  // game memory is freed. Waits for the GPU and destroys every host object
+  // the title created. Safe when nothing was created.
+  static void DetachTitle();
+
+  // After DetachTitle, once the title memory is gone. Puts the renderer back
+  // to its state before the first title launch without touching game memory.
+  // The next CreateHostDevice keeps the device and swap chain, and rebuilds
+  // the host heap, the back buffer and the boot replay.
+  static void Reset();
 
   // Draw-time backstop for a draw that beats the first Clear. The caller holds
   // state().mutex.

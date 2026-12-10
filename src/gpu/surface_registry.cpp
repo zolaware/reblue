@@ -176,6 +176,15 @@ void ResetIssuedSurface(GuestTexture *surface, u32 guest_format,
     Video::BindTextureSRV(surface);
 }
 
+void DestroySurfaces(const std::vector<GuestTexture *> &surfaces) {
+  for (GuestTexture *surface : surfaces) {
+    surface->registered = false;
+    Video::NotifyTextureDestroyed(surface);
+    ParkTextureGPUObjects(surface);
+    HostResourceHeap::Free(surface);
+  }
+}
+
 } // namespace
 
 GuestTexture *SurfaceRegistry::Get(u32 width, u32 height, u32 guest_format,
@@ -296,12 +305,21 @@ void SurfaceRegistry::Tick() {
   if (retired.empty())
     return;
   REX_PROFILE_SCOPE("SurfaceRegistryRetire");
-  for (GuestTexture *surface : retired) {
-    surface->registered = false;
-    Video::NotifyTextureDestroyed(surface);
-    ParkTextureGPUObjects(surface);
-    HostResourceHeap::Free(surface);
+  DestroySurfaces(retired);
+}
+
+void SurfaceRegistry::Clear() {
+  Registry &r = registry();
+  std::vector<GuestTexture *> surfaces;
+  {
+    std::lock_guard<std::mutex> lock(r.mutex);
+    for (const auto &[key, entries] : r.surfaces) {
+      for (const Entry &entry : entries)
+        surfaces.push_back(entry.surface);
+    }
+    r.surfaces.clear();
   }
+  DestroySurfaces(surfaces);
 }
 
 } // namespace bd::gpu

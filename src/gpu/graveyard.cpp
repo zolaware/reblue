@@ -116,6 +116,14 @@ void DestroyResourceNow(u32 guest_va, ResourceType type) {
     HostResourceHeap::Free(buf);
     break;
   }
+  // Only Video::DetachTitle destroys these. The engine never releases them.
+  case ResourceType::VertexShader:
+  case ResourceType::PixelShader:
+    HostResourceHeap::Free(static_cast<GuestShader *>(host));
+    break;
+  case ResourceType::VertexDeclaration:
+    HostResourceHeap::Free(static_cast<GuestVertexDeclaration *>(host));
+    break;
   default:
     break;
   }

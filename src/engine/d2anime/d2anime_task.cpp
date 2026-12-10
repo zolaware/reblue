@@ -90,6 +90,8 @@ D2AnimeTask D2AnimeTask::Load(const Task &parent, const char *csvPath,
   return task;
 }
 
+void D2AnimeTask::ResetHostState() { g_pendingReveals.clear(); }
+
 void D2AnimeTask::Tick() {
   for (size_t i = 0; i < g_pendingReveals.size();) {
     const u32 addr = g_pendingReveals[i].Address();

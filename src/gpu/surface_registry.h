@@ -28,6 +28,9 @@ public:
 
   static void Tick();
 
+  // Destroys every surface in the pool, held or idle.
+  static void Clear();
+
   // The render rect changed: surfaces idle at another scale retire, held ones
   // are recreated in place at the new scale under the same pointer. Returns the
   // count touched.

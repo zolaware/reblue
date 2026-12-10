@@ -31,7 +31,6 @@
 
 #include <rex/ppc/call.h>
 #include <rex/string/text.h>
-#include <rex/platform/process.h>
 #include <rex/ppc/hook.h>
 #include <rex/types.h>
 
@@ -556,6 +555,7 @@ void ConfigMenu::DiscardSettings() {
 }
 
 void ConfigMenu::Destroy() {
+  const bool restart = reboot_accepted_;
   MenuMouse::Get().SetRowFilter(nullptr);
   installer::LanguageJob::Get().Cancel();
   DiscardSettings();
@@ -589,11 +589,28 @@ void ConfigMenu::Destroy() {
   Unmount();
 
   REXBD_DEBUG("config destroyed");
+  if (restart)
+    bd::platform::TitleRestart::Get().Request();
 }
 
-bool ConfigMenu::RestartPending() const {
-  return surface_ == Surface::Title && SettingsRestartPending();
+void ConfigMenu::Reset() {
+  task_ = D2AnimeTask();
+  confirm_popup_.Drop();
+  notice_popup_.Drop();
+  ResetMenus();
+  state_ = State::Init;
+  resume_state_ = State::Section;
+  active_ = false;
+  dirty_ = false;
+  ResetInteraction();
+  held_dir_ = 0;
+  held_frames_ = 0;
+  drag_row_ = -1;
+  leave_slot_ = -1;
+  Unmount();
 }
+
+bool ConfigMenu::RestartPending() const { return SettingsRestartPending(); }
 
 void ConfigMenu::Dismiss() {
   DiscardSettings();
@@ -975,10 +992,7 @@ void ConfigMenu::EnterConfirmDelete() {
 }
 
 void ConfigMenu::EnterConfirmReboot() {
-  confirm_popup_.Create(task_, i18n::Text(!rex::platform::CanRelaunch()
-                                              ? "menu.confirm.quit"
-                                              : "menu.confirm.restart")
-                                   .c_str());
+  confirm_popup_.Create(task_, i18n::Text("menu.confirm.restart").c_str());
   ActivateOnly(nullptr);
   REXBD_DEBUG("config state -> CONFIRM_REBOOT");
 }

@@ -33,6 +33,12 @@ public:
   void Place(const ModRowKey &row);
   void Hold(std::string_view folder);
 
+  // After the title unloaded. Clears the held rows.
+  void Reset() {
+    held_.clear();
+    restored_ = 0;
+  }
+
 private:
   std::map<std::string, toml::array, std::less<>> held_;
   u32 restored_ = 0;

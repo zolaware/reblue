@@ -51,4 +51,8 @@ void ReleaseTrackedScriptOp();
 // Whether a handler skipped the instruction at record since the last release.
 bool TakeSkippedScriptOp(u32 record);
 
+// After the title unloaded. Clears the tracked instruction and the skip
+// without putting any word back.
+void ResetScriptOp();
+
 } // namespace bd::engine

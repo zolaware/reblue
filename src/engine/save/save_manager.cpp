@@ -217,6 +217,17 @@ void SaveStore::Init(rex::filesystem::IFileSystem *fs,
   REXBD_INFO("savestore mounted save: -> {}", rex::string::PathToUTF8(root_));
 }
 
+void SaveStore::Shutdown() {
+  fs_ = nullptr;
+  current_.clear();
+  captured_.clear();
+  source_.clear();
+  staged_.clear();
+  staged_hash_.clear();
+  staged_file_.reset();
+  file_.reset();
+}
+
 void SaveStore::SetCurrent(std::string_view slot) {
   current_ = slot;
   if (!fs_)

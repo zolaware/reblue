@@ -265,6 +265,10 @@ public:
   // Engine thread only, from the bdMainGameStep detour after the step. Takes
   // the reload ReloadTables began and drives it one logic tick at a time.
   static void PollTablesReload();
+
+  // After the title unloaded. Clears the battle tally, a warp and a tables
+  // reload under way without touching game memory.
+  static void ResetHostState();
 };
 
 } // namespace bd::engine

@@ -86,6 +86,10 @@ public:
   // only: it writes into the game install.
   void PrepareDevWriteDirs();
 
+  // Discards the read completions queued by a title that unloaded, without
+  // calling them.
+  void ResetPendingReads();
+
 private:
   VFS() = default;
   VFS(const VFS &) = delete;

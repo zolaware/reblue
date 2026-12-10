@@ -146,6 +146,10 @@ f32 SceneRenderScale() {
   return rate > 0.0f ? rate : 1.0f;
 }
 
+void InvalidateStageCaches() {
+  g_stageEpoch.fetch_add(1, std::memory_order_relaxed);
+}
+
 void WatchStageChanges() {
   bd::engine::Events::Subscribe<bd::engine::PostMapLoaded>(
       [](const bd::engine::PostMapLoaded &) {

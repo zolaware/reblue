@@ -21,6 +21,9 @@ public:
 
   void PressKey(u8 charCode, u8 modifiers);
 
+  // Clears the key queue for a title restart.
+  void ResetKeys();
+
   bool KeyboardEnabled() const;
   void SetKeyboardEnabled(bool enabled);
 };

@@ -28,9 +28,9 @@ public:
   // the first HostResourceHeap::Alloc. False on failure (fatal).
   bool Init();
 
-  // Release the block while title memory is still alive. Call from app
-  // shutdown, after the title stops and the renderer is drained. Later Free
-  // and FreeGuest calls are ignored.
+  // Stops allocating from the block. Call once the title has unloaded and the
+  // renderer is drained, before the next launch or at app shutdown. Later
+  // Free and FreeGuest calls are ignored until the next Init.
   void Shutdown();
 
   // Constant time alloc returning a 16-byte-aligned host pointer, or nullptr on

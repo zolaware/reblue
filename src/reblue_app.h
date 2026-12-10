@@ -11,6 +11,7 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <filesystem>
 #include <memory>
 #include <optional>
@@ -46,6 +47,10 @@ public:
   // Shutdown released everything.
   void RunHandoff();
 
+  // Any thread. Posts an unload and a launch of the title to the UI thread.
+  // Refused while one is pending or once shutdown is requested.
+  void RequestTitleRestart();
+
 protected:
   rex::AppSysRequirements GetRequirements() const override;
   rex::Result<void> OnConfigure(rex::SettingsRegistry &settings) override;
@@ -53,8 +58,8 @@ protected:
   rex::Result<void> OnInit() override;
   rex::Result<void> OnTitleLaunch(rex::kernel::TitleRuntime &title) override;
   void OnTitleExit(rex::kernel::TitleExitReason reason) override;
+  void OnTitleUnload(rex::kernel::TitleRuntime &title) override;
   void OnShutdown() override;
-  void OnStop() override;
   std::span<const rex::CLIAction> GetActions() const override;
   rex::Result<void> OnAction(const rex::CLIActionHit &hit) override;
   void OnUIEvent(const rex::ui::UIEvent &event) override;
@@ -120,7 +125,15 @@ private:
   // behind it, so HasDialogs alone would never let the first one through.
   bool PendingOverlayWork() const;
 
+  void ApplyLaunchSettings();
+  void RunTitleRestart();
+
+  // Clears host state bound to the title that unloaded, before the next
+  // launch.
+  void ResetHostState();
+
   rex::ScopeGuard ui_listener_guard_;
+  std::atomic<bool> restart_requested_{false};
 
 #ifdef REBLUE_BUILD_INSTALLER
   std::unique_ptr<bd::installer::InstallerWizard> installer_wizard_;

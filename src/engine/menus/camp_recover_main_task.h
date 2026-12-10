@@ -32,6 +32,9 @@ public:
 
   // The list the state hands the pad to.
   AnimeMenu Menu(CampRecoverState state) const;
+
+  // After the title unloaded. Clears a side switch under way.
+  static void ResetHostState();
 };
 
 } // namespace bd::engine

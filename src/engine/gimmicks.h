@@ -113,6 +113,9 @@ public:
   void Init();
   void Build(const Script &script);
 
+  // After the title unloaded. Clears the held stages and the stock locations.
+  void Reset();
+
   // True once the engine's flag array resolves. Every tally is zero until
   // then.
   bool IsReady() const;

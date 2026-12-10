@@ -1007,6 +1007,14 @@ void LuaRunner::Reset() {
   phase_ = Phase::Idle;
 }
 
+void LuaRunner::ResetHostState() {
+  active_ = Active{};
+  staged_.reset();
+  phase_ = Phase::Idle;
+  buffer_ = 0;
+  listError_.clear();
+}
+
 void LuaRunner::Close() {
   Script script = active_.script;
   const u32 entryId = active_.entryId;

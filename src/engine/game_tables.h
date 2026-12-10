@@ -2124,6 +2124,11 @@ public:
   // Subscribes to PreModUnloaded, once.
   void Init();
 
+  // After the title unloaded. Clears every mod row and what was read from the
+  // served files, removes the patches this mounted and starts the session
+  // numbers over, without touching game memory.
+  void Reset();
+
   // The words the engine keeps for the item table, the skill table and the
   // effect pool. All zero before the tables are built and while the task that
   // owns them is destroyed.
@@ -2525,6 +2530,8 @@ private:
   const Update *StoreUpdate(UpdatesByOwner<Update> &updates,
                             std::string_view owner, Update update);
   bool LoadCues();
+  // Where this run's mod skill and effect numbers start.
+  void StartSession();
 
   // The ids of the effect file the engine reads, read once.
   const std::set<u32> &ServedEffects();

@@ -46,6 +46,10 @@ public:
   D2AnimeTask Screen(size_t i) const;
 
   AnimeMenu TopMenu() const;
+
+  // After the title unloaded. Releases the achievement entry's screens and
+  // its rows without touching game memory.
+  static void ResetHostState();
 };
 
 } // namespace bd::engine

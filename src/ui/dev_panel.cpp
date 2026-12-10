@@ -1937,6 +1937,19 @@ void DevPanel::SetOpen(bool open) {
   ui_.ShowOverlay(kName, open);
 }
 
+void DevPanel::Reset() {
+  SetOpen(false);
+  tab_.clear();
+  snapshot_.reset();
+  viewSerial_ = 0;
+  views_.clear();
+  visible_.clear();
+  selected_.reset();
+  selectedId_.clear();
+  selectionChanged_ = false;
+  editor_->Reset();
+}
+
 void DevPanel::SelectTab(std::string_view collection) {
   tab_ = collection;
   snapshot_.reset();

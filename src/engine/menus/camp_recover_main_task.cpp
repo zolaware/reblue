@@ -138,6 +138,8 @@ void FinishSideSwitch(const CampRecoverMainTask &task) {
 
 } // namespace
 
+void CampRecoverMainTask::ResetHostState() { g_switch = SideSwitch{}; }
+
 CampRecoverState CampRecoverMainTask::State() const {
   const auto *self = Self<CampRecoverMainTask_t>();
   return static_cast<CampRecoverState>(self ? static_cast<u32>(self->state)

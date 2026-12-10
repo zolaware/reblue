@@ -852,6 +852,11 @@ void Gimmicks::Init() {
       [](const TablesReloaded &) { Gimmicks::Get().stock_.clear(); });
 }
 
+void Gimmicks::Reset() {
+  stages_.clear();
+  stock_.clear();
+}
+
 void Gimmicks::Build(const Script &script) {
   std::erase_if(stages_, [](const Stage &held) { return !held.script; });
   if (std::any_of(stages_.begin(), stages_.end(), [&script](const Stage &held) {

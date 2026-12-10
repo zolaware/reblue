@@ -68,6 +68,10 @@ public:
   void SetCategory(u32 category);
   u32 AreaHi() const;
   u32 AreaLo() const;
+
+  // After the title unloaded. Clears a floor name redirect a stopped load
+  // left set.
+  static void ResetHostState();
 };
 
 } // namespace bd::engine

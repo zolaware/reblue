@@ -210,6 +210,44 @@ void LuaMods::Init() {
   });
 }
 
+void LuaMods::Reset() {
+  // The runner lets go of its dialog and list reference once the states are
+  // closed, so no coroutine is closed on a live state, and before the mods are
+  // freed.
+  for (const auto &mod : mods_)
+    mod->Discard();
+  if (scratch_)
+    scratch_->Discard();
+  LuaRunner::Get().ResetHostState();
+  mods_.clear();
+  scratch_.reset();
+  loaded_revision_ = 0;
+
+  loaded_.clear();
+  heldLoaded_.reset();
+  heldScript_ = Script();
+  heldTicks_ = 0;
+  hookMap_.reset();
+
+  save_session_ = SaveSession{};
+  save_phase_ = SavePhase::kNone;
+  save_task_ = 0;
+
+  {
+    std::scoped_lock lock(mutex_);
+    status_.clear();
+  }
+  SetBrowsing(false);
+  apply_ = ApplyState{};
+  panel_stale_ = false;
+  panel_captures_.clear();
+
+  ResetScriptOp();
+  LuaEntries::Get().Reset();
+  LuaModels::Get().Reset();
+  ModRowSwap::Get().Reset();
+}
+
 void LuaMods::Forward(
     std::string_view event, const std::function<i32(lua_State *)> &fill,
     const std::function<void(lua_State *)> &after,

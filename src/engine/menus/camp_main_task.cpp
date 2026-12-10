@@ -196,6 +196,11 @@ u32 TakeLeaderClick() {
 
 } // namespace
 
+void CampMainTask::ResetHostState() {
+  g_leaderClick = LeaderClick{};
+  g_footnote.Reset();
+}
+
 D2AnimeTask CampFtrTask::Layout() const {
   const auto *self = Self<CampFtrTask_t>();
   return D2AnimeTask(self ? static_cast<u32>(self->layout) : 0);

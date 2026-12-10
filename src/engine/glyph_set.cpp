@@ -649,6 +649,13 @@ void Glyphs::Rebind() {
   Apply();
 }
 
+void Glyphs::Reset() {
+  nameBlock_ = 0;
+  bound_ = false;
+  for (u32 &va : vars_)
+    va = 0;
+}
+
 void Glyphs::WriteCell(u32 va, int cell) const {
   const UVRect r = CellRect(cell);
   if (auto *var = mem::try_at<AnimeVar_t>(va)) {

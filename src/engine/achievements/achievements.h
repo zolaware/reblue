@@ -57,6 +57,9 @@ public:
   // at startup.
   void Init();
 
+  // After the title unloaded. Clears the stage the conditions follow.
+  void Reset();
+
   // Repeatable: the SDK clears the store when it loads the title's own XDBF
   // catalog at kernel boot, so readers assert the catalog rather than trust an
   // earlier registration.

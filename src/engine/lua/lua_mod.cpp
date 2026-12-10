@@ -1337,6 +1337,12 @@ void LuaMod::Close() {
     for (const std::string &owner : state_->ranOwners)
       Events::Publish(PreModUnloaded{info_.folder, owner});
   }
+  Discard();
+}
+
+void LuaMod::Discard() {
+  if (!state_)
+    return;
   for (Dialog *c : state_->dialogs) {
     c->owner_ = nullptr;
     c->thread_ = nullptr;

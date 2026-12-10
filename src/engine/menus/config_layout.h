@@ -437,6 +437,9 @@ public:
   // Callable only while the parent passed to Load lives.
   void Show(bool show);
 
+  // After the title unloaded. Releases the task handle without killing it.
+  void Reset();
+
 private:
   D2AnimeTask task_;
   bool played_ = false;

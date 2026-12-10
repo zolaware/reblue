@@ -149,6 +149,12 @@ u32 hcgPixelShaderCreateByHlsl_hook() {
 
 } // namespace
 
+void bd::gpu::ResetBlitShaders() {
+  std::lock_guard lock(g_blitShaderMutex);
+  g_blitVs = nullptr;
+  g_blitPs = nullptr;
+}
+
 REX_HOOK(D3DDevice_CreateVertexDeclaration, hcgCreateVertexDeclaration_hook);
 REX_HOOK(D3DDevice_CreateVertexShader, hcgCreateVertexShaderResource_hook);
 REX_HOOK(D3DDevice_CreatePixelShader, hcgCreatePixelShaderResource_hook);

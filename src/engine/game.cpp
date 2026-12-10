@@ -13,6 +13,36 @@
 
 #include "core/guest_global.h"
 #include "core/memory_helpers.h"
+#include "engine/achievements/achievements.h"
+#include "engine/chara.h"
+#include "engine/cutscene_pause.h"
+#include "engine/d2anime/anime_menu.h"
+#include "engine/d2anime/anime_mouse.h"
+#include "engine/d2anime/d2anime_task.h"
+#include "engine/field_camera.h"
+#include "engine/frame_clock.h"
+#include "engine/game_options.h"
+#include "engine/game_tables.h"
+#include "engine/gimmicks.h"
+#include "engine/glyph_set.h"
+#include "engine/gmk_window.h"
+#include "engine/hud_fade.h"
+#include "engine/input/button_map.h"
+#include "engine/map_task.h"
+#include "engine/menus/camp_diary_main_task.h"
+#include "engine/menus/camp_main_task.h"
+#include "engine/menus/camp_recover_main_task.h"
+#include "engine/menus/camp_settings.h"
+#include "engine/menus/camp_shadow_main_task.h"
+#include "engine/menus/config_menu_data.h"
+#include "engine/menus/list_menu.h"
+#include "engine/menus/map_markers.h"
+#include "engine/menus/mechatt_map_main_task.h"
+#include "engine/menus/title_task.h"
+#include "engine/menus/update_prompt.h"
+#include "engine/mini_map_task.h"
+#include "engine/mouse_cursor.h"
+#include "engine/script.h"
 #include "engine/state_layout.h"
 #include "platform/platform.h"
 
@@ -56,6 +86,47 @@ void Game::ClearTasks() {
     before.swap(before_tasks_);
     after.swap(after_tasks_);
   }
+}
+
+void Game::Reset() {
+  ClearTasks();
+  GameOptions::Get().ResetPending();
+
+  Chara::ResetHostState();
+  Script::ResetHostState();
+  ScriptManTask::ResetHostState();
+  BattleTask::ResetHostState();
+  ItemSaveData::ResetHostState();
+  IssEvent::ResetHostState();
+  SofdecPlayer::ResetHostState();
+  PartsLocate::ResetHostState();
+  MiniMapTask::ResetHostState();
+  AnimeMenu::ResetHostState();
+  D2AnimeTask::ResetHostState();
+  CutscenePause::Get().Reset();
+  ResetFrameInterp();
+  ResetFieldCamera();
+  ResetMouseCursor();
+  MenuMouse::Get().Reset();
+  GmkWindow::Get().Reset();
+  Gimmicks::Get().Reset();
+  GameTables::Get().Reset();
+  Glyphs::Get().Reset();
+  ButtonMap::Get().Reset();
+  Achievements::Get().Reset();
+  HudFade::Get().Reset();
+
+  TitleTask::ResetHostState();
+  CampSettings::Get().Reset();
+  CampMainTask::ResetHostState();
+  CampDiaryMainTask::ResetHostState();
+  CampRecoverMainTask::ResetHostState();
+  CampShadowMainTask::ResetHostState();
+  MechattMapMainTask::ResetHostState();
+  MapIcons::Get().Reset();
+  ListMenu::Get().Reset();
+  UpdatePrompt::Get().Reset();
+  ResetContentChanges();
 }
 
 const char *ToString(EngineMode mode) {

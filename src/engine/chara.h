@@ -482,6 +482,10 @@ public:
   // Subscribes to PreModUnloaded, once.
   static void Init();
 
+  // After the title unloaded. Clears the added abilities, the skill grants
+  // and the tracked Charas without touching game memory.
+  static void ResetHostState();
+
   // Puts back every row an owner filled.
   static void RemoveAbilitiesOf(std::string_view owner);
   // Removes the ADD_SKILL abilities of the mod that grant a technique that

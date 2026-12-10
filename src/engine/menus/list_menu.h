@@ -59,6 +59,10 @@ public:
   // Safe on a task the engine already freed. Every handle checks its identity.
   void Close();
 
+  // After the title unloaded. Releases the screen without killing it and
+  // returns to Idle.
+  void Reset();
+
 private:
   using Lines = std::array<std::u16string, 2>;
 

@@ -1250,6 +1250,11 @@ void VersionFootnote::Load(const Task &parent) {
   played_ = false;
 }
 
+void VersionFootnote::Reset() {
+  task_ = D2AnimeTask();
+  played_ = false;
+}
+
 void VersionFootnote::Show(bool show) {
   if (!task_.IsReady())
     return;

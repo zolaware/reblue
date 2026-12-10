@@ -37,6 +37,10 @@ public:
   void Step();
   void Clear();
 
+  // After the title unloaded. Clears the queue and releases the window without
+  // freeing or killing anything.
+  void Reset();
+
   u32 Record() const { return record_; }
 
 private:

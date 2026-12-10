@@ -15,4 +15,7 @@ namespace bd::engine {
 // arrow away. Drawing happens per rendered frame in bdMouseCursorDrawHook.
 void MouseCursorTick();
 
+// After the title unloaded. The next tick loads the texlist again.
+void ResetMouseCursor();
+
 } // namespace bd::engine

@@ -447,10 +447,9 @@ struct TextState {
   bool serving = false;
 };
 
-TextState &LiveText() {
-  static TextState state;
-  return state;
-}
+TextState g_liveText;
+
+TextState &LiveText() { return g_liveText; }
 
 char32_t NextCodePoint(std::string_view text, size_t &at) {
   const auto lead = static_cast<unsigned char>(text[at++]);
@@ -637,10 +636,13 @@ struct MoveCharacterCall_t {
   be_u32 recordAddress;
 };
 
+u32 g_moveCharacterCall = 0;
+
 u32 MoveCharacterCall() {
-  static const u32 block = mem::SystemAlloc(
-      static_cast<u32>(sizeof(MoveCharacterCall_t)), kTextAlignment);
-  return block;
+  if (!g_moveCharacterCall)
+    g_moveCharacterCall = mem::SystemAlloc(
+        static_cast<u32>(sizeof(MoveCharacterCall_t)), kTextAlignment);
+  return g_moveCharacterCall;
 }
 
 // The steady step of a walk at speed 1.0 is 1.46 units a tick, and 0.88 for
@@ -1502,6 +1504,17 @@ void Script::PollWalks() {
 void Script::ClearWalks(const Script &script) {
   if (script.UID())
     g_walks.erase(script.UID());
+}
+
+void Script::ResetHostState() {
+  g_hidden.clear();
+  g_loaded.clear();
+  g_added.clear();
+  g_pending.clear();
+  g_liveText = TextState{};
+  g_labels.clear();
+  g_moveCharacterCall = 0;
+  g_walks.clear();
 }
 
 bool Script::HoldEntryForTalk(u32 id) {

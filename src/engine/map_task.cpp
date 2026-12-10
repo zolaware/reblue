@@ -122,14 +122,18 @@ u32 NextOf(u32 part) {
   return node ? static_cast<u32>(node->next) : 0;
 }
 
+u32 g_matrixScratch = 0;
+
 u32 MatrixScratch() {
-  static u32 scratch = 0;
-  if (!scratch)
-    scratch = mem::SystemAlloc(kMatrixScratchBytes, kMatrixScratchAlign);
-  return scratch;
+  if (!g_matrixScratch)
+    g_matrixScratch =
+        mem::SystemAlloc(kMatrixScratchBytes, kMatrixScratchAlign);
+  return g_matrixScratch;
 }
 
 } // namespace
+
+void PartsLocate::ResetHostState() { g_matrixScratch = 0; }
 
 bool PartsLocate::IsReady() const {
   return (Flags() & kTaskFlagInitialized) != 0;

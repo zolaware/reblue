@@ -28,6 +28,11 @@ MapIcons &MapIcons::Get() {
   return instance;
 }
 
+void MapIcons::Reset() {
+  target_.list.Reset();
+  target03_.list.Reset();
+}
+
 void MapIcons::Tick() {
   if (!bd::cvars::Get().map_gimmick_markers.Get())
     return;

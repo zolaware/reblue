@@ -23,4 +23,7 @@ f32 SceneRenderScale();
 // unload, since a new stage rebuilds those engine objects at their stock sizes.
 void WatchStageChanges();
 
+// Clears the same caches a stage change clears.
+void InvalidateStageCaches();
+
 } // namespace bd::gpu

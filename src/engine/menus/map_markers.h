@@ -102,6 +102,9 @@ public:
   // asleep for the whole time the player is in the field.
   void Tick();
 
+  // After the title unloaded. The next Tick loads both sheets again.
+  void Reset();
+
 private:
   MapIcons();
 

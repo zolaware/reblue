@@ -40,6 +40,10 @@ public:
   // Subscribes to the map unload, once.
   void Init();
 
+  // After the title unloaded. Clears the records without retiring their
+  // parts.
+  void Reset() { records_.clear(); }
+
   // Before the stock game step: checks the map, publishes each ready model's
   // matrix and its bones.
   void Step();

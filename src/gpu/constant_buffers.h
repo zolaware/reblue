@@ -98,6 +98,9 @@ ConstantAllocation UploadSharedConstants(u32 device_guest);
 // bound' reuse gate. Call on every command list reset.
 void InvalidateSharedBinding();
 
+// The next upload rereads each constant block in full.
+void ResetConstantShadows();
+
 // Into host memory, for data adjusted before it is uploaded. Adjusting the
 // uploaded copy would read back WRITE_COMBINE memory, which is uncached.
 void ByteSwap32ToHost(u8 *dst, u32 guest_va, u32 size);

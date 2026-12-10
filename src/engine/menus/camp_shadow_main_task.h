@@ -37,6 +37,9 @@ public:
 
   // The list the state hands the pad to.
   AnimeMenu Menu(CampShadowState state) const;
+
+  // After the title unloaded. Clears a character switch under way.
+  static void ResetHostState();
 };
 
 } // namespace bd::engine

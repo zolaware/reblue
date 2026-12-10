@@ -105,6 +105,10 @@ public:
   // that errored, in which case the state is closed and Failed() holds.
   bool Load(const toml::table &saveData);
 
+  // After the title unloaded. Closes the state without publishing
+  // PreModUnloaded, so no subscriber writes to game memory.
+  void Discard();
+
   std::optional<toml::table> SaveData(std::string &error) const;
   void SetSaveData(const toml::table &data);
 

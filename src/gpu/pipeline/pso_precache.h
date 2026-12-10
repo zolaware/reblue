@@ -62,4 +62,11 @@ void EndLoadCapture();
 // Stops the compiler threads and joins them. Queued work is dropped.
 void StopPSOPrecache();
 
+// Discards queued work, refuses new work and returns once no compile is
+// running. The threads stay up.
+void SuspendPSOPrecache();
+
+// Accepts work again with an empty dedup set.
+void ResetPSOPrecache();
+
 } // namespace bd::gpu

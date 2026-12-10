@@ -616,6 +616,11 @@ u32 D3DDevice_DrawVertices_hook(u32 device_guest, u32 primitiveType,
 
 } // namespace
 
+void bd::gpu::ResetBeginVertices() {
+  g_begin_vertices_scratch = {};
+  g_begin_vertices_pending = {};
+}
+
 // The debug text and the Mindows chrome draw from bdRenderFrame rather than
 // through bdRenderSubmitList, so they get the same aspect fit marked here.
 REX_DETOUR(bdRenderDebugText, void, (u32 state)) {

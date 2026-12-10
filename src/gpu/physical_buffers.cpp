@@ -498,6 +498,17 @@ void DrainBufferGraveyard(u32 slot) {
   dead.clear();
 }
 
+void ResetPhysicalBuffers() {
+  std::lock_guard lock(g_physicalBuffersMutex);
+  g_physicalBufferStructs.clear();
+  g_physicalBuffers.clear();
+  g_physicalBlocks.clear();
+  for (auto &graveyard : g_physicalBufferGraveyard)
+    graveyard.clear();
+  g_physLiveCount = 0;
+  g_physUploadBytes = 0;
+}
+
 namespace {
 
 // The engine hands every physical vertex and index buffer here once its data

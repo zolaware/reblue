@@ -166,6 +166,12 @@ void DrainDeferredCompletions() {
 
 } // namespace
 
+void bd::vfs::VFS::ResetPendingReads() {
+  std::lock_guard lock(g_pendingMutex);
+  g_pending.clear();
+  g_pendingCount.store(0, std::memory_order_release);
+}
+
 // bdFileExistsCheck(path), returning the file size.
 REX_IMPORT(__imp__bdFileExistsCheck, guest_bdFileExistsCheck, u32(u32));
 

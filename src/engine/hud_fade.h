@@ -21,6 +21,9 @@ public:
   // Once per engine logic step.
   void Poll();
 
+  // After the title unloaded. Shows the HUD again and clears the idle time.
+  void Reset();
+
   // What each field HUD element multiplies its own authored alpha by. At 1 no
   // hook touches a register.
   float Alpha() const { return alpha_; }

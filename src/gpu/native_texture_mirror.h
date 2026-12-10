@@ -33,6 +33,9 @@ GuestTexture *ResolveGuestTexture(u32 guest_va);
 // Queues the host GuestTexture for deferred teardown.
 void EvictNativeTexture(u32 guest_va);
 
+// EvictNativeTexture for every mirror.
+void EvictAllNativeTextures();
+
 // Free mirrors evicted while frame slot 'slot' was recording. Drained
 // post-fence so the descriptor write + free cannot race an in-flight command
 // list.

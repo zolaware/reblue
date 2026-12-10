@@ -672,6 +672,8 @@ constexpr u64 kSsScatterSamplerMask = 0x80000000ull;
 // Render thread only.
 u32 g_ssScatterConstants = 0;
 
+u32 g_npcSource = 0;
+
 bool SsScatterPass() {
   const auto mode =
       static_cast<CameraRenderMode>(mem::global_load(addr::kCameraRenderMode));
@@ -933,6 +935,19 @@ void Chara::Init() {
   Events::Subscribe<PreModUnloaded>([](const PreModUnloaded &e) {
     RemoveAbilitiesOf(e.owner ? *e.owner : e.folder);
   });
+}
+
+void Chara::ResetHostState() {
+  g_addedAbilities.clear();
+  g_abilityText.clear();
+  g_skillGrants.clear();
+  g_destroyedCharas.clear();
+  {
+    std::lock_guard<std::mutex> lock(g_liveCharasMutex);
+    g_liveCharas.clear();
+  }
+  g_ssScatterConstants = 0;
+  g_npcSource = 0;
 }
 
 void Chara::RemoveAbilitiesOf(std::string_view owner) {
@@ -1784,9 +1799,10 @@ bool NpcTask::SetYaw(f32 radians) {
 NpcTask NpcTask::Create(u32 entry, u32 entryId, u32 model) {
   const u32 manager = mem::global_load(addr::kNpcManTask);
   auto *list = mem::try_at<NpcManTask_t>(manager);
-  static const u32 source = mem::SystemAlloc(
-      static_cast<u32>(sizeof(NpcTaskSource_t)), kNpcSourceAlignment);
-  auto *words = mem::try_at<NpcTaskSource_t>(source);
+  if (!g_npcSource)
+    g_npcSource = mem::SystemAlloc(
+        static_cast<u32>(sizeof(NpcTaskSource_t)), kNpcSourceAlignment);
+  auto *words = mem::try_at<NpcTaskSource_t>(g_npcSource);
   if (!list || !words)
     return NpcTask();
   const u32 task = mem::TitleAlloc(static_cast<u32>(sizeof(NpcTask_t)));
@@ -1800,8 +1816,8 @@ NpcTask NpcTask::Create(u32 entry, u32 entryId, u32 model) {
   words->model = model;
   ConstructNpcTask(
       task, manager,
-      source + static_cast<u32>(offsetof(NpcTaskSource_t, entry)),
-      source + static_cast<u32>(offsetof(NpcTaskSource_t, kind)));
+      g_npcSource + static_cast<u32>(offsetof(NpcTaskSource_t, entry)),
+      g_npcSource + static_cast<u32>(offsetof(NpcTaskSource_t, kind)));
 
   // As the load step does: the head of the manager's NPC list, which
   // bdScriptEntityCleanup walks to kill the task, and the update held until

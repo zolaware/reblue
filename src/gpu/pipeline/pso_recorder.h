@@ -38,4 +38,7 @@ void FlushPSOCapture();
 // entry waiting on that content hash can resolve and enqueue.
 void DrainReplayPending();
 
+// Lets the next ReplayBootCache run again.
+void ResetBootReplay();
+
 } // namespace bd::gpu

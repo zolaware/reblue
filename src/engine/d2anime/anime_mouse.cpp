@@ -153,6 +153,33 @@ MenuMouse &MenuMouse::Get() {
   return s;
 }
 
+void MenuMouse::Reset() {
+  rowFilter_ = nullptr;
+  owned_ = 0;
+  owner_.store(InputOwner::Field);
+  menuOwnsInput_.store(false);
+  mouseHasCursor_ = false;
+  wheel_ = 0;
+  focusedMenu_ = AnimeMenu();
+  focusedSelect_ = CommandSelectTask();
+  pendingMenu_ = AnimeMenu();
+  movedMenu_ = AnimeMenu();
+  pendingIndex_ = -1;
+  pendingSelect_ = CommandSelectTask();
+  pendingSelectIndex_ = -1;
+  edgeList_ = Task();
+  edgeSelect_ = false;
+  edgeDir_ = 0;
+  edgeFrames_ = 0;
+  dragList_ = Task();
+  dragGrab_ = 0.0f;
+  buttonWasDown_ = false;
+  clickSpent_ = false;
+  wheelGuard_ = false;
+  wheelGuardX_ = 0.0f;
+  wheelGuardY_ = 0.0f;
+}
+
 bool MenuMouse::MouseHasCursor() const {
   return mouseHasCursor_ && InputSources::Get().MouseEnabled();
 }

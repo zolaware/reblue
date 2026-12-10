@@ -502,6 +502,15 @@ void BattleTask::OnBattleGameStep() {
   g_gameStep.fetch_add(1, std::memory_order_relaxed);
 }
 
+void BattleTask::ResetHostState() {
+  g_captured.store(0, std::memory_order_relaxed);
+  g_gameStep.store(0, std::memory_order_relaxed);
+  g_gameOverShown = false;
+  g_skillsInUse.clear();
+  g_itemsInUse.clear();
+  g_effectStep = EffectStep{};
+}
+
 u32 BattleTask::CombinedNum() const {
   const auto *self = Self<BattleTask_t>();
   return self ? static_cast<u32>(self->combinedNum) : kNoPhase;

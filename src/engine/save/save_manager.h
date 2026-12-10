@@ -65,6 +65,10 @@ public:
   void Init(rex::filesystem::IFileSystem *fs,
             const std::filesystem::path &root);
 
+  // Unbinds the file system of a title that unloaded, so the next Init mounts
+  // save: on the new one.
+  void Shutdown();
+
   void SetCurrent(std::string_view slot);
 
   bool Create(std::string_view slot);

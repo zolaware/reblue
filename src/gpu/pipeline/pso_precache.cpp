@@ -34,6 +34,11 @@ struct WorkItem {
 
 std::mutex g_queueMutex;
 std::condition_variable_any g_queueCv;
+std::condition_variable g_idleCv;
+// Both guarded by g_queueMutex. A worker counts its item in the section that
+// pops it. An empty queue with a zero count then means no work is left.
+u32 g_inFlight = 0;
+bool g_suspended = false;
 // Two lanes share one mutex/cv. Priority holds a load's own predicted PSOs so
 // they compile ahead of the background backlog (boot replay residual + global
 // coverage), the set a draw in the first frames after a load needs warm.
@@ -92,8 +97,12 @@ void WorkerLoop(const std::stop_token &stop) {
       } else {
         continue;
       }
+      ++g_inFlight;
     }
     ProcessItem(item);
+    std::lock_guard<std::mutex> lock(g_queueMutex);
+    if (--g_inFlight == 0)
+      g_idleCv.notify_all();
   }
 }
 
@@ -125,6 +134,23 @@ void StopPSOPrecache() {
   g_queueCv.notify_all();
 }
 
+void SuspendPSOPrecache() {
+  std::unique_lock<std::mutex> lock(g_queueMutex);
+  g_suspended = true;
+  g_priorityQueue.clear();
+  g_queue.clear();
+  g_idleCv.wait(lock, [] { return g_inFlight == 0; });
+}
+
+void ResetPSOPrecache() {
+  {
+    std::lock_guard<std::mutex> lock(g_dedupMutex);
+    g_queuedOrDone.clear();
+  }
+  std::lock_guard<std::mutex> lock(g_queueMutex);
+  g_suspended = false;
+}
+
 namespace {
 
 // Callers gate on master switch/device readiness so a disabled precache never
@@ -140,10 +166,12 @@ void EnqueueResolved(const PipelineState &state, TokenPtr token,
 
   StartWorkerPool();
 
-  if (token)
-    token->AddPending();
   {
     std::lock_guard<std::mutex> lock(g_queueMutex);
+    if (g_suspended)
+      return;
+    if (token)
+      token->AddPending();
     if (priority)
       g_priorityQueue.push_back(WorkItem{state, std::move(token)});
     else

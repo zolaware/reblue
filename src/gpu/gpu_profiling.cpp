@@ -20,8 +20,9 @@ ID3D12GraphicsCommandList *s_cmd = nullptr;
 
 void InitGPUProfiler(ID3D12Device *device, ID3D12CommandQueue *queue) {
   // Leaving s_ctx null when the profiler was never started is what keeps the
-  // GPU zones and the per-frame collect off the un-started profiler.
-  if (!TracyIsStarted)
+  // GPU zones and the per-frame collect off the un-started profiler. A title
+  // relaunch keeps the context of the first launch.
+  if (s_ctx || !TracyIsStarted)
     return;
   s_ctx = TracyD3D12Context(device, queue);
   TracyD3D12ContextName(s_ctx, "D3D12", 5);

@@ -177,6 +177,12 @@ bool Texlist::Poll() {
   return state_ == State::kReady;
 }
 
+void Texlist::Reset() {
+  ready_.store(false, std::memory_order_release);
+  block_.store(0, std::memory_order_release);
+  state_ = State::kIdle;
+}
+
 u32 Texlist::Texture(u32 slot) const {
   if (!Ready() || slot >= count_)
     return 0;

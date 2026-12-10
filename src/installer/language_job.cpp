@@ -51,6 +51,8 @@ LanguageJob::~LanguageJob() = default;
 
 bool LanguageJob::Changed() const { return state_->changed; }
 
+void LanguageJob::ResetChanged() { state_->changed = false; }
+
 #ifdef REBLUE_BUILD_INSTALLER
 
 void LanguageJob::ClearSources() {

@@ -171,6 +171,7 @@ constexpr std::string_view kShopPatch = "lua:shops:db";
 // The shop parser 0x8219AFD0 reads a row as id,price, with the trailing comma.
 constexpr u32 kShopIdCell = 0;
 constexpr std::string_view kShopFilesMount = "lua:shops:files";
+constexpr std::string_view kUpdatePatch = "lua:updates:db";
 // The shop parser 0x8219AFD0 skips the first row, the header of every file.
 constexpr u32 kShopHeaderFile = 1;
 constexpr std::string_view kEffectFolderDir = "effect\\battle";
@@ -3450,7 +3451,7 @@ GameTables::UpdateEffect(std::string_view owner,
 
 void GameTables::MountUpdates() {
   vfs::FileSystem &files = vfs::VFS::Get().Files();
-  const std::string name = "lua:updates:db";
+  const std::string name(kUpdatePatch);
   vfs::DbEdits edits;
 
   for (const auto &[rowId, updates] : ByRow(updatedSkills_)) {
@@ -3800,6 +3801,10 @@ void GameTables::Init() {
   Events::Subscribe<PreModUnloaded>([this](const PreModUnloaded &e) {
     RemoveRowsOf(e.owner ? *e.owner : e.folder);
   });
+  StartSession();
+}
+
+void GameTables::StartSession() {
   u32 shift = 0;
   if (bd::cvars::Get().devmode.Get()) {
     std::random_device device;
@@ -3811,6 +3816,46 @@ void GameTables::Init() {
   if (shift)
     REXBD_DEBUG("game_tables mod rows this run start at skill {} and effect {}",
                 kModSkillFirst + shift, kEffectIdFirst + shift);
+}
+
+void GameTables::Reset() {
+  vfs::FileSystem &files = vfs::VFS::Get().Files();
+  for (const auto &[owner, skills] : addedSkills_)
+    files.Remove(PatchName(owner));
+  for (const auto &[owner, effects] : addedEffects_)
+    files.Remove(PatchName(owner));
+  for (const std::string_view name :
+       {kItemPatch, kItemPictureMount, kShopPatch, kShopFilesMount,
+        kUpdatePatch, kEnemyPatch, kEnemyFilesMount, kWrittenScriptPatch})
+    files.Remove(name);
+
+  addedSkills_.clear();
+  addedEffects_.clear();
+  updatedSkills_.clear();
+  updatedEffects_.clear();
+  updatedItems_.clear();
+  addedItems_.clear();
+  itemFirst_ = 0;
+  itemIdsFixed_ = false;
+  updatedEnemies_.clear();
+  stockNames_.clear();
+  addedEnemies_.clear();
+  enemyIdsFixed_ = false;
+  liveEnemies_.clear();
+  shopEdits_.clear();
+  addedShops_.clear();
+  shopNumbers_.clear();
+  for (SessionNumbers &session : session_)
+    session = SessionNumbers{};
+  StartSession();
+  servedEffects_.clear();
+  servedItemEffects_.clear();
+  cues_.clear();
+  stockLabels_.clear();
+  stockLabelsRevision_ = 0;
+  for (std::atomic<u32> &script : scriptOf_)
+    script.store(0);
+  scriptSection_.clear();
 }
 
 bool GameTables::IsKeyText(std::string_view text) {

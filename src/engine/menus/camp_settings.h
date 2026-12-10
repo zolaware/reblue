@@ -34,6 +34,9 @@ public:
   // screen swaps in the moment the stock pages reach a row state.
   void Tick();
 
+  // After the title unloaded. Releases the menu and every task handle.
+  void Reset();
+
 private:
   CampSettings() = default;
   CampSettings(const CampSettings &) = delete;

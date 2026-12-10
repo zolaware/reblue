@@ -319,4 +319,9 @@ size_t PipelineCacheSize() {
   return g_pipelines.size();
 }
 
+void ResetPipelineCache() {
+  std::lock_guard lock(g_mutex);
+  g_pipelines.clear();
+}
+
 } // namespace bd::gpu

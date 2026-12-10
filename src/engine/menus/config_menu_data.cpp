@@ -50,6 +50,7 @@ KeybindItemTemplate s_keybind_item_tpl;
 // publishes the layout under a new one.
 u32 s_layout_generation = 0;
 bool s_dlc_changed = false;
+bool s_mods_changed = false;
 
 vfs::BootLanguages s_boot_languages;
 std::vector<std::string> s_language_codes;
@@ -176,11 +177,13 @@ void FlipMod(int index) {
   auto &mods = vfs::VFS::Get().Mods();
   auto i = static_cast<size_t>(index);
   mods.SetEnabled(i, !mods.IsEnabled(i));
+  s_mods_changed = true;
   sfx::Play(sfx::kToggle);
 }
 
 void ReorderMod(int a, int b) {
   vfs::VFS::Get().Mods().Swap(static_cast<size_t>(a), static_cast<size_t>(b));
+  s_mods_changed = true;
 }
 
 namespace {
@@ -359,10 +362,12 @@ bool InstallMod() {
   auto mods_dir = vfs::VFS::Get().Paths().Mods();
   std::filesystem::create_directories(mods_dir);
 
-  if (ext == ".zip")
-    return InstallModFromZip(path, mods_dir, mods);
-  else
-    return InstallModFromFolder(path.parent_path(), mods_dir, mods);
+  const bool installed =
+      ext == ".zip" ? InstallModFromZip(path, mods_dir, mods)
+                    : InstallModFromFolder(path.parent_path(), mods_dir, mods);
+  if (installed)
+    s_mods_changed = true;
+  return installed;
 }
 
 bool InstallDLC() {
@@ -386,7 +391,10 @@ bool InstallDLC() {
 bool RemoveMod(int index) {
   auto &mods = vfs::VFS::Get().Mods();
   mods.UnmountPreviews();
-  return mods.Remove(static_cast<size_t>(index));
+  const bool ok = mods.Remove(static_cast<size_t>(index));
+  if (ok)
+    s_mods_changed = true;
+  return ok;
 }
 
 bool DeleteDLC(int index) {
@@ -397,6 +405,13 @@ bool DeleteDLC(int index) {
 }
 
 bool DlcChanged() { return s_dlc_changed; }
+
+bool ModsChanged() { return s_mods_changed; }
+
+void ResetContentChanges() {
+  s_dlc_changed = false;
+  s_mods_changed = false;
+}
 
 void ToggleDLC(int index) {
   auto &dlc = vfs::VFS::Get().DLC();

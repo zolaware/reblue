@@ -120,6 +120,15 @@ bool UpdatePrompt::EnterContentOffer() {
   return true;
 }
 
+void UpdatePrompt::Reset() {
+  host_ = D2AnimeTask();
+  notice_.Drop();
+  confirm_.Drop();
+  // The check runs once per process, so the next launch is not held for it.
+  if (phase_.load() != Phase::kIdle)
+    phase_.store(Phase::kDone);
+}
+
 bool UpdatePrompt::Hold(const Task &parent) {
   auto &updates = Updates::Get();
   auto &sync = Sync::Get();

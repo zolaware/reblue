@@ -50,6 +50,10 @@ public:
   // there rather than taking it themselves.
   void Select(u32 slot) const;
 
+  // After the title unloaded. Clears the block address so the next Poll
+  // requests the list again.
+  void Reset();
+
 private:
   bool Request();
   bool Resolved() const;

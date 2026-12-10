@@ -155,6 +155,11 @@ public:
   // Subscribes to every bus event, once.
   void Init();
 
+  // After the title unloaded. Closes every mod state and the scratch state
+  // without publishing PreModUnloaded, and clears what the mods left behind,
+  // so the next Step loads the mods as at startup.
+  void Reset();
+
   // Engine thread, once per game step. Loads the scripts again when the mod
   // loadout changed or a reload was asked for, then publishes OnTick when a
   // logic tick is due.

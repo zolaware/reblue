@@ -231,6 +231,17 @@ void ButtonMap::Rebuild() {
   Install();
 }
 
+void ButtonMap::Reset() {
+  for (int &id : id_)
+    id = 0;
+  rowVA_ = 0;
+  generation_ = kNoGeneration;
+  installed_ = false;
+  g_nextInstall = {};
+  g_imageWritable = false;
+  g_haveShippedMechat = false;
+}
+
 int ButtonMap::Id(Action action) const {
   const int i = static_cast<int>(action);
   if (generation_ == kNoGeneration || i < 0 || i >= kActionCount)

@@ -51,6 +51,10 @@ public:
   // Drops the setting watches Init made.
   void Shutdown();
 
+  // After the title unloaded, with the posted tasks cleared. The next setting
+  // change posts its appliers again.
+  void ResetPending() { pending_.store(0); }
+
   // Lays the global set over the engine globals, the mixer buses and the
   // renderer's copies.
   void Apply();

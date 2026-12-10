@@ -122,6 +122,10 @@ public:
 
   static bool AnyPlaying();
 
+  // After the title unloaded. Clears the live events and the pending event
+  // ids without touching game memory.
+  static void ResetHostState();
+
   i32 EventId() const; // eventNumber * 100 + sceneNumber, -1 when empty
   i32 EventNumber() const;
   i32 SceneNumber() const;

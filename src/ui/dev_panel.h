@@ -55,6 +55,10 @@ public:
   // UI thread. The live panel, null before the overlay is created.
   static DevPanel *Get() { return instance_; }
 
+  // UI thread. Closes the panel and clears the rows of the title that
+  // unloaded.
+  void Reset();
+
 private:
   static inline DevPanel *instance_ = nullptr;
 

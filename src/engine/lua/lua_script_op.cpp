@@ -475,4 +475,11 @@ bool TakeSkippedScriptOp(u32 record) {
   return skipped;
 }
 
+void ResetScriptOp() {
+  OpState &s = State();
+  const bool subscribed = s.subscribed;
+  s = OpState{};
+  s.subscribed = subscribed;
+}
+
 } // namespace bd::engine

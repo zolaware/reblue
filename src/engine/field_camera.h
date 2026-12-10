@@ -20,4 +20,7 @@ struct PendingLook {
 
 bool PendingMouseLook(u64 tick, f32 alpha, PendingLook &out);
 
+// After the title unloaded. Clears the published look and the pitch latches.
+void ResetFieldCamera();
+
 } // namespace bd::engine

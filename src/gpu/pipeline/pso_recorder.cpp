@@ -422,4 +422,10 @@ void DrainReplayPending() {
     DrainPendingLocked();
 }
 
+void ResetBootReplay() {
+  std::lock_guard<std::mutex> lock(g_replayMutex);
+  g_replayActive = false;
+  g_replayPending.clear();
+}
+
 } // namespace bd::gpu

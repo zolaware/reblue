@@ -47,4 +47,6 @@ void OnDeclRegistered(u32 slotVa, u8 stride);
 
 void ReemitPredictions();
 
+void ResetPredictions();
+
 } // namespace bd::gpu

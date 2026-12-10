@@ -304,4 +304,9 @@ GuestShader *FindGuestShaderByHash(u64 hash) {
   return entry->guestShader;
 }
 
+void ResetShaderCacheEntries() {
+  for (size_t i = 0; i < g_shaderCacheEntryCount; ++i)
+    g_shaderCacheEntries[i].guestShader = nullptr;
+}
+
 } // namespace bd::gpu

@@ -59,6 +59,18 @@ public:
     return s;
   }
 
+  void Reset() {
+    menu_.Abandon();
+    rowTask_ = D2AnimeTask();
+    rowGate_ = TabGate::Hidden;
+    rowAdded_ = false;
+    preloadDelay_ = kPreloadDelayFrames;
+    diary_ = CampDiaryMainTask();
+    previewTask_ = D2AnimeTask();
+    previewVisible_ = false;
+    item_ = CampItemMainTask();
+  }
+
   bool Dispatch(u32 entryId, u32 &nextState) {
     if (entryId != kAchievementsEntryId)
       return false;
@@ -318,6 +330,8 @@ private:
 };
 
 } // namespace
+
+void CampDiaryMainTask::ResetHostState() { Encyclopedia::Get().Reset(); }
 
 } // namespace bd::engine
 

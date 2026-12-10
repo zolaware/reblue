@@ -11,6 +11,7 @@
 #include "core/logging.h"
 
 #include <filesystem>
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -37,5 +38,16 @@ void WarmReboot::Request() const {
 std::vector<std::string> WarmReboot::Args() const {
   return {"--bd.profile", profile_};
 }
+
+TitleRestart &TitleRestart::Get() {
+  static TitleRestart instance;
+  return instance;
+}
+
+void TitleRestart::Init(std::function<void()> handler) {
+  handler_ = std::move(handler);
+}
+
+void TitleRestart::Request() const { handler_(); }
 
 } // namespace bd::platform

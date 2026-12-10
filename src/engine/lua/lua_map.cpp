@@ -501,6 +501,14 @@ LuaEntries &LuaEntries::Get() {
   return instance;
 }
 
+void LuaEntries::Reset() {
+  editing_ = nullptr;
+  editingTeams_ = nullptr;
+  editingScript_ = 0;
+  unedited_.clear();
+  scripts_.clear();
+}
+
 void LuaEntries::BeginEdit(const Script &script, SceneImage &image,
                            TeamImage &teams) {
   editing_ = &image;

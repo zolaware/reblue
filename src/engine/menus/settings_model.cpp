@@ -479,9 +479,7 @@ const char *LocaleKey(u32 locale) {
 
 const LangList &Langs() {
   static LangList list;
-  // GetPending is the code the next start will use. Get stays at the code
-  // this run started with.
-  const std::string cur = bd::cvars::Get().language.GetPending();
+  const std::string cur = bd::cvars::Get().language.Get();
   const u32 uiLocale = i18n::CurrentLocale();
   if (list.builtValid && list.builtCode == cur && list.builtLocale == uiLocale)
     return list;
@@ -769,7 +767,7 @@ int WindowSizeIndex(const SettingRow &s) {
 
 int CurrentIndex(const SettingRow &s) {
   if (s.special == SettingSpecial::Language)
-    return IndexForCode(s, bd::cvars::Get().language.GetPending());
+    return IndexForCode(s, bd::cvars::Get().language.Get());
   if (s.special == SettingSpecial::WindowSize)
     return WindowSizeIndex(s);
   return IndexForValue(s, CurrentNum(s));
@@ -1046,6 +1044,8 @@ std::string SettingsDescription(SettingsPage page, int index) {
 void SettingsDisableRestartRows(bool disable) { s_disableRestart = disable; }
 
 void SettingsInit() {
+  s_held.clear();
+  s_displayBefore.clear();
   s_restartStarts.clear();
   for (int p = 0; p < kSettingsPageCount; ++p) {
     const SettingsPageTable &table = Table(static_cast<SettingsPage>(p));

@@ -115,6 +115,15 @@ bool IssEvent::AnyPlaying() {
   return false;
 }
 
+void IssEvent::ResetHostState() {
+  for (size_t i = 0; i < kMaxLiveEvents; ++i) {
+    g_liveEvents[i].store(0, std::memory_order_release);
+    g_eventPrefix[i].store(0, std::memory_order_release);
+  }
+  g_pendingStarted.store(kNoEvent);
+  g_pendingEnded.store(kNoEvent);
+}
+
 i32 IssEvent::EventId() const {
   const auto *self = Self<IssEvent_t>();
   return self ? static_cast<i32>(self->eventId) : kNoEvent;

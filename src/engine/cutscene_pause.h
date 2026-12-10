@@ -27,6 +27,9 @@ public:
   void Toggle();
   void Poll();
 
+  // After the title unloaded. Clears the pause without resuming anything.
+  void Reset();
+
 private:
   CutscenePause() = default;
 

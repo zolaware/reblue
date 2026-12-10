@@ -15,4 +15,7 @@ namespace bd::engine {
 // game data root is known: lookups fail until it is.
 void InstallGameTermResolver();
 
+// Clears the cached tables. The next lookup reads the installed packs again.
+void ReloadGameTerms();
+
 } // namespace bd::engine

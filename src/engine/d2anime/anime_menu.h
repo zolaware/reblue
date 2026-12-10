@@ -178,6 +178,9 @@ public:
   bool IsVerticalOnly() const;
   void SetVerticalOnly(bool on);
 
+  // After the title unloaded. Clears the vertical only menus.
+  static void ResetHostState();
+
   void SetActive(bool active);
 
   // Adds/removes templates from the scene tree, and hides overlapping menus

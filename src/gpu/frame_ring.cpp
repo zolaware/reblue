@@ -209,6 +209,28 @@ void DrainSlot(VideoState &s, u32 slot) {
   }
 }
 
+void DrainAllSlots(VideoState &s) {
+  for (u32 slot = 0; slot < kNumFrames; ++slot)
+    DrainSlot(s, slot);
+  std::lock_guard lock(s.mutex);
+  for (u32 slot = 0; slot < kNumFrames; ++slot) {
+    s.texture_view_graveyard[slot].clear();
+    s.texture_graveyard[slot].clear();
+    s.buffer_graveyard[slot].clear();
+    DrainDescriptorSlotsLocked(s, slot);
+  }
+  s.texture_free_backlog.clear();
+}
+
+void ResetPendingDestroys(VideoState &s) {
+  {
+    std::lock_guard lock(g_destroy_pending_mutex);
+    g_destroy_pending.clear();
+  }
+  for (DeferredDestroyQueue &queue : s.deferred_destroy)
+    (void)queue.Take();
+}
+
 void AdvanceAndWaitReused(VideoState &s) {
   const u32 slot = s.next_frame;
   s.reclaiming_slot.store(static_cast<i32>(slot), std::memory_order_relaxed);

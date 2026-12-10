@@ -345,6 +345,30 @@ void ListMenu::Close() {
   ready_ = false;
 }
 
+void ListMenu::Reset() {
+  task_ = D2AnimeTask();
+  menu_ = AnimeMenu();
+  cursor_.Reset();
+  spec_ = Spec();
+  title_.clear();
+  confirm_.clear();
+  cancel_.clear();
+  confirmDefault_.clear();
+  cancelDefault_.clear();
+  labels_.clear();
+  values_.clear();
+  descriptions_.clear();
+  cached_.clear();
+  state_ = State::Idle;
+  ready_ = false;
+  picked_ = -1;
+  loadFrames_ = 0;
+  frames_ = 0;
+  glyphGeneration_ = 0;
+  shown_ = -1;
+  released_ = false;
+}
+
 ListMenu::State ListMenu::Finish(State result) {
   state_ = result;
   return state_;

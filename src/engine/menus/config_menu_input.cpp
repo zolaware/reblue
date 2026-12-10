@@ -117,8 +117,9 @@ void ConfigMenu::HandleSection() {
   }
 
   if (CheckAction(Action::Cancel)) {
-    if (DlcChanged() || installer::LanguageJob::Get().Changed() ||
-        RestartPending())
+    if (surface_ == Surface::Title &&
+        (DlcChanged() || ModsChanged() ||
+         installer::LanguageJob::Get().Changed() || RestartPending()))
       Transition(State::ConfirmReboot);
     else
       Transition(State::Closing);
@@ -899,21 +900,16 @@ void ConfigMenu::HandleConfirmReboot() {
   confirm_popup_.Kill();
 
   if (confirmed) {
-    // Persist mod changes before the relaunch. WarmReboot::Request saves the
-    // cvars, and DLC is already on disk.
     if (dirty_) {
       SaveAndReload();
       dirty_ = false;
     }
     reboot_accepted_ = true;
-    bd::platform::WarmReboot::Get().Request();
     REXBD_DEBUG("config reboot confirmed");
   } else {
     REXBD_DEBUG("config reboot declined");
   }
 
-  // CLOSING is a no-op once the relaunch proceeds. It is the path taken when
-  // the reboot was declined or could not start.
   Transition(State::Closing);
 }
 

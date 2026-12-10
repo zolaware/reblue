@@ -68,8 +68,9 @@ int SettingsSlotToRow(SettingsPage page, int slot);
 // Where a row is drawn.
 int SettingsRowToSlot(SettingsPage page, int row);
 
-// Records the value each restart-bound row starts the run with. Called once at
-// startup, before anything can stage a change.
+// Captures the value each restart-bound row starts the run with and clears
+// the held values. Called at startup and at each title restart, before
+// anything can stage a change.
 void SettingsInit();
 
 // True when a restart-bound row holds a value other than the one the run

@@ -131,4 +131,9 @@ bool Resolve(std::string_view alias, std::string_view key, u32 locale,
 
 void InstallGameTermResolver() { i18n::SetGameTermResolver(&Resolve); }
 
+void ReloadGameTerms() {
+  std::lock_guard lock(g_mutex);
+  g_tables.clear();
+}
+
 } // namespace bd::engine

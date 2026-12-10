@@ -51,6 +51,10 @@ public:
   // Drops the child screen and puts the task's own name back, which is what
   // the dispatcher reads once the child is gone.
   void ClearChild();
+
+  // After the title unloaded. Releases the title's config menu and clears the
+  // debug menu sequence id, without touching game memory.
+  static void ResetHostState();
 };
 
 } // namespace bd::engine

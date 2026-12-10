@@ -22,6 +22,7 @@
 #include <rex/types.h>
 #include <type_traits>
 #include <utility>
+#include <vector>
 
 #include "core/memory_helpers.h"
 
@@ -54,6 +55,13 @@ public:
 
   // Returns the ResourceType the VA was registered with. False on miss.
   static bool GetType(u32 guest_va, ResourceType *out_type);
+
+  // A copy of every live object's VA and type.
+  static std::vector<std::pair<u32, ResourceType>> Entries();
+
+  // Empties the registry without touching the objects, for after the heap
+  // they lived in is gone.
+  static void Reset();
 
   template <typename T> static void Free(T *host_ptr) {
     if (!host_ptr)

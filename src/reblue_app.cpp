@@ -23,6 +23,7 @@
 #include <rex/path_settings.h>
 #include <rex/platform/perf.h>
 #include <rex/app/app.h>
+#include <rex/exit_code.h>
 #include <rex/title.h>
 #include <rex/filesystem/file_system.h>
 #include <rex/logging/log_category.h>
@@ -185,24 +186,7 @@ rex::Result<void> ReblueApp::OnInit() {
   REXBD_INFO("  built:   " REBLUE_BUILD_TIMESTAMP " with " REBLUE_BUILD_COMPILER);
   REXBD_INFO("  sdk:     {}", rex::GetBuildStamp());
 
-  // The runtime reads the language when LaunchTitle loads the title.
-  const u32 language = ResolveUserLanguage(bd::cvars::Get().language.Get(),
-                                           language_autodetected_,
-                                           unknown_language_code_);
-  if (auto set = GetTitleRuntime().GetKernelSettings().user_language.Set(language);
-      !set)
-    REXBD_WARN("{}", set.error().message);
-
-  if (bd::cvars::Get().devmode.Get()) {
-    if (auto set = GetTitleRuntime().GetTitlePaths().game_writable.Set(true); !set)
-      REXBD_WARN("{}", set.error().message);
-  }
-
-  // The SDK settings and achievements overlays are developer tools here.
-  if (!bd::cvars::Get().devmode.Get()) {
-    for (const char *name : {"ui.bind.settings", "ui.bind.achievements"})
-      (void)rex::GetSettingsRegistry().SetText(rex::SettingLayer::kTitle, name, "");
-  }
+  ApplyLaunchSettings();
 
   rex::ui::IUISystem &ui = GetUI();
   bd::ui::PauseOverlay::InitFonts(&ui.GetFonts());
@@ -220,7 +204,86 @@ rex::Result<void> ReblueApp::OnInit() {
   ui.ShowOverlay("perf", true);
   (void)ui.GetSettings().aspect_ratio.Set(bd::gpu::Output::ConfiguredWindowAspect());
   ui_listener_guard_ = ui.AddEventListener(*this);
+  bd::platform::TitleRestart::Get().Init([this] { RequestTitleRestart(); });
   return rex::Ok();
+}
+
+// The runtime reads these when LaunchTitle loads the title, and they stay
+// locked until it unloads.
+void ReblueApp::ApplyLaunchSettings() {
+  unknown_language_code_.clear();
+  const u32 language = ResolveUserLanguage(bd::cvars::Get().language.Get(),
+                                           language_autodetected_,
+                                           unknown_language_code_);
+  auto &user_language = GetTitleRuntime().GetKernelSettings().user_language;
+  if (auto set = user_language.Set(language); !set)
+    REXBD_WARN("{}", set.error().message);
+
+  const bool devmode = bd::cvars::Get().devmode.Get();
+  auto &writable = GetTitleRuntime().GetTitlePaths().game_writable;
+  if (writable.Get() != devmode) {
+    if (auto set = writable.Set(devmode); !set)
+      REXBD_WARN("{}", set.error().message);
+  }
+
+  // The SDK settings and achievements overlays are developer tools here. Only
+  // a bind cleared here goes back to its default, so a bind from the config
+  // file stays.
+  rex::SettingsRegistry &settings = rex::GetSettingsRegistry();
+  for (const char *name : {"ui.bind.settings", "ui.bind.achievements"}) {
+    if (!devmode) {
+      (void)settings.SetText(rex::SettingLayer::kTitle, name, "");
+      continue;
+    }
+    const auto bind = settings.Find(name);
+    if (!bind)
+      continue;
+    const rex::SettingEntry entry = (*bind)->GetEntry();
+    if (entry.layer != rex::SettingLayer::kTitle || !entry.text.empty())
+      continue;
+    if (auto reset = (*bind)->Reset(); !reset)
+      REXBD_WARN("{}", reset.error().message);
+  }
+}
+
+void ReblueApp::RequestTitleRestart() {
+  if (rex::app::IsShutdownRequested() || restart_requested_.exchange(true))
+    return;
+  GetUI().PostTask([this] { RunTitleRestart(); });
+}
+
+void ReblueApp::RunTitleRestart() {
+  if (rex::app::IsShutdownRequested())
+    return;
+  REXBD_INFO("Restarting the title");
+  bd::cvars::Get().Flush();
+  UnloadTitle();
+  // An exit the old run reported before the unload waits in the UI queue, and
+  // the unload stops any later report. Clearing the flag from a task queued
+  // behind it makes OnTitleExit ignore that exit and no exit of the new run.
+  GetUI().PostTask([this] { restart_requested_.store(false); });
+  ResetHostState();
+  ApplyLaunchSettings();
+  if (auto launched = LaunchTitle(); !launched)
+    rex::app::RequestShutdown(static_cast<i32>(rex::ExitCode::kFailure));
+}
+
+void ReblueApp::ResetHostState() {
+  bd::gpu::Video::Reset();
+  bd::engine::SaveStore::Get().Shutdown();
+  bd::vfs::VFS::Get().ResetPendingReads();
+  bd::vfs::VFS::Get().Log().Flush();
+  bd::i18n::Reload();
+  bd::engine::SettingsInit();
+  bd::engine::LuaMods::Get().Reset();
+  bd::engine::Game::Get().Reset();
+  bd::installer::LanguageJob::Get().ResetChanged();
+  bd::platform::Mindows::Get().ResetKeys();
+  bd::platform::SetGameCursorActive(false);
+  bd::platform::SetLookActive(false);
+  bd::ui::ScreenFade::Get().FadeTo(0.0f, 0.0f);
+  if (bd::ui::DevPanel *panel = bd::ui::DevPanel::Get())
+    panel->Reset();
 }
 
 rex::Result<void> ReblueApp::OnConfigure(rex::SettingsRegistry &settings) {
@@ -765,10 +828,10 @@ void ReblueApp::InstallOverlayDrawHook() {
   bd::gpu::Video::SetOverlayDrawHook([this](plume::RenderCommandList *cmd,
                                             plume::RenderFramebuffer *fb, u32 w,
                                             u32 h) {
-    // The UI thread stops pumping once shutdown starts, so a marshal from here
-    // would block the guest with s.mutex held. Dropping the overlay for the
-    // last frame costs nothing.
-    if (rex::app::IsShutdownRequested())
+    // The UI thread stops pumping once shutdown starts, and while a restart
+    // unloads the title, so a marshal from here would block the title thread
+    // with s.mutex held. Skipping the overlay for those frames costs nothing.
+    if (rex::app::IsShutdownRequested() || restart_requested_.load())
       return;
     // Draw would return having done nothing, and the round trip parks this
     // thread for as long as the UI thread takes to wake.
@@ -887,16 +950,19 @@ rex::Result<void> ReblueApp::OnAction(const rex::CLIActionHit &hit) {
   return rex::Ok();
 }
 
-// The renderer and host heap are bound to one title load, so a title exit ends
-// the process.
+// A title exit ends the process in place of the SDK's restart prompt.
 void ReblueApp::OnTitleExit(rex::kernel::TitleExitReason reason) {
+  if (restart_requested_.load())
+    return;
   REXBD_INFO("title exited ({})", rex::kernel::GetTitleExitReasonName(reason));
   bd::engine::Game::Get().ClearTasks();
   rex::app::RequestShutdown(0);
 }
 
-void ReblueApp::OnStop() {
-  rex::app::TitleApp::OnStop();
+void ReblueApp::OnTitleUnload(rex::kernel::TitleRuntime &) {
+  bd::gpu::Video::DetachTitle();
+  // Cleared before the title memory is freed, to prevent a late write from
+  // another thread.
   bd::mem::Shutdown();
 }
 

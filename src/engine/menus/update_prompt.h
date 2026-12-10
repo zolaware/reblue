@@ -33,6 +33,9 @@ public:
   // The host's own readout and prompt stand down while this owns the answer.
   bool Active() const;
 
+  // After the title unloaded. Releases the windows without killing them.
+  void Reset();
+
 private:
   UpdatePrompt() = default;
   UpdatePrompt(const UpdatePrompt &) = delete;

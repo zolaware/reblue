@@ -71,6 +71,10 @@ public:
   CampFtrTask Ftr() const;
 
   CampDataTask Data() const;
+
+  // After the title unloaded. Clears a pending leader click and releases the
+  // version footnote without touching game memory.
+  static void ResetHostState();
 };
 
 } // namespace bd::engine

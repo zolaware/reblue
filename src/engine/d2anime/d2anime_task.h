@@ -37,6 +37,9 @@ public:
   // tick.
   static void Tick();
 
+  // After the title unloaded. Clears the tasks waiting to be revealed.
+  static void ResetHostState();
+
   void SetVisibleAndPlay(bool visible);
   bool IsVisible() const;
 

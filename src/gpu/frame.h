@@ -77,6 +77,14 @@ private:
 
 void DrainSlot(VideoState &s, u32 slot);
 
+// DrainSlot for every slot, then frees whatever that parked and the whole
+// texture backlog. Only while the GPU is idle.
+void DrainAllSlots(VideoState &s);
+
+// Discards the queued destroys without running them, for after the title
+// memory they name is gone.
+void ResetPendingDestroys(VideoState &s);
+
 void AdvanceAndWaitReused(VideoState &s);
 
 void SubmitOpenListLocked(VideoState &s);

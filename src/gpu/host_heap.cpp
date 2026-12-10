@@ -97,8 +97,8 @@ void HostHeap::Shutdown() {
     return;
   if (s.live_count)
     REXBD_DEBUG("HostHeap::Shutdown: dropping {} live blocks", s.live_count);
-  // The title memory, this block included, is gone by OnShutdown, so the
-  // allocator is dropped rather than released.
+  // The title memory, this block included, is gone by the time this runs.
+  // The allocator object is leaked rather than destroyed.
   (void)s.allocator.release();
   s.live_count = 0;
   s.oom_logged = false;

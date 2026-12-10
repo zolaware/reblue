@@ -64,6 +64,14 @@ void CampSettings::RestorePrompts() {
   band.SetFloat("alpha_B", kPromptShown);
 }
 
+void CampSettings::Reset() {
+  menu_.Reset();
+  open_ = false;
+  camp_.Reset();
+  config_.Reset();
+  warned_.Reset();
+}
+
 // The menu is a child of Camp::MainTask, not of the Config screen: it loads
 // the moment the camp menu comes up, well before its settings row can be
 // reached, and outlives the Config screen's exit so a second open in the same

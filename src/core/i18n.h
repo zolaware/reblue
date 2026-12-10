@@ -58,6 +58,10 @@ std::string LanguageName(std::string_view code);
 void SetLocale(u32 locale);
 u32 CurrentLocale();
 
+// Clears the catalog and the borrowed game terms. The next lookup reads them
+// again from what the title launch mounted.
+void Reload();
+
 // The locale the guest latched from bd_boot.ini, else the bd_language cvar,
 // else the OS. Safe before the guest exists, which is how the installer picks.
 void SyncLocale();

@@ -354,6 +354,8 @@ void AnimeMenu::SetVerticalOnly(bool on) {
     g_verticalOnlyMenus.erase(addr);
 }
 
+void AnimeMenu::ResetHostState() { g_verticalOnlyMenus.clear(); }
+
 void AnimeMenu::SetActive(bool active) {
   auto *self = Self<AnimeMenu_t>();
   if (!self)

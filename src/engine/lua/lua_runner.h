@@ -64,6 +64,10 @@ public:
 
   static LuaRunner &Get();
 
+  // After the title unloaded, once the mod states are closed. Ends the run
+  // without writing to game memory.
+  void ResetHostState();
+
   // Builds the Dialog methods in a state, once, before the mod's own
   // code runs.
   static void BindMenu(lua_State *L);

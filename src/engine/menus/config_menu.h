@@ -90,11 +90,15 @@ public:
   // tree is gone can call it.
   void DiscardSettings();
 
+  // After the title unloaded. Releases the task and popup handles without
+  // killing them, unmounts the layout and returns to the startup state.
+  void Reset();
+
 private:
   void Mount();
   static void Unmount();
   // True when a restart-bound row differs from the value the run started
-  // with. Always false in-game, where those rows are grayed.
+  // with.
   bool RestartPending() const;
 
   // Footer prompts for a state, as i18n catalog keys. A null key hides its

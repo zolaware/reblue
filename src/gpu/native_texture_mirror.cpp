@@ -575,6 +575,18 @@ void EvictNativeTexture(u32 guest_va) {
   g_native_names.erase(guest_va);
 }
 
+void EvictAllNativeTextures() {
+  std::lock_guard<std::mutex> lock(g_mirror_mutex);
+  auto &pending =
+      g_pending_native_destroy[Video::RetireSlot("native mirror")];
+  for (auto &[va, tex] : g_native_mirrors) {
+    tex->pendingDestroy = true;
+    pending.push_back(std::move(tex));
+  }
+  g_native_mirrors.clear();
+  g_native_names.clear();
+}
+
 std::vector<NativeTexture> NativeTexture::Named(std::string_view name) {
   const std::string wanted = NormalizeTextureName(name);
   std::vector<NativeTexture> out;
