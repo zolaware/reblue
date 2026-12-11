@@ -228,7 +228,6 @@ void ReblueApp::RunTitleRestart() {
 
 void ReblueApp::ResetHostState() {
   bd::gpu::Video::Reset();
-  bd::engine::SaveStore::Get().Shutdown();
   bd::vfs::VFS::Get().ResetPendingReads();
   bd::vfs::VFS::Get().Log().Flush();
   bd::i18n::Reload();
@@ -561,6 +560,7 @@ void ReblueApp::OnTitleExit(rex::kernel::TitleExitReason reason) {
 
 void ReblueApp::OnTitleUnload(rex::kernel::TitleRuntime &) {
   bd::gpu::Video::DetachTitle();
+  bd::engine::SaveStore::Get().Shutdown();
   // Cleared before the title memory is freed, to prevent a late write from
   // another thread.
   bd::mem::Shutdown();
