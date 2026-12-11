@@ -30,6 +30,7 @@
 #include "src/gpu/shaders/hlsl/copy_color_ps.hlsl.dxil.h"
 #include "src/gpu/shaders/hlsl/copy_depth_ps.hlsl.dxil.h"
 #include "src/gpu/shaders/hlsl/copy_vs.hlsl.dxil.h"
+#include "src/gpu/shaders/hlsl/gtao_occlusion_ps.hlsl.dxil.h"
 #include "src/gpu/shaders/hlsl/gamma_correction_ps.hlsl.dxil.h"
 #include "src/gpu/shaders/hlsl/pfx_occlusion_count_ps.hlsl.dxil.h"
 #include "src/gpu/shaders/hlsl/resolve_msaa_color_2x.hlsl.dxil.h"
@@ -45,6 +46,7 @@
 #include "src/gpu/shaders/hlsl/copy_color_ps.hlsl.spirv.h"
 #include "src/gpu/shaders/hlsl/copy_depth_ps.hlsl.spirv.h"
 #include "src/gpu/shaders/hlsl/copy_vs.hlsl.spirv.h"
+#include "src/gpu/shaders/hlsl/gtao_occlusion_ps.hlsl.spirv.h"
 #include "src/gpu/shaders/hlsl/gamma_correction_ps.hlsl.spirv.h"
 #include "src/gpu/shaders/hlsl/pfx_occlusion_count_ps.hlsl.spirv.h"
 #include "src/gpu/shaders/hlsl/resolve_msaa_color_2x.hlsl.spirv.h"
@@ -473,9 +475,20 @@ GetOrCreateResolveMSAAPipeline(VideoState &s, plume::RenderFormat dst_format,
   return raw;
 }
 
-plume::RenderPipeline *GetOrCreateAOOcclusionPipeline(VideoState &s) {
+plume::RenderPipeline *GetOrCreateAOOcclusionPipeline(VideoState &s, bool gtao) {
+  if (gtao) {
+    if (!s.gtao_occlusion_ps) {
+      s.gtao_occlusion_ps = s.device->createShader(
+          REBLUE_SHADER_BLOB(gtao_occlusion_ps), "main", kHostShaderFormat);
+      if (!s.gtao_occlusion_ps)
+        return nullptr;
+      s.gtao_occlusion_ps->setName("gtao_occlusion_ps");
+    }
+    return GetOrCreateAOPipeline(s, s.gtao_occlusion_pipeline,
+                                s.gtao_occlusion_ps.get(), "gtao-occlusion");
+  }
   return GetOrCreateAOPipeline(s, s.ao_occlusion_pipeline,
-                               s.ao_occlusion_ps.get(), "ao-occlusion");
+                              s.ao_occlusion_ps.get(), "ao-occlusion");
 }
 
 plume::RenderPipeline *GetOrCreateAOBlurPipeline(VideoState &s) {

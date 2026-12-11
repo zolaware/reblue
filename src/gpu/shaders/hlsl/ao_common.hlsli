@@ -39,6 +39,11 @@ static const float kWeightEpsilon   = 1e-4;
 // Moves a uv on a texel edge into one texel before the floor.
 static const float kTexelSnapBias   = 0.25;
 
+float InterleavedGradientNoise(float2 p)
+{
+    return frac(52.9829189 * frac(dot(p, float2(0.06711056, 0.00583715))));
+}
+
 // A half size target's pixel centers sit on depth texel corners, where a point
 // sample picks any of the four texels.
 float2 DepthTexelCenter(float2 uv)

@@ -20,7 +20,7 @@ endforeach()
 foreach(shader IN ITEMS
         copy_color_ps copy_depth_ps gamma_correction_ps pfx_occlusion_count_ps
         bd_2d_blit_ps imgui_ps
-        ao_occlusion_ps ao_blur_ps ao_composite_ps
+        ao_occlusion_ps gtao_occlusion_ps ao_blur_ps ao_composite_ps
         resolve_msaa_color_2x resolve_msaa_color_4x resolve_msaa_color_8x
         resolve_msaa_depth_2x resolve_msaa_depth_4x resolve_msaa_depth_8x)
     reblue_host_shader(${shader} ps_6_0)

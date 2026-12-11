@@ -625,6 +625,7 @@ struct AOScratch {
   // A failed target or pipeline is retried only after the size or the
   // generation changes.
   bool failed = false;
+  bool gtao_failed = false;
 };
 
 // Leaked like VideoState. A static that holds GPU objects at exit aborts.
@@ -673,6 +674,7 @@ bool GetOrCreateAOScratchLocked(VideoState &s, u32 width, u32 height) {
     cache.height = height;
     cache.generation = generation;
     cache.failed = false;
+    cache.gtao_failed = false;
   }
   if (cache.failed)
     return false;
@@ -778,7 +780,16 @@ void Video::DrawAmbientOcclusion(u32 depth_texture_va, const f32 *projection) {
   }
 
   const bool view = settings.view.Get() && ::bd::cvars::Get().devmode.Get();
-  plume::RenderPipeline *occlusion_pipeline = GetOrCreateAOOcclusionPipeline(s);
+  const bool gtao = settings.gtao.Get();
+  if (gtao && ao_scratch().gtao_failed)
+    return;
+  plume::RenderPipeline *occlusion_pipeline =
+      GetOrCreateAOOcclusionPipeline(s, gtao);
+  if (gtao && !occlusion_pipeline) {
+    ao_scratch().gtao_failed = true;
+    REXBD_WARN_FIRST(1, "ambient occlusion: GTAO pipeline unavailable");
+    return;
+  }
   plume::RenderPipeline *blur_pipeline = GetOrCreateAOBlurPipeline(s);
   plume::RenderPipeline *composite_pipeline =
       GetOrCreateAOCompositePipeline(s, rt->format, rt->sampleCount, view);

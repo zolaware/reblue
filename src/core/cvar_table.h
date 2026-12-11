@@ -497,6 +497,9 @@ public:
   REX_SETTING(bool, scene, false,
               "Darken creases and contact areas of the main view with screen "
               "space ambient occlusion. Experimental.");
+  REX_SETTING(bool, gtao, false,
+              "Use GTAO for scene ambient occlusion. Off uses the original "
+              "SSAO estimator. Can be changed while playing.");
   REX_SETTING(f64, strength, 1.0, "Strength of the ambient occlusion.",
               rex::Range{0.0, 1.0});
   REX_SETTING(f64, radius, 5.0,

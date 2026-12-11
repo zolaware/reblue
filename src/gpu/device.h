@@ -162,9 +162,11 @@ struct VideoState {
       resolve_pipelines_by_format;
 
   std::unique_ptr<plume::RenderShader> ao_occlusion_ps;
+  std::unique_ptr<plume::RenderShader> gtao_occlusion_ps;
   std::unique_ptr<plume::RenderShader> ao_blur_ps;
   std::unique_ptr<plume::RenderShader> ao_composite_ps;
   std::unique_ptr<plume::RenderPipeline> ao_occlusion_pipeline;
+  std::unique_ptr<plume::RenderPipeline> gtao_occlusion_pipeline;
   std::unique_ptr<plume::RenderPipeline> ao_blur_pipeline;
   // Keyed by AOCompositeKey(target format, sample count, view).
   std::unordered_map<u64, std::unique_ptr<plume::RenderPipeline>>
@@ -354,7 +356,7 @@ plume::RenderPipeline *
 GetOrCreateResolveMSAAPipeline(VideoState &s, plume::RenderFormat dst_format,
                                plume::RenderSampleCounts src_samples,
                                bool depth);
-plume::RenderPipeline *GetOrCreateAOOcclusionPipeline(VideoState &s);
+plume::RenderPipeline *GetOrCreateAOOcclusionPipeline(VideoState &s, bool gtao);
 plume::RenderPipeline *GetOrCreateAOBlurPipeline(VideoState &s);
 // With view set, the composite writes the occlusion term in place of the
 // scene instead of multiplying the scene by it.
