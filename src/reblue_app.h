@@ -114,7 +114,6 @@ private:
   bool CreateDevice();
   void InstallOverlayDrawHook();
 
-  static std::filesystem::path CacheRoot();
   static std::filesystem::path
   SavesRoot(const std::filesystem::path &profile_root);
 

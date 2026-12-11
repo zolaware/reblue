@@ -241,6 +241,14 @@ void SettingsMigration::RewriteFile(const std::filesystem::path &file) {
         out.erase("ui");
     }
   }
+  // An empty bd.cache_path meant the default. Through its alias it would empty
+  // app.cache_root, which turns every cache off.
+  if (toml::table *scope = out["bd"].as_table()) {
+    const toml::node *node = scope->get("cache_path");
+    const toml::value<std::string> *str = node ? node->as_string() : nullptr;
+    if (str && str->get().empty() && scope->erase("cache_path"))
+      removed.emplace_back("bd.cache_path");
+  }
   if (!removed.empty())
     moved = true;
   if (!moved && dropped.empty())

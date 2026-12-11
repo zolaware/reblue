@@ -22,8 +22,8 @@ std::filesystem::path AppRootFolder();
 // install root, since app.root is frozen by then.
 void SetAppRoot(const std::filesystem::path &root);
 
-// The cache directory for an install rooted at 'root'. Honors the cache path
-// override, so it is the same answer the game reaches at boot.
+// The cache directory for an install rooted at 'root'. A value the user gave
+// app.cache_root wins, so it is the same answer the game reaches at boot.
 std::filesystem::path CacheRootFor(const std::filesystem::path &root);
 
 inline constexpr const char *kConfigFileName = "reblue.toml";

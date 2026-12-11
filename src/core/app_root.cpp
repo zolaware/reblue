@@ -8,6 +8,7 @@
 #include "core/cvar_table.h"
 #include "core/app_root.h"
 
+#include <rex/path_settings.h>
 #include <rex/platform/file.h>
 #include <rex/platform/process.h>
 #include <rex/string/text.h>
@@ -39,9 +40,12 @@ void SetAppRoot(const std::filesystem::path &root) {
 }
 
 std::filesystem::path CacheRootFor(const std::filesystem::path &root) {
-  const auto &override_path = bd::cvars::Get().cache_path.Get();
-  return override_path.empty() ? root / "cache"
-                               : std::filesystem::path(override_path);
+  const auto &cache_root = REX_PATHS().cache_root;
+  if (cache_root.GetLayer() > rex::SettingLayer::kTitle) {
+    if (std::filesystem::path chosen = cache_root.Get(); !chosen.empty())
+      return chosen;
+  }
+  return root / "cache";
 }
 
 std::filesystem::path ProfileRootFor(const std::filesystem::path &root,

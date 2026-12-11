@@ -135,9 +135,6 @@ public:
   REX_SETTING(std::string, saves_path, "",
               "Save-game directory. Empty = the active profile's saves "
               "folder.");
-  REX_SETTING(std::string, cache_path, "",
-              "Transient cache directory (PSO capture). Empty = "
-              "<exe_dir>/cache.");
 
   REX_SETTING(i32, anisotropy,
               static_cast<i32>(bd::gpu::kDefaultSettings.anisotropy),

@@ -298,6 +298,7 @@ rex::Result<void> ReblueApp::OnConfigure(rex::SettingsRegistry &settings) {
   settings.AddAlias("bind.leave_area_map", "");
   settings.AddAlias("bd.opt_ctl_mechatt_type", "");
   settings.AddAlias("bd.cursor_hide_seconds", "ui.cursor_timeout");
+  settings.AddAlias("bd.cache_path", "app.cache_root");
 
   // The SDK's bind defaults are arbitrary. These are the PC convention layout
   // for this game. A default moves under a value the user set, so a rebound
@@ -344,6 +345,7 @@ rex::Result<void> ReblueApp::OnConfigure(rex::SettingsRegistry &settings) {
   // selected profile path.
   const std::filesystem::path config_file = root.Get() / bd::kConfigFileName;
   title("app.config_file", config_file.string());
+  title("app.cache_root", "{app.root}/cache");
   // A tool run reads the user's config file and never writes it.
   if (FindToolAction())
     return rex::Ok();
@@ -365,7 +367,6 @@ rex::Result<void> ReblueApp::OnConfigure(rex::SettingsRegistry &settings) {
   title("app.user_root", profile_root_.string());
   title("app.config_file", profile_cfg.string());
   bd::cvars::Get().SetProfile(profile_cfg);
-  title("app.cache_root", CacheRoot().string());
   if (!install->game_root.empty()) {
     if (auto set = GetTitleRuntime().GetTitlePaths().game_root.Set(install->game_root); !set)
       REXBD_WARN("default title.game_root not applied: {}", set.error().message);
@@ -497,14 +498,6 @@ void ReblueApp::InstallOverlayDrawHook() {
     if (!GetUI().RunSynchronous(draw))
       REXBD_DEBUG("overlay draw skipped, the ui system stopped");
   });
-}
-
-// Created if absent so PSO capture can write into it.
-std::filesystem::path ReblueApp::CacheRoot() {
-  std::filesystem::path root = bd::CacheRootFor(bd::AppRootFolder());
-  std::error_code ec;
-  std::filesystem::create_directories(root, ec);
-  return root;
 }
 
 // The profile dir IS user_data_root. Saves sit in a sibling subtree of
