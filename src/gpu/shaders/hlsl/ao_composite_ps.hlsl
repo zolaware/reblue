@@ -1,12 +1,7 @@
 #include "ao_common.hlsli"
 
-float4 main(in float4 position : SV_Position, in float2 texCoord : TEXCOORD) : SV_Target
+float UpsampleOcclusion(float2 texCoord, float z)
 {
-    float d = SampleDepth(texCoord);
-    if (d >= kFarDepth)
-        return float4(1.0, 1.0, 1.0, 1.0);
-    float z = LinearDepth(d);
-
     float2 texel = float2(g_PushConstants.InverseOcclusionWidth, g_PushConstants.InverseOcclusionHeight);
     float2 coord = texCoord / texel - 0.5;
     float2 base = floor(coord);
@@ -24,8 +19,23 @@ float4 main(in float4 position : SV_Position, in float2 texCoord : TEXCOORD) : S
             weightSum += weight;
         }
     }
-    float ao = weightSum < kWeightEpsilon ? SampleOcclusion(texCoord, kLinearSampler)
-                                          : sum / weightSum;
+    return weightSum < kWeightEpsilon ? SampleOcclusion(texCoord, kLinearSampler)
+                                     : sum / weightSum;
+}
+
+float4 main(in float4 position : SV_Position, in float2 texCoord : TEXCOORD) : SV_Target
+{
+    float d = SampleDepth(texCoord);
+    if (d >= kFarDepth)
+        return float4(1.0, 1.0, 1.0, 1.0);
+    float z = LinearDepth(d);
+
+    // At scene resolution the AO and color pixels already line up.
+    float ao;
+    [branch] if (g_PushConstants.FullResolution != 0u)
+        ao = SampleOcclusion(texCoord, kPointSampler);
+    else
+        ao = UpsampleOcclusion(texCoord, z);
 
     float fade = 1.0 - smoothstep(g_PushConstants.FadeStart, g_PushConstants.FadeEnd, z);
     ao = lerp(1.0, ao, g_PushConstants.Strength * fade);

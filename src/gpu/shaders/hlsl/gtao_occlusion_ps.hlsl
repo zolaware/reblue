@@ -1,7 +1,5 @@
 #include "ao_common.hlsli"
 
-static const uint kSliceCount = 3u;
-static const uint kStepsPerSide = 4u;
 static const float kPi = 3.14159265359;
 static const float kNoisePeriod = 4.0;
 static const float kMaxScreenRadius = 0.1;
@@ -32,12 +30,12 @@ float3 ClosestTangent(float2 uv, float2 step, float2 texel, float3 p)
 }
 
 float SearchHorizon(float2 uv, float2 ray, float2 texel, float3 p, float3 normal,
-                    float3 toCamera, float openCos, float radiusSq)
+                    float3 toCamera, float openCos, float radiusSq, uint stepCount)
 {
     float horizonCos = openCos;
-    [unroll] for (uint step = 1u; step <= kStepsPerSide; ++step)
+    for (uint step = 1u; step <= stepCount; ++step)
     {
-        float fraction = (float)step / (float)kStepsPerSide;
+        float fraction = (float)step / (float)stepCount;
         float3 offset = SurfaceOffset(uv + ray * (fraction * fraction), texel, p);
         float distanceSq = dot(offset, offset);
         if (distanceSq <= kMinLengthSq || distanceSq >= radiusSq)
@@ -96,14 +94,16 @@ float main(in float4 position : SV_Position, in float2 texCoord : TEXCOORD) : SV
     if (dot(n, toCamera) < 0.0)
         n = -n;
 
+    uint sliceCount = AODirectionCount() / 2u;
+    uint stepCount = AOStepCount();
     float rotation = InterleavedGradientNoise(fmod(floor(position.xy), kNoisePeriod)) *
-                     (kPi / (float)kSliceCount);
+                     (kPi / (float)sliceCount);
     float normalView = dot(n, toCamera);
     float visible = 0.0;
     float unoccluded = 0.0;
-    for (uint slice = 0u; slice < kSliceCount; ++slice)
+    for (uint slice = 0u; slice < sliceCount; ++slice)
     {
-        float angle = rotation + kPi * (float)slice / (float)kSliceCount;
+        float angle = rotation + kPi * (float)slice / (float)sliceCount;
         float2 axis;
         sincos(angle, axis.y, axis.x);
         float3 screenAxis = float3(axis, 0.0);
@@ -117,9 +117,9 @@ float main(in float4 position : SV_Position, in float2 texCoord : TEXCOORD) : SV
         float openCos = clamp(-normalSide * rsqrt(projectionLengthSq), -1.0, 1.0);
         float2 ray = float2(axis.x, -axis.y) * march;
         float positiveHorizon = SearchHorizon(uv, ray, texel, p, n, toCamera,
-                                              openCos, radius * radius);
+                                              openCos, radius * radius, stepCount);
         float negativeHorizon = SearchHorizon(uv, -ray, texel, p, n, toCamera,
-                                              -openCos, radius * radius);
+                                              -openCos, radius * radius, stepCount);
         visible += IntegrateArc(positiveHorizon, normalView, normalSide) +
                    IntegrateArc(negativeHorizon, normalView, -normalSide);
         // The two open arc angles sum to pi, simplifying their combined integral.

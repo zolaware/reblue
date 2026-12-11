@@ -22,8 +22,8 @@ struct AOPushConstants
     float Strength;
     float FadeStart;
     float FadeEnd;
-    float _pad12;
-    float _pad13;
+    uint  Quality;
+    uint  FullResolution;
 };
 
 [[vk::push_constant]] ConstantBuffer<AOPushConstants> g_PushConstants : register(b3, space4);
@@ -38,6 +38,20 @@ static const float kDepthTolerance  = 0.1;
 static const float kWeightEpsilon   = 1e-4;
 // Moves a uv on a texel edge into one texel before the floor.
 static const float kTexelSnapBias   = 0.25;
+
+// Both techniques use the same number of directions. GTAO pairs opposing
+// directions into slices and marches once on each side.
+uint AODirectionCount()
+{
+    const uint3 counts = uint3(4u, 6u, 8u);
+    return counts[g_PushConstants.Quality];
+}
+
+uint AOStepCount()
+{
+    const uint3 counts = uint3(3u, 4u, 6u);
+    return counts[g_PushConstants.Quality];
+}
 
 float InterleavedGradientNoise(float2 p)
 {

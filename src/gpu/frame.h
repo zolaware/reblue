@@ -36,7 +36,9 @@ inline constexpr u32 kCopyPushConstantBlockSize = 64;
 struct AOPushConstants {
   u32 depthDescriptorIndex;
   u32 occlusionDescriptorIndex;
-  f32 params[14];
+  f32 params[12];
+  u32 quality;
+  u32 fullResolution;
 };
 REX_STATIC_ASSERT_SIZE(AOPushConstants, kCopyPushConstantBlockSize);
 

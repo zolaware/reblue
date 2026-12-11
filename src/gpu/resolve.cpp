@@ -763,8 +763,11 @@ void Video::DrawAmbientOcclusion(u32 depth_texture_va, const f32 *projection) {
     return;
   EventScopeLocked event_scope(s, "Ambient occlusion");
 
-  const u32 width = std::max<u32>(1u, Video::OutputWidth() / 2u);
-  const u32 height = std::max<u32>(1u, Video::OutputHeight() / 2u);
+  const bool full_res = settings.full_res.Get();
+  const u32 width =
+      full_res ? rt->hostWidth : std::max<u32>(1u, Video::OutputWidth() / 2u);
+  const u32 height =
+      full_res ? rt->hostHeight : std::max<u32>(1u, Video::OutputHeight() / 2u);
   if (!GetOrCreateAOScratchLocked(s, width, height)) {
     REXBD_WARN_FIRST(1, "ambient occlusion: {}x{} targets unavailable", width,
                      height);
@@ -809,6 +812,8 @@ void Video::DrawAmbientOcclusion(u32 depth_texture_va, const f32 *projection) {
 
   AOPushConstants push{};
   push.depthDescriptorIndex = depth_src->descriptorIndex;
+  push.quality = static_cast<u32>(settings.quality.Get());
+  push.fullResolution = full_res ? 1u : 0u;
   push.params[kAOParamProjectionM11] = m11;
   push.params[kAOParamProjectionM22] = m22;
   push.params[kAOParamProjectionM33] = m33;

@@ -503,6 +503,13 @@ public:
   REX_SETTING(bool, gtao, false,
               "Use GTAO for scene ambient occlusion. Off uses the original "
               "SSAO estimator. Can be changed while playing.", rex::kNoSave);
+  REX_SETTING(bool, full_res, false,
+              "Render ambient occlusion at scene resolution. Off uses half "
+              "resolution. Can be changed while playing.", rex::kNoSave);
+  REX_SETTING(i32, quality, 1,
+              "Ambient occlusion sample quality for SSAO and GTAO. "
+              "0 = low (12 samples), 1 = standard (24), 2 = high (48).",
+              rex::Range{0, 2}, rex::kNoSave);
   REX_SETTING(f64, strength, 1.0, "Strength of the ambient occlusion.",
               rex::Range{0.0, 1.0}, rex::kNoSave);
   REX_SETTING(f64, radius, 5.0,

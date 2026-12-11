@@ -1,7 +1,5 @@
 #include "ao_common.hlsli"
 
-static const uint  kDirectionCount   = 6u;
-static const uint  kStepCount        = 4u;
 static const float kTwoPi            = 6.28318530718;
 static const float kNoisePeriod      = 4.0;
 // Largest march length, as a fraction of the screen.
@@ -46,16 +44,18 @@ float main(in float4 position : SV_Position, in float2 texCoord : TEXCOORD) : SV
         return 1.0;
 
     float rotation = InterleavedGradientNoise(fmod(floor(position.xy), kNoisePeriod)) * kTwoPi;
+    uint directionCount = AODirectionCount();
+    uint stepCount = AOStepCount();
     float radiusSq = radius * radius;
     float total = 0.0;
-    for (uint i = 0u; i < kDirectionCount; ++i)
+    for (uint i = 0u; i < directionCount; ++i)
     {
-        float angle = rotation + kTwoPi * (float)i / (float)kDirectionCount;
+        float angle = rotation + kTwoPi * (float)i / (float)directionCount;
         float2 direction = float2(cos(angle), sin(angle)) * march;
         float best = 0.0;
-        for (uint j = 1u; j <= kStepCount; ++j)
+        for (uint j = 1u; j <= stepCount; ++j)
         {
-            float2 uv = texCoord + direction * ((float)j / (float)kStepCount);
+            float2 uv = texCoord + direction * ((float)j / (float)stepCount);
             if (any(uv < 0.0) || any(uv > 1.0))
                 continue;
             float3 v = PositionAt(uv) - p;
@@ -66,6 +66,6 @@ float main(in float4 position : SV_Position, in float2 texCoord : TEXCOORD) : SV
         }
         total += best;
     }
-    float occlusion = saturate(total / (float)kDirectionCount * kIntensity);
+    float occlusion = saturate(total / (float)directionCount * kIntensity);
     return 1.0 - occlusion;
 }
