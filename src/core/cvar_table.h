@@ -115,13 +115,13 @@ public:
               "po. Applied when the game restarts.");
   REX_SETTING(bool, i18n_keys, false,
               "Show catalog keys instead of translated text, so a string on "
-              "screen names the entry that produced it.");
+              "screen names the entry that produced it.", rex::kNoSave);
   REX_SETTING(std::string, lang_path, "lang",
               "Folder searched for a localization.toml of UI text overrides. "
               "Relative to the app data folder.");
   REX_SETTING(bool, perf_overlay, false,
               "Show the frame time overlay: FPS, worst frame, CPU main, CPU "
-              "render and GPU time.");
+              "render and GPU time.", rex::kNoSave);
   REX_SETTING(bool, update_check, true,
               "Ask the update endpoint at startup: offer a newer re:Blue "
               "release, and fetch the content packs it points at.");
@@ -194,17 +194,17 @@ public:
   REX_SETTING(i32, audio_debug, 0,
               "Engine cue-monitor overlay: 0 off, 1 all cue slots, 2 active "
               "cues only. Needs bd.devmode.",
-              rex::Range{0, 2});
+              rex::Range{0, 2}, rex::kNoSave);
   REX_SETTING(i32, audio_peak, 0,
               "Engine output peak-meter overlay: 0 off, 1 meters, 2 meters "
               "with dB readout. Needs bd.devmode.",
-              rex::Range{0, 2});
+              rex::Range{0, 2}, rex::kNoSave);
   REX_SETTING(bool, audio_log, false,
-              "Log cue playback and voice pitch changes.");
+              "Log cue playback and voice pitch changes.", rex::kNoSave);
 
   REX_SETTING(bool, mod_log, false,
               "Log title file accesses to logs/file_access_summary.csv and "
-              "per-session logs under logs/mod_access_logs/.");
+              "per-session logs under logs/mod_access_logs/.", rex::kNoSave);
   REX_SETTING(i32, mod_log_keep, 10,
               "Previous-session mod access logs kept at boot.");
   REX_SETTING(i32, mod_log_max_mb, 64,
@@ -310,7 +310,7 @@ public:
               "Screen position up and down, -1 through 1 with 0 centered.");
 
   REX_SETTING(bool, input_bindings, true,
-              "Route input through reblue's binding layer");
+              "Route input through reblue's binding layer", rex::kNoSave);
 
   REX_COMMAND(game_mode, "Dump engine-state predicates + current stage",
               &bd::commands::GameMode);
@@ -449,40 +449,43 @@ public:
   REX_SETTING(bool, chara, false,
               "Draw party members and NPCs in the field with the subsurface "
               "scattering material instead of toon shading. Enemies keep toon "
-              "shading.");
+              "shading.", rex::kNoSave);
   REX_SETTING(f64, tex_marge_k, 1.0,
-              "TexMargeK of the subsurface scattering material.");
+              "TexMargeK of the subsurface scattering material.", rex::kNoSave);
   REX_SETTING(i32, reflect_mode, 0,
-              "ReflectMode of the subsurface scattering material.");
+              "ReflectMode of the subsurface scattering material.",
+              rex::kNoSave);
   REX_SETTING(f64, reflect_k, 0.0,
-              "ReflectK of the subsurface scattering material.");
+              "ReflectK of the subsurface scattering material.", rex::kNoSave);
   REX_SETTING(f64, light_pow_k, 0.0,
-              "LightPowK of the subsurface scattering material.");
+              "LightPowK of the subsurface scattering material.", rex::kNoSave);
   REX_SETTING(f64, dif_r, 1.0,
               "Red component of the subsurface scattering material's ScatDif "
-              "color.");
+              "color.", rex::kNoSave);
   REX_SETTING(f64, dif_g, 0.5,
               "Green component of the subsurface scattering material's ScatDif "
-              "color.");
+              "color.", rex::kNoSave);
   REX_SETTING(f64, dif_b, 0.4,
               "Blue component of the subsurface scattering material's ScatDif "
-              "color.");
+              "color.", rex::kNoSave);
   REX_SETTING(f64, amb_r, 0.0,
               "Red component of the subsurface scattering material's ScatAmb "
-              "color.");
+              "color.", rex::kNoSave);
   REX_SETTING(f64, amb_g, 0.0,
               "Green component of the subsurface scattering material's ScatAmb "
-              "color.");
+              "color.", rex::kNoSave);
   REX_SETTING(f64, amb_b, 0.0,
               "Blue component of the subsurface scattering material's ScatAmb "
-              "color.");
+              "color.", rex::kNoSave);
   REX_SETTING(f64, depth_k, 10.0,
-              "ScatDepthK of the subsurface scattering material.");
+              "ScatDepthK of the subsurface scattering material.",
+              rex::kNoSave);
   REX_SETTING(f64, depth_pow, 1.0,
-              "ScatDepthPow of the subsurface scattering material.");
+              "ScatDepthPow of the subsurface scattering material.",
+              rex::kNoSave);
   REX_SETTING(f64, backlight, 0.5,
               "Strength of the light behind objects in the subsurface "
-              "scattering pass.");
+              "scattering pass.", rex::kNoSave);
 
   REX_COMMAND(reset, "Reset every bd.ssscatter setting to its default",
               &bd::commands::SsScatterReset);
@@ -496,22 +499,23 @@ public:
 
   REX_SETTING(bool, scene, false,
               "Darken creases and contact areas of the main view with screen "
-              "space ambient occlusion. Experimental.");
+              "space ambient occlusion. Experimental.", rex::kNoSave);
   REX_SETTING(bool, gtao, false,
               "Use GTAO for scene ambient occlusion. Off uses the original "
-              "SSAO estimator. Can be changed while playing.");
+              "SSAO estimator. Can be changed while playing.", rex::kNoSave);
   REX_SETTING(f64, strength, 1.0, "Strength of the ambient occlusion.",
-              rex::Range{0.0, 1.0});
+              rex::Range{0.0, 1.0}, rex::kNoSave);
   REX_SETTING(f64, radius, 5.0,
-              "Radius of the ambient occlusion in world units.");
+              "Radius of the ambient occlusion in world units.", rex::kNoSave);
   REX_SETTING(f64, fade_start, 5000.0,
               "View distance at which the ambient occlusion starts to fade "
-              "out.");
+              "out.", rex::kNoSave);
   REX_SETTING(f64, fade_end, 10000.0,
-              "View distance at which the ambient occlusion is gone.");
+              "View distance at which the ambient occlusion is gone.",
+              rex::kNoSave);
   REX_SETTING(bool, view, false,
               "Show the ambient occlusion term in place of the scene. Needs "
-              "bd.devmode.");
+              "bd.devmode.", rex::kNoSave);
 
   REX_COMMAND(reset, "Reset every bd.ao setting to its default",
               &bd::commands::AOReset);
