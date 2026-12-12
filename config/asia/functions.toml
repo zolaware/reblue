@@ -1,0 +1,1722 @@
+[functions]
+0x822B7FC8 = { name = "Chara__Update" }
+0x823F4FE0 = { name = "issMap__Update" }
+0x82404760 = { name = "issCamera__Update" }
+0x82406728 = { name = "issObject__Update" }
+0x8240F5E0 = { name = "issActor__Update" }
+0x82410608 = { name = "issActor__Draw" }
+0x8240D798 = { name = "issActor__ApplyBoneTransforms" }
+0x8240AD90 = { name = "issActor__ProcessCommand" }
+0x824059D8 = { name = "issObject__ProcessCommand" }
+0x82406EA8 = { name = "issObject__Draw" }
+0x82161CB0 = { name = "VisualPBone__BuildBoneMatrices" }
+0x82167C68 = { name = "PBoneVO__Simulate" }
+0x822D2AC8 = { name = "CharaVO__vf01" }
+0x822D3458 = { name = "CharaVO__BindConstantsAndTexture", size = 0x14 }
+0x822B9538 = { name = "Enemy__BuildTransformMatrix" }
+0x824116B0 = { name = "issEffect__Update" }
+0x82412728 = { name = "issSprite__Update" }
+0x82416E70 = { name = "issLight__Update" }
+0x823F7720 = { name = "issEvent__Update" }
+0x82403ED0 = { name = "issCamera__ProcessCommand" }
+0x824014E8 = { name = "issFrame__Draw" }
+0x82402648 = { name = "issFrame__DrawFade" }
+0x822C09E8 = { name = "LipPlayerSample" }
+0x8213A3E8 = { name = "Visual__Eff__Task__Draw" }
+0x8219C5F8 = { name = "ScriptManTask__SetBGM" }
+0x8219CF98 = { name = "ScriptManTask__PlayAreaBGM" }
+0x821BCC18 = { name = "bdScriptOpEquipItem" }
+0x821CA8B8 = { name = "Shop__MainTask__BuyItem" }
+0x821CAB30 = { name = "Shop__MainTask__SellItem" }
+0x822110A8 = { name = "EneTeam__LinkTeams" }
+0x822C9CE8 = { name = "BattleCharaTask__ApplyActionToTarget" }
+0x822CCA50 = { name = "BattleCharaTask__ApplyActionResult" }
+0x822DB1E0 = { name = "Camp__DataTask__FindRareMonsterAchievement" }
+0x822E08A0 = { name = "Camp__Item__MainTask__UseSelected" }
+0x822E3BA8 = { name = "Camp__Equip__MainTask__EquipSelected" }
+0x822EF170 = { name = "Camp__Recover__MainTask__UseSelected" }
+0x822F0480 = { name = "bdUnequipSpecialAccessories" }
+0x822F9030 = { name = "Camp__Shadow__MainTask__SetActiveClass" }
+0x822FB2E8 = { name = "Gmk__ItemDrop__Update" }
+0x822FC258 = { name = "Gmk__ItemDrop__Collect" }
+0x822FCC98 = { name = "Gmk__GmkWindow__ShowMessage" }
+0x8241F3D8 = { name = "bdParticleSystemSnapshot" }
+0x8241FA98 = { name = "bdParticleSystemStep" }
+0x82428698 = { name = "bdEffectLightStep" }
+0x82575F88 = { name = "XGSetIndexBufferHeader" }
+0x82575EF0 = { name = "XGSetVertexBufferHeader" }
+0x820C03A0 = { name = "SequenceHolder__SequenceUnitBase__ctor", size = 0x80 }
+0x820C0428 = { name = "SequenceHolder__SequenceUnit__ctor", size = 0x7C }
+0x820C04A8 = { name = "SequenceHolder__SequenceUnit__InvokeFactory", size = 0x68 }
+0x820C0510 = { name = "SequenceHolder__RegisterSequence" }
+0x820C0588 = { name = "SequenceHolder__SequenceUnitBase__Dtor", size = 0x44 }
+0x820C0778 = { name = "bdRegisterMainSequences", size = 0x380 }
+0x820C0AF8 = { name = "bdDebugMenuSetup", size = 0x444 }
+0x820C0620 = { name = "SequenceHolder__SequenceUnitBase__dtor", size = 0x70 }
+0x820C0F40 = { name = "bdSequenceSystemInit", size = 0x284 }
+0x820C11C8 = { name = "bdSystemDataInit", size = 0x120 }
+0x820C13C8 = { name = "SequenceUnitParam1_GameTask_ctor", size = 0xAC }
+0x820C1478 = { name = "SequenceUnitParam1_vf01_InvokeFactoryWithParam", size = 0x6C }
+0x820C14E8 = { name = "SequenceUnitParam1_DebugMenuLevel__InvokeFactory", size = 0x58 }
+0x820C05D0 = { name = "SequenceHolder__SequenceUnit__Dtor", size = 0x4C }
+0x820C1540 = { name = "SequenceUnitParam1_vf00_Destructor", size = 0x70 }
+0x820C1C20 = { name = "SequenceHolder_RegisterSequenceParam1_TitleTask", size = 0xDC }
+0x820C1D00 = { name = "SequenceHolder_RegisterSequenceParam1_GameTask", size = 0x7C }
+0x820C1D80 = { name = "SequenceHolder_RegisterSequenceParam1_BattleViewTask", size = 0xDC }
+0x820C1E60 = { name = "SequenceHolder_RegisterSequenceParam1_omSampleTask", size = 0xDC }
+0x820C1F40 = { name = "SequenceHolder__RegisterSequenceParam1_DebugMenuLevel", size = 0xDC }
+0x820C2508 = { name = "SequenceUnitParam1_GameTask_CopyCtor", size = 0xC4 }
+0x820C2688 = { name = "boost_function_invoker_1arg", size = 0x10 }
+0x820C2698 = { name = "boost_function_manager_SequenceUnit", size = 0x60 }
+0x820C27B8 = { name = "boost_function_manager_GameTaskParam", size = 0x60 }
+0x820C2A98 = { name = "bdLoadingScreenInit", size = 0x418 }
+0x820C2FD0 = { name = "bdDemoPlayStep", size = 0x1F0 }
+0x820C3950 = { name = "bdGameTaskConstruct", size = 0x30C }
+0x820C3DE8 = { name = "bdGameTaskUpdate", size = 0xD2C }
+0x820C5498 = { name = "bdVBlankCallback", size = 0x14 }
+0x820C54B0 = { name = "bdMainLoop" }
+0x820C5770 = { name = "bdMainThreadLaunch", size = 0x58 }
+0x820C5998 = { name = "bdColor4fToARGB", size = 0x124 }
+0x820C5C18 = { name = "StaffRoll__ctor", size = 0x3CC }
+0x820C63A0 = { name = "bdStaffRollStep", size = 0x1948 }
+0x820C9840 = { name = "bdHddCacheTaskConstruct", size = 0xB8 }
+0x820C9AE8 = { name = "TitleTask_Construct" }
+0x820C9E08 = { name = "TitleTask__Dtor", size = 0x4C }
+0x820C9E58 = { name = "TitleTask__dtor", size = 0x48 }
+0x820C9EA0 = { name = "TitleTask__Init", size = 0x1A0 }
+0x820CA040 = { name = "TitleTask_Update" }
+0x820CA890 = { name = "TitleTask_PollInputStart", size = 0x104 }
+0x820CA998 = { name = "TitleTask__OnChildComplete", size = 0x40 }
+0x820CA9D8 = { name = "TitleTask_Draw", size = 0x874 }
+0x820CB250 = { name = "bdRegisterLevelUserSequences", size = 0x4A8 }
+0x820CB6F8 = { name = "SequenceHolder_RegisterSequenceParam1_MoonLaserTest", size = 0xDC }
+0x820CB7D8 = { name = "SequenceHolder_SequenceUnit_ctor_WithBindArgs", size = 0xCC }
+0x820CB8A8 = { name = "boost_function_invoke_factory_2arg", size = 0x14 }
+0x820CB8C0 = { name = "boost_function_manager_MoonLaserParam", size = 0x60 }
+0x820CB920 = { name = "boost_bind_invoker_StageID", size = 0x18 }
+0x820CB938 = { name = "boost_bind_manager_StageID", size = 0x90 }
+0x820CBD10 = { name = "bdStageSelectConstruct", size = 0x194 }
+0x820CD318 = { name = "bdResolveStageScript", size = 0xF4 }
+0x820CD410 = { name = "bdScriptPathResolve", size = 0x218 }
+0x820CE128 = { name = "bdSelectNextDiscStage", size = 0x124 }
+0x820CE250 = { name = "bdParseStageSelectIni", size = 0x21C }
+0x820CE470 = { name = "bdWriteStageSelectIni", size = 0x144 }
+0x820CE5B8 = { name = "bdGameSettingsInit", size = 0x180 }
+0x820CE738 = { name = "bd__Config__dtor", size = 0x44 }
+0x820CE780 = { name = "bd__Config__InitSaveContentData", size = 0x25C }
+0x820CE9E0 = { name = "bdGetGlobalConfig", size = 0x5C }
+0x820CEA40 = { name = "bdDiscContentLoad", size = 0xD18 }
+0x820CF758 = { name = "bdSelectDiscSettings", size = 0x178 }
+0x820CF8D0 = { name = "bdReadBootConfig", size = 0x3E8 }
+0x820CFCB8 = { name = "bdParseLanguageCode", size = 0xCC }
+0x820CFD88 = { name = "bdColorLerp", size = 0x64 }
+0x820CFDF0 = { name = "bdMindowsDrawNodeTree", size = 0x1D4 }
+0x820CFFC8 = { name = "bdMindowsParseValue", size = 0x25C }
+0x820D0228 = { name = "bdMindowsEditTextInput", size = 0x150 }
+0x820D0378 = { name = "bdMindowsRenderNodeText", size = 0x4DC }
+0x820D0858 = { name = "bdMindowsDraw", size = 0x148 }
+0x820D09A0 = { name = "bdMindowsToggleEditMode", size = 0x80 }
+0x820D0A20 = { name = "bdMindowsRenderAllPanelText", size = 0xAC }
+0x820D0BB0 = { name = "bdMindowsCreatePanel", size = 0x128 }
+0x820D0CD8 = { name = "bdMindowsCreateNode", size = 0x1E4 }
+0x820D0F48 = { name = "bdMindowsDestroyPanel", size = 0xC0 }
+0x820D1008 = { name = "bdMindowsKeyboardNavigator", size = 0x488 }
+0x820D17B8 = { name = "AnimeVar__Pos__Dtor", size = 0x44 }
+0x820D1800 = { name = "AnimeVar__Color__Dtor", size = 0x44 }
+0x820D18C8 = { name = "D2AnimeTask_SetColorVar", size = 0x74 }
+0x820D1988 = { name = "rex_DebugPrint", size = 0x8 }
+0x820D1990 = { name = "bdMoonLaserTaskConstruct", size = 0x394 }
+0x820D1F00 = { name = "bdMoonLaserResourceInit", size = 0x1D8 }
+0x820D31E8 = { name = "MoonLaserTask__UpdateHud", size = 0x64C }
+0x820D5348 = { name = "AnimeVarBag_SetStringVar", size = 0xB0 }
+0x820D5828 = { name = "GameTask_FactoryWithStageID", size = 0x4C }
+0x820DA150 = { name = "MoonLaser__ResultTask__SetRank", size = 0x140 }
+0x820DD6B0 = { name = "AnimeVarBag_DestroyContents", size = 0x1BC }
+0x820DFCB0 = { name = "bdMgmsPackLoad", size = 0xDC }
+0x820E3ED8 = { name = "bdMatrix4x4Copy", size = 0x84 }
+0x820F6A68 = { name = "noop_return0", size = 0x8 }
+0x820F8608 = { name = "bdMechaSuitParameterLoadStep", size = 0xD4 }
+0x820FBDD8 = { name = "bdDoubleBufferAcquire" }
+0x8210EBB8 = { name = "mgMS__helper_F1D8" }
+0x8211AFA0 = { name = "bdForEachVisualCallback", size = 0x68 }
+0x8211B830 = { name = "bdVisualSetAlpha", size = 0xD8 }
+0x8211B908 = { name = "bdVisualSetColor", size = 0x50 }
+0x821253E0 = { name = "SequenceHolder_FindByID", size = 0xCC }
+0x821254B0 = { name = "SequenceHolder__GetByIndex", size = 0x94 }
+0x82125608 = { name = "SequenceHolder__FindByName_helper", size = 0x80 }
+0x82125688 = { name = "SequenceHolder_LinearSearch", size = 0x8C }
+0x82125B08 = { name = "bdPadLogDebugHandler", size = 0x530 }
+0x82126038 = { name = "bdSceneSystemInit", size = 0x1B4 }
+0x821261F0 = { name = "bdGameSubsystemInit", size = 0x1E0 }
+0x821263D0 = { name = "bdGameTasksInit" }
+0x821265E0 = { name = "bdMainGameStep", size = 0x350 }
+0x821269D8 = { name = "SequenceDebugMenu__Dtor", size = 0x48 }
+0x82126A20 = { name = "SequenceDebugMenuTask_Factory", size = 0x60 }
+0x82126A80 = { name = "bdDebugMenuTaskConstruct", size = 0x198 }
+0x82126C18 = { name = "SequenceDebugMenuTask__dtor", size = 0x50 }
+0x82126C68 = { name = "bdDebugMenuTaskDestruct", size = 0xE4 }
+0x82126D50 = { name = "bdSequenceModuleCopyName", size = 0x64 }
+0x82126DB8 = { name = "bdSequenceModuleSelect", size = 0x13C }
+0x82126EF8 = { name = "SequenceDebugMenuTask__Update", size = 0xCC }
+0x82126FC8 = { name = "SequenceDebugMenuTask_NavCursorUpdate", size = 0x2B4 }
+0x82127280 = { name = "SequenceDebugMenuTask_TabSwitchUpdate", size = 0x158 }
+0x821273D8 = { name = "SequenceDebugMenuTask_SetActiveTab", size = 0x68 }
+0x82127440 = { name = "SequenceDebugMenuTask_CursorPrevItem", size = 0x78 }
+0x821274B8 = { name = "SequenceDebugMenuTask__Draw", size = 0x34 }
+0x821274F0 = { name = "bdSequenceModuleDrawEntries", size = 0x28C }
+0x82127780 = { name = "SequenceDebugMenuTask__Dtor", size = 0x8 }
+0x82127788 = { name = "SequenceControl__Dtor", size = 0x68 }
+0x821277F0 = { name = "SequenceControl__TransitionDispatch", size = 0xC0 }
+0x821278B0 = { name = "SequenceControl__OnSequenceComplete", size = 0x18 }
+0x821278C8 = { name = "SequenceHolder__FindSequenceByName", size = 0xD0 }
+0x82127E08 = { name = "bdLoaderInit", size = 0x320 }
+0x82128210 = { name = "bdFileManagerUpdate", size = 0x17C }
+0x82128390 = { name = "bdFileLoaderSchedule", size = 0x48C }
+0x82128820 = { name = "bdAssetSlotRequest", size = 0x294 }
+0x82128AB8 = { name = "bdCharaPackAssetLoad", size = 0xAC }
+0x82128E58 = { name = "bdSoundTimerTick", size = 0x58 }
+0x821298F8 = { name = "bdParseFloat", size = 0x11C }
+0x82129A18 = { name = "bdAsyncRequestRelease", size = 0x58 }
+0x82129A70 = { name = "bdAsyncRequestPoll", size = 0xCC }
+0x82129D30 = { name = "bdTaskDestroyNode", size = 0xCC }
+0x82129E00 = { name = "bdTaskTreeInitSuspended", size = 0xB8 }
+0x82129EB8 = { name = "bdTaskTreeUpdate", size = 0x104 }
+0x82129FC0 = { name = "bdTaskTreeDraw", size = 0x94 }
+0x8212A058 = { name = "bdTaskTreeReapDead", size = 0x9C }
+0x8212A0F8 = { name = "bdTaskTreeDestroyRecursive", size = 0x50 }
+0x8212A148 = { name = "bdTaskTreeContainsSerial", size = 0x88 }
+0x8212A1D0 = { name = "bdTaskTreeIsInitialized", size = 0x84 }
+0x8212A258 = { name = "bdTaskTreeDump", size = 0x6C }
+0x8212A2C8 = { name = "Task__DebugPrint", size = 0x154 }
+0x8212A420 = { name = "AnimeVar__Uv__Dtor", size = 0x48 }
+0x8212A468 = { name = "AnimeVar_helper_A930", size = 0x20 }
+0x8212A690 = { name = "LH_Binary__LoadAsync" }
+0x8212A780 = { name = "D2AnimeTask__dtor_scalar", size = 0x50 }
+0x8212A7D0 = { name = "D2AnimeTask__ApplyMenuSetCmds", size = 0xA70 }
+0x8212B358 = { name = "D2AnimeTask__destructor", size = 0x78 }
+0x8212B3D0 = { name = "D2AnimeTask__CreateAnimeMenuChildren", size = 0x4F4 }
+0x8212B8C8 = { name = "D2AnimeTask__Update", size = 0xCC }
+0x8212B998 = { name = "D2AnimeTask__PostUpdate", size = 0x90 }
+0x8212BA28 = { name = "D2AnimeTask__Draw", size = 0xF0 }
+0x8212C920 = { name = "AnimeMenu_FindChildByName", size = 0xE0 }
+0x8212CA00 = { name = "D2AnimeTask__SetVisibleAndPlay" }
+0x8212D008 = { name = "WString__Assign" }
+0x8212D400 = { name = "AnimeMenu_SetItemPosVar", size = 0x6C }
+0x8212D470 = { name = "AnimeMenu_SetItemFloatVar", size = 0x6C }
+0x8212D4E0 = { name = "AnimeMenu_SetItemUvVar", size = 0x6C }
+0x8212D550 = { name = "AnimeMenu_SetItemBoolVar", size = 0x6C }
+0x8212D5C0 = { name = "AnimeMenu_SetItemWStringPtrVar", size = 0x6C }
+0x8212D630 = { name = "AnimeMenu_SetItemColorVar" }
+0x8212DA18 = { name = "AnimeVar_helper_DEE0", size = 0x1EC }
+0x8212DD38 = { name = "AnimeItemData_SetBoolVar" }
+0x8212DEA8 = { name = "AnimeItemData_SetStringVar" }
+0x8212ED98 = { name = "bdMoviePlayerInit", size = 0x364 }
+0x8212F340 = { name = "bdMoviePause", size = 0x6C }
+0x8212F3B0 = { name = "bdMovieResume", size = 0x6C }
+0x8212F750 = { name = "bdMovieFrameUpdate", size = 0x144 }
+0x8212F898 = { name = "bdMovieFrameConvert", size = 0x134 }
+0x8212FB58 = { name = "bdMovieYuvQuadDraw", size = 0x30C }
+0x82130778 = { name = "bdSoundSetVolume", size = 0x114 }
+0x82130890 = { name = "bdSoundStartWithVolume", size = 0x144 }
+0x821309D8 = { name = "bdSoundStartWithCurrentVolume", size = 0xC8 }
+0x82130AA0 = { name = "bdSoundSetPlayState", size = 0xD8 }
+0x82130B78 = { name = "bdSoundInit", size = 0xAD0 }
+0x82131648 = { name = "bdSoundDVDMuteToggle", size = 0x64 }
+0x821316B0 = { name = "bdSoundDVDStreamThread", size = 0x120 }
+0x821317D0 = { name = "bdInputSystemGetState", size = 0xF8 }
+0x821318C8 = { name = "bdInputSystemUpdate", size = 0x120 }
+0x821319E8 = { name = "bdInputCheckButton", size = 0x60 }
+0x82131A48 = { name = "bdInputIsPressed", size = 0x80 }
+0x82131AC8 = { name = "bdInputIsTriggered", size = 0x68 }
+0x82131B30 = { name = "bdInputIsReleased", size = 0x58 }
+0x82131B88 = { name = "bdInputGetButtonValue", size = 0x9C }
+0x82131C28 = { name = "bdInputGetAnalogValue", size = 0xDC }
+0x82131D08 = { name = "bdInputControllerInit", size = 0xA8 }
+0x82131DB0 = { name = "bdInputControllerUpdate", size = 0x188 }
+0x82131FA8 = { name = "bdRenderTagAlloc", size = 0x50 }
+0x82131FF8 = { name = "bdBeginRenderPass", size = 0xAC }
+0x821320A8 = { name = "bdEndRenderPass", size = 0x98 }
+0x82132140 = { name = "bdTaskUnregister", size = 0xB0 }
+0x821321F0 = { name = "bdRenderInfoInit", size = 0x78 }
+0x82132278 = { name = "bdUpdateMemoryStats", size = 0x190 }
+0x82132408 = { name = "bdRenderOverlayEffects", size = 0x318 }
+0x82132720 = { name = "bdRenderStep", size = 0x334 }
+0x82132A58 = { name = "VisualRender__ctor", size = 0xCDC }
+0x82133890 = { name = "bdBuildGammaRampLUT", size = 0x218 }
+0x82133AA8 = { name = "bdFrameSubmitAndDebugHUD", size = 0xE70 }
+0x82134918 = { name = "bdCameraViewSetScreenSize" }
+0x82134A40 = { name = "bdCameraViewInit", size = 0x128 }
+0x82134B68 = { name = "bdCameraViewFrustumTest", size = 0xF8 }
+0x82134C60 = { name = "bdCameraViewSetMatrix", size = 0x80 }
+0x82134CE0 = { name = "bdCameraViewSetProjMatrix", size = 0x80 }
+0x82134D60 = { name = "bdCameraViewSetMatrices", size = 0xDC }
+0x82134E40 = { name = "bdWorldToScreenPos3", size = 0x208 }
+0x82135048 = { name = "bdWorldToScreenPos4", size = 0x2F0 }
+0x82135338 = { name = "bdVisualObjectSubmitRenderList", size = 0x7C }
+0x82135438 = { name = "bdRenderSubmitCapture", size = 0x5C }
+0x82135498 = { name = "bdRenderFrame" }
+0x82136098 = { name = "bdEffectSlotArrayResize", size = 0xE0 }
+0x82136178 = { name = "bdRenderBufferDestroy", size = 0x58 }
+0x821361D0 = { name = "bdMatrixTransformVector", size = 0x234 }
+0x82136668 = { name = "bdEffectSlotFreeBuffers", size = 0x70 }
+0x821366D8 = { name = "bdEffectSlotRemove", size = 0x174 }
+0x821368C0 = { name = "bdEffectSlotFreeAll", size = 0x74 }
+0x82136938 = { name = "bdRenderBufferInit", size = 0xDC }
+0x82138A10 = { name = "bdSceneNodeUnregister", size = 0xC8 }
+0x82138AD8 = { name = "bdEffectStepUpdate", size = 0x164 }
+0x82138CA8 = { name = "bdSoundStopByType", size = 0xD8 }
+0x82138D80 = { name = "bdSceneNodeSetFlags", size = 0x13C }
+0x82138EC0 = { name = "bdSceneNodeClearFlags", size = 0x140 }
+0x82139000 = { name = "bdSceneNodeSetAlpha", size = 0xC8 }
+0x82139200 = { name = "bdEffectSlotRemoveByOwner", size = 0x6C }
+0x82139270 = { name = "bdEffectEmitterUpdate", size = 0xE34 }
+0x8213A0A8 = { name = "bdSceneNodeIsLoaded", size = 0xBC }
+0x8213A5F0 = { name = "bdBuildEffectPackPath", size = 0xE4 }
+0x8213A6D8 = { name = "bdRenderListGetCount", size = 0x24 }
+0x8213A700 = { name = "bdThreadDoubleBufferSlotOffset", size = 0x4C }
+0x8213B0E0 = { name = "bdCameraPostProcessApply", size = 0x210 }
+0x8213B2F0 = { name = "bdCameraPostProcessUpdate", size = 0x164 }
+0x8213BAD0 = { name = "bdRenderViewInsertObject", size = 0x1C8 }
+0x8213BC98 = { name = "bdRenderViewSubmitAllPasses", size = 0x218 }
+0x8213C0B8 = { name = "bdCameraAllocRenderCommands", size = 0x78 }
+0x8213C130 = { name = "bdCameraCheckAllPointsVisible", size = 0x54 }
+0x8213C418 = { name = "bdCameraRenderSetup", size = 0x5AC }
+0x8213C9C8 = { name = "bdCameraRenderMotionBlur", size = 0x3A8 }
+0x8213CD70 = { name = "bdRenderViewClearSlots", size = 0x164 }
+0x8213CED8 = { name = "bdRenderSortBucketsInit", size = 0x100 }
+0x8213CFD8 = { name = "bdRenderSortBucketSetup", size = 0xD4 }
+0x8213D0B0 = { name = "bdRenderSortBucketConfig", size = 0x160 }
+0x8213D210 = { name = "bdLightDataInit", size = 0xE8 }
+0x8213D2F8 = { name = "bdLightDataDestroy", size = 0x110 }
+0x8213DED0 = { name = "X3DVOL_SetX3DVol" }
+0x8213E748 = { name = "bd__Sound__SndMgr__Dtor", size = 0x88 }
+0x8213E7D0 = { name = "bd__Sound__SndMgr__Init", size = 0x7C }
+0x8213E850 = { name = "bd__Sound__SndMgr__Draw", size = 0x38 }
+0x8213F050 = { name = "bdRenderQueueSubmit", size = 0x70 }
+0x8213F270 = { name = "bdRandomFloatRange", size = 0x80 }
+0x8213F2F0 = { name = "bdVisualObjectConstruct", size = 0x578 }
+0x8213FC60 = { name = "bdBinaryModelLoadRequest", size = 0x154 }
+0x8213FF38 = { name = "bdVisualObjectUpdate", size = 0x9A8 }
+0x821408E0 = { name = "bdVisualObjectRelease" }
+0x82140CF0 = { name = "bdVisualObjectInitAnimSlots", size = 0x8C }
+0x82140D80 = { name = "bdVisualObjectSetAnimation", size = 0x9C }
+0x82140E20 = { name = "AnimeData_method_1338", size = 0xD4 }
+0x82140EF8 = { name = "bdVisualObjectGetMaxDrawDistance", size = 0x8C }
+0x82140F88 = { name = "bdAnimationUpdate", size = 0x71C }
+0x82288220 = { name = "bdAnimRotationKeysSample" }
+0x821416A8 = { name = "bdVisualObjectAnimSlotUpdate", size = 0xCC }
+0x82141778 = { name = "bdSceneGraphCountNodes", size = 0x68 }
+0x821417E0 = { name = "bdVisualObjectInitCollision", size = 0x13C }
+0x82141920 = { name = "bdSceneNodeAllocCollisionSlots", size = 0x90 }
+0x821419B0 = { name = "bdVisualObjectSetBoundingBox", size = 0xA8 }
+0x82141A58 = { name = "bdVisualObjectInitBones", size = 0x564 }
+0x82141FC0 = { name = "bdVisualObjectFrustumCull", size = 0x1B0 }
+0x82142418 = { name = "bdVisualObjectBuildSceneNodes", size = 0x188 }
+0x821425A0 = { name = "bdSceneNodeUpdateCollision", size = 0x1A0 }
+0x82142818 = { name = "bdCameraRender", size = 0xCD4 }
+0x821434F0 = { name = "bdVisualObjectCopyShadowBones", size = 0x6C }
+0x82143560 = { name = "bdVisualObjectGetBoneMatrix", size = 0x68 }
+0x821435C8 = { name = "bdVisualObjectSetWindParams", size = 0xB0 }
+0x82143678 = { name = "bdVisualObjectCollisionTestNearby", size = 0x1A0 }
+0x82143818 = { name = "bdVisualObjectCollisionTestNodes", size = 0x23C }
+0x82143A58 = { name = "bdVisualObjectSetShaderConstants", size = 0x1D4 }
+0x82143C30 = { name = "bdVisualObjectInitDebugDraw", size = 0x114 }
+0x82143D48 = { name = "bdEffectUpdate", size = 0x27C }
+0x82144270 = { name = "bdVisualObjectFinalize", size = 0x144 }
+0x82144460 = { name = "bdVisualObjectGetHipsScreenDepth", size = 0x98 }
+0x821444F8 = { name = "bdVisualObjectRegisterRenderNode", size = 0x68 }
+0x82144560 = { name = "bdVisualObjectAllocRenderState", size = 0xD8 }
+0x82144720 = { name = "bdVisualObjectAllocBoneArray", size = 0x6C }
+0x82144DD0 = { name = "bdCollisionSlotArrayInit", size = 0xD8 }
+0x82144EA8 = { name = "bdCollisionSlotArrayResize", size = 0x120 }
+0x82145450 = { name = "bdCollisionSlotCopy", size = 0x88 }
+0x82145808 = { name = "bdResourceFileRequest", size = 0x8C }
+0x82145898 = { name = "bdAssetSlotCheckLoaded", size = 0x54 }
+0x821458F0 = { name = "bdAssetSlotRelease", size = 0x4C }
+0x821459E0 = { name = "VisualTexture__RequestTexlist" }
+0x82145A40 = { name = "VisualTexture__PollLoadState" }
+0x82145AD8 = { name = "Visual__Prim__ctor", size = 0xB0 }
+0x82145D40 = { name = "Visual__SelectRenderTarget", size = 0x80 }
+0x82145DC0 = { name = "bdPrimBegin", size = 0x170 }
+0x82146040 = { name = "bdPrimSetTexture", size = 0x74 }
+0x82146138 = { name = "bdPrimPushVertex2D", size = 0xC8 }
+0x82146450 = { name = "bdPrimEnd", size = 0x1BC }
+0x82146E38 = { name = "bdPrimDrawRect2D", size = 0xF4 }
+0x82147098 = { name = "bdPrimDrawRectRotated", size = 0x15C }
+0x82146610 = { name = "bdDrawPrimitive", size = 0x108 }
+0x82146720 = { name = "bdSetViewportConstants", size = 0xDC }
+0x82146800 = { name = "bdRenderSubmitList", size = 0x634 }
+0x821477F8 = { name = "bdPushTextPrim", size = 0xF8 }
+0x821498C0 = { name = "bdIsDownloadPackageInstalled", size = 0xEC }
+0x821499B0 = { name = "bdCheckDownloadContentAvailable", size = 0x104 }
+0x82149AB8 = { name = "bdResolveDownloadPath", size = 0xCC }
+0x8214A510 = { name = "bdSoundEffectBankLoad", size = 0x564 }
+0x8214B2D0 = { name = "bdFieldVoiceSoundBankLoad", size = 0x254 }
+0x8214B528 = { name = "bdSystemSoundBankInit", size = 0xF8 }
+0x8214B620 = { name = "bdPlaySoundEffect", size = 0x204 }
+0x8214B828 = { name = "bdSoundEffectIdByName", size = 0xB4 }
+0x8214C670 = { name = "bdLoadCommonStrings", size = 0xE4 }
+0x8214C758 = { name = "bdNormalizeAngle", size = 0x5C }
+0x8214C7B8 = { name = "bdVec3RotateByMatrix", size = 0x68 }
+0x8214C820 = { name = "bdAngleDifference", size = 0x84 }
+0x8214C938 = { name = "bdVec3TransformInPlace", size = 0x64 }
+0x8214C9A0 = { name = "bdMatrixApplyInverseInPlace", size = 0x54 }
+0x8214C9F8 = { name = "AnimeData__Data__dtor", size = 0x6C }
+0x8214CBE0 = { name = "AnimeData__TexOrg__ctor", size = 0xC4 }
+0x8214CCA8 = { name = "AnimeData__TexOrg__dtor", size = 0x7C }
+0x8214CD28 = { name = "AnimeData_helper_D2D0", size = 0x14C }
+0x8214CE78 = { name = "AnimeData__TexRotOrg__ctor", size = 0x50 }
+0x8214CEC8 = { name = "AnimeData_helper_D470", size = 0x154 }
+0x8214D020 = { name = "AnimeData__TexRotData__dtor", size = 0x60 }
+0x8214D080 = { name = "AnimeData__TexRotData__ctor", size = 0xCC }
+0x8214D150 = { name = "AnimeData__MsgOrg__ctor", size = 0xB0 }
+0x8214D200 = { name = "AnimeData__MsgOrg__dtor", size = 0x70 }
+0x8214D270 = { name = "AnimeData_helper_D818", size = 0x100 }
+0x8214D370 = { name = "AnimeData__FrameOrg__ctor", size = 0x80 }
+0x8214D3F0 = { name = "AnimeData__FrameData__ctor", size = 0x154 }
+0x8214D548 = { name = "AnimeData__WndOrg__ctor", size = 0x80 }
+0x8214D5C8 = { name = "AnimeData__WndData__ctor", size = 0x15C }
+0x8214D728 = { name = "AnimeData__D2AniOrg__dtor", size = 0x7C }
+0x8214D7A8 = { name = "AnimeData_helper_DD50", size = 0x108 }
+0x8214D8B0 = { name = "AnimeData__D2AniData__dtor", size = 0x74 }
+0x8214D928 = { name = "AnimeData__MenuOrg__ctor", size = 0xE8 }
+0x8214DA10 = { name = "AnimeData__MenuOrg__dtor", size = 0x78 }
+0x8214DA88 = { name = "AnimeData_helper_E030", size = 0x150 }
+0x8214DBD8 = { name = "AnimeData__TransOrg__ctor", size = 0xCC }
+0x8214DCA8 = { name = "AnimeData__TransOrg__dtor", size = 0x80 }
+0x8214DD28 = { name = "AnimeData_helper_E2D0", size = 0xF0 }
+0x8214DE18 = { name = "AnimeData__LineOrg__ctor", size = 0x84 }
+0x8214DEA0 = { name = "AnimeData__LineData__ctor", size = 0x160 }
+0x8214E000 = { name = "AnimeData__Data__Dtor", size = 0x50 }
+0x8214E050 = { name = "AnimeData__TexOrg__Dtor", size = 0x50 }
+0x8214E0A0 = { name = "AnimeData__Data__ctor", size = 0x16C }
+0x8214E210 = { name = "AnimeData__TexData__Dtor", size = 0x80 }
+0x8214E290 = { name = "AnimeData__TexRotOrg__Dtor", size = 0x5C }
+0x8214E2F0 = { name = "AnimeData__TexRotData__Dtor", size = 0x50 }
+0x8214E340 = { name = "AnimeData__MsgOrg__Dtor", size = 0x50 }
+0x8214E390 = { name = "AnimeData__MsgData__Dtor", size = 0x74 }
+0x8214E408 = { name = "AnimeData__FrameOrg__Dtor", size = 0x5C }
+0x8214E468 = { name = "AnimeData__FrameData__Dtor", size = 0x74 }
+0x8214E4E0 = { name = "AnimeData__WaitOrg__Dtor", size = 0x5C }
+0x8214E540 = { name = "AnimeData__WndOrg__Dtor", size = 0x5C }
+0x8214E5A0 = { name = "AnimeData__WndData__Dtor", size = 0x74 }
+0x8214E618 = { name = "AnimeData__D2AniOrg__Dtor", size = 0x50 }
+0x8214E668 = { name = "AnimeData__D2AniData__Dtor", size = 0x50 }
+0x8214E6B8 = { name = "AnimeData__MenuOrg__Dtor", size = 0x50 }
+0x8214E708 = { name = "AnimeData_helper_ECB0", size = 0x68 }
+0x8214E770 = { name = "AnimeData__MenuData__Dtor", size = 0x74 }
+0x8214E7E8 = { name = "AnimeData__TransOrg__Dtor", size = 0x50 }
+0x8214E838 = { name = "AnimeData__TransData__Dtor", size = 0x74 }
+0x8214E8B0 = { name = "AnimeData__LineOrg__Dtor", size = 0x5C }
+0x8214E910 = { name = "AnimeData__LineData__Dtor", size = 0x74 }
+0x8214E988 = { name = "AnimeData_helper_EF30", size = 0x94 }
+0x8214EA20 = { name = "AnimeData_ParseButtonName", size = 0xDC }
+0x8214EB00 = { name = "AnimeData__BuildCmds", size = 0x3CC }
+0x8214EED0 = { name = "AnimeData_method_F478", size = 0x12C }
+0x8214F000 = { name = "D2AnimeCSV_ParseElementType", size = 0x1E8 }
+0x8214F778 = { name = "AnimeData__Dtor", size = 0x50 }
+0x8214FAB8 = { name = "bdD2AnimLoadFile", size = 0x290 }
+0x82150608 = { name = "AnimeData__PollLoadState", size = 0x47C }
+0x821511E8 = { name = "AnimeVarTrack_Apply" }
+0x82151560 = { name = "AnimeData__AdvanceFrame", size = 0x11C }
+0x82151680 = { name = "AnimeData_SyncDerivedVars" }
+0x82151AF0 = { name = "AnimeVarBag_FindChildByName", size = 0x100 }
+0x82151BF0 = { name = "AnimeVarBag_FindVar", size = 0x164 }
+0x82151DC0 = { name = "AnimeVarBag_SetColorRGBA", size = 0x64 }
+0x82151E90 = { name = "AnimeVarBag_SetFloatVar", size = 0x17C }
+0x821531D8 = { name = "AnimeData__SetAnimTime", size = 0x108 }
+0x821532E0 = { name = "AnimeData__D2AniData__ctor", size = 0xD4 }
+0x821533B8 = { name = "AnimeVarBag_GetElementXYWHP", size = 0x88 }
+0x82153440 = { name = "AnimeVarBag_GetFloatVar", size = 0x64 }
+0x821534A8 = { name = "AnimeVarBag_GetStringVar", size = 0x70 }
+0x82153518 = { name = "AnimeVarBag_ApplyEnableColor", size = 0xFC }
+0x82153618 = { name = "AnimeVarBag_ApplyDisableColor", size = 0xFC }
+0x82153718 = { name = "AnimeData__ResetAnimChains", size = 0x7C }
+0x82153A20 = { name = "AnimeData__ResetChildTimers", size = 0x88 }
+0x82153B50 = { name = "AnimeData__D2AniOrg__ctor", size = 0xC8 }
+0x821544D0 = { name = "AnimeData__Cmd_TexData__Dtor", size = 0x48 }
+0x82154518 = { name = "AnimeData__Cmd_TexRotData__Dtor", size = 0x48 }
+0x82154560 = { name = "AnimeData__Cmd_MsgData__Dtor", size = 0x48 }
+0x821545A8 = { name = "AnimeData__Cmd_FrameData__Dtor", size = 0x48 }
+0x821545F0 = { name = "AnimeData__Cmd_WndData__Dtor", size = 0x48 }
+0x82154638 = { name = "AnimeData__Cmd_D2AniData__Dtor", size = 0x48 }
+0x82154680 = { name = "AnimeData__Cmd_MenuData__Dtor", size = 0x48 }
+0x821546C8 = { name = "AnimeData__Cmd_TransData__Dtor", size = 0x48 }
+0x82154710 = { name = "AnimeData__Cmd_LineData__Dtor", size = 0x48 }
+0x82154A30 = { name = "AnimeData_helper_4FD8", size = 0x168 }
+0x821555D0 = { name = "D2AnimeTask__ParseCSVElements", size = 0x1154 }
+0x82156728 = { name = "D2AnimeTask__ParseCSVElementsNarrow", size = 0x1154 }
+0x82159008 = { name = "AnimeData__Cmd_AnimeData__TexData_AnimeData__TexOrg___ctor", size = 0xFC }
+0x82159108 = { name = "AnimeData_method_96B0", size = 0x6C }
+0x82159510 = { name = "AnimeData__ParseMenuSetCmd", size = 0x2B0 }
+0x82159D08 = { name = "AnimeData__MenuData__DtorThunk", size = 0x8 }
+0x82159D10 = { name = "AnimeData__FrameData__DtorThunk", size = 0x8 }
+0x82159D18 = { name = "AnimeData__MsgData__DtorThunk", size = 0x8 }
+0x82159D20 = { name = "AnimeData__TexData__DtorThunk", size = 0x8 }
+0x82159D28 = { name = "AnimeData__TransData__DtorThunk", size = 0x8 }
+0x82159D30 = { name = "AnimeData__D2AniData__DtorThunk", size = 0x8 }
+0x82159D38 = { name = "AnimeData__WndData__DtorThunk", size = 0x8 }
+0x82159D40 = { name = "AnimeData__TexRotData__DtorThunk", size = 0x8 }
+0x82159D48 = { name = "AnimeData__LineData__DtorThunk", size = 0x8 }
+0x8215A080 = { name = "bd__Vibration__VibrationHandleTask__dtor", size = 0x64 }
+0x8215A0E8 = { name = "bd__Vibration__VibrationHandleTask__Update", size = 0x104 }
+0x8215A1F0 = { name = "bd__Vibration__VibrationHandleTask__Draw", size = 0x3C }
+0x8215A230 = { name = "bd__Vibration__VibrationHandleTask__Dtor", size = 0x50 }
+0x8215A9C0 = { name = "bdLoadXmlDataFile", size = 0x180 }
+0x8215AB40 = { name = "bdLoadVibrationData", size = 0xA0 }
+0x8215B270 = { name = "AnimeVar__Var__dtor", size = 0x5C }
+0x8215B2D0 = { name = "AnimeVar__Var__Dtor", size = 0x50 }
+0x8215B320 = { name = "AnimeVar__Dtor", size = 0x50 }
+0x8215B370 = { name = "AnimeVar__dtor", size = 0x9C }
+0x8215B5B8 = { name = "AnimeVar_ApplyFloatKeyframes", size = 0x244 }
+0x8215B800 = { name = "AnimeVar_MatchElementSuffix", size = 0x10C }
+0x8215B910 = { name = "AnimeVar_MatchUVSuffix", size = 0x10C }
+0x8215BA20 = { name = "AnimeVar_MatchColorSuffix", size = 0x10C }
+0x8215BB30 = { name = "AnimeVarBag_FindVarInContainer", size = 0x8F8 }
+0x8215C5D8 = { name = "AnimeVar__vPos__Dtor", size = 0x50 }
+0x8215C628 = { name = "AnimeVar__vPos__ctor", size = 0x120 }
+0x8215C748 = { name = "AnimeVar__vPos__dtor", size = 0x254 }
+0x8215C9A0 = { name = "AnimeVar_nearby_D008", size = 0x74 }
+0x8215CA18 = { name = "AnimeVar__vUv__Dtor", size = 0x50 }
+0x8215CA68 = { name = "AnimeVar__vUv__ctor", size = 0xF4 }
+0x8215CB60 = { name = "AnimeVar__vUv__dtor", size = 0x1F4 }
+0x8215CD58 = { name = "AnimeVar__vColor__Dtor", size = 0x50 }
+0x8215CDA8 = { name = "AnimeVar__vColor__ctor", size = 0xF4 }
+0x8215CEA0 = { name = "AnimeVar_SetColorComponents", size = 0x8C }
+0x8215CF30 = { name = "AnimeVar__vColor__dtor", size = 0x1F4 }
+0x8215D128 = { name = "AnimeVar_ApplyColorKeyframes", size = 0x64 }
+0x8215D190 = { name = "AnimeVar__vFloat__ctor", size = 0x9C }
+0x8215D230 = { name = "AnimeVar__vFloat__Dtor", size = 0x50 }
+0x8215D280 = { name = "AnimeVar__vFloat__dtor", size = 0xBC }
+0x8215D340 = { name = "AnimeVar__vString__ctor", size = 0xAC }
+0x8215D3F0 = { name = "AnimeVar__vString__Dtor", size = 0x50 }
+0x8215D440 = { name = "AnimeVar__vString__dtor", size = 0xE4 }
+0x8215D528 = { name = "AnimeVar_PropagateStringToElements", size = 0x250 }
+0x8215D7E0 = { name = "AnimeVar__vBool__ctor", size = 0xA8 }
+0x8215D888 = { name = "AnimeVar__vBool__Dtor", size = 0x50 }
+0x8215D8D8 = { name = "AnimeVar__vBool__dtor", size = 0xBC }
+0x8215EC58 = { name = "AnimeData_helper_F170", size = 0x37C }
+0x8215F358 = { name = "AnimeVar__vPos__DtorThunk", size = 0x8 }
+0x8215F360 = { name = "AnimeVar__vUv__DtorThunk", size = 0x8 }
+0x8215F368 = { name = "AnimeVar__vColor__DtorThunk", size = 0x8 }
+0x8215FB20 = { name = "bdAnimCurveSample3", size = 0xE8 }
+0x821673B8 = { name = "bdSceneNodeFindByIndex", size = 0x70 }
+0x82167DF0 = { name = "bdMatrixInverse4x4", size = 0x238 }
+0x82168028 = { name = "bdMatrixBuildRotationX", size = 0xCC }
+0x821680F8 = { name = "bdSinCos", size = 0x170 }
+0x82168268 = { name = "bdMatrixBuildRotationY", size = 0xCC }
+0x82168338 = { name = "bdMatrixBuildRotationZ", size = 0xCC }
+0x82168408 = { name = "bdCameraInit", size = 0x94 }
+0x821684A0 = { name = "bdCameraApplyProjection", size = 0x84 }
+0x821685A0 = { name = "bdCameraComputeViewVectors", size = 0x360 }
+0x82168900 = { name = "bdBuildProjectionMatrix", size = 0x200 }
+0x82168B00 = { name = "bdCameraUpdate", size = 0x48 }
+0x82168B48 = { name = "bdCameraLookAtDefault", size = 0x154 }
+0x82168CA0 = { name = "bdCameraLookAtTarget", size = 0x148 }
+0x82168DE8 = { name = "bdCameraLookFromBehind", size = 0x154 }
+0x82168F40 = { name = "bdCameraTranslate", size = 0x1C4 }
+0x821695D0 = { name = "bdCameraWorldToLocal", size = 0x1D0 }
+0x821697A0 = { name = "bdCameraTransformPoint", size = 0xE8 }
+0x821699D0 = { name = "bdCameraBuildOrthoBasis", size = 0xE4 }
+0x82169AB8 = { name = "bdMatrixDeterminant4x4", size = 0xA4 }
+0x8216B730 = { name = "bdMapNameToIndex", size = 0x60 }
+0x8216B790 = { name = "bdColorMultiply", size = 0xC8 }
+0x8216BCB8 = { name = "bd__Cursor__CurTask__Dtor", size = 0x5C }
+0x8216BD18 = { name = "bd__Cursor__CurTask__Update", size = 0xC4 }
+0x8216BED0 = { name = "bd__Cursor__CurTask__Draw", size = 0x144 }
+0x8216C018 = { name = "AnimeData_helper_C530", size = 0x68 }
+0x8216E810 = { name = "bdCollisionRaycast", size = 0x50 }
+0x8216EA48 = { name = "bdUiCharUvCacheAcquire", size = 0xB4 }
+0x8216EB00 = { name = "bdUiCharUvCacheInit" }
+0x8216F4C0 = { name = "bdErrorPrintf", size = 0x80 }
+0x8216F540 = { name = "bd__Error__Dtor", size = 0x68 }
+0x8216F5A8 = { name = "bd__Error__Draw", size = 0x1C4 }
+0x82170610 = { name = "bdFindEntityByHandle", size = 0x64 }
+0x82171438 = { name = "bdSoundCueUpdate", size = 0xB84 }
+0x82171FC0 = { name = "bdSoundCueLock", size = 0x58 }
+0x82172318 = { name = "bdSoundCuePlay", size = 0xD8 }
+0x82172FD0 = { name = "bdGpuBufferSetup", size = 0x94 }
+0x82173068 = { name = "bdShaderConstantFlush", size = 0xC0 }
+0x821747D0 = { name = "Visual__RenderInfo__BeginFrame" }
+0x82174B10 = { name = "bdShadowMapDebugSetup", size = 0x114 }
+0x82177888 = { name = "bdBuildMirrorViewProjection" }
+0x821780F8 = { name = "bdPlaneReflectUpdateTexture" }
+0x8217A7D8 = { name = "LoadTexture__Release", size = 0x68 }
+0x8217B458 = { name = "bdLoadModelDataCallback", size = 0x1C0 }
+0x8217BC18 = { name = "bdSoundPackLoad", size = 0x248 }
+0x8217CEF8 = { name = "bdFindAssetByName", size = 0xC8 }
+0x8217CFC0 = { name = "AnimeMenu_ctor", size = 0x2B8 }
+0x8217D278 = { name = "AnimeMenu_Dtor", size = 0x50 }
+0x8217D2C8 = { name = "AnimeMenu_dtor", size = 0x154 }
+0x8217D4E0 = { name = "AnimeMenu_UpdateTemplatePositions", size = 0xC4 }
+0x8217D5A8 = { name = "AnimeMenu_Init", size = 0x29C }
+0x8217D848 = { name = "AnimeMenu_CalcGridPosition", size = 0x134 }
+0x8217D980 = { name = "AnimeMenu_IndexToGridCoord", size = 0x118 }
+0x8217DA98 = { name = "AnimeMenu_CalcItemPosition", size = 0x25C }
+0x8217DCF8 = { name = "AnimeMenu_AnimateCursor", size = 0xF0 }
+0x8217DDE8 = { name = "AnimeMenu_Update", size = 0x158 }
+0x8217DF40 = { name = "AnimeMenu_DrawScrollbar", size = 0x298 }
+0x8217E1D8 = { name = "AnimeMenu_Draw", size = 0x8C }
+0x8217E268 = { name = "AnimeMenu_GetHorizontalCellStride", size = 0x68 }
+0x8217E2D0 = { name = "AnimeMenu_GetVerticalCellStride", size = 0x68 }
+0x8217E338 = { name = "AnimeMenu_CalcChildTemplatePos", size = 0xC0 }
+0x8217E3F8 = { name = "AnimeMenu_DrawChildTemplates", size = 0x1B0 }
+0x8217E5A8 = { name = "AnimeMenu_SyncItemDataToTemplates", size = 0xC0 }
+0x8217E668 = { name = "AnimeMenu_UpdateTemplateVisuals", size = 0x5A8 }
+0x8217EC10 = { name = "AnimeMenu_CheckConfirmInput", size = 0x90 }
+0x8217ECA0 = { name = "AnimeMenu_isInputBlocked", size = 0x90 }
+0x8217ED30 = { name = "AnimeMenu_CheckCancelInput", size = 0x84 }
+0x8217EDB8 = { name = "AnimeMenu_AddEntryData", size = 0xF0 }
+0x8217EEA8 = { name = "AnimeMenu_ResetAndRebuild", size = 0x13C }
+0x8217EFE8 = { name = "AnimeMenu_RebuildVisibleItems", size = 0xC4 }
+0x8217F0B0 = { name = "AnimeMenu_GetScrollPageCount", size = 0x100 }
+0x8217F1B0 = { name = "AnimeMenu_setSelectedIndex", size = 0x124 }
+0x8217F2D8 = { name = "AnimeMenu_selectByEntryId", size = 0xA0 }
+0x8217F378 = { name = "AnimeMenu_getCurrentEntryId", size = 0x60 }
+0x8217F3D8 = { name = "AnimeMenu_getCurrentEntryData", size = 0x60 }
+0x8217F438 = { name = "AnimeMenu_CheckDirectionInput", size = 0x290 }
+0x8217F6C8 = { name = "AnimeMenu_BuildInputBitmask", size = 0x1B4 }
+0x8217F880 = { name = "AnimeMenu_ScrollbarNavUpdate", size = 0x12C }
+0x8217F9B0 = { name = "AnimeMenu_UpdateScrollOffset", size = 0x2C8 }
+0x8217FC78 = { name = "AnimeMenu_CursorMoveUpdate", size = 0x430 }
+0x821800A8 = { name = "AnimeData__SetParamByName", size = 0xB0 }
+0x82180158 = { name = "AnimeData__GetParamValue", size = 0xA4 }
+0x82180200 = { name = "AnimeData__SetParamByIndex", size = 0x6C }
+0x821802D0 = { name = "AnimeMenu_RemoveEntryAt" }
+0x82180410 = { name = "AnimeMenu_RemoveEntryById" }
+0x82180488 = { name = "AnimeVar__Pos__Init", size = 0x1A0 }
+0x82180628 = { name = "AnimeMenu_SetVisibleAndPlay", size = 0x174 }
+0x82180850 = { name = "AnimeItemData_InitStringVar" }
+0x82180958 = { name = "AnimeData__DestroyAnimKey", size = 0x158 }
+0x82180AB0 = { name = "AnimeData__FreeStringBuffer", size = 0x5C }
+0x82180BB0 = { name = "AnimeItemData_FindVar" }
+0x82180C88 = { name = "AnimeItemData_RestoreTemplateVars" }
+0x82180F70 = { name = "AnimeItemData_ApplyToTemplate" }
+0x82181340 = { name = "bdRenderCommandSwap", size = 0x50 }
+0x82181390 = { name = "AnimeMenu_resetSelection", size = 0xB0 }
+0x82181440 = { name = "AnimeMenu_attachToParent", size = 0x4C }
+0x821814F8 = { name = "D2AnimeTask_SetStringVar", size = 0x68 }
+0x82181D08 = { name = "bdCreateDynamicTexture", size = 0x74 }
+0x82181D80 = { name = "bdResolveToTexture", size = 0x70 }
+0x82181E60 = { name = "bdCreateRenderTargetTextures", size = 0xC0 }
+0x821820D0 = { name = "bdSoundCacheUnitCreate", size = 0x128 }
+0x82182CC0 = { name = "bdRenderPassSetTextureState", size = 0x84 }
+0x82182D48 = { name = "bdGetCurrentRenderTarget", size = 0x60 }
+0x82182DA8 = { name = "bdGetNextRenderTarget", size = 0x64 }
+0x821833F8 = { name = "Visual__Shader__Toon__BeginRenderPass", size = 0x7C }
+0x82183670 = { name = "bdGetDoubleBufferPtr", size = 0x68 }
+0x821836D8 = { name = "bdOcclusionQueryCreate", size = 0xAC }
+0x821839A8 = { name = "bdLightScatterDraw", size = 0x4B8 }
+0x82183E60 = { name = "bdSceneSubmitRenderList", size = 0xF4 }
+0x82183F58 = { name = "bdResolveAndSetRenderTarget", size = 0x130 }
+0x82184088 = { name = "bdSceneNodeSetupRenderPass", size = 0x178 }
+0x82184380 = { name = "bdEffectSlotArrayApply", size = 0xE4 }
+0x82184978 = { name = "bdRenderViewSubmit", size = 0x19AC }
+0x821864D8 = { name = "bdShaderSystemBeginFrame", size = 0xBC }
+0x82186598 = { name = "bdSceneNodeSubmitRenderList", size = 0x60 }
+0x821865F8 = { name = "bdShaderSystemFlush", size = 0x8C }
+0x82187598 = { name = "Visual__UnitCubeReflect__Begin", size = 0x1B4 }
+0x82188D18 = { name = "bdRenderQueueMarkDirty", size = 0x50 }
+0x82189EC8 = { name = "bdLightListUpdateSnapshot" }
+0x8218B370 = { name = "AnimeData_method_B888", size = 0x180 }
+0x8218B580 = { name = "bdAnimClipLookup", size = 0x78 }
+0x8218B730 = { name = "AnimeData_method_BC48", size = 0x6C }
+0x8218F8F8 = { name = "bdWaveBankPhysicalLoad", size = 0x1BC }
+0x8218FB78 = { name = "bdResourceLoadPoll", size = 0x100 }
+0x8218FD68 = { name = "bdResourceLoadRelease", size = 0x8C }
+0x8218FE88 = { name = "bdSoundBankLoad", size = 0x144 }
+0x8218FFD0 = { name = "bdSoundBankUnload", size = 0x88 }
+0x82190058 = { name = "Sound__SOUNDBANK__Prepare", size = 0x1EC }
+0x82190248 = { name = "bdSoundBankPlay", size = 0x180 }
+0x821903C8 = { name = "bdSoundBankPlayCue", size = 0x370 }
+0x82190818 = { name = "PadVibrationCore__Draw" }
+0x82191EE0 = { name = "bdFindMaxElement", size = 0x64 }
+0x82192020 = { name = "bdStringBufferFree", size = 0x58 }
+0x82197EB8 = { name = "bdHdbFileInit", size = 0x134 }
+0x82197FF0 = { name = "bdHdbProcessEntryType9", size = 0xEC }
+0x821980E0 = { name = "bdHdbEntryType9ProcessA", size = 0x74 }
+0x82198158 = { name = "bdHdbEntryType9ProcessB", size = 0x110 }
+0x82198368 = { name = "bdHdbByteSwapEntries", size = 0x444 }
+0x821987B0 = { name = "bdHdbByteSwapBoneRecord", size = 0x100 }
+0x82199848 = { name = "bdHdbHeaderParse", size = 0x154 }
+0x821999A0 = { name = "bdHdbByteSwapFirstTableHeader", size = 0x120 }
+0x82199AC0 = { name = "bdHdbHeaderParseSwapped", size = 0xD4 }
+0x82199BE8 = { name = "Import__ctor", size = 0x154 }
+0x8219B688 = { name = "ScriptManTask__dtor", size = 0x1B4 }
+0x8219B840 = { name = "ScriptManTask__Init", size = 0xC9C }
+0x8219D0D8 = { name = "bdMapEventTrigger", size = 0xFC }
+0x8219D1D8 = { name = "ScriptManTask__Update", size = 0x36F4 }
+0x821A0968 = { name = "bdScriptCharFindAnimEntry", size = 0xDC }
+0x821A0A48 = { name = "ScriptManTask__Draw", size = 0x13D4 }
+0x821A1E20 = { name = "ScriptManTask__CreateScript", size = 0xC0 }
+0x821A1EE0 = { name = "ScriptManTask__UnloadScript" }
+0x821A2490 = { name = "bdFieldPlacePlayerAtSpawn", size = 0x148 }
+0x821A2E10 = { name = "bdScriptSceneInit", size = 0x15C }
+0x821A2F70 = { name = "ScriptManTask__CopyEnemyRow", size = 0x60 }
+0x821A3778 = { name = "bdScriptCharSetStatus", size = 0xBC }
+0x821A3838 = { name = "bdFieldCharSetAnimPause", size = 0x7C }
+0x821A38B8 = { name = "bdScriptOpenChoiceMenu", size = 0x244 }
+0x821A3B00 = { name = "bdScriptCloseChoiceMenu", size = 0x50 }
+0x821A3C38 = { name = "bdFieldActionIconDestroy", size = 0x64 }
+0x821A3CA0 = { name = "bdBattleEndTransition", size = 0xF8 }
+0x821A3D98 = { name = "bdFieldActionIconUpdate", size = 0x7F4 }
+0x821A4590 = { name = "bdBattleEncounterBegin", size = 0x110 }
+0x821A46A0 = { name = "ScriptManTask__SetFieldSuspended", size = 0x2E4 }
+0x821A4C68 = { name = "bdScriptLoadAreaSounds", size = 0x19C }
+0x821A52C8 = { name = "bdScriptOpScreenFade", size = 0x100 }
+0x821A53C8 = {}
+0x821A6180 = { name = "ScriptWindow__Draw" }
+0x821A6B28 = { name = "bdScriptCloseDialogue", size = 0x7C }
+0x821A7528 = { name = "bdScriptLookupButtonIcon", size = 0x1F4 }
+0x821A7C60 = { name = "bdScriptEntityCleanup", size = 0x2BC }
+0x821A7F20 = { name = "bdScriptResourceFree", size = 0x244 }
+0x821A8168 = { name = "bdScriptIsSpecialScene", size = 0xD0 }
+0x821A8238 = { name = "bdFieldAreaLoadStep", size = 0x212C }
+0x821AB9C0 = { name = "bdFieldFindNearestNPC", size = 0x12C }
+0x821ABAF0 = { name = "bdFieldInteractionSearch", size = 0x1714 }
+0x821AD208 = { name = "bdScriptStartInteraction", size = 0x130 }
+0x821AD338 = { name = "bdScriptEvaluateConditions", size = 0x38C }
+0x821AD6C8 = { name = "bdScriptFindActiveBlock", size = 0x7C }
+0x821AD748 = { name = "bdScriptExecute", size = 0x1040 }
+0x821AE788 = { name = "bdScriptPostExecute", size = 0x628 }
+0x821AEDB0 = { name = "bdScriptFindMessage", size = 0xC4 }
+0x821AEE78 = { name = "bdScriptCharApplyEntry", size = 0x440 }
+0x821AF2B8 = { name = "bdScriptCheckAutoRun", size = 0xD0 }
+0x821AF388 = { name = "bdScriptCollisionSetup", size = 0x1A4 }
+0x821AF530 = { name = "bdScriptEntityUpdateAll", size = 0x2CC }
+0x821AF800 = { name = "bdScriptEntityDispatchInit", size = 0xA5C }
+0x821B0260 = { name = "bdScriptGmkEntityUpdate", size = 0x544 }
+0x821B07A8 = { name = "bdScriptGmkSetVisibility", size = 0x184 }
+0x821B0930 = { name = "bdFieldNpcPauseAll", size = 0xDC }
+0x821B0A10 = { name = "bdScriptLoadSCA", size = 0xD8 }
+0x821B0BC8 = { name = "bdScriptRegisterSound", size = 0xF8 }
+0x821B0CC0 = { name = "bdScriptPlaySound", size = 0x190 }
+0x821B0E50 = { name = "bdScriptRegisterSoundEntry", size = 0xBC }
+0x821B0F10 = { name = "bdScriptFindSoundEntry", size = 0x7C }
+0x821B1120 = { name = "bdScriptLoadAllSounds", size = 0x184 }
+0x821B1528 = { name = "bdFieldCameraSetupFollow", size = 0xB34 }
+0x821B2060 = { name = "bdFieldCameraCopyData", size = 0x1D0 }
+0x821B2230 = { name = "bdScriptCleanupState", size = 0x27C }
+0x821B24B0 = { name = "bdScriptDataLoad", size = 0x10D0 }
+0x821B3580 = { name = "bdFieldGimmickCreateItemDrop", size = 0x294 }
+0x821B3818 = { name = "bdFieldGimmickActivate", size = 0x11C }
+0x821B3938 = { name = "bdScriptOpShowMessage", size = 0x5E4 }
+0x821B3F20 = { name = "bdScriptOpFadeTransition", size = 0x238 }
+0x821B4158 = { name = "bdScriptOpRefreshEntities", size = 0x108 }
+0x821B4260 = { name = "bdBattleMagicExecute", size = 0x474 }
+0x821B46D8 = { name = "bdScriptOpDamageParty", size = 0x15C }
+0x821B4838 = { name = "bdScriptOpMapChange", size = 0x6C4 }
+0x821B4F00 = { name = "bdScriptOpSetVariable", size = 0x3AC }
+0x821B52B0 = { name = "bdScriptOpGiveItem", size = 0x464 }
+0x821B5718 = { name = "bdScriptOpGiveGold", size = 0x26C }
+0x821B5988 = { name = "bdScriptOpMedalChange", size = 0x2C0 }
+0x821B5C48 = { name = "bdScriptOpConditionalCheck", size = 0x480 }
+0x821B60C8 = { name = "bdScriptOpConditionalBranch", size = 0x1B8 }
+0x821B6280 = { name = "bdShopDataLoad", size = 0x264 }
+0x821B64E8 = { name = "bdInnStayExecute", size = 0x220 }
+0x821B6708 = { name = "bdScriptOpChoiceSelect", size = 0x244 }
+0x821B6950 = { name = "bdScriptOpNPCAction", size = 0xCAC }
+0x821B7600 = { name = "bdScriptOpMoveCharacter", size = 0x638 }
+0x821B7C38 = { name = "bdScriptOpEnemyControl", size = 0x154 }
+0x821B7D90 = { name = "bdScriptOpNpcVisibility", size = 0xB0 }
+0x821B7E40 = { name = "bdScriptOpTeleportChar", size = 0x4A4 }
+0x821B82E8 = { name = "bdScriptOpSpawnNpcNearby", size = 0x1F8 }
+0x821B84E0 = { name = "bdScriptOpDismissParty", size = 0x308 }
+0x821B87E8 = { name = "bdScriptOpPartyChange", size = 0x6E4 }
+0x821B91C0 = { name = "bdScriptOpWait", size = 0x2A0 }
+0x821B9460 = { name = "bdScriptOpBattle", size = 0x234 }
+0x821B9698 = { name = "bdScriptOpPlayBGM", size = 0x298 }
+0x821B9930 = { name = "bdScriptOpPlaySE", size = 0xAC }
+0x821B99E0 = { name = "bdEventSceneTransition", size = 0x1520 }
+0x821BBF08 = { name = "bdScriptOpCameraControl", size = 0x194 }
+0x821BC990 = { name = "bdScriptOpSetAbilities", size = 0xD8 }
+0x821BCFB8 = { name = "bdScriptOpFlagGetSet", size = 0x100 }
+0x821BD198 = { name = "AnimeData_method_D6C8", size = 0x19C }
+0x821BD338 = { name = "bdScriptOpFaceTarget", size = 0x4FC }
+0x821BE7A8 = { name = "bdLoadEventPack", size = 0xA8 }
+0x821BEB20 = { name = "bdScriptOpQuestPatch", size = 0x1B0 }
+0x821C08F0 = { name = "ImpItemSkill__ctor", size = 0x1C4 }
+0x821C2948 = { name = "bdShopTaskConstruct", size = 0x368 }
+0x821C9CA0 = { name = "Shop__MainTask__UpdateCount" }
+0x821CDDC8 = { name = "gsContentInfoFile__Dtor", size = 0x5C }
+0x821CDE28 = { name = "gsContentFileManager__StartEnumeration", size = 0x16C }
+0x821CDFA0 = { name = "gsContentEnumerator__ThreadMain", size = 0x210 }
+0x821CE1B0 = { name = "gsContentMounter__Dtor", size = 0x84 }
+0x821CE238 = { name = "gsContentFileManager__CloseAll", size = 0x170 }
+0x821CE3A8 = { name = "gsContentInfoFile__ctor", size = 0x250 }
+0x821CE5F8 = { name = "gsContentFileManager__GetMountedCount", size = 0x24 }
+0x821CE620 = { name = "gsContentFileManager__AddDriveName", size = 0xC4 }
+0x821CE6E8 = { name = "std__vector_gsContentInfoFile__push_back", size = 0xC8 }
+0x821CE960 = { name = "std__vector_gsContentInfoFile__insert", size = 0xDC }
+0x821CF348 = { name = "gsContentEnumerator__Dtor", size = 0x58 }
+0x821CF3A0 = { name = "gsContentEnumerator_helper_F7B0", size = 0x54 }
+0x821CF3F8 = { name = "gsContentEnumerator_helper_F808", size = 0xD8 }
+0x821CF4D0 = { name = "gsContentMounter__ctor", size = 0x9C }
+0x821CF570 = { name = "gsContentMounter__MountContent", size = 0x128 }
+0x821CF698 = { name = "gsContentInfoReader__Dtor", size = 0x78 }
+0x821CF710 = { name = "gsContentInfoFile__ReadInfoTxt", size = 0x150 }
+0x821CFFC0 = { name = "bdSceneSpeedReset", size = 0x144 }
+0x821D0108 = { name = "bdBattleMotionTestSetup", size = 0x608 }
+0x821D2FD8 = { name = "bdBattleCameraCreate", size = 0x1CC }
+0x821D3220 = { name = "bdBattleCameraFinalize", size = 0x70 }
+0x821D3578 = { name = "bdBattleMotionTestLoad", size = 0x440 }
+0x821D52A8 = { name = "bdScriptParseToken", size = 0xA4 }
+0x821D6188 = { name = "bdCsvReadFieldA", size = 0x1BC }
+0x821D6348 = { name = "bdCsvSkipField", size = 0xC4 }
+0x821D6410 = { name = "bdCsvReadFieldW", size = 0x1C0 }
+0x821D9140 = { name = "bdBtlMotionScriptDatabaseConstruct", size = 0x450 }
+0x821DA948 = { name = "bdBattleEffectInit", size = 0x228 }
+0x821DD828 = { name = "CommandSelectTask__Update" }
+0x821DF1A8 = { name = "CommandSelectTask_SetSelection" }
+0x821DF288 = { name = "CommandSelectTask_GetSelection", size = 0x60 }
+0x821E18B8 = { name = "bdComputeSpeedInterp", size = 0x9C }
+0x821E1958 = { name = "bdSceneSpeedUpdate", size = 0x1D0 }
+0x821E2C28 = { name = "rex_XShaderPDBBuilder_BeginPass", size = 0x10 }
+0x821E4220 = { name = "bdEventSceneStepReadyCheck", size = 0x60 }
+0x821E4280 = { name = "bdEventSceneStepStart", size = 0x178 }
+0x821E46D8 = { name = "bdEventSceneAdvanceDialogue", size = 0x7C8 }
+0x821E4FA0 = { name = "bdEventSceneActionTimerUpdate", size = 0x218 }
+0x821E51B8 = { name = "bdEventSceneStartStep", size = 0x4B0 }
+0x821E5E20 = { name = "bdEventSceneUpdate", size = 0x750 }
+0x821E6570 = { name = "bdEventScenePerFrameUpdate", size = 0x1B0 }
+0x821E6720 = { name = "bdEventSceneSelectAnimation", size = 0x110 }
+0x821E6970 = { name = "bdEventSceneReadyCheck", size = 0x1B8 }
+0x821E7580 = { name = "bdEventSceneCameraDispatch", size = 0xC0 }
+0x821E7890 = { name = "bdEventSceneCharacterPositionIter", size = 0x32C }
+0x821E82C0 = { name = "BtlMotionScript__ManagerTask__UpdateSeqFileTimers", size = 0x1F8 }
+0x821E84B8 = { name = "BtlMotionScript__ManagerTask__PushStationEffect", size = 0xCC }
+0x821EB518 = { name = "bdSummonPackLoad", size = 0xF8 }
+0x821EC8C0 = { name = "bdEventSceneCallbackUpdate", size = 0x1CC }
+0x821EDB30 = { name = "bdBattleCsvReadEntry", size = 0x13C }
+0x821F11F8 = { name = "bdBattleEffectConstruct", size = 0xFC }
+0x821F19F8 = { name = "bdBattleSELoadTaskConstruct", size = 0xC8 }
+0x821F2FB8 = { name = "bdCutsceneComputeFrameCount", size = 0x9D0 }
+0x821F3988 = { name = "bdCutsceneStepInit", size = 0x18C }
+0x821F3B18 = { name = "bdCutsceneStepUpdate", size = 0xAB4 }
+0x821F45D0 = { name = "bdCutsceneCommandTableDispatch", size = 0x134 }
+0x821F6640 = { name = "AnimeData_method_6AA0", size = 0x7C }
+0x821F6E80 = { name = "bdCutsceneEventProcess", size = 0x2D8 }
+0x821F7C38 = { name = "bdCutsceneCommandDispatchVtable", size = 0xB8 }
+0x821F9490 = { name = "bdFieldEncounterMenuOpen" }
+0x821F9738 = { name = "bdFieldEncounterMenuUpdate", size = 0x3E4 }
+0x821FB258 = { name = "bdPreBattleSetup", size = 0x2F0 }
+0x821FF7A0 = { name = "bdEnemyTeamConstruct", size = 0x214 }
+0x82201AF0 = { name = "bdEnemySpawnPosition", size = 0xAC4 }
+0x822025B8 = { name = "bdNpcFieldSaveState", size = 0x19C }
+0x822029C0 = { name = "bdNpcFieldCleanup", size = 0xF4 }
+0x822034D8 = { name = "bdCharSetState", size = 0x90 }
+0x82203568 = { name = "bdCharSetAnimationId", size = 0x9C }
+0x822038E8 = { name = "bdNpcCharInitMovement", size = 0x504 }
+0x82203DF0 = { name = "bdNpcCharStartDismiss", size = 0xB0 }
+0x82205528 = { name = "bdPlayerFieldUpdateDispatch", size = 0x714 }
+0x82206648 = { name = "bdPlayerFieldUpdateMain", size = 0x7B8 }
+0x82206E00 = { name = "bdPlayerFieldCanMove", size = 0xF0 }
+0x82207448 = { name = "bdPlayerFieldMovementUpdate", size = 0xB6C }
+0x82207FB8 = { name = "bdPlayerRailMovementUpdate", size = 0x490 }
+0x82208448 = { name = "bdPlayerFieldEncounterAnim", size = 0x3F0 }
+0x82208C70 = { name = "bdPlayerFieldStartFall", size = 0xA8 }
+0x82208D18 = { name = "bdPlayerFieldStopMovement", size = 0x1E4 }
+0x82208F00 = { name = "bdPlayerFieldStartShadowAnim", size = 0x9C }
+0x82208FA0 = { name = "bdFieldRayLineIntersect", size = 0x2C8 }
+0x82209268 = { name = "bdPlayerFieldCheckEncounter", size = 0x25C }
+0x822094C8 = { name = "bdNpcInteractionCheck", size = 0x558 }
+0x8220FD90 = { name = "bdEnemyResourceInit", size = 0x284 }
+0x82211478 = { name = "bdXmlReadFloat", size = 0xA4 }
+0x822117A0 = { name = "bdXmlNodeAdvance", size = 0xC0 }
+0x82211FE0 = { name = "bdXmlReadInt", size = 0x9C }
+0x82212080 = { name = "bdXmlReadFloatW", size = 0xA4 }
+0x822143D8 = { name = "bdXmlNodeAddChild", size = 0xC8 }
+0x822179B8 = { name = "bdMrtClearScreenQuadDraw", size = 0x13C }
+0x8221DE00 = { name = "bdFullscreenQuadDraw", size = 0x64 }
+0x8221F130 = { name = "NpcTask__ctor", size = 0x190 }
+0x82221088 = { name = "NpcTask__SetPosition", size = 0x94 }
+0x82221120 = { name = "NpcTask__SetRotation", size = 0xAC }
+0x82221490 = { name = "AnimeData_helper_1910", size = 0x260 }
+0x82222578 = { name = "bdNpcCharacterInit", size = 0x1A0 }
+0x82222718 = { name = "bdNpcMotionCmdLoad", size = 0x234 }
+0x82226CA8 = { name = "bdCarriageGuardTaskConstruct", size = 0x3BC }
+0x8222D2B8 = { name = "bdNpcDataLoad", size = 0xB4 }
+0x8222FCE0 = { name = "bdLoadFixedGameData", size = 0x424 }
+0x82231548 = { name = "bdEnemyPartsConstruct", size = 0x3F8 }
+0x82231D80 = { name = "bdBattleDataLoad", size = 0x17EC }
+0x82233570 = { name = "bdBattleDataFree", size = 0x64 }
+0x822335D8 = { name = "bdBattleSceneUpdate" }
+0x82233BB0 = { name = "bdBattleSceneResultProcess", size = 0x3C0 }
+0x82233F70 = { name = "bdBattleSceneActionDispatch" }
+0x82236A48 = { name = "bdBattleSceneActionStep" }
+0x82235C88 = { name = "bdBattleTargetSelectInput" }
+0x8223DB10 = { name = "bdBattleCheckEntityFlag", size = 0x80 }
+0x8223DB90 = { name = "bdBattleCommandInputCheck", size = 0x1C4 }
+0x8223DD58 = { name = "bdBattleTargetRefreshHighlights" }
+0x82243000 = { name = "bdMiniMapDraw", size = 0x80 }
+0x822473C0 = { name = "bdBattleCameraConstruct", size = 0x240 }
+0x82247FF0 = { name = "bdBattleCameraTaskCreate" }
+0x82248050 = { name = "bdBattleCameraConstruct2" }
+0x82248550 = { name = "bdBattleCameraReset" }
+0x82248670 = { name = "bdBattleCameraUpdate" }
+0x82248F60 = { name = "bdBattleCameraComputePosition" }
+0x82249768 = { name = "bdBattleCameraTransitionPhase" }
+0x82249A40 = { name = "bdBattleCameraDebugDraw" }
+0x82249D90 = { name = "bdBattleCameraStartTransition" }
+0x82249F28 = { name = "bdBattleCameraQuakeUpdate" }
+0x8224A2E8 = { name = "bdBattleCameraSmootherStart" }
+0x8224AF00 = { name = "bdBattleCameraFinalizeDispatch" }
+0x8224B080 = { name = "bdBattleCameraFindInList" }
+0x822563C8 = { name = "bdBattleXscaCameraStart" }
+0x82259A30 = { name = "bdSaveBattleLayout", size = 0x324 }
+0x8225CC38 = { name = "bdBattleChargeConstruct", size = 0x2E8 }
+0x82264518 = { name = "bdBattleResultConstruct", size = 0x244 }
+0x82269F78 = { name = "bdBattleActionExecute", size = 0x374 }
+0x8226BE40 = { name = "Btl__Result__CateUnlockTask__Update", size = 0x2AC }
+0x8226CB08 = { name = "Btl__Result__CateUnlockTask__SetExplan", size = 0xF0 }
+0x8226D570 = { name = "bdBattleResultSkillGetConstruct", size = 0xD0 }
+0x8226ECE0 = { name = "bdPackSystemInit", size = 0x24C }
+0x8226EF30 = { name = "bdIsWrittenFile", size = 0x90 }
+0x8226EFC0 = { name = "bdFindMountedFile", size = 0x84 }
+0x8226F048 = { name = "bdDumpOpenFiles", size = 0x118 }
+0x8226F238 = { name = "bdInitPackIndex", size = 0x1F8 }
+0x8226F430 = { name = "bdPackReadEntry", size = 0xA0 }
+0x8226F4D0 = { name = "bdPackIndexSearch", size = 0xAC }
+0x8226F580 = { name = "bdFileEntryInit", size = 0x98 }
+0x8226F618 = { name = "bdFileEntry_ScalarDelete", size = 0x4C }
+0x8226F668 = { name = "bdFileEntryDestroy", size = 0x74 }
+0x8226F6E0 = { name = "bdFileOpen", size = 0xC0 }
+0x8226F7A0 = { name = "bdFileManagerRegister", size = 0xDC }
+0x8226F880 = { name = "bdFileManagerOpen", size = 0x154 }
+0x8226F9D8 = { name = "bdPackNodeRelease", size = 0x58 }
+0x8226FA30 = { name = "bdFileManagerClose", size = 0xFC }
+0x8226FB30 = { name = "bdFileEntrySetName", size = 0x5C }
+0x8226FBE8 = { name = "bdFileReadRequest", size = 0x11C }
+0x8226FD08 = { name = "bdPackSearch_ScalarDelete", size = 0x4C }
+0x8226FD58 = { name = "bdPackSearchRelease", size = 0x58 }
+0x8226FDB0 = { name = "bdPackFileLookup", size = 0x16C }
+0x8226FF20 = { name = "bdSearchPackNodesTyped", size = 0x17C }
+0x822700A0 = { name = "bdSearchPackNodesLoose", size = 0x1D0 }
+0x822702B8 = { name = "bdFileSystemInit", size = 0x22C }
+0x822704E8 = { name = "bdLogFileAccess", size = 0x1E4 }
+0x822706D0 = { name = "bdPathLocalize", size = 0x18C }
+0x82270860 = { name = "bdExtractBasename", size = 0x90 }
+0x822708F0 = { name = "bdFilePhysicalMallocRead", size = 0x164 }
+0x82270A58 = { name = "bdFileOpenRead", size = 0x114 }
+0x82270B70 = { name = "bdFileExistsCheck", size = 0x12C }
+0x82270CA0 = { name = "bdFileOpenReadSync", size = 0x204 }
+0x82270EA8 = { name = "bdFileReadStart", size = 0x158 }
+0x82271000 = { name = "bdFreeFileBuffer", size = 0x74 }
+0x82271078 = { name = "bdEnqueueRead", size = 0xAC }
+0x82271128 = { name = "bdIOThreadProcessRead", size = 0x194 }
+0x822712C0 = { name = "bdIOThreadReadFile", size = 0x288 }
+0x82271548 = { name = "bdIOThreadWriteFile", size = 0x2D4 }
+0x82271820 = { name = "bdIOThreadMain", size = 0xC4 }
+0x82271F70 = { name = "bdRegistAfterDrawFunction" }
+0x82272148 = { name = "bdRenderDebugText" }
+0x822722F8 = { name = "bdAfterDrawCallback" }
+0x82272330 = { name = "bdDebugTextAppend", size = 0x184 }
+0x822724B8 = { name = "bdDebugDrawText", size = 0xD0 }
+0x82272588 = { name = "bdInitGpuMemory", size = 0x244 }
+0x822727D0 = { name = "hcgD3DCreateSurface", size = 0xD0 }
+0x822728A0 = { name = "bdRenderTargetRelease", size = 0x9C }
+0x82272940 = { name = "hcgD3DCreateSurfaceEx_EDRAM_D24S8", size = 0xC8 }
+0x82272A08 = { name = "bdRenderTargetStackPush_BindSurface", size = 0x1C0 }
+0x82272BC8 = { name = "bdRenderTargetStackPop_RestoreSurface" }
+0x82272D60 = { name = "bdDebugPrintf", size = 0x64 }
+0x82272DC8 = { name = "bdEngineInit", size = 0x414 }
+0x82273320 = { name = "bdFileErrorHandler", size = 0x58 }
+0x82273378 = { name = "bdFatalError", size = 0x6C }
+0x82273498 = { name = "bdPadInputPoll" }
+0x82273AC8 = { name = "bdRegisterThread" }
+0x82273B40 = { name = "bdCreateThread", size = 0xC4 }
+0x82273C08 = { name = "bdDrawRectPrimitive", size = 0x178 }
+0x82273E30 = { name = "bdDrawFilledRect", size = 0xAC }
+0x82273EE0 = { name = "hcHeapInitCritSection", size = 0x54 }
+0x82273F38 = { name = "hcHeapCreate", size = 0xF8 }
+0x82274030 = { name = "hcHeapAlloc", size = 0x1B0 }
+0x822741E0 = { name = "hcHeapFree", size = 0x17C }
+0x82274360 = { name = "bdCreateWorkerThread", size = 0x148 }
+0x822744A8 = { name = "bdInitThreadSystem", size = 0xA0 }
+0x82274548 = { name = "bdInitPhysicalMemory", size = 0x110 }
+0x82274658 = { name = "bdMatrixCopy", size = 0xE0 }
+0x82274738 = { name = "bdMatrixCopyAligned", size = 0x88 }
+0x822747C0 = { name = "bdMatrixSet", size = 0xD4 }
+0x82274898 = { name = "bdMatrixMultiply3", size = 0x1E8 }
+0x82274B90 = { name = "bdMatrixSetTranslation", size = 0x1D4 }
+0x82274EB8 = { name = "bdMatrixRotateX", size = 0x64 }
+0x82274F20 = { name = "bdMatrixRotateAxis", size = 0x64 }
+0x82275150 = { name = "bdMatrixSetRotationYXZ", size = 0x43C }
+0x82275970 = { name = "bdMatrixSetRotation", size = 0x43C }
+0x822767A0 = { name = "bdMatrixApplyScaling", size = 0x54 }
+0x82276A28 = { name = "bdVec3TransformByMatrix", size = 0x5C }
+0x822773B0 = { name = "bdViewCameraUpdate" }
+0x8227D2E8 = { name = "bdSceneNodeBuildTransform", size = 0x6C }
+0x8227D358 = { name = "bdInitInputSystem", size = 0x17C }
+0x8227D558 = { name = "bdSceneGraphBuildTreeA", size = 0x18C }
+0x8227D6E8 = { name = "bdSceneGraphBuildTreeB", size = 0x1E8 }
+0x8227D8D0 = { name = "bdSceneGraphNodeProcess", size = 0x844 }
+0x8227E118 = { name = "bdSceneGraphBuild", size = 0x21C }
+0x8227E338 = { name = "hcgVertexDeclarationRelease", size = 0x234 }
+0x8227E6D8 = { name = "bdSceneGraphFindNodeByName", size = 0xA4 }
+0x8227EB60 = { name = "bdSceneNodeDrawIndexed" }
+0x8227ECE8 = { name = "bdDrawRecordListReplay", size = 0xA68 }
+0x8227F870 = { name = "bdSceneNodeDrawSingle", size = 0x1E3C }
+0x82281D98 = { name = "bdBoneInitUnskinned", size = 0x80 }
+0x82281E18 = { name = "bdSceneNodeCullTraverse", size = 0x178 }
+0x82282130 = { name = "bdSceneTreeDraw", size = 0x168 }
+0x82282298 = { name = "bdSceneNodeProcessRenderCmds", size = 0x5C0 }
+0x82282E70 = { name = "bdAnimBoneEvaluate", size = 0x15E8 }
+0x822844E0 = { name = "bdBoneInitSkinned", size = 0x84 }
+0x82284870 = { name = "bdResourceManagerInit", size = 0x1A8 }
+0x82284A18 = { name = "hcgLoadTextureArray", size = 0xD0 }
+0x82284AE8 = { name = "hcgTextureListRelease" }
+0x82284BF0 = { name = "bdLookupCurrentTableTexture", size = 0x4C }
+0x82284C40 = { name = "bdLookupRenderTarget", size = 0x4C }
+0x82284C90 = { name = "bdLookupAndSetRenderTarget", size = 0x58 }
+0x82284CE8 = { name = "hcgTextureCacheAdd" }
+0x8228AE60 = { name = "FreeDfsTask_SetViewScreenSize" }
+0x8228BA18 = { name = "FreeDfsTask_BuildViewProjection" }
+0x8228C3E8 = { name = "FreeDfsTask__Draw", size = 0x21C }
+0x82284DF8 = { name = "hcgReadTextureFile", size = 0x1B8 }
+0x82284FB0 = { name = "bdAllocRenderBuffer", size = 0x1A0 }
+0x82285150 = { name = "bdCreateTextureFromMemory", size = 0x114 }
+0x82285438 = { name = "bdShaderSystemCreateShaderTable", size = 0x404 }
+0x82285840 = { name = "bdRenderSystemInit", size = 0x36C }
+0x82285CF8 = { name = "bdRestoreDefaultSamplerState" }
+0x82285FB8 = { name = "hcgVertexShaderCreateByHlsl", size = 0x13C }
+0x822860F8 = { name = "hcgPixelShaderCreateByHlsl", size = 0x140 }
+0x82286238 = { name = "hcgVertexShaderCreateByFXO", size = 0xBC }
+0x822862F8 = { name = "hcgPixelShaderCreateByFXO", size = 0xBC }
+0x822863B8 = { name = "bdApplyCurrentShaders", size = 0xF4 }
+0x822865C8 = { name = "bdBuildViewMatrix", size = 0x420 }
+0x822869E8 = { name = "bdSetSamplerState", size = 0x78 }
+0x82286A60 = { name = "bdSetRenderState" }
+0x82286AB8 = { name = "hcgVertexDeclarationRegist", size = 0x1D0 }
+0x82286C88 = { name = "hcgVertexDeclarationSet", size = 0x80 }
+0x82286D08 = { name = "bdSetVertexDeclarationCached", size = 0x60 }
+0x82287E60 = { name = "bdRenderCallback", size = 0xD8 }
+0x82288AD8 = { name = "bdAnimKeyframeSample", size = 0x738 }
+0x8228CD18 = { name = "bdSkeletonSetAllBoneFlags", size = 0x50 }
+0x8228FA90 = { name = "bdLoadCodepageTable", size = 0x114 }
+0x8228FBA8 = { name = "bdBeginTextBatch", size = 0x214 }
+0x8228FDC0 = { name = "bdEndTextBatch", size = 0x190 }
+0x8228FF50 = { name = "bdFlushQuadBatch", size = 0x5C }
+0x8228FFB0 = { name = "bdBuildQuadVertices", size = 0xFC }
+0x822901E8 = { name = "bdWideCharToMultiByte", size = 0xFC }
+0x822902E8 = { name = "bdRenderTextAscii", size = 0x174 }
+0x82290460 = { name = "bdRenderTextWide", size = 0x484 }
+0x82290988 = { name = "bdTextCalcWidth", size = 0x308 }
+0x82291040 = { name = "bdLoadFontGlyph", size = 0x250 }
+0x82291470 = { name = "bdLoadAllFonts", size = 0x178 }
+0x822915E8 = { name = "bdFontSystemInit", size = 0x108 }
+0x822916F0 = { name = "AnimeVar_SetWideString", size = 0x98 }
+0x82291AA8 = { name = "bd__Colli__Object__Dtor", size = 0x4C }
+0x82291AF8 = { name = "bdMdlTextFileParse", size = 0x3258 }
+0x82295008 = { name = "bdMdlTextFilePostProcess", size = 0xB6C }
+0x822A1008 = { name = "bdParseFloatFromString", size = 0x11C }
+0x822A1140 = { name = "bdVec3Normalize", size = 0x58 }
+0x822A1348 = { name = "bdMatrixApplyInverse", size = 0x4C }
+0x822A1640 = { name = "bdMatrixDecompose", size = 0x1EC }
+0x822A1830 = { name = "bdVec3TransformCoord", size = 0x58 }
+0x822A3440 = { name = "bdRandomFloat01", size = 0x60 }
+0x822ABA28 = { name = "bdScriptSkipComments", size = 0xA0 }
+0x822ABAC8 = { name = "bdScriptSkipWhitespace", size = 0x68 }
+0x822ABB30 = { name = "bdScriptSkipToken", size = 0x94 }
+0x822B1D20 = { name = "bdCharaEffectResourceLoad", size = 0x9D4 }
+0x822B4A30 = { name = "bdCharaIdTableLoad", size = 0x234 }
+0x822B4D38 = { name = "bdCharaModelPackListLoad", size = 0x1D0 }
+0x822B4F08 = { name = "bdCharacterDataInit", size = 0x1DC }
+0x822B5630 = { name = "bdParseModelNameToId", size = 0x148 }
+0x822B5818 = { name = "bdCharaDisplayName", size = 0x60 }
+0x822B5878 = { name = "bdCharaModelPathResolve", size = 0x17C }
+0x822B5D10 = { name = "std__vector_CharaModelPack_t__PushBack", size = 0xC0 }
+0x822B5EB0 = { name = "std__vector_NamelistChrRow_t__Insert", size = 0x3E4 }
+0x822B6298 = { name = "std__vector_IdChrModelRow_t__Insert", size = 0x3D4 }
+0x822B6D58 = { name = "Chara__ctor" }
+0x822B7360 = { name = "bdCharaModelInit", size = 0x8D8 }
+0x822B8F08 = { name = "bdCharaModelVariantCheck", size = 0xF4 }
+0x822B96A0 = { name = "Chara__AddSkill", size = 0xBC }
+0x822BBB90 = { name = "AnimeData_method_C9B8", size = 0x218 }
+0x822BBDA8 = { name = "AnimeData_method_CBD0", size = 0x1CC }
+0x822BDB88 = { name = "bdItemModelLoad", size = 0x198 }
+0x822BF680 = { name = "Chara_AddStatus" }
+0x822BFAD0 = { name = "bdEventFindEntry", size = 0xD8 }
+0x822C0C38 = { name = "LipPlayerApply", size = 0x474 }
+0x822C1128 = { name = "bdMotionCmdLoad", size = 0x364 }
+0x822C3F98 = { name = "Chara_SetTimedEffect" }
+0x822C5380 = { name = "rex_BattleCharaTask_Construct", size = 0x464 }
+0x822CF998 = { name = "bdBattleTargetIsSelectable" }
+0x822D35A8 = { name = "bdCompanionModelInit", size = 0x288 }
+0x822D3B68 = { name = "AnimeData_method_4638", size = 0x388 }
+0x822D4190 = { name = "bdInputCheckDpadUp", size = 0x114 }
+0x822D42A8 = { name = "bdInputCheckDpadDown", size = 0x114 }
+0x822D43C0 = { name = "bdInputCheckDpadRight" }
+0x822D44C0 = { name = "bdInputCheckDpadLeft" }
+0x822D45C0 = { name = "bdGetCurrentMapPath", size = 0x68 }
+0x822D4628 = { name = "bdGameConfigInit" }
+0x822D4A48 = { name = "bdGetFontLineHeight", size = 0x5C }
+0x822D4AA8 = { name = "bdCampConfigDataLoad", size = 0x134 }
+0x822D4EA8 = { name = "Camp__Config__MainTask__BuildRows" }
+0x822D5F00 = { name = "Camp__Config__MainTask__Update", size = 0x64 }
+0x822D5F68 = { name = "bdCampConfigSetState", size = 0x5AC }
+0x822D6C40 = { name = "bdCampMainTaskConstruct", size = 0x3F4 }
+0x822D7750 = { name = "Camp__MainTask__Update" }
+0x822DA268 = { name = "bdCampDataTaskConstruct", size = 0x458 }
+0x822DEE38 = { name = "bdCampItemLoad", size = 0x128 }
+0x822E2378 = { name = "bdCampEquipLoad", size = 0x104 }
+0x822E3CA8 = { name = "bdEquipItemStatUpdate", size = 0x578 }
+0x822E4C48 = { name = "bdEquipScreenSetup", size = 0x57C }
+0x822E6260 = { name = "bdCampRankConstruct", size = 0x200 }
+0x822E6820 = { name = "Camp__Rank__MainTask__Update" }
+0x822E6FD8 = { name = "CampRank_UpdateCursorPosName" }
+0x822E7090 = { name = "CampRank_ApplySlotUVs" }
+0x822E7D90 = { name = "bdCampShowSkillLoad", size = 0x208 }
+0x822E89D0 = { name = "bdCampMagicLoad", size = 0xC8 }
+0x822EB120 = { name = "bdCampWarpLoad", size = 0x104 }
+0x822EB408 = { name = "Camp__Warp__MainTask__dtor", size = 0xA8 }
+0x822ED348 = { name = "bdCampReviewLoad", size = 0x104 }
+0x822ED870 = { name = "Camp__Recover__MainTask__Update" }
+0x822F0670 = { name = "bdCampDiaryLoad", size = 0x170 }
+0x822F0D88 = { name = "CampDiary__OpenSubScreen" }
+0x822F49C8 = { name = "Camp__Shadow__MainTask__Update" }
+0x822F6B38 = { name = "Camp_Shadow_BindSkillClassWindow" }
+0x822F7D38 = { name = "Record__RecObjTask__ctor", size = 0x1B4 }
+0x822FA198 = { name = "bdItemModelProcessStep", size = 0x7A0 }
+0x822FA938 = { name = "CampDiary__SetState" }
+0x822FC628 = { name = "Gmk__GmkWindow__Create", size = 0x50 }
+0x822FEEC0 = { name = "Gmk__ReactGim__Update" }
+0x82300290 = { name = "Gmk__FitItemSelectColumns", size = 0x190 }
+0x82300420 = { name = "Gmk__UpdateItemSelectState", size = 0x8A0 }
+0x82306EB0 = { name = "bdGimmickActModelPathBuild", size = 0x7C }
+0x82306F30 = { name = "bdGimmickModelPathResolve", size = 0x434 }
+0x82307F90 = { name = "Gimmick__SetPosition", size = 0x130 }
+0x823080C0 = { name = "Gimmick__SetRotation", size = 0xF8 }
+0x823082B0 = { name = "Gimmick__SetVisibility", size = 0x104 }
+0x82308750 = { name = "bdGimmickPackLoad", size = 0xB8 }
+0x82308808 = { name = "bdSoundStopByHandle", size = 0x48 }
+0x82312FF0 = { name = "bdEgTableLoad", size = 0x2F0 }
+0x823132E0 = { name = "bdXgTableLoad", size = 0x1BC }
+0x823287C8 = { name = "Gmk__Disperse__SetScriptParam", size = 0xA4 }
+0x823435D0 = { name = "bdGmkMecharoboLoadStep", size = 0x434 }
+0x82353250 = { name = "SelMesWinConfig_Init", size = 0xB8 }
+0x82353308 = { name = "NormMesWinConfig_Init", size = 0xA0 }
+0x82353868 = { name = "bdButtonPromptConstruct", size = 0xBC }
+0x82354D70 = { name = "bdNowLoadingConstruct", size = 0x194 }
+0x82354FC0 = { name = "bdSaveGameEnumerate", size = 0x18C }
+0x823553D8 = { name = "SaveDataTask__ParseSlotData", size = 0x24C }
+0x823556A8 = { name = "bdLoadGameTask__Update", size = 0x8D0 }
+0x82355F78 = { name = "bdSaveGameLoad", size = 0x1EC }
+0x82356408 = { name = "bdPlayerSaveRestore", size = 0x34C }
+0x82356848 = { name = "Chara_CopyStatBlock" }
+0x82356C78 = { name = "bdSaveBlockRestoreConfig", size = 0x208 }
+0x82356FC8 = { name = "bdLoadGameTask", size = 0x70 }
+0x823571B8 = { name = "bdInventoryAddItem", size = 0x118 }
+0x823572D0 = { name = "bdInventoryRemoveItem", size = 0x70 }
+0x82357528 = { name = "bdItemSetTableLoad", size = 0x1D8 }
+0x82357700 = { name = "bdFlagListLoad", size = 0x21C }
+0x82357920 = { name = "bdBook2CashTableLoad", size = 0x190 }
+0x82357AB0 = { name = "bdBookshelfTableLoad", size = 0x1DC }
+0x823584F8 = { name = "bdBgmPlayerConstruct", size = 0x44C }
+0x8235B370 = { name = "ContentTask__ctor", size = 0x278 }
+0x8235C2D8 = { name = "ContentTask__OnDeviceSelected", size = 0x88 }
+0x8235C440 = { name = "bdSaveBlockCapture", size = 0x504 }
+0x8235C9B0 = { name = "ContentTask__CheckForAnySavedGame", size = 0xB8 }
+0x8235CC20 = { name = "bdFieldCommonAssetRegister", size = 0x480 }
+0x8235D600 = { name = "bdFieldGetNpcById", size = 0xD8 }
+0x8235E6C8 = { name = "bdGetDiscForStage", size = 0x158 }
+0x823606F0 = { name = "bdCreateDownloadConfig", size = 0xC4 }
+0x82360940 = { name = "bdMapConfigParse", size = 0x410 }
+0x82361050 = { name = "bdGameDownloadAnalyzeCreate", size = 0xC4 }
+0x82363548 = { name = "bdFieldCameraStickUpdate" }
+0x82367890 = { name = "bdSceneTransitionLoadStep", size = 0x158 }
+0x82368000 = { name = "ITEM__TABLE__FindById", size = 0x50 }
+0x823688B0 = { name = "ITEM__TABLE__AddRow", size = 0x1F8 }
+0x823690E0 = { name = "bdTrophyUnlock", size = 0x178 }
+0x82369890 = { name = "bdShadowMotionCmdLoad", size = 0x248 }
+0x8236B6F8 = { name = "bdSoundListLoad", size = 0x3F0 }
+0x8236BAE8 = { name = "bdSoundLocInfoLoad", size = 0x138 }
+0x8236BCA0 = { name = "bdSoundListFindByName", size = 0x78 }
+0x8236C248 = { name = "bdSoundBankValidate", size = 0x344 }
+0x8236D7F0 = { name = "bdFieldObjectIsLoaded", size = 0x80 }
+0x8236E5C0 = { name = "bdReverbListLoad", size = 0x464 }
+0x8236EAC8 = { name = "bdReverbMapLinkLoad", size = 0x328 }
+0x8236EDF0 = { name = "bdReverbMapLinkBoxLoad", size = 0x4C4 }
+0x82370718 = { name = "bdPlayRecordBestiaryComplete", size = 0xA0 }
+0x82371278 = { name = "bdGameShadowLightConstruct", size = 0x19C }
+0x82372360 = { name = "bdDefenseTargetListLoad", size = 0x22C }
+0x823734E8 = { name = "bdEventMessageInit", size = 0x190 }
+0x82374170 = { name = "bdEventPackLoad", size = 0x2A8 }
+0x82375620 = { name = "SKILL__TABLE__FindById", size = 0x50 }
+0x8237FA20 = { name = "SelMesWinTask__ctor", size = 0x174 }
+0x8237FB98 = { name = "SelMesWinTask__Dtor", size = 0x74 }
+0x8237FC10 = { name = "SelMesWinTask_Create", size = 0x58 }
+0x8237FC68 = { name = "SelMesWinTask__Init", size = 0x2E0 }
+0x8237FF48 = { name = "SelMesWinTask__Update", size = 0x6C }
+0x8237FFB8 = { name = "SelMesWinTask__Draw", size = 0x1C8 }
+0x82380180 = { name = "SelMesWinConfig_LoadStrings", size = 0x428 }
+0x823805A8 = { name = "NormMesWinTask__ctor", size = 0x170 }
+0x82380718 = { name = "NormMesWinTask__Dtor", size = 0x74 }
+0x82380790 = { name = "NormMesWinTask_Create", size = 0x58 }
+0x823807E8 = { name = "NormMesWinTask__Init", size = 0x1A4 }
+0x82380990 = { name = "NormMesWinTask__Update", size = 0x48 }
+0x823809D8 = { name = "NormMesWinTask__Draw", size = 0x1C8 }
+0x82380BA0 = { name = "NormMesWinConfig_LoadStrings", size = 0x380 }
+0x82380F20 = { name = "SelWinConfig_Init", size = 0xAC }
+0x82380FD0 = { name = "SaveDataTask__Factory", size = 0x74 }
+0x82381048 = { name = "SaveDataTask__ctor", size = 0x1B8 }
+0x82381200 = { name = "SaveDataTask__dtor", size = 0xA8 }
+0x823812A8 = { name = "SaveDataTask__EnumerateSlots", size = 0x9C }
+0x82381348 = { name = "bdSaveSlotRescan", size = 0x1E8 }
+0x82381530 = { name = "SaveDataTask__ParseSlotFromBuffer", size = 0x204 }
+0x82381770 = { name = "SaveDataTask__Init", size = 0x360 }
+0x82381AD0 = { name = "SaveDataTask__Update", size = 0xD64 }
+0x82382838 = { name = "SaveDataTask__Draw", size = 0x7C }
+0x823828B8 = { name = "SaveDataTask__OnSlotConfirm", size = 0x138 }
+0x823829F0 = { name = "bdSaveGameWrite", size = 0x39C }
+0x82382D90 = { name = "bdSaveGameWriteThumbnail", size = 0xC4 }
+0x82382E58 = { name = "SaveDataTask__OnChildComplete", size = 0x68 }
+0x82382EC0 = { name = "SaveDataTask__ShowSavingMessage", size = 0xBC }
+0x82382F80 = { name = "bdPlayerSaveSerialize", size = 0x200 }
+0x82383CA8 = { name = "SelWinTask__ctor", size = 0x17C }
+0x82383E28 = { name = "SelWinTask__Dtor", size = 0x74 }
+0x82383EA0 = { name = "SelWinTask__Init", size = 0x2C8 }
+0x82384168 = { name = "SelWinTask__Update", size = 0x78 }
+0x823841E0 = { name = "SelWinTask__Draw", size = 0x140 }
+0x82384578 = { name = "SvLdScrnTask__ctor", size = 0x210 }
+0x82384788 = { name = "SvLdScrnTask__dtor", size = 0x4C }
+0x82384840 = { name = "SvLdScrnTask__Init", size = 0x2BC }
+0x82384B00 = { name = "SvLdScrnTask__Update", size = 0x2FC }
+0x82384E00 = { name = "SvLdScrnTask__HandleCancel", size = 0x108 }
+0x82384F08 = { name = "SvLdScrnTask__PopulateMenuItems", size = 0xD2C }
+0x82385C38 = { name = "SvLdScrnTask__ShowPage", size = 0x140 }
+0x82385EA8 = { name = "SvLdScrnTask__HideAndReset", size = 0xC8 }
+0x82385F70 = { name = "SvLdScrnTask__Draw", size = 0x39C }
+0x82386400 = { name = "AnimeMenu_SetItemStringVar", size = 0x6C }
+0x821C6F60 = { name = "AnimeItemData_SetNarrowStringVar", size = 0x11C }
+0x82386470 = { name = "AnimeItemData_SetWideStringVar", size = 0x10C }
+0x823869F0 = { name = "bdModelFileLoadStart", size = 0x60 }
+0x82387658 = { name = "PathExtensionEquals" }
+0x823878B0 = { name = "bdCrc32", size = 0x70 }
+0x82387920 = { name = "bdTimerReadElapsed" }
+0x82387AB8 = { name = "isk__StrList__Add" }
+0x82387D70 = { name = "isk__StrList__ScanDirectory" }
+0x82388B70 = { name = "bdBattleSceneDestructor" }
+0x82389140 = { name = "bdBattleViewerUpdate" }
+0x82389988 = { name = "bdCharaModelDebugDraw", size = 0xD4C }
+0x8238A7B8 = { name = "bdCharaModelDebugDrawHelpPopup", size = 0x3F4 }
+0x8238D188 = { name = "bdAchievementTestDraw", size = 0x560 }
+0x8238E1A8 = { name = "bdEnemyRingRopeModelInit", size = 0x128 }
+0x8238E990 = { name = "AnimeData__SimulatePhysics", size = 0xB00 }
+0x8238F490 = { name = "AnimeData_helper_FBE0", size = 0x808 }
+0x823901D8 = { name = "AnimeData_helper_928", size = 0x580 }
+0x82390758 = { name = "AnimeData_helper_EA8", size = 0x5B0 }
+0x82391578 = { name = "bdMapManTaskConstruct", size = 0x224 }
+0x82393328 = { name = "bdMapPackListBuild", size = 0x210 }
+0x823936E0 = { name = "bdMapDataInit", size = 0x2E8 }
+0x82394910 = { name = "bdMapInitCameraTableLoad", size = 0x1E4 }
+0x82398FC0 = { name = "bdMapPathBuild", size = 0x1F4 }
+0x823991B8 = { name = "PartsLocate__Create", size = 0x11C }
+0x8239B128 = { name = "MiniMapTask__DrawWidget" }
+0x8239BB60 = { name = "bdMinimapLoad", size = 0x1AC }
+0x8239C390 = { name = "MiniMapTask_LoadAreaFloors" }
+0x8239CE80 = { name = "MechattMap__MainTask__ctor" }
+0x8239D4D0 = { name = "MechattMap__MainTask__Update", size = 0x29C }
+0x8239D770 = { name = "MechattMap__MainTask__Draw", size = 0xEC }
+0x8239E5A8 = { name = "MechattMap__MainTask__ApplyReduceLayout" }
+0x8239EB30 = { name = "bdWorldMapInit", size = 0x218 }
+0x8239EE30 = { name = "bdWorldEnvInit", size = 0x4A8 }
+0x8239FE18 = { name = "bdWorldMapPathBuild", size = 0xD0 }
+0x823A4130 = { name = "MapManTask__DebugDrawTriggers" }
+0x823ABA38 = { name = "bd__Colli__Tree__Dtor", size = 0x4C }
+0x823AE368 = { name = "bdPartyAddMember", size = 0xB4 }
+0x823AE8A0 = { name = "bdPartySetLeader", size = 0x450 }
+0x823B2498 = { name = "Player__RecalcParams" }
+0x823B2C30 = { name = "Player__CalcBattleParams" }
+0x823B3840 = { name = "Player__ApplyPassiveEffect" }
+0x823B4000 = { name = "Player__GetEXPForLevel", size = 0xEC }
+0x823B4828 = { name = "CharaClassTable_GetExp", size = 0xDC }
+0x823B5068 = { name = "PlyTask__Draw", size = 0x1B8 }
+0x823B6750 = { name = "AnimeData_method_6528", size = 0x218 }
+0x823B7190 = { name = "PlyTask__TickStatusEffects" }
+0x823B7900 = { name = "Chara_FindClassSkill" }
+0x823BD670 = { name = "bdViewCameraConstruct", size = 0x1B4 }
+0x823C3908 = { name = "TitleTask__DebugDraw", size = 0x5E4 }
+0x823C7788 = { name = "bdViewObjectCreate", size = 0x27C }
+0x823C7AF0 = { name = "bdViewObjectBinaryDispatch", size = 0x30C }
+0x823D3790 = { name = "bdSceneModelLoad", size = 0x2C4 }
+0x823D8F60 = { name = "bdViewSceneInit", size = 0xF8 }
+0x823E2888 = { name = "bdLightInit", size = 0x6C }
+0x823E28F8 = { name = "bdLightFindById", size = 0xA0 }
+0x823E7680 = { name = "bdDebugSaveGameState", size = 0xD28 }
+0x823E83A8 = { name = "bdDebugLoadGameState", size = 0xA80 }
+0x823E8F78 = { name = "bdDebugFileWriteString", size = 0xB8 }
+0x823E9030 = { name = "bdViewerLightSetup", size = 0xC8 }
+0x823EFA20 = { name = "PopUpTask__Create", size = 0x60 }
+0x823F2140 = { name = "bdEventListLoad", size = 0x2B4 }
+0x823F2608 = { name = "bdLoadEventEnvPreset", size = 0x628 }
+0x823F5A80 = { name = "bdEventSceneCreate", size = 0x1B8 }
+0x823F5D98 = { name = "issEvent__dtor" }
+0x823F6788 = { name = "bdEventSceneFileSetup", size = 0x180 }
+0x824050F8 = { name = "Sequencer__ObjPath__Dtor", size = 0x44 }
+0x82405140 = { name = "Sequencer__Guid__Dtor", size = 0x4C }
+0x82405190 = { name = "Sequencer__ObjPath__IsEmpty", size = 0x10 }
+0x824051A0 = { name = "Sequencer__Move__Dtor", size = 0x4C }
+0x824071E8 = { name = "bdIsSpecialCharModel", size = 0xF0 }
+0x82408558 = { name = "AnimeData_method_84B8", size = 0xB4 }
+0x8240EC48 = { name = "issActor__UpdateVisual", size = 0x7D8 }
+0x82410AB8 = { name = "issActor__ApplySpecialModelFlags" }
+0x82413BD8 = { name = "bdVoiceStreamWaveBankLoad", size = 0xE4 }
+0x82413CC0 = { name = "bdEventSceneInit", size = 0x2E0 }
+0x824145D0 = { name = "bdEventSceneMakeVoiceName", size = 0xBC }
+0x82414690 = { name = "bdEventSceneLoadLipFiles", size = 0x1D4 }
+0x82415028 = { name = "bdEventSceneAddSoundEntry", size = 0x234 }
+0x82415710 = { name = "bdEventSceneSetupSoundEvents", size = 0x320 }
+0x82418528 = { name = "bdEventSceneStartPlayback", size = 0x24C }
+0x8241D208 = { name = "Sequencer__Guid__dtor", size = 0x90 }
+0x8241D298 = { name = "Sequencer__Guid__BuildKeyframes", size = 0x1D0 }
+0x8241D468 = { name = "Sequencer__Guid__Interpolate", size = 0x4 }
+0x8241D470 = { name = "Sequencer__InterpolateKeyframes", size = 0x8CC }
+0x8241DD40 = { name = "Sequencer__Move__dtor", size = 0x90 }
+0x8241DDD0 = { name = "Sequencer__Move__BuildKeyframes", size = 0x1C8 }
+0x8241DF98 = { name = "Sequencer__Move__Interpolate", size = 0x4 }
+0x8241DFA0 = { name = "Sequencer_helper_DF00", size = 0x8C0 }
+0x82421238 = { name = "bdEffectEmitterCreate", size = 0x360 }
+0x824242A0 = { name = "bdParticleCurveEval", size = 0xA4 }
+0x82424B98 = { name = "Visual__DrawSortedQueues" }
+0x824257B0 = { name = "Visual__DrawVerticesUP", size = 0x138 }
+0x82429100 = { name = "bdJewelShopTaskConstruct", size = 0x5CC }
+0x82429F80 = { name = "JwlShop__MainTask__HideMenus", size = 0x110 }
+0x824329F8 = { name = "PartyPanel_PopulateFromRoster", size = 0x6B4 }
+0x824332D8 = { name = "StatusIconTex__CollectPartyMembers", size = 0x7C }
+0x824334E0 = { name = "StatusIconTex__DrawAilmentIcons" }
+0x824336A8 = { name = "bdActionEventTaskConstruct", size = 0x184 }
+0x824340A0 = { name = "bdGameOverInit", size = 0xC4 }
+0x8243E718 = { name = "bdActEv07Construct", size = 0x714 }
+0x824437E8 = { name = "bdActevComConstruct", size = 0x2B4 }
+0x82444470 = { name = "bdMapLookupById12", size = 0x7C }
+0x82444978 = { name = "bdMapLookupById8", size = 0x78 }
+0x82447610 = { name = "bdParticleEffectFindById", size = 0x78 }
+0x8244A160 = { name = "bdAssetSlotLoadStep", size = 0xA4 }
+0x824543C0 = { name = "mcl__water_object__SetupConstants" }
+0x824557A8 = { name = "mcl__caustics_object__SetupEffectBuffers" }
+0x824562E8 = { name = "Gmk__parseMclObjects" }
+0x824664C8 = { name = "rex_QueryPerformanceFrequency", size = 0x38 }
+0x82466500 = { name = "rex_QueryPerformanceCounter", size = 0x20 }
+0x82466520 = { name = "rex_RaiseException", size = 0x80 }
+0x824665A0 = { name = "rex_WaitForSingleObject", size = 0x8 }
+0x82466610 = { name = "XapiShowErrorAndWait", size = 0xB8 }
+0x824666C8 = { name = "XapiLookupString", size = 0xA8 }
+0x82466770 = { name = "XapiPAL50Incompatible", size = 0x1C8 }
+0x82466B28 = { name = "rex_WaitForSingleObjectEx", size = 0x64 }
+0x82466B90 = { name = "XGetOverlappedResult", size = 0x98 }
+0x82466C28 = { name = "XMemAlloc", size = 0x94 }
+0x82466CC0 = { name = "XMemFree", size = 0x18 }
+0x82466DE0 = { name = "rex_SuspendThread", size = 0x40 }
+0x82466E20 = { name = "rex_SetUnhandledExceptionFilter", size = 0x14 }
+0x82466E50 = { name = "rex_XSetThreadProcessor", size = 0xB0 }
+0x82466F00 = { name = "rex_UnhandledExceptionFilter", size = 0x90 }
+0x82466F90 = { name = "rex_GetCommandLineA", size = 0xC }
+0x82466FA0 = { name = "rex_cinit", size = 0xE0 }
+0x82467080 = { name = "rex_rtinit", size = 0x74 }
+0x824670F8 = { name = "XapiCallThreadNotifyRoutines", size = 0x60 }
+0x82467158 = { name = "XRegisterThreadNotifyRoutine", size = 0x6C }
+0x82467288 = { name = "XapiInitHeap", size = 0xD4 }
+0x824673B8 = { name = "rex_RtlSetLastError", size = 0x18 }
+0x824673D0 = { name = "rex_RtlSetLastNTError", size = 0x34 }
+0x82467408 = { name = "rex_RtlGetLastError", size = 0x20 }
+0x82467428 = { name = "XapiFormatTimeOut", size = 0x20 }
+0x82467448 = { name = "rex_j_RtlGetLastError", size = 0x4 }
+0x82467450 = { name = "rex_LocalAlloc", size = 0x44 }
+0x82467498 = { name = "rex_XPhysicalAlloc", size = 0x84 }
+0x82467520 = { name = "rex_XPhysicalAllocEx", size = 0x6C }
+0x82467590 = { name = "rex_XPhysicalFree", size = 0xC }
+0x824675A0 = { name = "rex_j_MmQueryAddressProtect", size = 0x4 }
+0x824675A8 = { name = "rex_LocalFree", size = 0x48 }
+0x82467670 = { name = "rex_j_RtlSetLastNTError", size = 0x4 }
+0x82467678 = { name = "rex_RtlpCreateUnCommittedRange", size = 0x1C0 }
+0x82467838 = { name = "rex_RtlpInsertUnCommittedPages", size = 0x120 }
+0x82467958 = { name = "rex_RtlpFindAndCommitPages", size = 0x28C }
+0x82467BE8 = { name = "rex_RtlpCoalesceFreeBlocks", size = 0x404 }
+0x82467FF0 = { name = "rex_RtlpInsertFreeBlock", size = 0x134 }
+0x82468128 = { name = "rex_RtlpGrowBlockInPlace", size = 0x570 }
+0x82468698 = { name = "rex_RtlSizeHeap", size = 0xA8 }
+0x82468740 = { name = "rex_RtlpInitializeHeapSegment", size = 0x168 }
+0x824688A8 = { name = "rex_RtlpExtendHeap", size = 0x23C }
+0x82468AE8 = { name = "rex_RtlpDeCommitFreeBlock", size = 0x360 }
+0x82468E50 = { name = "rex_RtlCreateHeap" }
+0x82469400 = { name = "rex_RtlAllocateHeap", size = 0x894 }
+0x82469C94 = { name = "rex_RtlAllocateHeap__finally", size = 0x48, share_registers = true }
+0x82469CE8 = { name = "rex_RtlFreeHeap", size = 0x294 }
+0x82469F7C = { name = "rex_RtlFreeHeap__finally", size = 0x48, share_registers = true }
+0x82469FD0 = { name = "rex_RtlReAllocateHeap", size = 0x83C }
+0x8246A80C = { name = "rex_RtlReAllocateHeap__finally", size = 0x44, share_registers = true }
+0x8246A888 = { name = "rex__get_heap_handle", size = 0xC }
+0x8246A898 = { name = "rex_j_RtlSetLastError", size = 0x4 }
+0x8246AA10 = { name = "D3DDevice_SynchronizeToPresentationInterval", size = 0x188 }
+0x8246AB98 = { name = "D3DDevice_Swap", size = 0x620 }
+0x8246B440 = { name = "D3DDevice_Release", size = 0x54 }
+0x8246B560 = { name = "D3DDevice_UnsetAll", size = 0x110 }
+0x8246B670 = { name = "Direct3D_CreateDevice", size = 0xB4 }
+0x8246B800 = { name = "XGSurfaceSize", size = 0x70 }
+0x8246D380 = { name = "D3DDevice_CreateTexture", size = 0x120 }
+0x8246D4A0 = { name = "D3DDevice_CreateSurface", size = 0x128 }
+0x8246D6E8 = { name = "D3DDevice_SetTexture", size = 0x178 }
+0x8246E760 = { name = "D3DDevice_BlockOnFence", size = 0x1C }
+0x8246EC98 = { name = "D3DDevice_InsertFence", size = 0x34 }
+0x8246ECD0 = { name = "D3DDevice_IsFencePending", size = 0x78 }
+0x8246EE18 = { name = "D3DDevice_BlockUntilIdle", size = 0x74 }
+0x8246EEE8 = { name = "D3DDevice_SetRingBufferParameters", size = 0x3FC }
+0x82471280 = { name = "D3DDevice_SetRenderState_CullMode", size = 0x1C }
+0x824712B0 = { name = "D3DDevice_SetRenderState_FillMode", size = 0x1C }
+0x824712E0 = { name = "D3DDevice_SetRenderState_AlphaTestEnable", size = 0x2C }
+0x82471320 = { name = "D3DDevice_SetRenderState_AlphaBlendEnable", size = 0x80 }
+0x824713B0 = { name = "D3DDevice_SetRenderState_BlendOp", size = 0x7C }
+0x82471440 = { name = "D3DDevice_SetRenderState_SrcBlend", size = 0x7C }
+0x824714D0 = { name = "D3DDevice_SetRenderState_DestBlend", size = 0x7C }
+0x82471560 = { name = "D3DDevice_SetRenderState_BlendOpAlpha", size = 0x5C }
+0x824715D0 = { name = "D3DDevice_SetRenderState_SrcBlendAlpha", size = 0x5C }
+0x82471640 = { name = "D3DDevice_SetRenderState_DestBlendAlpha", size = 0x5C }
+0x824716B0 = { name = "D3DDevice_SetRenderState_SeparateAlphaBlendEnable", size = 0x84 }
+0x82471748 = { name = "D3DDevice_SetRenderState_AlphaRef", size = 0x34 }
+0x82471780 = { name = "D3DDevice_GetRenderState_AlphaRef", size = 0x2C }
+0x824717B0 = { name = "D3DDevice_SetRenderState_AlphaFunc", size = 0x1C }
+0x824717E0 = { name = "D3DDevice_SetRenderState_BlendFactor", size = 0x98 }
+0x82471878 = { name = "D3DDevice_GetRenderState_BlendFactor", size = 0x80 }
+0x824718F8 = { name = "D3DDevice_SetRenderState_ZEnable", size = 0x40 }
+0x82471940 = { name = "D3DDevice_SetRenderState_ZWriteEnable", size = 0x1C }
+0x82471970 = { name = "D3DDevice_SetRenderState_ZFunc", size = 0x2C }
+0x824719B0 = { name = "D3DDevice_SetRenderState_StencilEnable", size = 0x40 }
+0x824719F8 = { name = "D3DDevice_SetRenderState_TwoSidedStencilMode", size = 0x2C }
+0x82471A38 = { name = "D3DDevice_SetRenderState_StencilFunc", size = 0x1C }
+0x82471A68 = { name = "D3DDevice_SetRenderState_StencilFail", size = 0x2C }
+0x82471AA8 = { name = "D3DDevice_SetRenderState_StencilZFail", size = 0x2C }
+0x82471AE8 = { name = "D3DDevice_SetRenderState_StencilPass", size = 0x1C }
+0x82471B18 = { name = "D3DDevice_SetRenderState_CCWStencilFunc", size = 0x1C }
+0x82471B48 = { name = "D3DDevice_SetRenderState_CCWStencilFail", size = 0x2C }
+0x82471B88 = { name = "D3DDevice_SetRenderState_CCWStencilZFail", size = 0x2C }
+0x82471BC8 = { name = "D3DDevice_SetRenderState_CCWStencilPass", size = 0x1C }
+0x82471BF8 = { name = "D3DDevice_SetRenderState_StencilRef", size = 0x14 }
+0x82471C18 = { name = "D3DDevice_SetRenderState_StencilMask", size = 0x14 }
+0x82471C38 = { name = "D3DDevice_SetRenderState_StencilWriteMask", size = 0x14 }
+0x82471C58 = { name = "D3DDevice_SetRenderState_CCWStencilRef", size = 0x14 }
+0x82471C78 = { name = "D3DDevice_SetRenderState_CCWStencilMask", size = 0x14 }
+0x82471C98 = { name = "D3DDevice_SetRenderState_CCWStencilWriteMask", size = 0x14 }
+0x82471CB8 = { name = "D3DDevice_SetRenderState_ClipPlaneEnable", size = 0x3C }
+0x82471D10 = { name = "D3DDevice_SetRenderState_SlopeScaleDepthBias", size = 0xA4 }
+0x82471DB8 = { name = "D3DDevice_GetRenderState_SlopeScaleDepthBias", size = 0x1C }
+0x82471DD8 = { name = "D3DDevice_SetRenderState_DepthBias", size = 0x98 }
+0x82471E80 = { name = "D3DDevice_SetRenderState_MultiSampleAntiAlias", size = 0x1C }
+0x82471EB0 = { name = "D3DDevice_SetRenderState_MultiSampleMask", size = 0x18 }
+0x82471ED0 = { name = "D3DDevice_SetRenderState_ColorWriteEnable", size = 0x30 }
+0x82471F08 = { name = "D3DDevice_SetRenderState_ColorWriteEnable1", size = 0x30 }
+0x82471F40 = { name = "D3DDevice_SetRenderState_ColorWriteEnable2", size = 0x30 }
+0x82471F78 = { name = "D3DDevice_SetRenderState_ColorWriteEnable3", size = 0x30 }
+0x82471FC0 = { name = "D3DDevice_SetRenderState_PointSize", size = 0x4C }
+0x82472020 = { name = "D3DDevice_SetRenderState_PointSizeMin", size = 0x44 }
+0x82472078 = { name = "D3DDevice_SetRenderState_PointSizeMax", size = 0x44 }
+0x824720D0 = { name = "D3DDevice_SetRenderState_Wrap0", size = 0x28 }
+0x824720F8 = { name = "D3DDevice_SetRenderState_Wrap1", size = 0x2C }
+0x82472128 = { name = "D3DDevice_SetRenderState_Wrap2", size = 0x2C }
+0x82472158 = { name = "D3DDevice_SetRenderState_Wrap3", size = 0x2C }
+0x82472188 = { name = "D3DDevice_SetRenderState_Wrap4", size = 0x2C }
+0x824721B8 = { name = "D3DDevice_SetRenderState_Wrap5", size = 0x2C }
+0x824721E8 = { name = "D3DDevice_SetRenderState_Wrap6", size = 0x2C }
+0x82472218 = { name = "D3DDevice_SetRenderState_Wrap7", size = 0x24 }
+0x82472240 = { name = "D3DDevice_SetRenderState_Wrap8", size = 0x28 }
+0x82472268 = { name = "D3DDevice_SetRenderState_Wrap9", size = 0x2C }
+0x82472298 = { name = "D3DDevice_SetRenderState_Wrap10", size = 0x2C }
+0x824722C8 = { name = "D3DDevice_SetRenderState_Wrap11", size = 0x2C }
+0x824722F8 = { name = "D3DDevice_SetRenderState_Wrap12", size = 0x2C }
+0x82472328 = { name = "D3DDevice_SetRenderState_Wrap13", size = 0x2C }
+0x82472358 = { name = "D3DDevice_SetRenderState_Wrap14", size = 0x2C }
+0x82472388 = { name = "D3DDevice_SetRenderState_Wrap15", size = 0x24 }
+0x82472450 = { name = "D3DDevice_SetRenderState_ViewportEnable", size = 0x40 }
+0x824724A0 = { name = "D3DDevice_SetRenderState_HighPrecisionBlendEnable", size = 0xA4 }
+0x82472550 = { name = "D3DDevice_SetRenderState_HighPrecisionBlendEnable1", size = 0xA4 }
+0x82472600 = { name = "D3DDevice_SetRenderState_HighPrecisionBlendEnable2", size = 0xA4 }
+0x824726B0 = { name = "D3DDevice_SetRenderState_HighPrecisionBlendEnable3", size = 0xA4 }
+0x82472760 = { name = "D3DDevice_SetRenderState_MinTessellationLevel", size = 0x24 }
+0x82472798 = { name = "D3DDevice_SetRenderState_MaxTessellationLevel", size = 0x24 }
+0x824727D0 = { name = "D3DDevice_SetRenderState_TessellationMode", size = 0x24 }
+0x82472808 = { name = "D3DDevice_SetRenderState_HalfPixelOffset", size = 0x24 }
+0x82472840 = { name = "D3DDevice_SetRenderState_PrimitiveResetEnable", size = 0x1C }
+0x82472870 = { name = "D3DDevice_SetRenderState_PrimitiveResetIndex", size = 0x14 }
+0x82472890 = { name = "D3DDevice_SetRenderState_AlphaToMaskEnable", size = 0x1C }
+0x824728C0 = { name = "D3DDevice_SetRenderState_AlphaToMaskOffsets", size = 0x1C }
+0x824728E0 = { name = "D3DDevice_GetRenderState_AlphaToMaskOffsets", size = 0x14 }
+0x824728F8 = { name = "D3DDevice_SetRenderState_GuardBand_X", size = 0x24 }
+0x82472928 = { name = "D3DDevice_SetRenderState_GuardBand_Y", size = 0x24 }
+0x82472958 = { name = "D3DDevice_SetRenderState_DiscardBand_X", size = 0x1C }
+0x82472980 = { name = "D3DDevice_SetRenderState_DiscardBand_Y", size = 0x24 }
+0x824729B0 = { name = "D3DDevice_SetRenderState_HiZEnable", size = 0x24 }
+0x824729E8 = { name = "D3DDevice_SetRenderState_HiStencilEnable", size = 0x1C }
+0x82472A18 = { name = "D3DDevice_SetRenderState_HiStencilWriteEnable", size = 0x1C }
+0x82472A48 = { name = "D3DDevice_SetRenderState_HiStencilFunc", size = 0x1C }
+0x82472A78 = { name = "D3DDevice_SetRenderState_HiStencilRef", size = 0x14 }
+0x82472AC8 = { name = "D3DDevice_SetSamplerState_MinFilter", size = 0xC0 }
+0x82472B88 = { name = "D3DDevice_GetSamplerState_MinFilter", size = 0x30 }
+0x82472BB8 = { name = "D3DDevice_SetSamplerState_MinFilterZ", size = 0x88 }
+0x82472C50 = { name = "D3DDevice_SetSamplerState_MagFilter", size = 0xC0 }
+0x82472D10 = { name = "D3DDevice_GetSamplerState_MagFilter", size = 0x30 }
+0x82472D40 = { name = "D3DDevice_SetSamplerState_MagFilterZ", size = 0x84 }
+0x82472DD8 = { name = "D3DDevice_SetSamplerState_MipFilter", size = 0x3C }
+0x82472E18 = { name = "D3DDevice_GetSamplerState_MipFilter", size = 0x14 }
+0x82472E30 = { name = "D3DDevice_SetSamplerState_SeparateZFilterEnable", size = 0x88 }
+0x82472EC8 = { name = "D3DDevice_SetSamplerState_MaxAnisotropy", size = 0x68 }
+0x82472F40 = { name = "D3DDevice_SetSamplerState_AnisotropyBias", size = 0x60 }
+0x82472FA0 = { name = "D3DDevice_GetSamplerState_AnisotropyBias", size = 0x44 }
+0x82472FE8 = { name = "D3DDevice_SetSamplerState_MipMapLodBias", size = 0x60 }
+0x82473048 = { name = "D3DDevice_GetSamplerState_MipMapLodBias", size = 0x40 }
+0x82473088 = { name = "D3DDevice_SetSamplerState_MaxMipLevel", size = 0x6C }
+0x82473108 = { name = "D3DDevice_SetSamplerState_MinMipLevel", size = 0x6C }
+0x82473188 = { name = "D3DDevice_SetSamplerState_BorderColor", size = 0x4C }
+0x824731D8 = { name = "D3DDevice_GetSamplerState_BorderColor", size = 0x1C }
+0x824731F8 = { name = "D3DDevice_SetSamplerState_AddressU", size = 0x38 }
+0x82473230 = { name = "D3DDevice_GetSamplerState_AddressU", size = 0x14 }
+0x82473248 = { name = "D3DDevice_SetSamplerState_AddressV", size = 0x38 }
+0x82473280 = { name = "D3DDevice_GetSamplerState_AddressV", size = 0x14 }
+0x82473298 = { name = "D3DDevice_SetSamplerState_AddressW", size = 0x38 }
+0x824732D0 = { name = "D3DDevice_GetSamplerState_AddressW", size = 0x14 }
+0x824732E8 = { name = "D3DDevice_SetSamplerState_TrilinearThreshold", size = 0x3C }
+0x82473328 = { name = "D3DDevice_GetSamplerState_TrilinearThreshold", size = 0x14 }
+0x82473340 = { name = "D3DDevice_SetSamplerState_HGradientExpBias", size = 0x3C }
+0x82473380 = { name = "D3DDevice_GetSamplerState_HGradientExpBias", size = 0x18 }
+0x82473398 = { name = "D3DDevice_SetSamplerState_VGradientExpBias", size = 0x3C }
+0x824733D8 = { name = "D3DDevice_GetSamplerState_VGradientExpBias", size = 0x14 }
+0x824733F0 = { name = "D3DDevice_SetSamplerState_WhiteBorderColorW", size = 0x3C }
+0x82473430 = { name = "D3DDevice_GetSamplerState_WhiteBorderColorW", size = 0x14 }
+0x82473448 = { name = "D3DDevice_SetSamplerState_PointBorderEnable", size = 0x44 }
+0x82473490 = { name = "D3DDevice_GetSamplerState_PointBorderEnable", size = 0x18 }
+0x824734A8 = { name = "D3DDevice_SetScissorRect", size = 0xC4 }
+0x82473B38 = { name = "D3D__ResetAllState", size = 0xF4 }
+0x82473C30 = { name = "D3D__SetSurfaceInfo", size = 0x98 }
+0x82473570 = { name = "D3DDevice_SetViewport", size = 0x228 }
+0x82473798 = { name = "D3DDevice_SetStreamSource", size = 0x124 }
+0x824738C0 = { name = "D3DDevice_SetIndices", size = 0x90 }
+0x82473CD8 = { name = "D3DDevice_SetRenderTarget", size = 0x330 }
+0x82474008 = { name = "D3DDevice_SetDepthStencilSurface", size = 0x2E0 }
+0x8248A0E8 = { name = "D3DDevice_BeginTiling", size = 0x4F8 }
+0x8248A5E0 = { name = "D3DDevice_EndTiling", size = 0x4A4 }
+0x8248AA88 = { name = "D3DDevice_BeginZPass", size = 0x228 }
+0x8248AD78 = { name = "D3DDevice_EndZPass", size = 0x228 }
+0x824761D0 = { name = "D3DDevice_SetScalerParametersInternal", size = 0x80 }
+0x82476250 = { name = "D3DDevice_SetScalerParameters", size = 0x2C }
+0x82478F48 = { name = "D3DDevice_Resolve", size = 0xDFC }
+0x8247B300 = { name = "XMicrocodeBuilder_StartPass", size = 0x20 }
+0x8247B320 = { name = "XMicrocodeBuilder_SetProgramControl", size = 0x18 }
+0x8247B880 = { name = "XMicrocodeShaderForEachInstruction", size = 0x178 }
+0x8247BAE8 = { name = "D3DDevice_SetVertexShaderConstantFN", size = 0x10C }
+0x8247BBF8 = { name = "D3DDevice_SetPixelShaderConstantFN", size = 0x10C }
+0x8247BD28 = { name = "D3DDevice_SetVertexShaderConstantB", size = 0x54 }
+0x8247BD80 = { name = "D3DDevice_SetPixelShaderConstantB", size = 0x54 }
+0x8247BDD8 = { name = "D3DDevice_SetVertexShaderConstantI", size = 0x4C }
+0x8247BE28 = { name = "D3DDevice_SetPixelShaderConstantI", size = 0x4C }
+0x8247BE78 = { name = "XGGetMicrocodeShaderParts", size = 0x50 }
+0x8247BEC8 = { name = "D3DDevice_SetPixelShader", size = 0x1C4 }
+0x8247C090 = { name = "XGRegisterVertexShader", size = 0xF8 }
+0x8247C188 = { name = "D3DDevice_SetVertexShader", size = 0x1CC }
+0x8247C358 = { name = "D3DDevice_SetVertexDeclaration", size = 0x1C }
+0x8247C378 = { name = "D3DDevice_CreateVertexDeclaration", size = 0xE0 }
+0x8247C458 = { name = "D3DDevice_SetShaderGPRAllocation", size = 0xAC }
+0x8247D270 = { name = "XMicrocodeBuilder_SetPDBHint", size = 0x2C }
+0x8247D2E8 = { name = "XMicrocodeBuilder_GetNextALUAddress", size = 0x14 }
+0x8247D300 = { name = "XMicrocodeBuilder_GetFlow", size = 0x30 }
+0x8247D7A0 = { name = "D3DDevice_CreatePixelShader", size = 0xF4 }
+0x8247D898 = { name = "D3DDevice_CreateVertexShader", size = 0xCC }
+0x8247D968 = { name = "D3DDevice_SetFVF", size = 0x50 }
+0x8247F648 = { name = "XCreateMicrocodeBuilder", size = 0x4C }
+0x824809E8 = { name = "XMicrocodeBuilder_GetCurrentFlowAddress", size = 0x44 }
+0x82480A38 = { name = "D3DResource_GetType", size = 0x8C }
+0x82480FF0 = { name = "D3DResource_AddRef", size = 0x74 }
+0x82481068 = { name = "D3DResource_Release", size = 0x80 }
+0x82481200 = { name = "D3DVertexBuffer_Lock", size = 0x60 }
+0x82482B20 = { name = "D3DDevice_SetScreenExtentQueryMode", size = 0x70 }
+0x82482D10 = { name = "D3DDevice_SetPerfCounterEvents", size = 0x608 }
+0x82483318 = { name = "D3DPerfCounters_IsBusy", size = 0x14 }
+0x82483330 = { name = "D3DDevice_QueryPerfCounters", size = 0x1634 }
+0x82484968 = { name = "D3DPerfCounters_Release", size = 0x64 }
+0x824849D0 = { name = "D3DPerfCounters_GetValues", size = 0x68 }
+0x82489AF0 = { name = "D3DDevice_ClearF", size = 0x3B0 }
+0x82489EA0 = { name = "D3DDevice_Clear", size = 0xBC }
+0x82489F60 = { name = "D3DDevice_SetPredication", size = 0x184 }
+0x8248AFA0 = { name = "rex_GetCurrentThreadId", size = 0xC }
+0x8248B128 = { name = "rex_GetDiskFreeSpaceExA", size = 0x110 }
+0x8248B238 = { name = "rex_CloseHandle", size = 0x38 }
+0x8248B270 = { name = "rex_SetEndOfFile", size = 0xA4 }
+0x8248B318 = { name = "rex_SetFilePointer", size = 0x148 }
+0x8248B460 = { name = "rex_WriteFile", size = 0x128 }
+0x8248B588 = { name = "rex_CreateEventA", size = 0x9C }
+0x8248B628 = { name = "rex_DeleteFileA", size = 0xB4 }
+0x8248B6E0 = { name = "rex_CreateFileA", size = 0x1E4 }
+0x8248B8C8 = { name = "rex_XMemSet128", size = 0x164 }
+0x8248BA30 = { name = "rex_XMemCpy", size = 0x334 }
+0x8248BD68 = { name = "bdGetGameLocale", size = 0x90 }
+0x8248BDF8 = { name = "rex_MoveFileA", size = 0xD0 }
+0x8248BEC8 = { name = "rex_MoveFileWithProgressA", size = 0x13C }
+0x8248C008 = { name = "rex_XSetFileCacheSize", size = 0x4C }
+0x8248C0E8 = { name = "rex_GetXexModuleVersion", size = 0x50 }
+0x8248C138 = { name = "rex_CachePartitionTerminateHandler", size = 0x94 }
+0x8248C1D0 = { name = "rex_VerifyCachePartitionSignature", size = 0x80 }
+0x8248C250 = { name = "rex_WriteCachePartitionSignature", size = 0x134 }
+0x8248C388 = { name = "rex_CachePartitionWorkerThread", size = 0x344 }
+0x8248C6D0 = { name = "rex_XContentCreateCachePartition", size = 0x390 }
+0x8248CA98 = { name = "rex_DiskFlushRequest", size = 0xC0 }
+0x8248CB58 = { name = "rex_ReadFile", size = 0x164 }
+0x8248CD08 = { name = "rex_GetFileSize", size = 0x68 }
+0x8248CD70 = { name = "rex_WideCharToMultiByte", size = 0xC0 }
+0x8248CE30 = { name = "rex_GlobalMemoryStatus", size = 0x7C }
+0x8248CEB0 = { name = "rex_Sleep", size = 0x8 }
+0x8248CEE8 = { name = "rex_SetEvent", size = 0x3C }
+0x8248CF30 = { name = "rex_CreateMutexA", size = 0x84 }
+0x8248CFB8 = { name = "rex_OutputDebugStringA", size = 0x40 }
+0x8248CFF8 = { name = "rex_GetTickCount", size = 0x10 }
+0x8248D008 = { name = "rex_ReleaseMutex", size = 0x3C }
+0x8248D048 = { name = "rex_swprintf", size = 0x48 }
+0x8248D090 = { name = "rex_CreateThread", size = 0xC }
+0x8248D0A0 = { name = "rex_XContentCreateWrapper", size = 0x68 }
+0x8248D188 = { name = "rex_memset_vmx", size = 0x218 }
+0x8248D3A0 = { name = "rex_lstrcmpiA", size = 0x8C }
+0x8248D430 = { name = "rex_lstrcpyA", size = 0x1C }
+0x8248D450 = { name = "rex_lstrcpynA", size = 0x48 }
+0x8248D498 = { name = "rex_lstrcatA", size = 0x38 }
+0x8248D4D0 = { name = "rex_lstrlenA", size = 0x24 }
+0x8248D4F8 = { name = "rex_SetFileAttributesA", size = 0xDC }
+0x8248D5D8 = { name = "rex_CreateDirectoryA", size = 0x90 }
+0x8248D668 = { name = "rex_j_XamShowSigninUI", size = 0x4 }
+0x8248D670 = { name = "rex_j_XamShowDeviceSelectorUI", size = 0x4 }
+0x8248D678 = { name = "rex_XShaderPDBBuilder_AddVariableDebugInfo", size = 0x28 }
+0x8248D6A0 = { name = "bdDirtyDiscFatal", size = 0x1C }
+0x8248D6C0 = { name = "rex_DuplicateHandle", size = 0x44 }
+0x8248D708 = { name = "rex_ResumeThread", size = 0x3C }
+0x8248D748 = { name = "rex_VirtualAlloc", size = 0x4C }
+0x8248D798 = { name = "rex_VirtualFree", size = 0x64 }
+0x8248DA68 = { name = "rex_GetLocalTime", size = 0x94 }
+0x8248DB00 = { name = "rex_ResetEvent", size = 0x38 }
+0x8248DB40 = { name = "rex_GetSystemTime", size = 0x7C }
+0x8248DBC0 = { name = "rex_FindFirstFileA", size = 0x8C }
+0x8248DC50 = { name = "rex_FindNextFileA", size = 0x58 }
+0x8248DCA8 = { name = "XapiFormatObjectAttributes", size = 0x58 }
+0x8248DD00 = { name = "rex_CopyMisalignedCachelines", size = 0xC0 }
+0x8248DDC0 = { name = "rex_CopyFileExA", size = 0x324 }
+0x8248E0E8 = { name = "rex_GetPartitionFreeSpace", size = 0xFC }
+0x8248E1E8 = { name = "rex_GetDiskFreeSpaceEx", size = 0x3FC }
+0x8248E5E8 = { name = "rex_GetFileSizeEx", size = 0x5C }
+0x8248E648 = { name = "rex_UnicodeToUTF8", size = 0x138 }
+0x8248E780 = { name = "rex_FindFirstFile_internal", size = 0x168 }
+0x8248E8E8 = { name = "rex_FindNextFile_internal", size = 0x50 }
+0x8248E938 = { name = "rex_RtlSleep", size = 0x88 }
+0x8248E9C0 = { name = "rex_RtlOutputDebugString", size = 0xC }
+0x8248E9D0 = { name = "rex_CreateThread_wrapper", size = 0x70 }
+0x8248EA40 = { name = "xCompareStringA", size = 0x1D0 }
+0x8248EC10 = { name = "XLaunchNewImage", size = 0x8C }
+0x8248ECA0 = { name = "rex_XamVerifyPublisher", size = 0x68 }
+0x8248ED08 = { name = "rex_GetProcAddress", size = 0x3C }
+0x8248ED48 = { name = "rex_GetTimeZoneBias", size = 0x80 }
+0x8248EDC8 = { name = "rex_ConvertDirEntryToFindData", size = 0xB8 }
+0x8248EE90 = { name = "rex_XapiThreadStartup" }
+0x8248EF18 = { name = "rex_GetTimeZoneInformation", size = 0x180 }
+0x8248F098 = { name = "rex_ComputeTransitionDate", size = 0x258 }
+0x8248F2F0 = { name = "rex_ReadTimeZoneConfig", size = 0x230 }
+0x8248F520 = { name = "rex_SystemTimeToFileTime", size = 0xA0 }
+0x8248F5C0 = { name = "rex_FileTimeToSystemTime", size = 0x8C }
+0x8248F650 = { name = "D3DDevice_BeginVertices", size = 0x4B8 }
+0x8248FB08 = { name = "D3DDevice_EndVertices", size = 0x18 }
+0x8248FF90 = { name = "D3DDevice_DrawIndexedVertices", size = 0x474 }
+0x824911F8 = { name = "rex_XMVector4Normalize", size = 0xB4 }
+0x82492C68 = { name = "D3DXQuaternionRotationMatrix", size = 0x1E8 }
+0x82492E50 = { name = "AnimeData_helper_2EF0", size = 0x210 }
+0x82493060 = { name = "D3DXQuaternionMultiply", size = 0xB4 }
+0x82496F10 = { name = "D3DXGetTargetDescByName", size = 0xE0 }
+0x82496FF0 = { name = "D3DXGetTargetDescByVersion", size = 0x7C }
+0x82497100 = { name = "D3DXGetShaderConstantTableByTarget", size = 0xE8 }
+0x82497F58 = { name = "D3DXCompileShader", size = 0x64 }
+0x8249E3E8 = { name = "rex_CreateOutputFile", size = 0x90 }
+0x8249E478 = { name = "rex_LoadFileToPhysicalMemory", size = 0xF8 }
+0x824AD6B0 = { name = "D3DXFindShaderComment", size = 0x144 }
+0x82576018 = { name = "XGOffsetBaseTextureAddress", size = 0x68 }
+0x82576080 = { name = "XGOffsetResourceAddress", size = 0xD4 }
+0x8257B9F8 = { name = "XShaderPDBBuilder_Finish", size = 0x20 }
+0x8257F070 = { name = "XCreatePDBBuilder", size = 0x3C }
+0x82583CB0 = { name = "XConvertShaderToMicrocode", size = 0x1C0 }
+0x8258CCE8 = { name = "SSMDebugPrint", size = 0x20C }
+0x8258CEF8 = { name = "SSMDebugOpenAppendFile", size = 0x50 }
+0x8258CF50 = { name = "SSMDebugCloseFile", size = 0x30 }
+0x82598B70 = { name = "XGEstimateIdealShaderCost", size = 0xE8 }
+0x82665480 = { name = "r400BytesPerDataElement", size = 0x68 }
+0x826654E8 = { name = "r400BytesPerColorElement", size = 0x64 }
+0x82665550 = { name = "r400ChannelsPerColorElement", size = 0x5C }
+0x826655B0 = { name = "r400BitsPerDataChannel", size = 0x198 }
+0x82665748 = { name = "r400BitsPerColorChannel", size = 0x16C }
+0x826658B8 = { name = "r400ArrayToDataElement", size = 0x174 }
+0x82665A30 = { name = "r400ArrayToColorElement", size = 0x38 }
+0x82665A68 = { name = "r400AbgrToColorArray", size = 0x64 }
+0x82665B30 = { name = "r400ZconstFromFloat", size = 0xA0 }
+0x82665BD0 = { name = "r400FloatToColorInt", size = 0x500 }
+0x8267BF10 = { name = "CSourceStream_SetFrequencyScale", size = 0x10 }
+0x8267C780 = {}
+0x8267D5D8 = { name = "CXenonRenderer_Process", size = 0x48 }
+0x82685998 = {}
+0x8268B118 = { name = "XMAPlaybackConsumeDecodedData", size = 0x1B4 }
+0x826D8A58 = { name = "crt_write" }
+0x826D8BB4 = { name = "crt_write__finally", size = 0x38, share_registers = true }
+0x826E1928 = { name = "rex_GetFileAttributesA", size = 0x64 }
+0x826E1990 = { name = "rex_MultiByteToWideChar", size = 0xD8 }
+0x826E1A68 = { name = "rex_GetFileTime", size = 0x7C }
+0x826E1B60 = { name = "rex_GetOverlappedResult", size = 0xA8 }
+0x826E1C88 = { name = "rex_OutputDebugStringW", size = 0x6C }
+0x826E1CF8 = { name = "rex_FlushFileBuffers", size = 0x3C }
+0x826E1D38 = { name = "rex_UTF8ToUnicode", size = 0x1FC }
+0x826E5130 = { name = "XDisassembleMicrocodeShaderRaw", size = 0x114 }
+0x826E5278 = { name = "ADXM_GotoMwIdleBorder" }
+0x826E5308 = { name = "ADXM_MwThreadMain" }
+0x826E5410 = { name = "ADXM_DestroyThreads" }
+0x826E5788 = { name = "ADXM_GetElapsedTimeMs" }
+0x826E5838 = { name = "ADXM_VsyncThreadMain" }
+0x826E5A38 = { name = "ADXM_Init" }
+0x826F7570 = { parent = 0x826F0158, size = 12 }
+0x826FFA38 = { size = 0x14 }
+0x827323D0 = { name = "bdPackDefinitionsInit" }
+0x82734748 = { name = "bdRegisterLoadBinary" }
+0x827348E8 = { name = "bdRegisterLoadPack" }
+0x82734B98 = { name = "bdRegisterLoadCameraAnim" }
+0x82734C10 = { name = "bdRegisterLoadEffect" }
+0x82734C48 = { name = "bdRegisterLoadCollision" }
+0x82735220 = { name = "bdRegisterLoadTexture" }
+0x82735258 = { name = "bdRegisterLoadTexlist" }
+0x82735290 = { name = "bdRegisterLoadModel" }
+0x827352C8 = { name = "bdRegisterLoadMotion" }
+0x82735300 = { name = "bdRegisterLoadSound" }
+0x82735338 = { name = "bdRegisterLoadMotpk" }
+0x82735370 = { name = "bdRegisterLoadTexfile" }
+0x827353A8 = { name = "bdRegisterLoadText" }
+0x82736598 = { name = "bdResetSpeedMultipliers" }
+0x8246B548 = { name = "D3DDevice_ReleaseThreadOwnership" }
+0x8246B498 = { name = "D3DDevice_Reset" }
+0x82481138 = { name = "D3DDevice_CreateVertexBuffer" }
+0x82481270 = { name = "D3DDevice_CreateIndexBuffer" }
+0x82481320 = { name = "D3DIndexBuffer_Lock" }
+0x82481260 = { name = "D3DVertexBuffer_Unlock" }
+0x82481380 = { name = "D3DIndexBuffer_Unlock" }
+0x82480CB0 = { name = "D3DResource_Lock" }
+0x82480EE8 = { name = "D3DResource_Unlock" }
+0x82480AC8 = { name = "D3DResource_Destroy" }
+0x8246D660 = { name = "D3DSurface_LockRect" }
+0x8246D5C8 = { name = "D3DSurface_GetDesc", size = 0x98 }
+0x8246C3D0 = { name = "D3DTexture_GetLevelDesc", size = 0x8C }
+0x8246C460 = { name = "D3DVolumeTexture_GetLevelDesc", size = 0x8C }
+0x8248FB28 = { name = "D3DDevice_DrawVerticesUP" }
+0x8248FB88 = { name = "D3DDevice_DrawVertices", size = 0x404 }
+0x8246D130 = { name = "D3DTexture_GetSurfaceLevel" }
+0x82482550 = { name = "D3DQuery_Issue" }
+0x82482750 = { name = "D3DQuery_GetData" }
+0x8246DD70 = { name = "D3DDevice_RingBufferAlloc" }            # real: D3D::RingBufferDeviceAllocate
+0x8246E060 = { name = "D3DDevice_RingBufferSubmitBatch" }      # real: D3D::CDevice::AddCallsToPrimaryBuffer
+0x8246E578 = { name = "D3DDevice_RingBufferWaitForSpace" }     # real: D3D::CDevice::BlockOnFence
+0x8246EBB0 = { name = "D3DDevice_RingBufferFlush" }            # real: D3D::CDevice::KickOff
+0x8246B368 = { name = "D3DDevice_RingBufferPollReady" }        # real: D3D::CBlocker::Check
+0x8246DF78 = { name = "D3DDevice_BeginRingAlloc" }
+0x82473A60 = { name = "D3DDevice_SetGammaRamp_1" }
+0x824739D8 = { name = "D3DDevice_SetGammaRamp_0" }
+0x8246A8A0 = { name = "D3DDevice_SetGammaRamp" }
+
+0x820C9990 = { name = "HddCacheTask__Init" }
+0x8246C9B0 = { name = "D3DTexture_LockRect" }
+0x8246CA78 = { name = "D3D__Lock2DSurface" }
+0x8246D368 = { name = "D3DLineTexture_LockRect" }
+0x82181F80 = { name = "CRI__Sofdec__RenderTask__Draw" }

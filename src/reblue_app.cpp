@@ -98,7 +98,7 @@ constexpr rex::ui::OverlayConfig kReblueOverlays[] = {
 
 } // namespace
 
-ReblueApp::ReblueApp() : rex::app::TitleApp("reblue", GetRecompiledModule()) {}
+ReblueApp::ReblueApp() : rex::app::TitleApp("reblue", GetRecompiledModules()) {}
 
 ReblueApp::~ReblueApp() = default;
 
