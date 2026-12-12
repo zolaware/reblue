@@ -11,6 +11,7 @@
 
 #include "platform/host_devices.h"
 #include "platform/hid.h"
+#include "platform/host_font.h"
 #include "platform/key_capture.h"
 #include "platform/native_window.h"
 #include "platform/os_language.h"

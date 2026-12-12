@@ -1,7 +1,7 @@
 /**
  * @file    engine/graphics/font_raster.h
- * @brief   Text in an embedded font rendered to a coverage image, for textures
- *          composed at run time.
+ * @brief   Text in a font rendered to a coverage image, for textures composed
+ *          at run time.
  *
  * @copyright Copyright (c) 2026 Tom Clay <tomc@tctechstuff.com>
  *            All rights reserved.
@@ -19,28 +19,47 @@
 
 namespace bd::engine {
 
-// Unhinted and unkerned. Each glyph sits at the advance of the one before it
-// plus the tracking. Safe from any thread once constructed.
+// Unkerned. Each glyph sits at the advance of the one before it plus the
+// tracking. Safe from any thread once constructed.
 class FontRaster {
 public:
+  // The advances scale with advanceEmPx and the outlines with glyphEmPxX and
+  // glyphEmPxY.
   struct Style {
-    f32 emPx;
+    f32 advanceEmPx;
+    f32 glyphEmPxX;
+    f32 glyphEmPxY;
     f32 trackingPx;
   };
 
-  // The font bytes are borrowed and have to outlive the raster.
+  // Unhinted outlines with exact area coverage. The font bytes are borrowed
+  // and have to outlive the raster.
   explicit FontRaster(std::span<const u8> font);
+  // A face the host installs, drawn hinted and bilevel at four times the size
+  // and box filtered, in 17 levels. Empty where the host has no such face.
+  static FontRaster Host(std::string_view face);
+  FontRaster(FontRaster &&) noexcept;
+  FontRaster &operator=(FontRaster &&) noexcept;
   ~FontRaster();
 
+  explicit operator bool() const;
+
   // One coverage byte per pixel of a width by height image, row major. The
-  // baseline lies on the pixel edge baselineY, and the ink spans an equal
-  // distance either side of the pixel edge inkCenterX.
+  // baseline lies at baselineY. The pen starts on the whole pixel at or left
+  // of the start that puts the middle of the ink on inkCenterX.
   std::vector<u8> Coverage(std::u16string_view text, const Style &style,
                            u32 width, u32 height, f32 inkCenterX,
                            f32 baselineY) const;
 
 private:
   struct Face;
+  explicit FontRaster(std::unique_ptr<Face> face);
+  std::vector<u8> OutlineCoverage(std::u16string_view text,
+                                  const Style &style, u32 width, u32 height,
+                                  f32 inkCenterX, f32 baselineY) const;
+  std::vector<u8> HostCoverage(std::u16string_view text, const Style &style,
+                               u32 width, u32 height, f32 inkCenterX,
+                               f32 baselineY) const;
   std::unique_ptr<Face> face_;
 };
 

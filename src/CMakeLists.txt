@@ -48,12 +48,23 @@ set(reblue_installer_only
     installer/self_install.cpp
     installer/self_install.h)
 
+# GDI is left out of the precompiled header's Windows.h.
+set(reblue_windows_only
+    platform/host_font.cpp)
+
 list(REMOVE_ITEM reblue_all
-     ${reblue_backend_only} ${reblue_d3d12_only} ${reblue_installer_only})
+     ${reblue_backend_only} ${reblue_d3d12_only} ${reblue_installer_only}
+     ${reblue_windows_only})
 
 reblue_sources(${reblue_all})
 reblue_backend_sources(${reblue_backend_only})
 reblue_d3d12_sources(${reblue_d3d12_only})
 if(REBLUE_BUILD_INSTALLER)
     reblue_sources(${reblue_installer_only})
+endif()
+if(WIN32)
+    reblue_sources(${reblue_windows_only})
+    set_source_files_properties(${reblue_windows_only}
+        TARGET_DIRECTORY reblue_platform
+        PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
 endif()

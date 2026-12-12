@@ -20,7 +20,9 @@
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
-#ifndef NOGDI
+// A source that draws through GDI defines REBLUE_WINDOWS_GDI before including
+// this, and builds without the precompiled header.
+#if !defined(NOGDI) && !defined(REBLUE_WINDOWS_GDI)
 #define NOGDI
 #endif
 

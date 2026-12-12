@@ -126,15 +126,24 @@ struct HostState {
 
 std::optional<HostState> g_host;
 
-// The stock rows' type, measured off sequence\title\conti_logo_us and the
-// rest of the set. Helvetica Neue Roman at a 27 px em with 2.625 px tracking
-// and no kerning, the baseline on y 70 and the ink centered on x 511.5.
+struct RowType {
+  bd::engine::FontRaster::Style style;
+  f32 inkCenterX;
+  f32 baselineY;
+};
+
+// The stock rows' type, fitted to the conti, new and newplus rows of every
+// language in sequence\title\. Tahoma hinted at 104 by 101 px per em, four
+// times the size, with the advances of a 103.5 px em plus 14.5 px tracking
+// and no kerning, then box filtered.
 constexpr u32 kRowTextureW = 1024;
 constexpr u32 kRowTextureH = 128;
-constexpr bd::engine::FontRaster::Style kRowType = {27.0f, 2.625f};
-constexpr f32 kRowInkCenterX = 511.5f;
-constexpr f32 kRowBaselineY = 70.0f;
-constexpr std::array<u8, 3> kRowInk = {180, 174, 180};
+constexpr const char *kRowFace = "Tahoma";
+constexpr RowType kRowType = {{25.875f, 26.0f, 25.25f, 3.625f}, 512.0f, 70.0f};
+// Where the host has no Tahoma. Matches the stock ink extents and weight.
+constexpr RowType kRowFallbackType = {
+    {26.6f, 26.6f, 26.6f, 3.08f}, 512.5f, 69.9f};
+constexpr std::array<u8, 3> kRowInk = {181, 174, 181};
 // Where the coverage is zero the stock texels are white at zero alpha.
 constexpr std::array<u8, 4> kRowClear = {255, 255, 255, 0};
 // TitleTask_Draw draws every stock row untinted.
@@ -212,10 +221,14 @@ private:
   // Runs on whichever thread reads the file, as well as the title's.
   static std::vector<u8> Compose(const char *label) {
     constexpr auto kFont = bd::Embedded("fonts/HelveticaNeueRoman.otf");
-    static const bd::engine::FontRaster raster(kFont.bytes());
+    static const bd::engine::FontRaster tahoma =
+        bd::engine::FontRaster::Host(kRowFace);
+    static const bd::engine::FontRaster fallback(kFont.bytes());
+    const bd::engine::FontRaster &raster = tahoma ? tahoma : fallback;
+    const RowType &type = tahoma ? kRowType : kRowFallbackType;
     const std::vector<u8> coverage = raster.Coverage(
-        rex::string::ToUTF16(bd::I18N::Get().Text(label)), kRowType,
-        kRowTextureW, kRowTextureH, kRowInkCenterX, kRowBaselineY);
+        rex::string::ToUTF16(bd::I18N::Get().Text(label)), type.style,
+        kRowTextureW, kRowTextureH, type.inkCenterX, type.baselineY);
 
     std::vector<u8> rgba(coverage.size() * 4);
     for (size_t i = 0; i < coverage.size(); ++i) {

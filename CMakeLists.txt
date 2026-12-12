@@ -267,7 +267,8 @@ foreach(target IN LISTS REBLUE_TARGETS)
 
     target_link_libraries(${target} PRIVATE ${REBLUE_MODULE_TARGETS} reblue_generated)
     if(WIN32)
-        target_link_libraries(${target} PRIVATE winmm ole32 uuid winhttp shell32)
+        target_link_libraries(${target} PRIVATE
+            winmm ole32 uuid winhttp shell32 gdi32)
     endif()
 endforeach()
 
