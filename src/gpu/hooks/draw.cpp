@@ -25,6 +25,7 @@
 #include <rex/kernel/title_runtime.h>
 #include <rex/types.h>
 #include <rex/utility.h>
+#include <rex/ui/style.h>
 
 #include <plume_render_interface.h>
 
@@ -164,7 +165,7 @@ constexpr u32 kTextQuadBatchEA = 0x82DBECF0;
 // square too.
 bool g_debugOverlayDraw = false;
 
-class DebugOverlayDraw {
+class DebugOverlayDraw : public rex::NonCopyable {
 public:
   DebugOverlayDraw()
       : drain_(bd::gpu::Video::DesignCanvasDrain()),
@@ -176,8 +177,6 @@ public:
     g_debugOverlayDraw = overlay_;
     bd::gpu::Video::SetDesignCanvasDrain(drain_);
   }
-  DebugOverlayDraw(const DebugOverlayDraw &) = delete;
-  DebugOverlayDraw &operator=(const DebugOverlayDraw &) = delete;
 
 private:
   bool drain_;
@@ -240,7 +239,7 @@ struct ScreenSpriteVertex {
   be_f32 v;
   be_u32 color;
 };
-static_assert(sizeof(ScreenSpriteVertex) == 0x14);
+REX_STATIC_ASSERT_SIZE(ScreenSpriteVertex, 0x14);
 
 // Stride tells the prim system's three vertex layouts apart. The two 2D ones
 // lead with a canvas position, the 3D one with a world position.
@@ -280,8 +279,8 @@ std::optional<float> InsetSampledSpan(float pos_lo, float pos_hi, float uv_lo,
   return uv_lo + (art_uv - uv_lo) * span / reach;
 }
 
-void InsetOverscanScreenSprite(u32 pVertexData, u32 primitiveType,
-                               u32 vertexCount, u32 vertexStride) {
+void InsetOverscanSprite(u32 pVertexData, u32 primitiveType,
+                         u32 vertexCount, u32 vertexStride) {
   if (!IsScreenSpriteQuad(primitiveType, vertexCount, vertexStride))
     return;
 
@@ -314,7 +313,7 @@ void InsetOverscanScreenSprite(u32 pVertexData, u32 primitiveType,
   }
 }
 
-// Guest UV rects land on exact texel boundaries, so a fraction of a texel of
+// Guest UV rects sit on exact texel boundaries, so a fraction of a texel of
 // slack is float noise rather than an authored position.
 constexpr float kTexelBoundaryTolerance = 0.01f;
 
@@ -329,18 +328,13 @@ bool OnCellSeam(float uv, float extent) {
 }
 
 // At any scale but 1:1 a bilinear tap at a quad edge reaches past it, so an
-// edge sitting on a cell seam returns the neighbor cell: the next glyph's ink,
-// the orange copy of a gauge behind the gray one, the far half of a nine slice.
-// Pull the edge half a source texel inward, which keeps every tap inside its
-// own cell at any scale and still puts the 1:1 case on texel centers.
-//
-// UVEdges::All moves both edges whether or not they measure onto a boundary,
-// for the glyph batch, whose cells are known to abut. CellSeam moves only the
-// edges that do. That is what leaves a quad spanning a whole texture, the frame
-// composite above all, sampling its own texel grid untouched.
-//
-// Applied to the uploaded copy, after the byte swap, so guest memory is
-// untouched.
+// edge on a cell seam returns the neighbor cell (the next glyph's ink, the far
+// half of a nine slice). The edge moves half a source texel inward, which keeps
+// every tap inside its cell at any scale and puts the 1:1 case on texel
+// centers. UVEdges::All moves both edges, for the glyph batch whose cells abut.
+// CellSeam moves only edges that measure onto a boundary, which leaves a quad
+// spanning a whole texture, the frame composite above all, on its own texel
+// grid. Applied to the uploaded copy after the byte swap.
 void InsetQuadUVs(u8 *verts, u32 vertexCount, u32 vertexStride, UVEdges edges) {
   if (vertexStride != sizeof(ScreenSpriteVertex))
     return;
@@ -464,8 +458,8 @@ void FitDesignCanvasVertices(u8 *verts, u32 primitiveType, u32 vertexCount,
 u32 D3DDevice_DrawVerticesUP_hook(u32 device_guest, u32 primitiveType,
                                   u32 vertexCount, u32 pVertexData,
                                   u32 vertexStride) {
-  InsetOverscanScreenSprite(pVertexData, primitiveType, vertexCount,
-                            vertexStride);
+  InsetOverscanSprite(pVertexData, primitiveType, vertexCount,
+                      vertexStride);
   UploadAndBindUpVertices(primitiveType, pVertexData, vertexCount,
                           vertexStride);
   DrawArgs args{};
@@ -583,11 +577,9 @@ u32 D3DDevice_BeginTiling_hook(u32 /*device_guest*/, u32 /*Flags*/,
                                u32 ClearStencil) {
   u32 color_argb = 0;
   if (const be_f32 *color_vec = pClearColor) {
-    const auto pack = [](float v) -> u32 {
-      return static_cast<u32>(std::clamp(v, 0.0f, 1.0f) * 255.0f + 0.5f);
-    };
-    color_argb = (pack(color_vec[3]) << 24) | (pack(color_vec[0]) << 16) |
-                 (pack(color_vec[1]) << 8) | (pack(color_vec[2]) << 0);
+    color_argb = rex::ui::Color::FromRGBA(color_vec[0], color_vec[1],
+                                          color_vec[2], color_vec[3])
+                     .ToARGB8();
   }
   bd::gpu::Video::Clear(bd::gpu::kClearAll, color_argb, float(ClearZ),
                         ClearStencil);

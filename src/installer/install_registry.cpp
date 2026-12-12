@@ -23,7 +23,7 @@
 #include "core/parse.h"
 #include "core/toml_file.h"
 
-#if defined(_WIN32)
+#if REX_PLATFORM_WIN32
 #include "core/windows_lean.h"
 #endif
 
@@ -67,7 +67,7 @@ std::optional<InstallConfig> Finish(InstallConfig cfg) {
 }
 
 fs::path AppImageFolder() {
-#if !defined(_WIN32) && !defined(__APPLE__)
+#if !REX_PLATFORM_WIN32 && !REX_PLATFORM_MAC
   const auto value = rex::platform::GetEnvironmentValue("APPIMAGE");
   if (value && !value->empty()) {
     const fs::path appimage(*value);
@@ -138,7 +138,7 @@ bool RemoveRecordFile(const fs::path &path) {
   return !fs::exists(path, ec);
 }
 
-#if defined(_WIN32)
+#if REX_PLATFORM_WIN32
 
 constexpr wchar_t kInstallKey[] = L"Software\\Zolaware\\reblue\\Install";
 
@@ -285,7 +285,7 @@ std::optional<InstallConfig> InstallConfig::Read() {
   if (auto cfg = ReadRecordFile(PortableRecordPath(),
                                 InstallConnector::kPortableFile))
     return cfg;
-#if defined(_WIN32)
+#if REX_PLATFORM_WIN32
   return ReadRegistry();
 #else
   return ReadRecordFile(ConfigRecordPath(), InstallConnector::kConfigFile);
@@ -296,7 +296,7 @@ fs::path InstallConfig::RecordFile() const {
   switch (connector) {
   case InstallConnector::kPortableFile:
     return PortableRecordPath();
-#if !defined(_WIN32)
+#if !REX_PLATFORM_WIN32
   case InstallConnector::kConfigFile:
     return ConfigRecordPath();
 #endif
@@ -309,7 +309,7 @@ bool InstallConfig::Write() const {
   switch (connector) {
   case InstallConnector::kPortableFile:
     return WriteRecordFile(PortableRecordPath(), Serialize(*this, false));
-#if defined(_WIN32)
+#if REX_PLATFORM_WIN32
   case InstallConnector::kRegistry:
     return WriteRegistry(*this);
 #else
@@ -327,7 +327,7 @@ bool InstallConfig::Clear(InstallConnector connector) {
   switch (connector) {
   case InstallConnector::kPortableFile:
     return RemoveRecordFile(PortableRecordPath());
-#if defined(_WIN32)
+#if REX_PLATFORM_WIN32
   case InstallConnector::kRegistry:
     return ClearRegistry();
 #else

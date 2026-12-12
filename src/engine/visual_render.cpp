@@ -7,10 +7,12 @@
 #include "engine/visual_render.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <format>
 #include <iterator>
 #include <string_view>
+#include <vector>
 
 #include <rex/ppc/context.h>
 #include <rex/ppc/hook.h>
@@ -20,6 +22,8 @@
 #include "core/guest_global.h"
 #include "core/memory_helpers.h"
 #include "engine/camera_view.h"
+#include "engine/frame_clock.h"
+#include "engine/interp_track.h"
 #include "engine/state_layout.h"
 #include "gpu/gpu.h"
 
@@ -98,7 +102,50 @@ private:
   bool stageOpen_ = false;
 };
 
-RenderGroups g_renderGroups;
+struct HUDAnchor : Track<3> {
+  u32 va = 0;
+  StepGauge gauge;
+  bool cut = false;
+};
+
+constexpr float kAnchorMatchDistance = 8.0f;
+constexpr double kHudGapSeconds = kTickSeconds * 1.5;
+
+// One track per world point the HUD projects. Several calls can project from
+// the same address in one frame, so a call takes the nearest unused track.
+class HUDAnchorTable {
+public:
+  HUDAnchor &ForCall(u32 anchorVa, const float live[3], u64 frame) {
+    HUDAnchor *best = nullptr;
+    float bestDistSq = 0.0f;
+    for (HUDAnchor &a : anchors_) {
+      if (a.va != anchorVa || a.lastSeen == frame)
+        continue;
+      const float reach =
+          std::max(kAnchorMatchDistance, a.gauge.avgStep * kCutRatio);
+      const float distSq = DistSq(a.curr, live);
+      if (distSq > reach * reach || (best && distSq >= bestDistSq))
+        continue;
+      best = &a;
+      bestDistSq = distSq;
+    }
+    if (!best) {
+      best = &anchors_.emplace_back();
+      best->va = anchorVa;
+    }
+    best->lastSeen = frame;
+    return *best;
+  }
+
+  void BeginFrame(u64 frame) {
+    std::erase_if(anchors_, [frame](const HUDAnchor &a) {
+      return frame - a.lastSeen > kStaleFrames;
+    });
+  }
+
+private:
+  std::vector<HUDAnchor> anchors_;
+};
 
 std::string_view PostEffectName(u32 object) {
   const u32 vtable = mem::load<u32>(object);
@@ -167,6 +214,99 @@ static_assert(offsetof(VisualRender_t, renderRate) == 0x1BC4);
 static_assert(offsetof(VisualRender_t, fsaa) == 0x1BC8);
 
 } // namespace
+
+struct VisualRender::HostState {
+  RenderGroups renderGroups;
+  HUDAnchorTable hudAnchors;
+  MatrixTrack hudView;
+  MatrixTrack hudProj;
+  double hudLastCall = 0.0;
+  Scratch hudScratch;
+};
+
+namespace {
+
+VisualRender::HostState g_host;
+
+// Points anchor at the world point blended at the frame's alpha, moved to
+// where the blended camera puts it relative to the live one.
+void ProjectBlended(u32 &anchor, bool radius) {
+  if (!InterpolationActive())
+    return;
+  const u32 anchorVa = anchor;
+  auto *in = mem::try_at<be_f32>(anchorVa);
+  float liveView[16];
+  float liveProj[16];
+  if (!in || !CameraView::Main().Matrices(liveView, liveProj))
+    return;
+  float live[4] = {0.0f, 0.0f, 0.0f, 0.0f};
+  ReadFloats(in, live, radius ? 4 : 3);
+  FrameInterp::Lock lock;
+  const double now = FrameTime();
+  if (now - g_host.hudLastCall > kHudGapSeconds) {
+    g_host.hudView = MatrixTrack{};
+    g_host.hudProj = MatrixTrack{};
+  }
+  g_host.hudLastCall = now;
+  HUDAnchor &a = g_host.hudAnchors.ForCall(anchorVa, live,
+                                           FrameInterp::Get().Frame(lock));
+  float view[16];
+  if (g_host.hudView.ServeView(liveView, now, view) || g_host.hudView.cut ||
+      FrameInterp::Get().CutThisTick())
+    return;
+  float proj[16];
+  g_host.hudProj.ServeProj(liveProj, now, proj);
+  const float sx =
+      std::fabs(liveProj[0]) > 1e-6f ? proj[0] / liveProj[0] : 1.0f;
+  const float sy =
+      std::fabs(liveProj[5]) > 1e-6f ? proj[5] / liveProj[5] : 1.0f;
+  switch (a.Advance(live, now)) {
+  case Roll::Rolled: {
+    const float step = std::sqrt(DistSq(a.prev, a.curr));
+    a.cut = a.gauge.Roll(step, a.spacing, false, step > kCutDistance);
+    break;
+  }
+  case Roll::Shared:
+    a.cut = false;
+    break;
+  case Roll::Held:
+    break;
+  }
+  float pos[3];
+  if (a.cut)
+    std::copy_n(a.curr, 3, pos);
+  else
+    LerpElements(a.prev, a.curr, a.Alpha(), pos, 3);
+  float q[3];
+  for (int j = 0; j < 3; ++j)
+    q[j] = pos[0] * view[j] + pos[1] * view[4 + j] + pos[2] * view[8 + j] +
+           view[12 + j] - liveView[12 + j];
+  const float scale[3] = {sx, sy, 1.0f};
+  for (int j = 0; j < 3; ++j)
+    q[j] = (q[j] + liveView[12 + j]) * scale[j] - liveView[12 + j];
+  float out[4];
+  for (int i = 0; i < 3; ++i)
+    out[i] = q[0] * liveView[4 * i] + q[1] * liveView[4 * i + 1] +
+             q[2] * liveView[4 * i + 2];
+  out[3] = live[3];
+  if (const u32 scratch = g_host.hudScratch.Write(out, 4))
+    anchor = scratch;
+}
+
+} // namespace
+
+void VisualRender::PruneAnchors(const FrameInterp::Lock &lock) {
+  g_host.hudAnchors.BeginFrame(FrameInterp::Get().Frame(lock));
+}
+
+void VisualRender::ResetHostState() {
+  FrameInterp::Lock lock;
+  g_host.hudAnchors = HUDAnchorTable{};
+  g_host.hudView = MatrixTrack{};
+  g_host.hudProj = MatrixTrack{};
+  g_host.hudLastCall = 0.0;
+  g_host.hudScratch.Reset();
+}
 
 VisualRender VisualRender::Get() {
   return VisualRender(mem::global_load(addr::kVisualRender));
@@ -257,75 +397,75 @@ REX_MIDASM_HOOK(bdSsScatterClearColorHook,
 REX_MIDASM_AT(bdSsScatterClearColorHook, 0x82187EC8, before, f29, f30, f31);
 
 REX_MIDASM_HOOK(Visual__UnitNormal__BeginEventHook, ()) {
-  bd::engine::g_renderGroups.BeginUnit("Normal");
+  bd::engine::g_host.renderGroups.BeginUnit("Normal");
 }
 REX_MIDASM_AT(Visual__UnitNormal__BeginEventHook, 0x82186BA0, before);
 
 REX_MIDASM_HOOK(Visual__UnitShadow__BeginEventHook, ()) {
-  bd::engine::g_renderGroups.BeginUnit("Shadow");
+  bd::engine::g_host.renderGroups.BeginUnit("Shadow");
 }
 REX_MIDASM_AT(Visual__UnitShadow__BeginEventHook, 0x82187168, before);
 
 REX_MIDASM_HOOK(Visual__UnitCubeShadowMap__BeginEventHook, ()) {
-  bd::engine::g_renderGroups.BeginUnit("CubeShadowMap");
+  bd::engine::g_host.renderGroups.BeginUnit("CubeShadowMap");
 }
 REX_MIDASM_AT(Visual__UnitCubeShadowMap__BeginEventHook, 0x821873E0, before);
 
 REX_MIDASM_HOOK(Visual__UnitReflect__BeginEventHook, ()) {
-  bd::engine::g_renderGroups.BeginUnit("Reflect");
+  bd::engine::g_host.renderGroups.BeginUnit("Reflect");
 }
 REX_MIDASM_AT(Visual__UnitReflect__BeginEventHook, 0x821875F8, before);
 
 REX_MIDASM_HOOK(Visual__UnitWaterBottom__BeginEventHook, ()) {
-  bd::engine::g_renderGroups.BeginUnit("WaterBottom");
+  bd::engine::g_host.renderGroups.BeginUnit("WaterBottom");
 }
 REX_MIDASM_AT(Visual__UnitWaterBottom__BeginEventHook, 0x82187878, before);
 
 REX_MIDASM_HOOK(Visual__UnitCubeReflect__BeginEventHook, ()) {
-  bd::engine::g_renderGroups.BeginUnit("CubeReflect");
+  bd::engine::g_host.renderGroups.BeginUnit("CubeReflect");
 }
 REX_MIDASM_AT(Visual__UnitCubeReflect__BeginEventHook, 0x82187AB0, before);
 
 REX_MIDASM_HOOK(Visual__UnitSsScatter__BeginEventHook, ()) {
-  bd::engine::g_renderGroups.BeginUnit("SsScatter");
+  bd::engine::g_host.renderGroups.BeginUnit("SsScatter");
 }
 REX_MIDASM_AT(Visual__UnitSsScatter__BeginEventHook, 0x82187CD0, before);
 
 REX_MIDASM_HOOK(Visual__UnitFresco__BeginEventHook, ()) {
-  bd::engine::g_renderGroups.BeginUnit("Fresco");
+  bd::engine::g_host.renderGroups.BeginUnit("Fresco");
 }
 REX_MIDASM_AT(Visual__UnitFresco__BeginEventHook, 0x82188300, before);
 
 REX_MIDASM_HOOK(Visual__UnitDoor__BeginEventHook, ()) {
-  bd::engine::g_renderGroups.BeginUnit("Door");
+  bd::engine::g_host.renderGroups.BeginUnit("Door");
 }
 REX_MIDASM_AT(Visual__UnitDoor__BeginEventHook, 0x821885A0, before);
 
 // r30 is the unit, after its depth resolve and before its color resolve.
-REX_MIDASM_HOOK(Visual__UnitNormal__EndAOHook, (PPCRegister &r30)) {
-  bd::engine::DrawMainViewAO(r30.u32);
+REX_MIDASM_HOOK(Visual__UnitNormal__EndAOHook, (u32 unit)) {
+  bd::engine::DrawMainViewAO(unit);
 }
 REX_MIDASM_AT(Visual__UnitNormal__EndAOHook, 0x821870A4, before, r30);
 
 // Every unit's vf05 runs from here, as the tail call on the flushed unit.
 REX_DETOUR(bdShaderSystemFlush, u32, (u32 unit)) {
-  bd::engine::g_renderGroups.EndStage();
+  bd::engine::g_host.renderGroups.EndStage();
   const u32 result = original(unit);
-  bd::engine::g_renderGroups.EndUnit();
+  bd::engine::g_host.renderGroups.EndUnit();
   return result;
 }
 
 // r4 is the stage id of the render list node.
-REX_MIDASM_HOOK(bdSceneSubmitRenderListStageHook, (PPCRegister &r4)) {
-  bd::engine::g_renderGroups.BeginStage(r4.u32);
+REX_MIDASM_HOOK(bdSceneSubmitRenderListStageHook, (u32 stage)) {
+  bd::engine::g_host.renderGroups.BeginStage(stage);
 }
 REX_MIDASM_AT(bdSceneSubmitRenderListStageHook, 0x821843F4, before, r4);
 
 // The slot array holds the one posteffect_manager, and r3 is the slot object
 // whose vf00 the bctrl calls.
-REX_MIDASM_HOOK(bdEffectSlotArrayApplyBeginHook, (PPCRegister &r3)) {
+REX_MIDASM_HOOK(bdEffectSlotArrayApplyBeginHook, (u32 effect)) {
   if (bd::gpu::Video::EventsEnabled())
-    bd::gpu::Video::BeginEvent(bd::engine::PostEffectName(r3.u32));
+    bd::gpu::Video::BeginEvent(bd::engine::PostEffectName(effect));
 }
 REX_MIDASM_AT(bdEffectSlotArrayApplyBeginHook, 0x82184904, before, r3);
 
@@ -336,9 +476,9 @@ REX_MIDASM_AT(bdEffectSlotArrayApplyEndHook, 0x82184908, before);
 
 // The two helpers that run one mcl::pe_processor (a post filter) on a target,
 // called by posteffect_manager::Render and UnitSsScatter vf05.
-REX_MIDASM_HOOK(PeProcessorBeginHook, (PPCRegister &r3)) {
+REX_MIDASM_HOOK(PeProcessorBeginHook, (u32 effect)) {
   if (bd::gpu::Video::EventsEnabled())
-    bd::gpu::Video::BeginEvent(bd::engine::PostEffectName(r3.u32));
+    bd::gpu::Video::BeginEvent(bd::engine::PostEffectName(effect));
 }
 REX_MIDASM_AT(PeProcessorBeginHook, 0x8221E700, before, r3);
 REX_MIDASM_AT(PeProcessorBeginHook, 0x8221E758, before, r3);
@@ -346,3 +486,15 @@ REX_MIDASM_AT(PeProcessorBeginHook, 0x8221E758, before, r3);
 REX_MIDASM_HOOK(PeProcessorEndHook, ()) { bd::gpu::Video::EndEvent(); }
 REX_MIDASM_AT(PeProcessorEndHook, 0x8221E74C, before);
 REX_MIDASM_AT(PeProcessorEndHook, 0x8221E7A4, before);
+
+REX_DETOUR(bdWorldToScreenPos3, void,
+           (u32 arg0, u32 arg1, u32 out, u32 in)) {
+  bd::engine::ProjectBlended(in, false);
+  original(arg0, arg1, out, in);
+}
+
+REX_DETOUR(bdWorldToScreenPos4, void,
+           (u32 arg0, u32 arg1, u32 out, u32 in)) {
+  bd::engine::ProjectBlended(in, true);
+  original(arg0, arg1, out, in);
+}

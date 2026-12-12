@@ -11,6 +11,9 @@
 #include <thread>
 #include <utility>
 
+#include <rex/module.h>
+#include <rex/ui/ui_system.h>
+
 #ifdef REBLUE_BUILD_INSTALLER
 #include <system_error>
 
@@ -65,7 +68,7 @@ void LanguageJob::ClearSources() {
 LanguageAddResult LanguageJob::AddSources(std::string &detail) {
   detail.clear();
 
-  auto chosen = bd::platform::UI()->ShowFileDialog(
+  auto chosen = REX_INTERFACE(rex::ui::IUISystem)->ShowFileDialog(
       {.mode = rex::ui::FileDialogConfig::Mode::kOpenFiles,
        .title = i18n::Text("installer.dialog.select_source"),
        .filters = {{i18n::Text("installer.filter.any"), "*"},

@@ -35,14 +35,14 @@ struct DifficultyParams_t {
   /* 0x2C */ be_f32 agilityBoost;
 };
 
-static_assert(sizeof(DifficultyStep_t) == 0x08);
+REX_STATIC_ASSERT_SIZE(DifficultyStep_t, 0x08);
 static_assert(offsetof(DifficultyParams_t, agility) == 0x08);
 static_assert(offsetof(DifficultyParams_t, attack) == 0x10);
 static_assert(offsetof(DifficultyParams_t, magic) == 0x18);
 static_assert(offsetof(DifficultyParams_t, unk_0x20) == 0x20);
 static_assert(offsetof(DifficultyParams_t, levelBoost) == 0x28);
 static_assert(offsetof(DifficultyParams_t, agilityBoost) == 0x2C);
-static_assert(sizeof(DifficultyParams_t) == 0x30);
+REX_STATIC_ASSERT_SIZE(DifficultyParams_t, 0x30);
 
 struct Config_t {
   /* 0x000 */ be_u32 vtable;

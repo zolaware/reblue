@@ -90,14 +90,12 @@ enum class FieldType : u8 {
   kAny,
 };
 
-// One field of a definition such as db.skill:Add, or one argument of
-// a call. fallback is the value the README names as the default, as it is
-// written in a script, empty for a field with none. A field with withType
-// goes with that member of EFFECT_TYPE_ and with no other. A
-// lenient argument that is absent or of another type reads as absent, and
-// the call answers nil or false instead of raising.
-//
-// The messages take the call text, such as db.skill:Add, and all read
+// One field of a definition such as db.skill:Add, or one argument of a call.
+// fallback is the value the README names as the default, as written in a
+// script, empty for a field with none. A field with withType goes with that
+// member of EFFECT_TYPE_ and no other. A lenient argument that is absent or of
+// another type reads as absent, and the call answers nil or false instead of
+// raising. The messages take the call text, such as db.skill:Add, and all read
 // "'<name>' of <call> is <what>".
 struct LuaField {
   std::string_view name;

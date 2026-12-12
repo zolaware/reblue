@@ -32,18 +32,21 @@ void Prefetch::Init(const std::filesystem::path &game_root) {
     return;
 
   Shutdown();
-  stop_ = false;
-  worker_ = std::thread([this, game_root] { Walk(game_root); });
+  worker_ = rex::platform::Spawn(
+      "prefetch", [this, game_root](std::stop_token stop) {
+        Walk(stop, game_root);
+      });
 }
 
 void Prefetch::Shutdown() {
   if (!worker_.joinable())
     return;
-  stop_ = true;
+  worker_.request_stop();
   worker_.join();
 }
 
-void Prefetch::Walk(const std::filesystem::path &game_root) {
+void Prefetch::Walk(std::stop_token stop,
+                    const std::filesystem::path &game_root) {
   rex::platform::SetCurrentThreadPriority(
       rex::platform::ThreadPriority::kLowest);
 
@@ -60,7 +63,7 @@ void Prefetch::Walk(const std::filesystem::path &game_root) {
 
     const std::filesystem::recursive_directory_iterator end;
     while (it != end) {
-      if (stop_)
+      if (stop.stop_requested())
         return;
 
       std::error_code stat_ec;
@@ -76,7 +79,7 @@ void Prefetch::Walk(const std::filesystem::path &game_root) {
     }
   }
 
-  if (stop_)
+  if (stop.stop_requested())
     return;
 
   const auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(

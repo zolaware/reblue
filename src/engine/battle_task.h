@@ -207,14 +207,14 @@ static_assert(offsetof(BattleSelection_t, group) == 0x0C);
 static_assert(offsetof(BattleSelection_t, member) == 0x10);
 static_assert(offsetof(BattleSelection_t, part) == 0x14);
 static_assert(offsetof(BattleSelection_t, flags) == 0x18);
-static_assert(sizeof(BattleSelection_t) == 0x1C);
+REX_STATIC_ASSERT_SIZE(BattleSelection_t, 0x1C);
 
 struct Vec3_t {
   be_f32 x;
   be_f32 y;
   be_f32 z;
 };
-static_assert(sizeof(Vec3_t) == 0x0C);
+REX_STATIC_ASSERT_SIZE(Vec3_t, 0x0C);
 
 struct BattleCharaTask_t {
   /* 0x000 */ u8 _pad000[0x124];
@@ -236,7 +236,7 @@ static_assert(offsetof(BattleCharaTask_t, motionControl) == 0x13C);
 static_assert(offsetof(BattleCharaTask_t, chara) == 0x15C);
 static_assert(offsetof(BattleCharaTask_t, worldPos) == 0x1B8);
 static_assert(offsetof(BattleCharaTask_t, stolenItem) == 0x558);
-static_assert(sizeof(BattleCharaTask_t) == 0x638);
+REX_STATIC_ASSERT_SIZE(BattleCharaTask_t, 0x638);
 
 class BattleShape : public Object {
 public:
@@ -273,7 +273,7 @@ public:
   BattleGroup GroupAt(size_t i) const;
 };
 
-// No root global exists: the manager is only ever passed as 'this', so the
+// No root global exists: the manager is passed only as 'this', so the
 // handle the facade answers with is captured by the scene update hook and is
 // empty until that hook has run this step.
 class BattleTask : public Task {

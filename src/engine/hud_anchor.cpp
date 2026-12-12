@@ -146,9 +146,9 @@ REX_MIDASM_AT(bdMiniMapLayerAnchorHook, 0x82149668, after, f29, f30);
 
 // The composite quad the camera view draws the close-up through. Both loops
 // rebuild from the outline rather than editing in place, so nothing compounds.
-REX_MIDASM_HOOK(bdCloseUpQuadAnchorHook, (PPCRegister &r3, PPCRegister &f11, PPCRegister &f12, PPCRegister &f13, PPCRegister &f0)) {
+REX_MIDASM_HOOK(bdCloseUpQuadAnchorHook, (u32 view, PPCRegister &f11, PPCRegister &f12, PPCRegister &f13, PPCRegister &f0)) {
   Outline outline;
-  if (!ReadOutline(r3.u32, outline))
+  if (!ReadOutline(view, outline))
     return;
   if (IsWindowed(outline)) {
     AnchorOutwards(outline, f11, f12);
@@ -160,9 +160,9 @@ REX_MIDASM_HOOK(bdCloseUpQuadAnchorHook, (PPCRegister &r3, PPCRegister &f11, PPC
 REX_MIDASM_AT(bdCloseUpQuadAnchorHook, 0x8228BE64, after, r3, f11, f12, f13, f0);
 
 // The window's border, which the cinematic does not draw.
-REX_MIDASM_HOOK(bdCloseUpFrameAnchorHook, (PPCRegister &r31, PPCRegister &f0, PPCRegister &f13)) {
+REX_MIDASM_HOOK(bdCloseUpFrameAnchorHook, (u32 view, PPCRegister &f0, PPCRegister &f13)) {
   Outline outline;
-  if (!ReadOutline(r31.u32, outline) || !IsWindowed(outline))
+  if (!ReadOutline(view, outline) || !IsWindowed(outline))
     return;
   AnchorOutwards(outline, f0, f13);
 }
@@ -186,13 +186,13 @@ REX_MIDASM_AT(bdPartyPanelBaseAnchorHook, 0x82371824, after, f13);
 
 // The now-loading wheel belongs in the screen's bottom-left corner, not the
 // canvas'.
-REX_MIDASM_HOOK(bdNowLoadingAnchorHook, (PPCRegister &r31)) {
+REX_MIDASM_HOOK(bdNowLoadingAnchorHook, (u32 loader)) {
   const float over_x = bd::gpu::Output::DesignOverscanX();
   const float over_y = bd::gpu::Output::DesignOverscanY();
   if (over_x == 0.0f && over_y == 0.0f)
     return;
   bd::engine::AnimeData bag =
-      bd::engine::Loader(r31.u32).NowLoadingAnime().AnimeData();
+      bd::engine::Loader(loader).NowLoadingAnime().AnimeData();
   if (!bag)
     return;
   bag.SetFloat("pos.x", kNowLoadingX - over_x);

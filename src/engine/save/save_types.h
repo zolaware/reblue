@@ -39,7 +39,7 @@ struct SaveConfigBlock_t {
   /* 0x34 */ be_f32 screenPosX;
   /* 0x38 */ be_f32 screenPosY;
 };
-static_assert(sizeof(SaveConfigBlock_t) == 0x3C);
+REX_STATIC_ASSERT_SIZE(SaveConfigBlock_t, 0x3C);
 static_assert(offsetof(SaveConfigBlock_t, targetFirst) == 0x18);
 static_assert(offsetof(SaveConfigBlock_t, camera) == 0x1C);
 static_assert(offsetof(SaveConfigBlock_t, opaque) == 0x2C);
@@ -55,7 +55,7 @@ struct SaveTime_t {
   /* 0x0C */ be_u16 second;
   /* 0x0E */ be_u16 milliseconds;
 };
-static_assert(sizeof(SaveTime_t) == 0x10);
+REX_STATIC_ASSERT_SIZE(SaveTime_t, 0x10);
 static_assert(offsetof(SaveTime_t, day) == 0x06);
 static_assert(offsetof(SaveTime_t, second) == 0x0C);
 
@@ -66,7 +66,7 @@ struct ClassRecordSave_t {
   /* 0x064 */ CharaSkillSlot_t slots[kCharaSkillSlotCount];
   /* 0x154 */ be_u32 slotCount;
 };
-static_assert(sizeof(ClassRecordSave_t) == 0x158);
+REX_STATIC_ASSERT_SIZE(ClassRecordSave_t, 0x158);
 static_assert(offsetof(ClassRecordSave_t, slots) == 0x064);
 static_assert(offsetof(ClassRecordSave_t, slotCount) == 0x154);
 
@@ -77,7 +77,7 @@ struct PartyMemberSave_t {
   /* 0x094 */ u8 unk_0x094[0xB8 - 0x94];
   /* 0x0B8 */ ClassRecordSave_t classes[kCharaClassCount];
 };
-static_assert(sizeof(PartyMemberSave_t) == 0xCD0);
+REX_STATIC_ASSERT_SIZE(PartyMemberSave_t, 0xCD0);
 static_assert(offsetof(PartyMemberSave_t, equipment) == 0x078);
 static_assert(offsetof(PartyMemberSave_t, classes) == 0x0B8);
 
@@ -92,7 +92,7 @@ struct SaveItemSlot_t {
   /* 0x00 */ be_u32 id;
   /* 0x04 */ be_u32 count;
 };
-static_assert(sizeof(SaveItemSlot_t) == 0x08);
+REX_STATIC_ASSERT_SIZE(SaveItemSlot_t, 0x08);
 
 // The fields bdSaveBlockRestoreConfig and the session start read from a block.
 // fltVoice is what it copies into g_cfgFltVoice, the audio hints global.

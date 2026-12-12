@@ -39,6 +39,6 @@ void EvictAllNativeTextures();
 // Free mirrors evicted while frame slot 'slot' was recording. Drained
 // post-fence so the descriptor write + free cannot race an in-flight command
 // list.
-void DrainEvictedNativeTextures(u32 slot);
+void DrainEvictedMirrors(u32 slot);
 
 } // namespace bd::gpu

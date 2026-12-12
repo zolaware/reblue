@@ -176,8 +176,8 @@ public:
   bool HoldEntryForTalk(u32 id);
 
   // The ids hidden through HideEntry are kept host side per Script. The
-  // engine's condition evaluator reports no block for them, which is what
-  // takes them out of every search and refresh. An entry AddNPC added reads
+  // engine's condition evaluator reports no block for them, which takes them
+  // out of every search and refresh. An entry AddNPC added reads
   // hidden until its NPC is placed.
   static bool EntryHidden(const Script &script, u32 entry);
   static void ClearHidden(const Script &script);

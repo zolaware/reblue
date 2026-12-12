@@ -7,23 +7,23 @@
  */
 #include "platform/native_window.h"
 
-#if defined(__APPLE__)
-#include <mach-o/dyld.h>
+#include <rex/platform.h>
+
+#if REX_PLATFORM_MAC
 #include <unistd.h>
 
-#include <cstdint>
-#include <cstdlib>
 #include <string>
 #endif
 
 #include <rex/platform/native_window.h>
 
 #include "core/logging.h"
+#include <rex/platform/file.h>
 #include <rex/platform/process.h>
 
 namespace bd::platform {
 
-#if defined(_WIN32)
+#if REX_PLATFORM_WIN32
 
 std::optional<plume::RenderWindow>
 ToRenderWindow(const rex::NativeWindow &native) {
@@ -34,13 +34,14 @@ ToRenderWindow(const rex::NativeWindow &native) {
   return static_cast<plume::RenderWindow>(native.window);
 }
 
-#elif defined(__APPLE__)
+#elif REX_PLATFORM_MAC
 
 namespace {
 
 void SetenvIfUnset(const char *name, const char *value) {
-  if (const char *cur = std::getenv(name); !cur || !cur[0])
-    setenv(name, value, 1);
+  if (const auto cur = rex::platform::GetEnvironmentValue(name);
+      !cur || cur->empty())
+    rex::platform::SetEnvironmentValue(name, value);
 }
 
 bool HasMoltenVK(const std::string &dir) {
@@ -61,7 +62,7 @@ bool PathListHas(const std::string &list, const std::string &dir) {
 
 // dyld reads its library search paths at launch.
 __attribute__((constructor(101))) void
-ConfigureMoltenVKAndReexec(int /*argc*/, char **argv) {
+ReexecWithMoltenVK(int /*argc*/, char **argv) {
   (void)rex::platform::RaiseOpenFileLimit();
 
   SetenvIfUnset("SDL_MAC_PRESS_AND_HOLD", "0");
@@ -70,27 +71,27 @@ ConfigureMoltenVKAndReexec(int /*argc*/, char **argv) {
   SetenvIfUnset("MVK_CONFIG_SEMAPHORE_SUPPORT_STYLE", "3");
   SetenvIfUnset("MVK_CONFIG_PRESENT_WITH_COMMAND_BUFFER", "1");
 
-  if (std::getenv("REBLUE_MOLTENVK_RELAUNCHED"))
+  if (rex::platform::GetEnvironmentValue("REBLUE_MOLTENVK_RELAUNCHED"))
     return;
 
-  char exe_buf[4096];
-  uint32_t exe_size = sizeof(exe_buf);
-  if (_NSGetExecutablePath(exe_buf, &exe_size) != 0)
+  const std::string exe = rex::platform::GetExecutablePath().string();
+  if (exe.empty())
     return;
-  const std::string exe(exe_buf);
-  const std::string exe_dir = exe.substr(0, exe.find_last_of('/'));
+  const std::string exe_dir = rex::platform::GetExecutableFolder().string();
 
   const std::string staged = exe_dir + "/vulkan/lib";
-  const char *cur_lib = std::getenv("DYLD_LIBRARY_PATH");
-  const std::string old_lib = cur_lib ? cur_lib : "";
+  const std::string old_lib =
+      rex::platform::GetEnvironmentValue("DYLD_LIBRARY_PATH").value_or("");
   std::string new_lib = old_lib;
   if (HasMoltenVK(staged) && !PathListHas(old_lib, staged))
     new_lib = old_lib.empty() ? staged : staged + ":" + old_lib;
 
   // Keep Homebrew as a fallback so ImageIO loads Apple's PNG library.
-  const char *cur_fb = std::getenv("DYLD_FALLBACK_LIBRARY_PATH");
-  const bool had_fb = cur_fb && *cur_fb;
-  const std::string old_fb = had_fb ? cur_fb : "/usr/local/lib:/usr/lib";
+  std::string old_fb =
+      rex::platform::GetEnvironmentValue("DYLD_FALLBACK_LIBRARY_PATH")
+          .value_or("");
+  if (old_fb.empty())
+    old_fb = "/usr/local/lib:/usr/lib";
   std::string new_fb = old_fb;
   for (const char *dir : {"/opt/homebrew/lib", "/usr/local/lib"}) {
     if (HasMoltenVK(dir) && !PathListHas(new_fb, dir)) {
@@ -103,10 +104,10 @@ ConfigureMoltenVKAndReexec(int /*argc*/, char **argv) {
     return;
 
   if (new_lib != old_lib)
-    setenv("DYLD_LIBRARY_PATH", new_lib.c_str(), 1);
+    rex::platform::SetEnvironmentValue("DYLD_LIBRARY_PATH", new_lib);
   if (new_fb != old_fb)
-    setenv("DYLD_FALLBACK_LIBRARY_PATH", new_fb.c_str(), 1);
-  setenv("REBLUE_MOLTENVK_RELAUNCHED", "1", 1);
+    rex::platform::SetEnvironmentValue("DYLD_FALLBACK_LIBRARY_PATH", new_fb);
+  rex::platform::SetEnvironmentValue("REBLUE_MOLTENVK_RELAUNCHED", "1");
   execv(exe.c_str(), argv);
 }
 

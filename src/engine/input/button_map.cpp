@@ -62,7 +62,6 @@ constexpr auto kInstallRetry = std::chrono::seconds(1);
 Clock::time_point g_nextInstall{};
 
 rex::log::OncePerKey<1> g_warnedNoMemory;
-bool g_warnedReadOnly = false;
 rex::log::OncePerKey<1> g_warnedNoFreeId;
 bool g_imageWritable = false;
 
@@ -285,11 +284,8 @@ void ButtonMap::Install() {
         MakeWritable(addr::kButtonMasks, u32(kIdEnd) * kIdBytes);
   }
   if (!g_imageWritable) {
-    if (!g_warnedReadOnly) {
-      g_warnedReadOnly = true;
-      REXBD_ERROR("input the mechat map stayed read-only, it keeps the "
-               "shipped buttons");
-    }
+    REXBD_ERROR_FIRST(1, "input the mechat map stayed read-only, it keeps the "
+                         "shipped buttons");
     return;
   }
 

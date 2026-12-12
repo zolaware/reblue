@@ -193,7 +193,7 @@ private:
   // Applies the page, and with save writes the config file. A display change
   // goes through the keep or revert prompt before the menu moves to next.
   void CommitSettings(bool save, State next);
-  // Leaves the page for the sidebar, landing on slot, or staying on the row it
+  // Leaves the page for the sidebar, selecting slot, or staying on the row it
   // holds for -1. A page with held values asks first.
   void LeaveSettings(int slot);
   void FinishLeave();
@@ -368,7 +368,7 @@ private:
   bool conflict_shown_ = false;
   int last_settings_slot_ = 0;
   int last_content_slot_ = 0;
-  // The sidebar row a leave prompt lands on once answered, or -1.
+  // The sidebar row a leave prompt selects once answered, or -1.
   int leave_slot_ = -1;
   // Where the display prompt goes once answered, and whether the change it
   // keeps or reverts was saved to the config file.

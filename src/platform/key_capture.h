@@ -11,6 +11,7 @@
 #include <rex/types.h>
 #include <rex/hid/binding.h>
 #include <rex/input_keys.h>
+#include <rex/math.h>
 
 namespace bd::platform {
 
@@ -36,8 +37,7 @@ inline constexpr VK kBindableKeys[] = {
 // Declaration order is also the key atlas's cell order, which
 // engine/glyph_set.cpp indexes into. Inserting a name shifts every cell after
 // it, so res/embed/glyphs has to be redrawn whenever this list changes.
-inline constexpr size_t kBindableKeyCount =
-    sizeof(kBindableKeys) / sizeof(kBindableKeys[0]);
+inline constexpr size_t kBindableKeyCount = rex::CountOf(kBindableKeys);
 
 class KeyCapture {
 public:

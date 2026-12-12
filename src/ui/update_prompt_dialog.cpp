@@ -13,6 +13,8 @@
 
 #include "core/i18n.h"
 #include <rex/ui/style.h>
+#include <rex/module.h>
+#include <rex/ui/ui_system.h>
 #include "ui/theme.h"
 #include "platform/platform.h"
 
@@ -80,9 +82,10 @@ bool UpdatePromptDialog::Draw(ImGuiIO &) {
     ImGui::Spacing();
     ImGui::Separator();
     ImGui::Spacing();
+    const float closeWidth =
+        REX_INTERFACE(rex::ui::IUISystem)->GetStyle().metrics.button_width;
     if (ImGui::Button(i18n::Text("update.close").c_str(),
-                      ImVec2(bd::platform::UI()->GetStyle().metrics.button_width,
-                             0))) {
+                      ImVec2(closeWidth, 0))) {
       ImGui::End();
       return false;
     }

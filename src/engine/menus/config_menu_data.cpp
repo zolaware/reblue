@@ -32,6 +32,8 @@
 
 #include <rex/types.h>
 #include <rex/string/text.h>
+#include <rex/module.h>
+#include <rex/ui/ui_system.h>
 
 namespace bd::engine {
 
@@ -117,7 +119,7 @@ void ConfigMenu::Mount() {
 
   // Restart-bound rows stay listed in-game, grayed rather than hidden, so
   // both surfaces show the same pages.
-  SettingsDisableRestartRows(inGame);
+  SettingsDisableRestart(inGame);
   SettingsSetSurface(inGame ? RowSurface::InGame : RowSurface::Title);
   s_config_layout.SetSectionCount(inGame ? ConfigLayout::kInGameSectionCount
                                          : ConfigLayout::kSectionCount);
@@ -347,7 +349,7 @@ bool InstallModFromZip(const std::filesystem::path &zip_path,
 } // namespace
 
 bool InstallMod() {
-  auto selected = bd::platform::UI()->ShowFileDialog(
+  auto selected = REX_INTERFACE(rex::ui::IUISystem)->ShowFileDialog(
       {.title = i18n::Text("installer.dialog.select_mod"),
        .filters = {{i18n::Text("installer.filter.mod"), "zip;toml"}}});
   if (!selected || selected->empty()) {
@@ -371,7 +373,7 @@ bool InstallMod() {
 }
 
 bool InstallDLC() {
-  auto selected = bd::platform::UI()->ShowFileDialog(
+  auto selected = REX_INTERFACE(rex::ui::IUISystem)->ShowFileDialog(
       {.title = i18n::Text("installer.dialog.select_dlc"),
        .filters = {{i18n::Text("installer.filter.dlc"), "*"}}});
   if (!selected || selected->empty()) {

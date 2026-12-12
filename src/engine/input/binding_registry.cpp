@@ -9,6 +9,8 @@
 #include <rex/input_keys.h>
 #include <rex/settings_registry.h>
 #include <rex/string/text.h>
+#include <rex/module.h>
+#include <rex/hid/input_system.h>
 
 #include "core/cvar_table.h"
 #include "core/logging.h"
@@ -117,7 +119,8 @@ std::vector<Source> ParseOldList(Action action, std::string_view value) {
     pos = last ? value.size() + 1 : comma + 1;
     if (token.empty() || token == kRetiredMouseLook)
       continue;
-    const auto parsed = bd::platform::HID().ParseInputSource(token);
+    const auto parsed =
+        REX_INTERFACE(rex::hid::IInputSystem)->ParseInputSource(token);
     if (!parsed) {
       REXBD_WARN("[input] {} bind token '{}' failed to parse",
                   ToString(action), token);
@@ -175,7 +178,7 @@ void Bindings::Init(rex::hid::IInputSystem &input) {
 void Bindings::Register() {
   if (!input_)
     return;
-  rex::SettingsRegistry &registry = rex::GetSettingsRegistry();
+  rex::SettingsRegistry &registry = REX_SETTINGS();
   size_t count = 0;
   for (int i = 0; i < kActionCount; ++i) {
     const auto action = static_cast<Action>(i);
@@ -221,6 +224,7 @@ void Bindings::Shutdown() {
 }
 
 void Bindings::Migrate() {
+  auto &hid = *REX_INTERFACE(rex::hid::IInputSystem);
   if (migrated_)
     return;
 
@@ -274,7 +278,7 @@ void Bindings::Migrate() {
       for (const Source &source : Sources(action)) {
         if (source.type != SourceKind::kPadAxes)
           continue;
-        const std::string token = bd::platform::HID().InputSourceToString(source);
+        const std::string token = hid.InputSourceToString(source);
         if (!token.empty())
           value += "," + token;
       }
@@ -291,7 +295,7 @@ void Bindings::Migrate() {
       for (const Source &source : ParseOldList(action, OldKeys(chosen))) {
         if (source.type != SourceKind::kKey || MouseSource(source))
           continue;
-        const std::string token = bd::platform::HID().InputSourceToString(source);
+        const std::string token = hid.InputSourceToString(source);
         if (token.empty())
           continue;
         if (!value.empty())
@@ -304,7 +308,7 @@ void Bindings::Migrate() {
         Source moved = source;
         if (source.type == SourceKind::kPadButton && int(source.code) == stock)
           moved.code = static_cast<u16>(chosen);
-        const std::string token = bd::platform::HID().InputSourceToString(moved);
+        const std::string token = hid.InputSourceToString(moved);
         if (token.empty())
           continue;
         if (!value.empty())

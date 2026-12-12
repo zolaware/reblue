@@ -53,7 +53,7 @@ static_assert(offsetof(GmkWindow_t, id) == 0x7C);
 static_assert(offsetof(GmkWindow_t, value) == 0x80);
 static_assert(offsetof(GmkWindow_t, messageWindow) == 0x88);
 static_assert(offsetof(GmkWindow_t, result) == 0x8C);
-static_assert(sizeof(GmkWindow_t) == 0x98);
+REX_STATIC_ASSERT_SIZE(GmkWindow_t, 0x98);
 
 void SetBusy(bool busy) {
   if (auto *flag = addr::kGmkWindowBusy.TryGetHost())

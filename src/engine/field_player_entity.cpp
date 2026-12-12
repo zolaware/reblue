@@ -28,7 +28,7 @@ struct FieldSkillSlot_t {
   /* 0x00 */ be_u32 id; // zero while the slot is still locked
   /* 0x04 */ u8 _pad04[0x08];
 };
-static_assert(sizeof(FieldSkillSlot_t) == 0x0C);
+REX_STATIC_ASSERT_SIZE(FieldSkillSlot_t, 0x0C);
 
 enum class PlyManState : u32 {
   kControlled = 1,
@@ -191,9 +191,9 @@ REX_DETOUR(bdPartySetLeader, u32, (u32 entity, i32 member)) {
   return result;
 }
 
-REX_MIDASM_HOOK(bdFieldLeaderStoreHook, (PPCRegister & r11)) {
-  if (r11.u32)
-    bd::engine::Events::Publish(bd::engine::PartyLeaderChanged{r11.u32});
+REX_MIDASM_HOOK(bdFieldLeaderStoreHook, (u32 leader)) {
+  if (leader)
+    bd::engine::Events::Publish(bd::engine::PartyLeaderChanged{leader});
 }
 REX_MIDASM_AT(bdFieldLeaderStoreHook, 0x822D81B8, after, r11);
 REX_MIDASM_AT(bdFieldLeaderStoreHook, 0x823AEE4C, after, r11);

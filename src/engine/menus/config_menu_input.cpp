@@ -30,6 +30,7 @@
 #include <utility>
 
 #include <rex/types.h>
+#include <rex/hid/input_system.h>
 
 namespace bd::engine {
 
@@ -65,7 +66,7 @@ bool LeftButtonDown() {
 // The pointer, not the cursor, says which list a click is meant for. Without
 // this the sidebar and the list beside it disagree the moment the mouse crosses
 // between them, and a click hits whichever row the other one was holding.
-// Hover never moves focus. A click does, and is spent so the list it lands on
+// Hover never moves focus. A click does, and is spent so the list it moves to
 // does not read it as a confirm.
 bool ConfigMenu::PointerHop() {
   MenuMouse &mouse = MenuMouse::Get();

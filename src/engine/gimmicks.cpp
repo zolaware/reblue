@@ -634,7 +634,7 @@ struct ItemSetRecord_t {
 };
 static_assert(offsetof(ItemSetRecord_t, item) == 0x04);
 static_assert(offsetof(ItemSetRecord_t, count) == 0x08);
-static_assert(sizeof(ItemSetRecord_t) == 0x0C);
+REX_STATIC_ASSERT_SIZE(ItemSetRecord_t, 0x0C);
 
 struct ItemSet {
   u32 item = 0;
@@ -1215,7 +1215,7 @@ struct GimmickPart_t {
   /* 0x14 */ be_f32 rotation[3];
   /* 0x20 */ u8 _pad20[0x78 - 0x20];
 };
-static_assert(sizeof(GimmickPart_t) == 0x78);
+REX_STATIC_ASSERT_SIZE(GimmickPart_t, 0x78);
 static_assert(offsetof(GimmickPart_t, position) == 0x08);
 static_assert(offsetof(GimmickPart_t, rotation) == 0x14);
 

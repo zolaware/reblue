@@ -13,6 +13,7 @@
 #include <string_view>
 
 #include <rex/types.h>
+#include <rex/utility.h>
 
 #include <plume_render_interface.h>
 
@@ -37,7 +38,7 @@ struct AOPushConstants {
   u32 occlusionDescriptorIndex;
   f32 params[14];
 };
-static_assert(sizeof(AOPushConstants) == kCopyPushConstantBlockSize);
+REX_STATIC_ASSERT_SIZE(AOPushConstants, kCopyPushConstantBlockSize);
 
 inline constexpr plume::RenderFormat kAOFormat = plume::RenderFormat::R8_UNORM;
 
@@ -63,12 +64,10 @@ void BeginOpenEventsLocked(VideoState &s);
 void EndOpenEventsLocked(VideoState &s);
 
 // A group for a host pass whose caller holds s.mutex.
-class EventScopeLocked {
+class EventScopeLocked : public rex::NonCopyable {
 public:
   EventScopeLocked(VideoState &s, std::string_view name);
   ~EventScopeLocked();
-  EventScopeLocked(const EventScopeLocked &) = delete;
-  EventScopeLocked &operator=(const EventScopeLocked &) = delete;
 
 private:
   VideoState &s_;
@@ -94,7 +93,7 @@ void WaitSubmittedLists(VideoState &s);
 void ResolveEffectiveTargets(VideoState &s, GuestTexture *&rt,
                              GuestTexture *&ds);
 
-// Host scale of the target a draw lands on, 1 when nothing is bound.
+// Host scale of the target a draw renders to, 1 when nothing is bound.
 void BoundTargetScale(VideoState &s, float &kx, float &ky);
 
 plume::RenderFramebuffer *GetOrCreateFramebuffer(VideoState &s,

@@ -88,7 +88,7 @@ constexpr int kDiscSettingRows = static_cast<int>(bd::engine::kDifficultyCount);
 enum class ConfigFade { None, TitleOut, Hold, Lift };
 constexpr f32 kFadeOutSeconds = 0.9f;
 constexpr f32 kFadeInSeconds = 0.9f;
-// A zero sweep lands the veil on the frame it is asked for.
+// A zero sweep sets the veil on the frame it is asked for.
 constexpr f32 kInstant = 0.05f;
 
 // Registered id of the engine "DebugMenu" sequence, resolved once at the title.
@@ -182,7 +182,7 @@ int PointerRow() {
 }
 
 // The engine applies both picks only on frames without a confirm, so a hover
-// applies its row itself. Otherwise a click on the frame the pointer lands on
+// applies its row itself. Otherwise a click on the frame the pointer reaches
 // a row would confirm the one before it.
 bool HoverPick(bd::engine::TitleTask title, TitleTaskState state, int row) {
   if (state == TitleTaskState::DiscSettings) {
@@ -434,10 +434,10 @@ REX_MIDASM_AT(bdTitleActionButtonHook, 0x820CA610, before, r5);
 
 // Extend the cursor wrap past the custom rows: +1 config, +1 "debug menu" when
 // present, +1 "exit". Fires only when hasSaveData.
-REX_MIDASM_HOOK(bdTitleNavBoundsHook, (PPCRegister &r30, PPCRegister &r31)) {
+REX_MIDASM_HOOK(bdTitleNavBoundsHook, (PPCRegister &r30)) {
   r30.u64 += DebugMenuAvailable() ? 3 : 2;
 }
-REX_MIDASM_AT(bdTitleNavBoundsHook, 0x820CA654, before, r30, r31);
+REX_MIDASM_AT(bdTitleNavBoundsHook, 0x820CA654, before, r30);
 
 // Force the navigable menu state instead of the direct
 // disc settings/language/DeviceSelect jump. Cursor is already 1 (New Game row),
@@ -493,8 +493,8 @@ REX_DETOUR(TitleTask_Draw, void, (u32 titleVA)) {
 // (CHILD_RUNNING). "debug menu" writes the "DebugMenu" sequence id to
 // nextSeqId so the engine fades out and transitions, the LoadGame idiom.
 // "exit" hard-terminates the process.
-REX_MIDASM_BRANCH(bdTitleModsDispatchHook, (PPCRegister &r31, PPCRegister &r11)) {
-  bd::engine::TitleTask title(r31.u32);
+REX_MIDASM_BRANCH(bdTitleModsDispatchHook, (u32 titleVA)) {
+  bd::engine::TitleTask title(titleVA);
   if (TitleSettings::Get().Press(title))
     return true;
 
@@ -511,7 +511,7 @@ REX_MIDASM_BRANCH(bdTitleModsDispatchHook, (PPCRegister &r31, PPCRegister &r11))
 
   return false;
 }
-REX_MIDASM_AT(bdTitleModsDispatchHook, 0x820CA6C4, before, 0x820CA7C8, r31, r11);
+REX_MIDASM_AT(bdTitleModsDispatchHook, 0x820CA6C4, before, 0x820CA7C8, r31);
 
 void TitleTaskOnChildComplete_hook(u32 titleVA, u32 childTask) {
   if (TitleSettings::Get().ChildComplete(titleVA, childTask)) {

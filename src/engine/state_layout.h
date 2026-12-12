@@ -46,36 +46,23 @@ REX_GUEST_GLOBAL(
     0x82DC9848); // Visual::Render, which owns the world to screen projection
 REX_GUEST_GLOBAL(be_u32, kBattleCameraCtl,
                  0x82DC999C); // BattleCameraTask (0xE0) => battle active
-inline constexpr u32 kLanguageAvailable =
-    0x827756F0; // u8[10] by locale id, bd_boot.ini [Language]
+REX_GUEST_GLOBAL((u8[10]), kLanguageAvailable,
+                 0x827756F0); // by locale id, bd_boot.ini [Language]
 REX_GUEST_GLOBAL(be_u32, kBootDefaultLocale,
                  0x82775710); // bd_boot.ini [DefaultLanguage]
 inline constexpr u32 kVoiceLanguages =
     0x82775714; // i32[] of locale ids, bd_boot.ini [Voice]
 REX_GUEST_GLOBAL(be_i32, kVoiceLanguageCount, 0x82775794);
-inline constexpr u32 kShadowLightView = 0x82DD6144;
-inline constexpr u32 kRenderView = 0x82DE87E0;
-inline constexpr u32 kShaderEye = 0x82DE8770;
-inline constexpr u32 kCubeShadowLightView = 0x82776DA8;
 inline constexpr u32 kProjectorMapInfos = 0x82DD6100;
 inline constexpr u32 kProjectorMapInfosEnd = 0x82DD7170;
-inline constexpr u32 kWaterBottomLightView = 0x82776F34;
-inline constexpr u32 kReflectSlots = 0x82DD7170;
-inline constexpr u32 kReflectSlotsEnd = 0x82DD7D78;
-REX_GUEST_GLOBAL(be_u32, kCameraRenderVO, 0x82DBA92C);
-REX_GUEST_GLOBAL(be_u32, kCameraViewList, 0x82DC9854);
 REX_GUEST_GLOBAL(be_u32, kCameraRenderMode, 0x8277405C); // g_cameraRenderMode
-REX_GUEST_GLOBAL(be_u32, kParticleModelPool, 0x82DC9BB0);
-REX_GUEST_GLOBAL(be_u32, kParticleModelPoolCount, 0x82DC9BB8);
 inline constexpr u32 kGameRequest =
     0x82DC97B8; // new-game/continue params (0x5484)
 REX_GUEST_GLOBAL(be_u32, kCurrentAreaObject,
                  0x82DC9850); // mirror of GameTask+0xAC
 REX_GUEST_GLOBAL(be_u32, kSaveDataTask,
                  0x82DC9B08); // save-flow UI task (NOT the stat store)
-inline constexpr u32 kGrowthExpTable = 0x82DC9B44;  // [0] = table max level
 REX_GUEST_GLOBAL(be_u32, kLevelUpFlag, 0x82DC9A94); // non-zero: leader leveled
-inline constexpr u32 kBattleAICtl = 0x82DC99A0;     // AI/summon ctl (0x578)
 REX_GUEST_GLOBAL(be_u32, kPreRestartTask,
                  0x82DC9A6C); // non-null once a party wipe restarts the game
 inline constexpr u32 kBarrierFlagList =

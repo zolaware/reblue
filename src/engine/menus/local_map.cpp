@@ -17,6 +17,7 @@
 #include <vector>
 
 #include <rex/ppc/hook.h>
+#include <rex/math.h>
 #include <rex/ppc/stack.h>
 #include <rex/types.h>
 
@@ -74,7 +75,7 @@ constexpr const char *kPromptMount = "ui:world-map-prompts";
 // The art is fitted, not the texture: a rounded-up MapScale can leave the floor
 // plan covering a twentieth of it, which magnifies to mush.
 constexpr float kMaxMapMagnify = 3.0f;
-// Rim markers can land a texel or two outside the scanned art.
+// Rim markers can fall a texel or two outside the scanned art.
 constexpr float kContentMargin = 0.02f;
 
 constexpr float kZoomSteps[] = {1.0f, 1.5f, 2.25f, 3.5f};
@@ -248,7 +249,7 @@ void AreaMap::CollectFloors() {
       floors_.push_back(db);
 }
 
-// One scan per floor per opening, so a floor measured before its texels landed
+// One scan per floor per opening, so a floor measured before its texels loaded
 // is measured again the next time.
 gpu::TextureContent AreaMap::FloorContent(const MiniMapDB &db, u32 texture) {
   for (const auto &entry : content_)
@@ -477,8 +478,8 @@ void AreaMap::Pan() {
   // The stick reads positive upward and the texture's v grows downward.
   if (std::fabs(y) > kStickDeadZone)
     panV_ -= y * scale;
-  panU_ = std::clamp(panU_, 0.0f, 1.0f);
-  panV_ = std::clamp(panV_, 0.0f, 1.0f);
+  panU_ = rex::saturate(panU_);
+  panV_ = rex::saturate(panV_);
 }
 
 bool AreaMap::Update(const MechattMapMainTask &screen) {

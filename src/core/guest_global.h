@@ -29,6 +29,13 @@ inline T global_load(rex::kernel::GuestGlobal<rex::BE<T>, Address> global,
   return value ? static_cast<T>(*value) : fallback;
 }
 
+// A struct or array global, or null when its page is unreadable.
+template <typename T, u32 Address>
+inline T *try_global(rex::kernel::GuestGlobal<T, Address> global) {
+  const auto v = view();
+  return v ? global.TryGetHost(*v) : nullptr;
+}
+
 template <typename T, u32 Address>
 inline bool global_store(rex::kernel::GuestGlobal<rex::BE<T>, Address> global,
                          T value) {

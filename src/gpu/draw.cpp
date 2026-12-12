@@ -272,7 +272,7 @@ bool Video::FlushRenderStateLocked(u32 device_guest) {
     FlushDirtyConstantMasks(s, device_guest);
     if (s.dirtyStates.vertexShaderConstants) {
       auto vs_alloc =
-          UploadVertexShaderConstants(device_guest, s.vsConstantGroups);
+          UploadVSConstants(device_guest, s.vsConstantGroups);
       s.vsConstantGroups = 0;
       if (vs_alloc.size) {
 #if defined(REBLUE_D3D12)
@@ -286,7 +286,7 @@ bool Video::FlushRenderStateLocked(u32 device_guest) {
 
     if (s.dirtyStates.pixelShaderConstants) {
       auto ps_alloc =
-          UploadPixelShaderConstants(device_guest, s.psConstantGroups);
+          UploadPSConstants(device_guest, s.psConstantGroups);
       s.psConstantGroups = 0;
       if (ps_alloc.size) {
 #if defined(REBLUE_D3D12)

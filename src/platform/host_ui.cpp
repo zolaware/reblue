@@ -11,30 +11,9 @@
 
 #include <rex/module.h>
 #include <rex/platform/process.h>
+#include <rex/ui/ui_system.h>
 
 namespace bd::platform {
-
-Systems &Systems::Get() {
-  static Systems instance;
-  return instance;
-}
-
-void Systems::Init() {
-  ui_.store(REX_INTERFACE(rex::ui::IUISystem), std::memory_order_release);
-  graphics_.store(REX_INTERFACE(rex::gpu::IGraphicsSystem),
-                  std::memory_order_release);
-  input_.store(REX_INTERFACE(rex::hid::IInputSystem), std::memory_order_release);
-  audio_.store(REX_INTERFACE(rex::apu::IAudioSystem), std::memory_order_release);
-}
-
-void Systems::Shutdown() {
-  ui_.store(nullptr, std::memory_order_release);
-  graphics_.store(nullptr, std::memory_order_release);
-  input_.store(nullptr, std::memory_order_release);
-  audio_.store(nullptr, std::memory_order_release);
-}
-
-rex::ui::IUISystem *UI() { return Systems::Get().UI(); }
 
 PPCFunc *FindTitleFunction(u32 address) {
   rex::kernel::TitleRuntime *title = REX_RUNTIME();
@@ -44,10 +23,8 @@ PPCFunc *FindTitleFunction(u32 address) {
   return found ? *found : nullptr;
 }
 
-rex::gpu::IGraphicsSystem *Graphics() { return Systems::Get().Graphics(); }
-
 void ShowFatal(std::string_view title, std::string_view body) {
-  if (rex::ui::IUISystem *ui = UI()) {
+  if (auto *ui = REX_INTERFACE(rex::ui::IUISystem)) {
     ui->ShowMessage(rex::MessageType::kError, title, body);
     return;
   }

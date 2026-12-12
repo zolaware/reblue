@@ -18,6 +18,7 @@
 #include <vector>
 
 #include <rex/types.h>
+#include <rex/utility.h>
 
 #include "platform/manifest.h"
 
@@ -31,7 +32,7 @@ namespace bd::platform {
 //
 // Nothing here is tied to a release. The app manifest says where the content
 // manifest lives, and that document is published on its own schedule.
-class ContentSync {
+class ContentSync : public rex::NonCopyable {
 public:
   static ContentSync &Get();
 
@@ -76,8 +77,6 @@ public:
 
 private:
   ContentSync() = default;
-  ContentSync(const ContentSync &) = delete;
-  ContentSync &operator=(const ContentSync &) = delete;
 
   void Check(const std::string &url);
   void Fetch();

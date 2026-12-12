@@ -35,7 +35,7 @@ struct IskStrEntry_t {
   be_u32 type; // written by the scan, not by Add
   be_u32 name;
 };
-static_assert(sizeof(IskStrEntry_t) == 0x08);
+REX_STATIC_ASSERT_SIZE(IskStrEntry_t, 0x08);
 
 struct IskStrList_t {
   be_u32 vtable;

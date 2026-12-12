@@ -14,6 +14,8 @@
 #include <type_traits>
 #include <utility>
 
+#include <rex/string/text.h>
+
 #include "core/memory_helpers.h"
 #include "engine/script_man_task.h"
 
@@ -205,9 +207,8 @@ SceneImageBlock NpcBlockOf(const DefinedEntry &e) {
 SceneEntry_t EntryRecord(const SceneImageEntry &entry) {
   SceneEntry_t record{};
   record.id = entry.id;
-  const size_t nameLength =
-      std::min(entry.name.size(), sizeof(SceneEntry_t::name) - 1);
-  std::memcpy(record.name, entry.name.data(), nameLength);
+  rex::string::CopyTruncating(record.name, entry.name,
+                              sizeof(SceneEntry_t::name));
   record.type = static_cast<u32>(entry.type);
   record.x = entry.x;
   record.y = entry.y;

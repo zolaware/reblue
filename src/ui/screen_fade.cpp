@@ -11,6 +11,7 @@
 #include <algorithm>
 
 #include <imgui.h>
+#include <rex/math.h>
 #include <rex/ui/style.h>
 
 namespace bd::ui {
@@ -22,7 +23,7 @@ ScreenFade &ScreenFade::Get() {
 
 void ScreenFade::FadeTo(f32 target, f32 seconds) {
   std::lock_guard lock(mutex_);
-  target_ = std::clamp(target, 0.0f, 1.0f);
+  target_ = rex::saturate(target);
   rate_ = seconds > 0.0f ? 1.0f / seconds : 0.0f;
   if (seconds <= 0.0f)
     level_ = target_;

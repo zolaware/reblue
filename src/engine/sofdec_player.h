@@ -1,7 +1,7 @@
 /**
  * @file    engine/sofdec_player.h
- * @brief   The mwPly wrapper a CRI::Sofdec::PlayTask owns, which is what
- *          plays a prerendered .sfd movie.
+ * @brief   The mwPly wrapper a CRI::Sofdec::PlayTask owns to play a
+ *          prerendered .sfd movie.
  *
  * @copyright Copyright (c) 2026 Tom Clay <tomc@tctechstuff.com>
  *            All rights reserved.

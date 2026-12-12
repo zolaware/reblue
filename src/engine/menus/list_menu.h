@@ -39,7 +39,7 @@ public:
     std::string cancel;
     std::vector<Row> rows;
     int start = 0;
-    // Asked once for a row the first time the cursor lands on it.
+    // Asked once for a row the first time the cursor reaches it.
     std::function<std::string(int index)> description;
   };
 

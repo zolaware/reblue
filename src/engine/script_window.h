@@ -13,6 +13,8 @@
 
 #include <rex/types.h>
 
+#include "engine/task.h"
+
 namespace bd::engine {
 
 enum class ScriptWindowState : u32 {
@@ -25,14 +27,21 @@ enum class ScriptWindowState : u32 {
 };
 
 struct ScriptWindow_t {
-  /* 0x000 */ u8 _pad000[0x3EC];
+  /* 0x000 */ Task_t base;
+  /* 0x068 */ u8 unk_0x068[0x3EC - 0x68];
   /* 0x3EC */ rex::BE<ScriptWindowState> state;
-  /* 0x3F0 */ u8 _pad3F0[0x40C - 0x3F0];
+  /* 0x3F0 */ u8 unk_0x3F0[0x40C - 0x3F0];
   /* 0x40C */ be_f32 fade;
-  /* 0x410 */ u8 _pad410[0x448 - 0x410];
+  /* 0x410 */ u8 unk_0x410[0x448 - 0x410];
+
+  bool Fading() const;
+
+  // The fade an opening or closing window shows alpha of a tick past its
+  // tick value.
+  f32 FadeAt(f32 alpha) const;
 };
 static_assert(offsetof(ScriptWindow_t, state) == 0x3EC);
 static_assert(offsetof(ScriptWindow_t, fade) == 0x40C);
-static_assert(sizeof(ScriptWindow_t) == 0x448);
+REX_STATIC_ASSERT_SIZE(ScriptWindow_t, 0x448);
 
 } // namespace bd::engine

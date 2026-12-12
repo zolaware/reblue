@@ -105,15 +105,13 @@ bool ServeReadRequest(u32 req_addr, const std::vector<u8> &content) {
 }
 
 // The native I/O worker completes a load by filling the ReadRequest fields and
-// invoking bdFileReadStart's callback. That callback runs the resource's derived
-// vf04, the only code that parses the bytes and clears the async wrapper busy
-// bit, so an overlay that skips it leaves every bdAsyncRequestPoll waiter
-// spinning.
-//
-// Deferring to poll time is what makes the replay safe: LoadBinary__ctor re-sets
-// the busy bit after bdFileReadStart returns, and the derived vtable is not
-// installed until the base ctor does, so a synchronous fire would hit the base
-// nullsub and then be re-marked busy.
+// invoking bdFileReadStart's callback. That callback runs the resource's
+// derived vf04, the only code that parses the bytes and clears the async
+// wrapper busy bit, so an overlay that skips it leaves every
+// bdAsyncRequestPoll waiter spinning. The replay is deferred to poll time
+// because LoadBinary__ctor re-sets the busy bit after bdFileReadStart returns,
+// and the derived vtable is not installed until the base ctor does, so a
+// synchronous fire would hit the base nullsub and be re-marked busy.
 struct PendingCompletion {
   u32 cb;
   u32 cbctx;
@@ -126,7 +124,7 @@ std::vector<PendingCompletion> g_pending;
 std::atomic<u32> g_pendingCount{0};
 thread_local bool g_draining = false;
 
-void EnqueueDeferredCompletion(u32 request, u32 cb, u32 cbctx) {
+void DeferCompletion(u32 request, u32 cb, u32 cbctx) {
   if (!cb)
     return; // simple readers pass cb==0, nothing to complete
   std::lock_guard lock(g_pendingMutex);
@@ -136,7 +134,7 @@ void EnqueueDeferredCompletion(u32 request, u32 cb, u32 cbctx) {
                        std::memory_order_release);
 }
 
-void DrainDeferredCompletions() {
+void DrainCompletions() {
   if (g_draining || g_pendingCount.load(std::memory_order_acquire) == 0)
     return;
   if (!REX_RUNTIME())
@@ -235,7 +233,7 @@ i32 bdFileReadStart_hook(u32 pathVA, u32 request, u32 cb, u32 cbctx) {
   }
 
   log.Record(key.string(), SourceOf(hit->kind));
-  EnqueueDeferredCompletion(request, cb, cbctx);
+  DeferCompletion(request, cb, cbctx);
   return 1;
 }
 
@@ -245,6 +243,6 @@ REX_HOOK(bdFileReadStart, bdFileReadStart_hook);
 // worker. Overlay-served reads defer the completion callback and replay it
 // here, the universal poll chokepoint every resource loader waits on.
 REX_DETOUR(bdAsyncRequestPoll, u32, (u32 request)) {
-  DrainDeferredCompletions();
+  DrainCompletions();
   return original(request);
 }

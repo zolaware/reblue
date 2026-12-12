@@ -13,6 +13,8 @@
 
 #include "core/settings.h"
 
+#include <rex/platform.h>
+
 namespace bd {
 
 namespace {
@@ -22,7 +24,7 @@ std::filesystem::path g_app_root_override;
 } // namespace
 
 std::filesystem::path UserConfigFolder() {
-#if !defined(_WIN32)
+#if !REX_PLATFORM_WIN32
   if (auto xdg = rex::platform::GetEnvironmentValue("XDG_CONFIG_HOME");
       xdg && !xdg->empty())
     return std::filesystem::path(*xdg) / "reblue";

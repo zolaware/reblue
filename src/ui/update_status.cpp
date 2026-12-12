@@ -11,6 +11,7 @@
 
 #include <imgui.h>
 #include <rex/ui/style.h>
+#include <rex/ui/ui_system.h>
 
 #include "core/i18n.h"
 #include "engine/engine.h"

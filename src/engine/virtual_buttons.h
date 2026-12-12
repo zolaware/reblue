@@ -4,13 +4,15 @@
  */
 #pragma once
 
+#include <rex/utility.h>
+
 #include "engine/input/actions.h"
 
 namespace bd::engine {
 
 // Held for as long as a dialog needs the system pointer. An overlay that only
 // draws must not take one, or the game cursor never comes back.
-class HostPointerClaim {
+class HostPointerClaim : public rex::NonCopyable {
 public:
   // True while one of reblue's own ImGui surfaces is up. Those need the system
   // pointer, and the SDK's input-active callback only knows about the overlays
@@ -22,12 +24,10 @@ public:
 
   HostPointerClaim();
   ~HostPointerClaim();
-  HostPointerClaim(const HostPointerClaim &) = delete;
-  HostPointerClaim &operator=(const HostPointerClaim &) = delete;
 };
 
 // Held for as long as a dialog needs the keyboard.
-class HostKeyboardClaim {
+class HostKeyboardClaim : public rex::NonCopyable {
 public:
   // True while a host dialog needs the keyboard, so the key binds drive
   // nothing but the actions that close it.
@@ -40,8 +40,6 @@ public:
 
   HostKeyboardClaim();
   ~HostKeyboardClaim();
-  HostKeyboardClaim(const HostKeyboardClaim &) = delete;
-  HostKeyboardClaim &operator=(const HostKeyboardClaim &) = delete;
 };
 
 } // namespace bd::engine

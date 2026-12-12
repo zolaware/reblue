@@ -183,7 +183,7 @@ constexpr bool HostActionsTakeNoId() {
   return true;
 }
 
-constexpr bool SharedFixedIdsNeverLiveTogether() {
+constexpr bool FixedIdsUnique() {
   for (int a = 0; a < kActionCount; ++a) {
     for (int b = a + 1; b < kActionCount; ++b) {
       const ActionDesc &x = kDescs[a];
@@ -369,7 +369,7 @@ static_assert(kDescs[static_cast<int>(Action::DevPanel)].kind ==
 static_assert(kDescs[static_cast<int>(Action::Aim)].axis == AxisPair::Left);
 static_assert(kDescs[static_cast<int>(Action::QteAction2)].fixedPad);
 static_assert(HostActionsTakeNoId());
-static_assert(SharedFixedIdsNeverLiveTogether());
+static_assert(FixedIdsUnique());
 static_assert(FixedPadsHaveFixedIds());
 static_assert(NothingLiveInCapture());
 static_assert(SharedPairsMatchDefaults());

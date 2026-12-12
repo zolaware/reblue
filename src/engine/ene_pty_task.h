@@ -34,6 +34,6 @@ static_assert(offsetof(EnePtyTask_t, firstEnemy) == 0x0F8);
 static_assert(offsetof(EnePtyTask_t, enemyHead) == 0x0FC);
 static_assert(offsetof(EnePtyTask_t, rowState) == 0x10C);
 static_assert(offsetof(EnePtyTask_t, rowSelected) == 0x11C);
-static_assert(sizeof(EnePtyTask_t) == 0x128);
+REX_STATIC_ASSERT_SIZE(EnePtyTask_t, 0x128);
 
 } // namespace bd::engine

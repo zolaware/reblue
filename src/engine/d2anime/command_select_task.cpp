@@ -36,7 +36,7 @@ struct CmdSelectWindow_t {
   /* 0x14 */ be_f32 inset; // 2 on descriptor-driven lists, 0 on the popup
   /* 0x18 */ be_u32 style;
 };
-static_assert(sizeof(CmdSelectWindow_t) == 0x1C);
+REX_STATIC_ASSERT_SIZE(CmdSelectWindow_t, 0x1C);
 
 // The highlight box one row is drawn in, relative to the window's origin.
 // Allocated by CommandSelectTask_SetItemRect, so null on a list that divides
@@ -49,13 +49,13 @@ struct CmdSelectItem_t {
   /* 0x10 */ be_u32 color;
   /* 0x14 */ u8 _pad014[0x08];
 };
-static_assert(sizeof(CmdSelectItem_t) == 0x1C);
+REX_STATIC_ASSERT_SIZE(CmdSelectItem_t, 0x1C);
 
 struct CmdSelectStride_t {
   /* 0x00 */ be_f32 x;
   /* 0x04 */ be_f32 y;
 };
-static_assert(sizeof(CmdSelectStride_t) == 0x08);
+REX_STATIC_ASSERT_SIZE(CmdSelectStride_t, 0x08);
 
 // One option, padded out to the stride CommandSelectTask_RebuildVisibleItems
 // copies at. CommandSelectTask_AddOption fills both texts with an unbounded
@@ -72,7 +72,7 @@ static_assert(offsetof(CmdSelectEntry_t, text) == 0x00);
 static_assert(offsetof(CmdSelectEntry_t, id) == 0x80);
 static_assert(offsetof(CmdSelectEntry_t, enabled) == 0x84);
 static_assert(offsetof(CmdSelectEntry_t, subText) == 0xA0);
-static_assert(sizeof(CmdSelectEntry_t) == 0xE0);
+REX_STATIC_ASSERT_SIZE(CmdSelectEntry_t, 0xE0);
 
 struct CommandSelectTask_t {
   /* 0x000 */ be_u32 vtable;
@@ -135,7 +135,7 @@ static_assert(offsetof(CommandSelectTask_t, directionSources) == 0x0C8);
 static_assert(offsetof(CommandSelectTask_t, inputBits) == 0x0CC);
 static_assert(offsetof(CommandSelectTask_t, pageMode) == 0x0DC);
 static_assert(offsetof(CommandSelectTask_t, rightAlign) == 0x0E4);
-static_assert(sizeof(CommandSelectTask_t) == 0x120);
+REX_STATIC_ASSERT_SIZE(CommandSelectTask_t, 0x120);
 
 // Where one row of a list sits, resolved from whichever of the two layouts the
 // list uses. Cells are laid at origin + index*stride and are cell-sized, which

@@ -22,7 +22,7 @@ struct SimpleStatusRow_t {
   /* 0x144 */ be_u32 varBag;
   /* 0x148 */ u8 _pad148[0x160 - 0x148];
 };
-static_assert(sizeof(SimpleStatusRow_t) == 0x160);
+REX_STATIC_ASSERT_SIZE(SimpleStatusRow_t, 0x160);
 static_assert(offsetof(SimpleStatusRow_t, varBag) == 0x144);
 
 struct SimpleStatusTask_t {

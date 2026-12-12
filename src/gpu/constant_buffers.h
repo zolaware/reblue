@@ -62,7 +62,7 @@ struct SharedConstants {
   float fetchScaleY{1.0f}; // c22.z, byte 360
   u32 _pad_c22_w{};        // c22.w, byte 364
 };
-static_assert(sizeof(SharedConstants) == 0x170);
+REX_STATIC_ASSERT_SIZE(SharedConstants, 0x170);
 static_assert(offsetof(SharedConstants, pixelScaleInvX) == 0x158);
 static_assert(offsetof(SharedConstants, scaledFetchSlots) == 0x160);
 static_assert(offsetof(SharedConstants, fetchScaleX) == 0x164);
@@ -85,8 +85,8 @@ void ResetFrame(u32 slot);
 // Uploads VS/PS float constants from guest device+0x700 / device+0x1700. Only
 // the 4-register groups set in 'groups' are swapped again from the guest, so
 // every write the engine makes has to reach its pending mask.
-ConstantAllocation UploadVertexShaderConstants(u32 device_guest, u64 groups);
-ConstantAllocation UploadPixelShaderConstants(u32 device_guest, u64 groups);
+ConstantAllocation UploadVSConstants(u32 device_guest, u64 groups);
+ConstantAllocation UploadPSConstants(u32 device_guest, u64 groups);
 
 // Rebuilt from live guest state every draw: sampler fetch constants and bool
 // constants come from unhooked recompiled code, so there is no dirty signal.

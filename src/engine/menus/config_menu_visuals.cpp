@@ -30,6 +30,9 @@
 #include <rex/string/text.h>
 #include <rex/types.h>
 #include <rex/ui/style.h>
+#include <rex/module.h>
+#include <rex/hid/input_system.h>
+#include <rex/ui/ui_system.h>
 
 namespace bd::engine {
 
@@ -907,7 +910,8 @@ void ConfigMenu::RefreshKeybindVisuals() {
         continue;
       }
 
-      const auto source = bd::platform::HID().ParseInputSource(token);
+      const auto source =
+          REX_INTERFACE(rex::hid::IInputSystem)->ParseInputSource(token);
       if (chip >= kBindPadChip) {
         UVRect uv;
         if (source && source->type == SourceKind::kPadButton &&

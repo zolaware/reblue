@@ -14,6 +14,7 @@
 #include <type_traits>
 
 #include <plume_render_interface.h>
+#include <rex/platform.h>
 
 namespace bd::gpu {
 
@@ -22,8 +23,7 @@ struct GuestVertexDeclaration;
 
 // pack(1): PipelineState is hashed by raw bytes (XXH3_64bits over sizeof),
 // so padding would leak undefined bytes into the hash.
-#pragma pack(push, 1)
-struct PipelineState {
+REX_PACKED_STRUCT(PipelineState, {
   GuestShader *vertexShader = nullptr;
   GuestShader *pixelShader = nullptr;
   GuestVertexDeclaration *vertexDeclaration = nullptr;
@@ -73,8 +73,7 @@ struct PipelineState {
   // Dead field, always false, kept only to hold the PSO raw-byte hash / CSV
   // schema stable. Drop on the next cache regen.
   bool enhancedDOF = false;
-};
-#pragma pack(pop)
+})
 
 // PipelineState is hashed by raw bytes (XXH3 over sizeof) and embedded by value
 // into the PSO cache, so it must stay a trivially copyable POD. A sizeof

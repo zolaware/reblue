@@ -18,6 +18,7 @@
 #include <vector>
 
 #include <rex/types.h>
+#include <rex/utility.h>
 
 #include "engine/live_texture_stamp.h"
 
@@ -49,7 +50,7 @@ struct AchievementIconUv {
   float u0 = 0.0f, v0 = 0.0f, u1 = 0.0f, v1 = 0.0f;
 };
 
-class Achievements {
+class Achievements : public rex::NonCopyable {
 public:
   static Achievements &Get();
 
@@ -98,8 +99,6 @@ public:
 
 private:
   Achievements() = default;
-  Achievements(const Achievements &) = delete;
-  Achievements &operator=(const Achievements &) = delete;
 
   void BuildAtlas();
 

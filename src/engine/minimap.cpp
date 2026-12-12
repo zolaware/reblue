@@ -12,6 +12,7 @@
 
 #include <rex/ppc/hook.h>
 #include <rex/types.h>
+#include <rex/string/text.h>
 
 #include "core/memory_helpers.h"
 #include "engine/mini_map_task.h"
@@ -45,7 +46,7 @@ void RewriteName(u32 va, const char *prefix) {
       suffix = p;
   // suffix points into out, which snprintf may not overlap.
   char keep[8] = {};
-  std::snprintf(keep, sizeof(keep), "%s", suffix);
+  rex::string::CopyTruncating(keep, suffix, sizeof(keep));
   std::snprintf(out, kNameCap, "%s%s%s", prefix, g_redirect.stem, keep);
 }
 

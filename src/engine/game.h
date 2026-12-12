@@ -89,7 +89,7 @@ public:
   engine::PlayRecord PlayRecord() const;
 
   // Empty until bdBattleSceneUpdate has run this step: the manager has no root
-  // global and is only ever passed as 'this'.
+  // global and is passed only as 'this'.
   engine::BattleTask BattleTask() const;
 
   engine::IssEvent IssEvent() const;

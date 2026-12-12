@@ -1,6 +1,10 @@
 #include <string>
 #include <string_view>
 
+#include <rex/string/text.h>
+#include <rex/module.h>
+#include <rex/hid/input_system.h>
+
 #include "core/cvar_table.h"
 
 #include "core/logging.h"
@@ -17,7 +21,8 @@ void bd::commands::InputBinds(std::string_view) {
     const auto action = static_cast<bd::engine::Action>(i);
     std::string list;
     for (const auto &s : b.Sources(action)) {
-      const std::string formatted = bd::platform::HID().InputSourceToString(s);
+      const std::string formatted =
+          REX_INTERFACE(rex::hid::IInputSystem)->InputSourceToString(s);
       if (formatted.empty())
         continue;
       if (!list.empty())
@@ -31,12 +36,7 @@ void bd::commands::InputBinds(std::string_view) {
 
 
 void bd::commands::InputResetBinds(std::string_view args) {
-  constexpr std::string_view kSpace = " 	";
-  const size_t first = args.find_first_not_of(kSpace);
-  const std::string_view name =
-      first == std::string_view::npos
-          ? std::string_view()
-          : args.substr(first, args.find_last_not_of(kSpace) - first + 1);
+  const std::string_view name = rex::string::Trim(args, " \t");
 
   bool changed = false;
   if (name.empty()) {

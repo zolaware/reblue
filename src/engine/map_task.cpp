@@ -11,6 +11,7 @@
 #include <string_view>
 
 #include <rex/ppc/hook.h>
+#include <rex/utility.h>
 
 #include "core/logging.h"
 #include "core/memory_helpers.h"
@@ -91,7 +92,7 @@ constexpr f32 kDegreesToRadians = 0.017453292f;
 constexpr std::string_view kTextPrefix = "\tOBJECT\t\"";
 constexpr std::string_view kTextSuffix = "\"\r\n";
 
-class ScratchBlock {
+class ScratchBlock : public rex::NonCopyable {
 public:
   ScratchBlock() : address_(mem::SystemAlloc(kBlockBytes, kBlockAlign)) {
     if (address_)
@@ -101,8 +102,6 @@ public:
     if (address_)
       mem::SystemFree(address_);
   }
-  ScratchBlock(const ScratchBlock &) = delete;
-  ScratchBlock &operator=(const ScratchBlock &) = delete;
   u32 Address() const { return address_; }
 
 private:

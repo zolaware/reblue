@@ -116,22 +116,19 @@ struct UVRect {
   float u0, v0, u1, v1;
 };
 
-// Cells of the button icon sheet res\cmn_help_menue, named the way the disc's
-// own d2anime\Uv.csv names them. These are emitted as expressions rather than
-// numbers on purpose: AnimeVarBag_FindVar special-cases the 'uv' prefix and
-// resolves it against one process-wide bag, so a CSV naming a cell reads the
-// same eleven variables every shipped footer reads. engine/glyph_set.cpp puts
-// the keyboard block of the sheet behind these names.
-//
-// A uv. reference is copied at parse, not linked: the engine registers a live
-// element link for every other variable, but the uv branch stores the value
-// and registers nothing. Fine for a layout parsed on open, stale for one that
-// outlives a rebind or a device switch. PromptGlyph covers that case.
-//
-// The engine resolves a tex path against the directory of the CSV naming it, so
-// a layout served anywhere but d2anime's root reaches the sheet through the
-// disc root escape the disc's own out-of-root footers use. Absolute is correct
-// from every directory and is the only spelling here.
+// Cells of the button icon sheet res\cmn_help_menue, named as the disc's
+// d2anime\Uv.csv names them. They are emitted as expressions, not numbers,
+// because AnimeVarBag_FindVar resolves the 'uv' prefix against one bag shared
+// by the process, so a CSV naming a cell reads the same eleven variables every
+// shipped footer reads. The engine copies a uv. reference at parse instead of
+// linking it, so a layout that outlives a rebind or device switch goes stale.
+// PromptGlyph covers that case. engine/glyph_set.cpp puts the keyboard block
+// of the sheet behind these names.
+
+// The engine resolves a tex path against the directory of the CSV naming it. A
+// layout served outside d2anime's root reaches the sheet through the disc root
+// escape the disc's own out-of-root footers use, so the absolute spelling is
+// the only one here.
 inline constexpr const char *kHelpSheetTex = ":d2anime\\res\\cmn_help_menue";
 
 inline constexpr const char *kWndBtnOn = "BTN01_ON";

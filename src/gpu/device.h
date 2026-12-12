@@ -104,26 +104,20 @@ struct VideoState {
 
   std::vector<std::unique_ptr<plume::RenderFramebuffer>> framebuffers;
 
-  // Shared by every host pipeline:
-  //   slot 0..2 : texture descriptor set (bound to spaces 0,1,2 for
-  //               Texture2D/Texture3D/TextureCube[]). Same physical set.
-  //   slot 3    : sampler descriptor set (space 3).
-  // D3D12:
-  //   root  0   : VS float constants (b0, space4).
-  //   root  1   : PS float constants (b1, space4).
-  //   root  2   : SharedConstants     (b2, space4).
-  //   root  3   : occlusion counter UAV (u0, space5).
-  //   push  0   : 64 bytes at (b3, space4), PIXEL stage, the helper block.
-  //               The copy/resolve passes write CopyPushConstants into its
-  //               first 16 bytes, the ambient occlusion passes
-  //               AOPushConstants into all of it.
-  // Vulkan:
-  //   push  0   : bytes [0,88), VERTEX|PIXEL. [0,24) = VS/PS/Shared
-  //               constant buffer device addresses, read by the guest
-  //               shaders' [[vk::push_constant]] block via vk::RawBufferLoad,
-  //               and [24,88) = the helper block.
-  //   slot 4    : occlusion counter UAV (per-frame set, bound only for the
-  //               occlusion count draw).
+  // Every host pipeline shares slots 0..2 as the texture descriptor set
+  // (spaces 0,1,2 for Texture2D/Texture3D/TextureCube[], one physical set) and
+  // slot 3 as the sampler descriptor set (space 3). D3D12 roots are in space4
+  // unless noted. Root 0 is VS float constants (b0), 1 PS float constants (b1),
+  // 2 SharedConstants (b2), 3 the occlusion counter UAV (u0, space5). Push 0 is
+  // the 64 byte helper block at (b3, space4), PIXEL stage. Copy and resolve
+  // passes write CopyPushConstants into its first 16 bytes, the ambient
+  // occlusion passes AOPushConstants into all of it.
+
+  // Vulkan push 0 is bytes [0,88), VERTEX|PIXEL. [0,24) holds the VS/PS/Shared
+  // constant buffer device addresses that the guest shaders' push constant
+  // block reads via vk::RawBufferLoad, and [24,88) is the helper block. Slot 4
+  // is the occlusion counter UAV (per-frame set, bound only for the occlusion
+  // count draw).
   std::unique_ptr<plume::RenderPipelineLayout> pipeline_layout;
   std::unique_ptr<plume::RenderPipeline> gamma_correction_pipeline;
   std::unique_ptr<plume::RenderShader> gamma_correction_ps;

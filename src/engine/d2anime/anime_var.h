@@ -59,6 +59,6 @@ static_assert(offsetof(AnimeVarPos_t, y) == 0x08);
 static_assert(offsetof(AnimeVarPos_t, w) == 0x0C);
 static_assert(offsetof(AnimeVarPos_t, h) == 0x10);
 static_assert(offsetof(AnimeVarPos_t, pri) == 0x14);
-static_assert(sizeof(AnimeVarPos_t) == 0x18);
+REX_STATIC_ASSERT_SIZE(AnimeVarPos_t, 0x18);
 
 } // namespace bd::engine

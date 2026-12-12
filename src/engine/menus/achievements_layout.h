@@ -227,16 +227,12 @@ public:
 
 // The top-screen-to-Achievements transition (S_dia_top_ach.csv), the missing
 // twin of the five stock S_dia_top_*.csv. The engine reaches those through
-// CampDiary__OpenSubScreen, called from the top screen's Exit, which parks the
-// destination state at task+0x70 and runs state 0x13 until the transition
-// task's loadState reports 5. Our state (0x14) is past every switch the engine
-// dispatches, so AchievementsMenu drives the same wait itself.
-//
-// L_dia.csv, the screen Exit hides on the way out, owns the left item
-// column, the 'Items' header, its divider at x=526 and the five-row strip at
-// x=700, so all four have to be redrawn here to animate out. Anything left out
-// pops instead. Modelled on S_dia_top_mgc.csv, the one stock transition whose
-// destination keeps the strip (at x=289).
+// CampDiary__OpenSubScreen, which parks the destination state at task+0x70 and
+// runs state 0x13 until the transition task's loadState reports 5. Our state
+// (0x14) is past every switch the engine dispatches, so AchievementsMenu waits
+// itself. L_dia.csv, hidden by Exit, owns the left item column, the 'Items'
+// header, its divider at x=526 and the five-row strip at x=700. All four are
+// redrawn here to animate out, or they pop. Modeled on S_dia_top_mgc.csv.
 class AchievementsTransitionLayout : public AnimeLayout,
                                      public EncyclopediaGeometry {
 public:
@@ -244,16 +240,14 @@ public:
   StringV title{"Title", ""};
   StringV rowLabel{"RowLabel", ""};
 
-  // The frame by which every chain has finished, and where AchievementsMenu
-  // swaps in the real screen. It swaps on the anime clock rather than on
-  // loadState 5, which arrives only for a CSV the parser gave a length to
-  // (AnimeData +0x138, where -1 means endless and AdvanceFrame then never
-  // raises FINISHED).
-  //
-  // 19, the frame every stock S_dia_top_*.csv ends on, and not one more:
-  // SetVisibleAndPlay un-starts every child anime (AnimeData__ResetAnimChains,
-  // 0x82153CC0) so the seek is what re-evaluates them, and M_itm_catbtn.csv
-  // only holds the left column at alpha 0 over frames [18, 19].
+  // The frame by which every chain has finished, where AchievementsMenu swaps
+  // in the real screen. It swaps on the anime clock, not on loadState 5, which
+  // arrives only for a CSV the parser gave a length to (AnimeData +0x138, where
+  // -1 means endless and AdvanceFrame never raises FINISHED). 19 is the frame
+  // every stock S_dia_top_*.csv ends on, and not one more. SetVisibleAndPlay
+  // un-starts every child anime (AnimeData__ResetAnimChains, 0x82153CC0), so
+  // the seek re-evaluates them, and M_itm_catbtn.csv holds the left column at
+  // alpha 0 only over frames [18, 19].
   static constexpr int kEndFrame = 19;
 
   void build(CsvBuilder &b) override;

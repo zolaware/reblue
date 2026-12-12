@@ -11,7 +11,9 @@
 #include <string>
 #include <vector>
 
+#include <rex/ppc/context.h>
 #include <rex/ppc/hook.h>
+#include <rex/ppc/midasm.h>
 #include <rex/memory/endian.h>
 #include <rex/ppc/stack.h>
 #include <rex/kernel/types/memory.h>
@@ -291,3 +293,14 @@ std::optional<f32> AnimeData::Float(const char *name) const {
 }
 
 } // namespace bd::engine
+
+REX_MIDASM_HOOK(bdAnimeChainEnableActiveHook, (u32 anime)) {
+  bd::engine::AnimeData(anime).SyncActiveChain();
+}
+REX_MIDASM_AT(bdAnimeChainEnableActiveHook, 0x82153D34, before, r28);
+
+REX_MIDASM_HOOK(bdAnimeChildClockFloorHook, (PPCRegister &time)) {
+  if (time.f64 < bd::engine::AnimeData::kFirstFrame)
+    time.f64 = bd::engine::AnimeData::kFirstFrame;
+}
+REX_MIDASM_AT(bdAnimeChildClockFloorHook, 0x821594FC, before, f1);

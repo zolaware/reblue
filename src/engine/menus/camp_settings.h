@@ -16,13 +16,14 @@
 #include <rex/ppc/recompiled_code.h>
 #include <rex/ppc/context.h>
 #include <rex/types.h>
+#include <rex/utility.h>
 
 namespace bd::engine {
 
 // The stock Camp::Config task keeps running: it owns the header, the exit path
 // and the four Type A-D controller diagrams, which are already built and
 // already indexed by control type. reblue takes over only the two row pages.
-class CampSettings {
+class CampSettings : public rex::NonCopyable {
 public:
   static CampSettings &Get();
 
@@ -39,8 +40,6 @@ public:
 
 private:
   CampSettings() = default;
-  CampSettings(const CampSettings &) = delete;
-  CampSettings &operator=(const CampSettings &) = delete;
 
   void Open(const CampConfigMainTask &config);
   void Park(const CampConfigMainTask &config);

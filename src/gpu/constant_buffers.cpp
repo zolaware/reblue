@@ -19,6 +19,7 @@
 #include <rex/platform/perf.h>
 #include <rex/kernel/title_runtime.h>
 #include <rex/memory/endian.h>
+#include <rex/platform.h>
 #include <rex/types.h>
 
 #include "core/logging.h"
@@ -32,7 +33,7 @@
 #include "gpu/settings.h"
 #include "gpu/shaders/shader_cache.h"
 
-#if defined(__x86_64__) || defined(_M_X64)
+#if defined(REX_ARCH_AMD64)
 #include <immintrin.h>
 #endif
 
@@ -189,7 +190,7 @@ void CopyByteSwap32FlushNaN(u8 *dst, u32 guest_va, u32 size) {
   const u32 count = size / sizeof(u32);
   auto *out = reinterpret_cast<u32 *>(dst);
   u32 i = 0;
-#if defined(__x86_64__) || defined(_M_X64)
+#if defined(REX_ARCH_AMD64)
   const __m128i abs_mask = _mm_set1_epi32(0x7FFFFFFF);
   const __m128i inf_bits = _mm_set1_epi32(0x7F800000);
   for (; i + 4 <= count; i += 4) {
@@ -253,14 +254,13 @@ void ResetConstantShadows() {
 namespace {
 
 // c50.xy is BD's NDC->UV half-scale (0.5 on hw). bd_blur_ps reconstructs its
-// sample UV as uv = c50.xy*(ndc+1), so it MUST be 0.5. The guest derives it
-// from sceneDim/1280x720*0.5, letting output res and supersampling leak in, and
-// the pass oversamples until the source collapses into the top-left. bd_blur_ps
-// is the ONLY pixel shader reading c50 as this screen->UV scale (verified
-// across all 17 c50-using PS). The rest own c50 as material data, so a blanket
-// pin would corrupt them (bd_lightshaft_ps's g_vLightShaftDiffuse -> gray
-// god rays). bdCameraRefractionUvScaleHook pins device reg50 at the
-// bdCameraRender writers, and this catches blur draws those writers miss.
+// sample UV as uv = c50.xy*(ndc+1), so it must be 0.5. The guest derives it
+// from sceneDim/1280x720*0.5, which leaks output resolution and supersampling
+// in and collapses the source into the top-left. bd_blur_ps is the only pixel
+// shader using c50 as this scale. The rest use c50 as material data, so a
+// blanket pin would corrupt them (bd_lightshaft_ps's g_vLightShaftDiffuse
+// turns gray). bdCameraRefractionUvScaleHook pins reg50 at the bdCameraRender
+// writers, and this catches blur draws they miss.
 constexpr u32 kScreenUVScaleRegByteOffset = 50 * 16;
 constexpr u64 kBDBlurPSHash = 0xD94E164866C3B9BCull;
 void PinScreenUVScaleReg(u8 *block) {
@@ -291,7 +291,7 @@ void RefreshShadow(ConstantShadow &shadow, u32 block_guest, u64 groups) {
 
 } // namespace
 
-ConstantAllocation UploadVertexShaderConstants(u32 device_guest, u64 groups) {
+ConstantAllocation UploadVSConstants(u32 device_guest, u64 groups) {
   REX_PROFILE_SCOPE("UploadVSConstants");
   auto &s = upload_state();
   if (!device_guest)
@@ -305,7 +305,7 @@ ConstantAllocation UploadVertexShaderConstants(u32 device_guest, u64 groups) {
   return alloc;
 }
 
-ConstantAllocation UploadPixelShaderConstants(u32 device_guest, u64 groups) {
+ConstantAllocation UploadPSConstants(u32 device_guest, u64 groups) {
   REX_PROFILE_SCOPE("UploadPSConstants");
   auto &s = upload_state();
   if (!device_guest)

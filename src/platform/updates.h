@@ -34,7 +34,7 @@ struct Release {
 // Fetches the channel's manifest and compares the app version it names against
 // this build. Runs on its own thread: nothing on the boot path waits on it, and
 // a channel change runs it again.
-class Updates {
+class Updates : public rex::NonCopyable {
 public:
   static Updates &Get();
 
@@ -125,8 +125,6 @@ public:
 
 private:
   Updates() = default;
-  Updates(const Updates &) = delete;
-  Updates &operator=(const Updates &) = delete;
 
   void Check(const std::string &url);
   ApplyResult Apply();

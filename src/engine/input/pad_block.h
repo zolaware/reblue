@@ -64,6 +64,6 @@ static_assert(kPadLogRecordSize == 0x2C);
 struct PadLogRecord_t {
   /* 0x00 */ u8 bytes[kPadLogRecordSize];
 };
-static_assert(sizeof(PadLogRecord_t) == kPadLogRecordSize);
+REX_STATIC_ASSERT_SIZE(PadLogRecord_t, kPadLogRecordSize);
 
 } // namespace bd::engine

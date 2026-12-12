@@ -8,23 +8,33 @@
  * @license   BSD 3-Clause License
  *            See LICENSE file in the project root for full license text.
  */
+#include <rex/ppc/context.h>
 #include <rex/ppc/hook.h>
+#include <rex/ppc/midasm.h>
 
 #include "core/frame_meter.h"
 #include "engine/battle_task.h"
 #include "engine/cutscene_pause.h"
+#include "engine/d2anime/anime_mouse.h"
+#include "engine/d2anime/d2anime_task.h"
+#include "engine/debug_text.h"
 #include "engine/frame_clock.h"
 #include "engine/frame_interp.h"
 #include "engine/game.h"
+#include "engine/glyph_set.h"
 #include "engine/gmk_window.h"
 #include "engine/hud_fade.h"
 #include "engine/input/dispatch.h"
 #include "engine/lua/lua_models.h"
 #include "engine/lua/lua_mods.h"
+#include "engine/menus/camp_settings.h"
+#include "engine/menus/map_markers.h"
+#include "engine/mouse_cursor.h"
 #include "engine/script_man_task.h"
+#include "engine/task.h"
 
 REX_DETOUR(bdMainGameStep, void, (u32 step)) {
-  bd::engine::OnGameStep();
+  bd::engine::FrameInterp::Get().OnGameStep();
   bd::engine::BattleTask::OnBattleGameStep();
   bd::engine::HudFade::Get().Poll();
   bd::engine::CutscenePause::Get().Poll();
@@ -42,3 +52,34 @@ REX_DETOUR(bdMainGameStep, void, (u32 step)) {
   bd::engine::ScriptManTask::PollTablesReload();
   bd::engine::RunDispatch();
 }
+
+// r28 holds the dead sentinel the skipped block compares task flags against.
+REX_MIDASM_BRANCH(bdLogicTickGateHook, (PPCRegister &deadSentinel)) {
+  if (bd::engine::TickDue()) {
+    bd::engine::DebugText::Get().BeginTick();
+    return false;
+  }
+  bd::engine::DebugText::Get().ReplayTick();
+  deadSentinel.u64 = bd::engine::kTaskDeadSentinel;
+  return true;
+}
+REX_MIDASM_AT(bdLogicTickGateHook, 0x82126B78, before, 0x82126C20, r28);
+
+REX_MIDASM_HOOK(bdLogicTickEndHook, ()) {
+  bd::engine::DebugText::Get().EndTick();
+}
+REX_MIDASM_AT(bdLogicTickEndHook, 0x82126C18, before);
+
+REX_MIDASM_RETURN_IF(bdInputSystemUpdateSkip, ()) {
+  if (!bd::engine::TickDue())
+    return !bd::engine::CutscenePause::Get().Frozen();
+  bd::engine::MenuMouse::Get().BeginFrame();
+  bd::engine::MenuMouse::Get().UpdateMouseLook();
+  bd::engine::MouseCursorTick();
+  bd::engine::Glyphs::Get().Tick();
+  bd::engine::D2AnimeTask::Tick();
+  bd::engine::CampSettings::Get().Tick();
+  bd::engine::MapIcons::Get().Tick();
+  return false;
+}
+REX_MIDASM_AT(bdInputSystemUpdateSkip, 0x82131D90, before);

@@ -14,20 +14,26 @@
 #include "core/guest_global.h"
 #include "core/memory_helpers.h"
 #include "engine/achievements/achievements.h"
+#include "engine/camera_view.h"
 #include "engine/chara.h"
 #include "engine/cutscene_pause.h"
 #include "engine/d2anime/anime_menu.h"
 #include "engine/d2anime/anime_mouse.h"
 #include "engine/d2anime/d2anime_task.h"
+#include "engine/debug_text.h"
 #include "engine/field_camera.h"
 #include "engine/frame_clock.h"
+#include "engine/frame_interp.h"
+#include "engine/free_dfs_task.h"
 #include "engine/game_options.h"
 #include "engine/game_tables.h"
 #include "engine/gimmicks.h"
 #include "engine/glyph_set.h"
+#include "engine/gmk/item_drop.h"
 #include "engine/gmk_window.h"
 #include "engine/hud_fade.h"
 #include "engine/input/button_map.h"
+#include "engine/map/compass_task.h"
 #include "engine/map_task.h"
 #include "engine/menus/camp_diary_main_task.h"
 #include "engine/menus/camp_main_task.h"
@@ -42,8 +48,14 @@
 #include "engine/menus/update_prompt.h"
 #include "engine/mini_map_task.h"
 #include "engine/mouse_cursor.h"
+#include "engine/ply_task.h"
 #include "engine/script.h"
 #include "engine/state_layout.h"
+#include "engine/visual/eff_system.h"
+#include "engine/visual/light_system.h"
+#include "engine/visual/scene_node.h"
+#include "engine/visual_object.h"
+#include "engine/visual_render.h"
 #include "platform/platform.h"
 
 namespace bd::engine {
@@ -104,7 +116,18 @@ void Game::Reset() {
   AnimeMenu::ResetHostState();
   D2AnimeTask::ResetHostState();
   CutscenePause::Get().Reset();
-  ResetFrameInterp();
+  FrameInterp::Get().Reset();
+  PlyTask::ResetHostState();
+  EffSystem::ResetHostState();
+  LightSystem::ResetHostState();
+  SceneNode::ResetHostState();
+  CameraViewParams::ResetHostState();
+  VisualObject::ResetHostState();
+  VisualRender::ResetHostState();
+  FreeDfsTask::ResetHostState();
+  ItemDrop::ResetHostState();
+  CompassTask::ResetHostState();
+  DebugText::Get().Reset();
   ResetFieldCamera();
   ResetMouseCursor();
   MenuMouse::Get().Reset();

@@ -14,6 +14,9 @@
 
 #include <imgui.h>
 #include <rex/types.h>
+#include <rex/module.h>
+#include <rex/hid/input_system.h>
+#include <rex/ui/ui_system.h>
 
 #include "core/frame_meter.h"
 #include "engine/engine.h"
@@ -75,7 +78,8 @@ bool PerfOverlay::Draw(ImGuiIO &io) {
     const auto binds = engine::Bindings::Get().Sources(engine::Action::DebugKeyboard);
     Line(IM_COL32(255, 195, 72, 255), binds.empty() ? "Debug keys ON" :
          std::format("Debug keys ON  |  {} to turn off",
-                     platform::HID().InputSourceToString(binds.front())));
+                     REX_INTERFACE(rex::hid::IInputSystem)->InputSourceToString(
+                         binds.front())));
   }
   if (!sample) {
     ImGui::End();

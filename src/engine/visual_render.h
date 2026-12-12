@@ -14,6 +14,7 @@
 
 #include <rex/types.h>
 
+#include "engine/frame_interp.h"
 #include "engine/object.h"
 
 namespace bd::engine {
@@ -35,7 +36,7 @@ static_assert(offsetof(PlaneReflectInfo_t, scale) == 0xA4);
 static_assert(offsetof(PlaneReflectInfo_t, width) == 0xA8);
 static_assert(offsetof(PlaneReflectInfo_t, height) == 0xAC);
 static_assert(offsetof(PlaneReflectInfo_t, lastScale) == 0x114);
-static_assert(sizeof(PlaneReflectInfo_t) == 0x118);
+REX_STATIC_ASSERT_SIZE(PlaneReflectInfo_t, 0x118);
 
 // Visual::ShadowMapInfo. IDA's 0x1A0 is a lower bound. Only the fields read are
 // named. In the first entry, texture2 is the subsurface scattering texture the
@@ -65,6 +66,16 @@ public:
   f32 RenderRate() const;
   bool SetRenderRate(f32 v);
   bool SetFSAA(bool on);
+
+  // The render group markers and the HUD anchor tracks, defined in
+  // visual_render.cpp.
+  struct HostState;
+
+  static void PruneAnchors(const FrameInterp::Lock &);
+
+  // After the title unloaded. Clears the HUD anchor tracks without touching
+  // game memory.
+  static void ResetHostState();
 };
 
 } // namespace bd::engine

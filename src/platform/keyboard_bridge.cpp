@@ -36,7 +36,7 @@ struct GuestKeyEntry {
 static_assert(offsetof(GuestKeyEntry, charCode) == 0x00);
 static_assert(offsetof(GuestKeyEntry, vkCode) == 0x04);
 static_assert(offsetof(GuestKeyEntry, modifiers) == 0x08);
-static_assert(sizeof(GuestKeyEntry) == 0x12);
+REX_STATIC_ASSERT_SIZE(GuestKeyEntry, 0x12);
 
 namespace addr {
 REX_GUEST_GLOBAL(GuestKeyEntry, kGuestKeyBuffer, 0x82DDA6F0);

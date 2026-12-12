@@ -89,8 +89,8 @@ void BoundTargetScale(VideoState &s, float &kx, float &ky) {
 
 namespace {
 
-void TransitionResolveSources(VideoState &s, const GuestTexture *rt,
-                              const GuestTexture *ds) {
+void TransitionSources(VideoState &s, const GuestTexture *rt,
+                       const GuestTexture *ds) {
   plume::RenderTextureBarrier sampled[16];
   u32 sampled_count = 0;
   for (GuestTexture *t : s.textures) {
@@ -116,8 +116,8 @@ void TransitionResolveSources(VideoState &s, const GuestTexture *rt,
                            sampled_count);
 }
 
-void TransitionTargetsToWrite(VideoState &s, GuestTexture *rt, GuestTexture *ds,
-                              bool &discard_rt, bool &discard_ds) {
+void TransitionTargets(VideoState &s, GuestTexture *rt, GuestTexture *ds,
+                       bool &discard_rt, bool &discard_ds) {
   plume::RenderTextureBarrier barriers[2];
   u32 barrier_count = 0;
   discard_rt = false;
@@ -203,7 +203,7 @@ bool Video::BindDrawFramebufferLocked(bool color_clear_follows) {
     MaterializeOutboundLocked(s, t);
   }
 
-  TransitionResolveSources(s, rt, ds);
+  TransitionSources(s, rt, ds);
 
   if (s.draw_framebuffer_bound && rt == s.bound_fb_rt && ds == s.bound_fb_ds) {
     return true;
@@ -225,12 +225,12 @@ bool Video::BindDrawFramebufferLocked(bool color_clear_follows) {
 
   bool discard_rt = false;
   bool discard_ds = false;
-  TransitionTargetsToWrite(s, rt, ds, discard_rt, discard_ds);
+  TransitionTargets(s, rt, ds, discard_rt, discard_ds);
 
   const bool full_screen = FullscreenChainClassLocked(s, rt);
   const bool msaa_rt =
       rt && rt->sampleCount != plume::RenderSampleCount::COUNT_1;
-  // Discard before seeding: TransitionTargetsToWrite already moved the layout
+  // Discard before seeding: TransitionTargets already moved the layout
   // off UNKNOWN, so a shader-resolve seed would draw into an uninitialized
   // target without discarding it.
   if (discard_rt)

@@ -46,7 +46,7 @@ struct D3DResource {
   be_u32 Identifier;     // +0x10
   be_u32 BaseFlush;      // +0x14
 };
-static_assert(sizeof(D3DResource) == 0x18);
+REX_STATIC_ASSERT_SIZE(D3DResource, 0x18);
 
 // The pViewport argument to D3DDevice_SetViewport (BD 0x82473610), and the
 // layout of the device's cached viewport at D3DDevice+0x3058.
@@ -58,7 +58,7 @@ struct D3DViewport9 {
   be_f32 MinZ;
   be_f32 MaxZ;
 };
-static_assert(sizeof(D3DViewport9) == 0x18);
+REX_STATIC_ASSERT_SIZE(D3DViewport9, 0x18);
 
 // Guest RECT (LTRB): the pRect argument to D3DDevice_SetScissorRect
 // (BD 0x82473548).
@@ -68,7 +68,7 @@ struct D3DRect {
   be_i32 right;
   be_i32 bottom;
 };
-static_assert(sizeof(D3DRect) == 0x10);
+REX_STATIC_ASSERT_SIZE(D3DRect, 0x10);
 
 // GPUTEXTURE_FETCH_CONSTANT (ord 853): 6-dword Xenos texture descriptor at
 // D3DTexture+0x1C. reblue-created textures leave it zero since their accessors
@@ -77,7 +77,7 @@ static_assert(sizeof(D3DRect) == 0x10);
 struct GpuTextureFetchConstant {
   be_u32 dword[6];
 };
-static_assert(sizeof(GpuTextureFetchConstant) == 0x18);
+REX_STATIC_ASSERT_SIZE(GpuTextureFetchConstant, 0x18);
 
 // D3DTexture / D3DBaseTexture / D3DCubeTexture / D3DVolumeTexture, 52 bytes.
 struct D3DTexture {
@@ -85,7 +85,7 @@ struct D3DTexture {
   be_u32 MipFlush;                // +0x18
   GpuTextureFetchConstant Format; // +0x1C
 };
-static_assert(sizeof(D3DTexture) == 0x34);
+REX_STATIC_ASSERT_SIZE(D3DTexture, 0x34);
 static_assert(offsetof(D3DTexture, Format) == 0x1C);
 
 // D3DSurface, 48 bytes. D3DSurface_GetDesc (0x8246D668, non-texture path)
@@ -102,7 +102,7 @@ struct D3DSurface {
   be_u32 Format;        // +0x28  D3DFORMAT
   be_u32 Size;          // +0x2C
 };
-static_assert(sizeof(D3DSurface) == 0x30);
+REX_STATIC_ASSERT_SIZE(D3DSurface, 0x30);
 
 // Verified against the code at 0x8246D668. Written by D3DSurface_GetDesc
 // and D3DTexture_GetLevelDesc.
@@ -116,7 +116,7 @@ struct D3DSurfaceDesc {
   be_u32 Width;              // +0x18  surface / mip-level width
   be_u32 Height;             // +0x1C  surface / mip-level height
 };
-static_assert(sizeof(D3DSurfaceDesc) == 0x20);
+REX_STATIC_ASSERT_SIZE(D3DSurfaceDesc, 0x20);
 
 // Written by D3DVolumeTexture_GetLevelDesc. Adds Depth and drops the
 // MultiSample fields, so NOT the D3DSurfaceDesc layout.
@@ -129,14 +129,14 @@ struct D3DVolumeDesc {
   be_u32 Height; // +0x14  mip-level height
   be_u32 Depth;  // +0x18  mip-level depth
 };
-static_assert(sizeof(D3DVolumeDesc) == 0x1C);
+REX_STATIC_ASSERT_SIZE(D3DVolumeDesc, 0x1C);
 
 // D3DLOCKED_RECT. Points the engine at the texture's guest scratch mirror.
 struct D3DLockedRect {
   be_u32 Pitch; // +0x00  row pitch in bytes
   be_u32 pBits; // +0x04  guest VA of the locked pixel scratch
 };
-static_assert(sizeof(D3DLockedRect) == 0x08);
+REX_STATIC_ASSERT_SIZE(D3DLockedRect, 0x08);
 
 // D3DVertexBuffer / D3DIndexBuffer, 32 bytes. XGSetVertexBufferHeader and
 // XGSetIndexBufferHeader write the +0x18/+0x1C pair with a base of 0, and
@@ -151,7 +151,7 @@ struct D3DVertexBuffer {
   be_u32 FetchLo; // +0x18
   be_u32 FetchHi; // +0x1C
 };
-static_assert(sizeof(D3DVertexBuffer) == 0x20);
+REX_STATIC_ASSERT_SIZE(D3DVertexBuffer, 0x20);
 static_assert(offsetof(D3DVertexBuffer, FetchLo) == 0x18);
 static_assert(offsetof(D3DVertexBuffer, FetchHi) == 0x1C);
 
@@ -160,7 +160,7 @@ struct D3DIndexBuffer {
   be_u32 FetchLo; // +0x18
   be_u32 FetchHi; // +0x1C
 };
-static_assert(sizeof(D3DIndexBuffer) == 0x20);
+REX_STATIC_ASSERT_SIZE(D3DIndexBuffer, 0x20);
 static_assert(offsetof(D3DIndexBuffer, FetchLo) == 0x18);
 static_assert(offsetof(D3DIndexBuffer, FetchHi) == 0x1C);
 
@@ -174,9 +174,9 @@ struct D3DPixelShader {
 struct D3DVertexDeclaration {
   D3DResource resource;
 };
-static_assert(sizeof(D3DVertexShader) == 0x18);
-static_assert(sizeof(D3DPixelShader) == 0x18);
-static_assert(sizeof(D3DVertexDeclaration) == 0x18);
+REX_STATIC_ASSERT_SIZE(D3DVertexShader, 0x18);
+REX_STATIC_ASSERT_SIZE(D3DPixelShader, 0x18);
+REX_STATIC_ASSERT_SIZE(D3DVertexDeclaration, 0x18);
 
 // The microcode blob CreateVertexShader/CreatePixelShader are handed, layout
 // mirrors thirdparty/XenosRecomp/XenosRecomp/shader.h.
@@ -191,7 +191,7 @@ struct ShaderContainer {
   be_u32 field1C;
   be_u32 field20;
 };
-static_assert(sizeof(ShaderContainer) == 0x24);
+REX_STATIC_ASSERT_SIZE(ShaderContainer, 0x24);
 
 // Direct3D_CreateDevice allocates 0x5000 via
 // D3D_AllocAlignedZeroed: the 0x2A00-byte public D3DDevice plus BD-private
@@ -207,7 +207,7 @@ constexpr u32 kFetchTypeVertex = 3;
 struct DeviceFetchConstant {
   be_u32 dword[6];
 };
-static_assert(sizeof(DeviceFetchConstant) == 0x18);
+REX_STATIC_ASSERT_SIZE(DeviceFetchConstant, 0x18);
 
 // Shared guest memory: the recompiled engine, reblue's hooks and the draw path
 // all read and write it. Only the fields reblue reads are named. Verified
@@ -300,7 +300,7 @@ struct D3DDevice {
   be_u32 resolutionConfig;      // +0x4E08
   u8 pad_4E0C[0x5000 - 0x4E0C]; // +0x4E0C
 };
-static_assert(sizeof(D3DDevice) == 0x5000);
+REX_STATIC_ASSERT_SIZE(D3DDevice, 0x5000);
 static_assert(offsetof(D3DDevice, m_pRing) == 0x028);
 static_assert(offsetof(D3DDevice, m_SetRenderStateCall) == 0x038);
 static_assert(offsetof(D3DDevice, m_SetSamplerStateCall) == 0x1BC);
@@ -329,20 +329,16 @@ static_assert(offsetof(D3DDevice, rbBlendControl1) == 0x28D8);
 static_assert(offsetof(D3DDevice, rbBlendControl2) == 0x28DC);
 static_assert(offsetof(D3DDevice, rbBlendControl3) == 0x28E0);
 
-// D3DResource_GetType decodes the type from D3DResource:
-//   base = Common & 0xF
-//     1 -> VertexBuffer
-//     2 -> IndexBuffer
-//     3 -> Texture, then dim = (fetch_dword5 >> 9) & 3:
-//            0 -> returns 0x14 (1D / line texture)
-//            1 -> returns 3 if !tiled, 0x13 if tiled (fetch_dword1 & 0x400)
-//            2 -> returns 0x11 (volume texture)
-//            3 -> returns 0x12 (stacked cube)
-//     4 -> Surface (extended to 0x10 if Common & 0x40000000 + texture-backed)
-//     other bases come back unchanged
-// The Common low-4 bits select the base type. Texture dimensionality lives in
-// the fetch constant. Bit 30 (0x40000000) on a surface marks it texture-backed,
-// which routes D3DSurface_GetDesc through D3DTexture_GetLevelDesc.
+// D3DResource_GetType decodes base = Common & 0xF (1 VertexBuffer, 2
+// IndexBuffer, 3 Texture, 4 Surface, other bases come back unchanged). A
+// texture's dim = (fetch_dword5 >> 9) & 3 gives
+//   0 -> 0x14 (1D / line texture)
+//   1 -> 3 if untiled, 0x13 if tiled (fetch_dword1 & 0x400)
+//   2 -> 0x11 (volume texture)
+//   3 -> 0x12 (stacked cube)
+
+// Bit 30 of Common on a surface marks it texture-backed. That extends its type
+// to 0x10 and routes D3DSurface_GetDesc through D3DTexture_GetLevelDesc.
 constexpr u32 kCommonFlagTextureBackedSurface = 0x40000000u;
 
 // BD g_renderStateCache: a DWORD array indexed by D3DRS byte offset. Written

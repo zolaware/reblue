@@ -15,6 +15,8 @@
 #include <rex/ppc/hook.h>
 #include <rex/ppc/midasm.h>
 #include <rex/types.h>
+#include <rex/module.h>
+#include <rex/hid/input_system.h>
 
 #include "core/cvar_table.h"
 #include "engine/d2anime/anime_mouse.h"
@@ -33,67 +35,15 @@
 namespace bd::engine {
 namespace {
 
-struct GameCamera_t {
-  u8 _pad000[0x130];
-  be_f32 yawMode;
-  u8 _pad134[0x14C - 0x134];
-  be_f32 pitchLimitPos;
-  be_f32 pitchLimitNeg;
-  u8 _pad154[0x190 - 0x154];
-  be_u32 realignTick;
-  u8 _pad194[0x1AC - 0x194];
-  be_u32 scriptedMoveFlag;
-  u8 _pad1B0[0x1EC - 0x1B0];
-  be_u32 stickDisabled;
-  u8 _pad1F0[0x218 - 0x1F0];
-  be_f32 eye[3];
-  u8 _pad224[0x254 - 0x224];
-  be_f32 pitch;
-  be_f32 yaw;
-  u8 _pad25C[0x26C - 0x25C];
-  be_f32 pitchSpeed;
-  be_f32 yawSpeed;
-  u8 _pad274[0x284 - 0x274];
-  be_u32 stickActivity;
-  u8 _pad288[0x294 - 0x288];
-  be_f32 wallYaw;
-  be_f32 wallYawTarget;
-  be_u32 steerLinger;
-  be_u32 steering;
-  be_f32 lookTarget[3];
-  be_u32 scriptedMoveCancelable;
-  u8 _pad2B4[0x424 - 0x2B4];
-  be_u32 scriptedMove;
-  be_u32 locked;
-};
-static_assert(offsetof(GameCamera_t, yawMode) == 0x130);
-static_assert(offsetof(GameCamera_t, pitchLimitPos) == 0x14C);
-static_assert(offsetof(GameCamera_t, pitchLimitNeg) == 0x150);
-static_assert(offsetof(GameCamera_t, realignTick) == 0x190);
-static_assert(offsetof(GameCamera_t, scriptedMoveFlag) == 0x1AC);
-static_assert(offsetof(GameCamera_t, stickDisabled) == 0x1EC);
-static_assert(offsetof(GameCamera_t, eye) == 0x218);
-static_assert(offsetof(GameCamera_t, pitch) == 0x254);
-static_assert(offsetof(GameCamera_t, yaw) == 0x258);
-static_assert(offsetof(GameCamera_t, pitchSpeed) == 0x26C);
-static_assert(offsetof(GameCamera_t, yawSpeed) == 0x270);
-static_assert(offsetof(GameCamera_t, stickActivity) == 0x284);
-static_assert(offsetof(GameCamera_t, wallYaw) == 0x294);
-static_assert(offsetof(GameCamera_t, wallYawTarget) == 0x298);
-static_assert(offsetof(GameCamera_t, steerLinger) == 0x29C);
-static_assert(offsetof(GameCamera_t, steering) == 0x2A0);
-static_assert(offsetof(GameCamera_t, lookTarget) == 0x2A4);
-static_assert(offsetof(GameCamera_t, scriptedMoveCancelable) == 0x2B0);
-static_assert(offsetof(GameCamera_t, scriptedMove) == 0x424);
-static_assert(offsetof(GameCamera_t, locked) == 0x428);
-
 constexpr u32 kSteerLingerTicks = 4;
 constexpr u32 kStickActivityMax = 15;
 
 constexpr f32 kRadiansPerCount = 0.0004f;
 
 f32 RadiansPerCount() {
-  const f64 sensitivity = platform::HID().GetSettings().mnk_sensitivity.Get();
+  const f64 sensitivity = REX_INTERFACE(rex::hid::IInputSystem)
+                              ->GetSettings()
+                              .mnk_sensitivity.Get();
   return sensitivity > 0.0 ? kRadiansPerCount * static_cast<f32>(sensitivity)
                            : kRadiansPerCount;
 }
@@ -237,7 +187,7 @@ public:
       TurnEye(*self, turn.yaw, turn.pitch);
       self->steerLinger = kSteerLingerTicks;
       self->steering = 1u;
-      MarkCameraSteered();
+      FrameInterp::Get().MarkCameraSteered();
     }
     for (int i = 0; i < 3; ++i)
       turn.pivot[i] = self->lookTarget[i];
@@ -258,7 +208,8 @@ void MouseLook(u32 camera, u32 activityBefore) {
   f32 dx = 0.0f;
   f32 dy = 0.0f;
   const rex::PointerDelta motion =
-      mechat ? rex::PointerDelta{} : platform::HID().TakeMotion();
+      mechat ? rex::PointerDelta{}
+             : REX_INTERFACE(rex::hid::IInputSystem)->TakeMotion();
   const bool moved = motion.dx != 0.0f || motion.dy != 0.0f;
   if (moved) {
     dx = motion.dx;
@@ -323,7 +274,7 @@ LookGain MouseLookGain() {
 }
 
 bool PendingMouseLook(u64 tick, f32 alpha, PendingLook &out) {
-  const auto motion = platform::HID().PeekMotion();
+  const auto motion = REX_INTERFACE(rex::hid::IInputSystem)->PeekMotion();
   const f32 dx = motion.dx;
   const f32 dy = motion.dy;
   std::lock_guard lock(g_shared.mutex);
@@ -382,7 +333,7 @@ REX_MIDASM_HOOK(bdFieldCameraInvertHook,
 REX_MIDASM_AT(bdFieldCameraInvertHook, 0x82363D40, after, r11, f27, f29);
 
 REX_MIDASM_HOOK(bdFieldCameraRecenterHook,
-                (PPCRegister &f31, PPCRegister &r31)) {
-  f31.f64 = bd::engine::PitchTarget(r31.u32, static_cast<f32>(f31.f64));
+                (PPCRegister &f31, u32 camera)) {
+  f31.f64 = bd::engine::PitchTarget(camera, static_cast<f32>(f31.f64));
 }
 REX_MIDASM_AT(bdFieldCameraRecenterHook, 0x82363D88, before, f31, r31);

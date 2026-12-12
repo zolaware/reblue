@@ -33,6 +33,7 @@
 #include <rex/kernel/title_runtime.h>
 #include <rex/kernel/memory_view.h>
 #include <rex/math.h>
+#include <rex/platform.h>
 #include <rex/platform/native_window.h>
 
 #include "gpu/gpu_profiling.h"
@@ -264,7 +265,7 @@ std::string DescribeBackend(plume::RenderDevice *device) {
   auto *dev = static_cast<plume::VulkanDevice *>(device);
   if (!dev)
     return "Vulkan";
-#if defined(__APPLE__)
+#if REX_PLATFORM_MAC
   const u32 drv = dev->physicalDeviceProperties.driverVersion;
   const u32 mvk_major = drv / 10000, mvk_minor = (drv / 100) % 100,
             mvk_patch = drv % 100;
@@ -282,7 +283,7 @@ std::string DescribeBackend(plume::RenderDevice *device) {
 #if defined(REBLUE_D3D12)
 // Adds to the filter plume pushes. Without the debug layer the device has no
 // info queue and this does nothing.
-void DenyExpectedDebugMessages(plume::RenderDevice *device) {
+void DenyDebugMessages(plume::RenderDevice *device) {
   auto *dev = static_cast<plume::D3D12Device *>(device);
   ID3D12InfoQueue *queue = nullptr;
   if (!dev || !dev->d3d ||
@@ -371,9 +372,9 @@ bool Video::CreateHostDevice(const rex::NativeWindow &window, u32 window_w,
       return false;
     }
 #if defined(REBLUE_D3D12)
-    DenyExpectedDebugMessages(s.device.get());
+    DenyDebugMessages(s.device.get());
 #else
-    InitVulkanPipelineCache(s.device.get());
+    InitVulkanCache(s.device.get());
 #endif
     s.backend_info = DescribeBackend(s.device.get());
     // bd_msaa is clamped to the color/depth intersection. Everything
@@ -397,7 +398,7 @@ bool Video::CreateHostDevice(const rex::NativeWindow &window, u32 window_w,
       s.acquire_semaphores[i] = s.device->createCommandSemaphore();
     }
     s.command_list = s.command_lists[0].get(); // recording alias -> slot 0
-    [[maybe_unused]] const bool dred_breadcrumbs = PrepareDredCommandObjects();
+    [[maybe_unused]] const bool dred_breadcrumbs = PrepareDredObjects();
 
     const bool upload_caps = s.device->getCapabilities().gpuUploadHeap;
     std::string caps = std::format(
@@ -731,7 +732,7 @@ void Video::Shutdown() {
   auto &s = state();
 
 #if !defined(REBLUE_D3D12)
-  ShutdownVulkanPipelineCache();
+  ShutdownVulkanCache();
 #endif
 
   std::unique_lock lock(s.mutex, std::defer_lock);

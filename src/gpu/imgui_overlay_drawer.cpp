@@ -55,7 +55,7 @@ PlumeImmediateTexture::~PlumeImmediateTexture() {
   // free.
   if (tex_slot_ == kInvalidDescriptorIndex)
     return;
-  Video::FreeBindlessTextureSlot(tex_slot_);
+  Video::FreeBindlessSlot(tex_slot_);
   Video::ParkTextureUntilFence(std::move(texture_));
   Video::ParkTextureUntilFence(std::move(view_));
 }
@@ -65,7 +65,7 @@ void PlumeImmediateTexture::Retire() {
   // locking park would deadlock against it.
   const u32 slot = tex_slot_;
   tex_slot_ = kInvalidDescriptorIndex;
-  Video::FreeBindlessTextureSlotLocked(slot);
+  Video::FreeBindlessSlotLocked(slot);
   Video::ParkTextureUntilFenceLocked(std::move(texture_));
   Video::ParkTextureUntilFenceLocked(std::move(view_));
 }
@@ -123,7 +123,7 @@ bool ImGuiOverlayDrawer::UploadRGBA8Texture(
     return false;
   }
 
-  const u32 slot = Video::AllocateBindlessTextureSlot();
+  const u32 slot = Video::AllocateBindlessSlot();
   if (slot == kInvalidDescriptorIndex) {
     REXBD_ERROR("ImGui overlay: bindless texture slot pool exhausted");
     return false;

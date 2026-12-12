@@ -54,7 +54,7 @@ namespace bd::engine::sfx {
 	static_assert(offsetof(SoundListRecord_t, cueBank) == 0x40);
 	static_assert(offsetof(SoundListRecord_t, streaming) == 0xC0);
 	static_assert(offsetof(SoundListRecord_t, unk_0xC8) == 0xC8);
-	static_assert(sizeof(SoundListRecord_t) == 0xCC);
+	REX_STATIC_ASSERT_SIZE(SoundListRecord_t, 0xCC);
 
 	inline constexpr u32 kFirstListedCue = 100;
 	inline constexpr std::string_view kCueBankSuffix = ".xsb";

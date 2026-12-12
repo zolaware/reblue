@@ -26,17 +26,11 @@
 
 namespace bd::engine {
 
-// Publish and subscribe over engine state changes. Three rules bind every user.
-//
-// Engine thread only. Every publisher runs on the engine thread, so every
-// subscriber does too and hands off its own slow work. The bus does not
-// marshal.
-//
-// Handles are callback-scoped. A PlyTask, EneTask or BattleCameraTask is valid
-// for the duration of the call and no longer, so delivery is synchronous
-// rather than queued. Extract the scalars you need.
-//
-// Subscriptions are permanent. There is no unsubscribe, and a subscriber that
+// Publish and subscribe over engine state changes. Every publisher runs on the
+// engine thread, so every subscriber does too and hands off its own slow work.
+// The bus does not marshal. A PlyTask, EneTask or BattleCameraTask handle is
+// valid only for the duration of the call, since delivery is synchronous, so
+// extract the scalars you need. Subscriptions are permanent. A subscriber that
 // subscribes during a publish appends and does not run that round.
 
 // ---- Battle ----

@@ -84,7 +84,7 @@ void SettingsWithdrawRestart();
 // The in-game menu sets this, the title screen clears it. The rows stay in
 // the counts and indices above, so both surfaces page identically and the
 // player can see what the title screen offers.
-void SettingsDisableRestartRows(bool disable);
+void SettingsDisableRestart(bool disable);
 
 // Lists the rows of one surface beside the rows of both. Each config menu sets
 // its own on mount.

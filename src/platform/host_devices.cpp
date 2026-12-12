@@ -6,6 +6,8 @@
 
 #include <rex/hid/input_driver.h>
 #include <rex/types.h>
+#include <rex/module.h>
+#include <rex/hid/input_system.h>
 
 #include "platform/hid.h"
 
@@ -41,7 +43,7 @@ PadBrand BrandOf(const rex::hid::PadInfo &pad) {
 } // namespace
 
 PadBrand ConnectedPad() {
-  const auto pad = HID().GetPadInfo(0);
+  const auto pad = REX_INTERFACE(rex::hid::IInputSystem)->GetPadInfo(0);
   return pad ? BrandOf(*pad) : PadBrand::Unknown;
 }
 

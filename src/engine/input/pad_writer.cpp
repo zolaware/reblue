@@ -29,8 +29,8 @@ namespace {
 
 constexpr int kAxisPairs = 2;
 constexpr int kAxisComponents = 2;
-static_assert(sizeof(PadBlock_t::analog) ==
-              kAxisPairs * kAxisComponents * sizeof(be_f32));
+REX_STATIC_ASSERT_SIZE(PadBlock_t::analog,
+                       kAxisPairs * kAxisComponents * sizeof(be_f32));
 
 constexpr u32 kFirstStickBit = 16;
 constexpr int kStickDirections = 4;

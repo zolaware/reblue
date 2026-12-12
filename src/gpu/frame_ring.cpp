@@ -201,7 +201,7 @@ void DrainSlot(VideoState &s, u32 slot) {
   }
   {
     REX_PROFILE_SCOPE("DrainNativeMirrors");
-    DrainEvictedNativeTextures(slot);
+    DrainEvictedMirrors(slot);
   }
   {
     REX_PROFILE_SCOPE("DrainPhysGraveyard");
@@ -242,7 +242,7 @@ void AdvanceAndWaitReused(VideoState &s) {
     s.command_list_submitted[slot] = false;
     GpuTimerCollect(slot);
 #if defined(REXGLUE_ENABLE_PROFILING) && defined(REBLUE_D3D12)
-    if (auto *ctx = GpuProfilerCtx()) {
+    if (auto *ctx = GPUProfilerCtx()) {
       TracyD3D12NewFrame(ctx);
       TracyD3D12Collect(ctx);
     }

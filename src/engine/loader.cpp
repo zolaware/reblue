@@ -24,7 +24,7 @@ struct LoaderSlot_t {
   /* 0x04 */ u8 _pad04[0x78];
 };
 static_assert(offsetof(LoaderSlot_t, state) == 0x00);
-static_assert(sizeof(LoaderSlot_t) == 0x7C);
+REX_STATIC_ASSERT_SIZE(LoaderSlot_t, 0x7C);
 
 struct Loader_t {
   /* 0x00 */ u8 _pad00[0x84];
@@ -71,9 +71,9 @@ bool Loader::SetIconFade(f32 v) {
 
 // Loader::vf03, ahead of the show/hide test on the loading icon fade.
 // r31 = the Loader.
-REX_MIDASM_HOOK(bdLoaderIconMovieHideHook, (PPCRegister &r31)) {
+REX_MIDASM_HOOK(bdLoaderIconMovieHideHook, (u32 loader)) {
   if (!bd::engine::SofdecPlayer::Playing())
     return;
-  bd::engine::Loader(r31.u32).SetIconFade(0.0f);
+  bd::engine::Loader(loader).SetIconFade(0.0f);
 }
 REX_MIDASM_AT(bdLoaderIconMovieHideHook, 0x82129660, before, r31);

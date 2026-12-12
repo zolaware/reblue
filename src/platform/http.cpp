@@ -7,8 +7,10 @@
  */
 #include "platform/http.h"
 
+#include <rex/platform.h>
+
 // First so every header below it finds Windows.h already included, lean.
-#if defined(_WIN32)
+#if REX_PLATFORM_WIN32
 #include "core/windows_lean.h"
 
 #include <winhttp.h>
@@ -41,7 +43,7 @@ std::atomic<bool> g_stopped{false};
 
 constexpr const char *kCanceled = "canceled";
 
-#if defined(_WIN32)
+#if REX_PLATFORM_WIN32
 
 std::mutex g_requestMutex;
 std::set<HINTERNET> g_requests;
@@ -215,7 +217,7 @@ const Curl *LoadCurl(std::string &error) {
 
   std::call_once(once, [] {
     static constexpr const char *kNames[] = {
-#if defined(__APPLE__)
+#if REX_PLATFORM_MAC
         "libcurl.4.dylib",
         "libcurl.dylib",
 #else
@@ -354,7 +356,7 @@ HTTPResult Perform(const std::string &, const BodySink &,
 
 void HTTP::Shutdown() {
   g_stopped.store(true);
-#if defined(_WIN32)
+#if REX_PLATFORM_WIN32
   std::lock_guard lock(g_requestMutex);
   for (HINTERNET request : g_requests)
     WinHttpCloseHandle(request);

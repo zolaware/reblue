@@ -11,8 +11,11 @@
 #include <cmath>
 
 #include <rex/ppc/hook.h>
+#include <rex/math.h>
 #include <rex/ppc/midasm.h>
 #include <rex/types.h>
+#include <rex/module.h>
+#include <rex/hid/input_system.h>
 
 #include "engine/d2anime/anime_input.h"
 #include "engine/d2anime/anime_menu.h"
@@ -55,7 +58,7 @@ constexpr u32 kCursorSlide = 0;
 constexpr u32 kCmdSelectNoMargin = 0;
 
 // Room either side of the ten-pixel track, in design canvas units. The bar is
-// too thin to ask a pointer to land on exactly.
+// too thin to ask a pointer to hit exactly.
 constexpr f32 kScrollbarGrabPad = 6.0f;
 
 // Reads both lists through one struct, so arbitration, edge scrolling and the
@@ -128,7 +131,8 @@ void TakeMechatAim(bool aiming) {
   const auto now = std::chrono::steady_clock::now();
   const bool stale = now - g_mechatAim.taken > kStaleLook;
   g_mechatAim.taken = now;
-  const rex::PointerDelta motion = platform::HID().TakeMotion();
+  const rex::PointerDelta motion =
+      REX_INTERFACE(rex::hid::IInputSystem)->TakeMotion();
   g_mechatAim.yaw = 0.0f;
   g_mechatAim.pitch = 0.0f;
   const MenuMouse &mouse = MenuMouse::Get();
@@ -230,7 +234,7 @@ void MenuMouse::PlayCursorMove() const {
 }
 
 bool MenuMouse::CursorInMenuSpace(f32 &x, f32 &y) {
-  const auto pointer = bd::platform::HID().GetPointer();
+  const auto pointer = REX_INTERFACE(rex::hid::IInputSystem)->GetPointer();
   if (!pointer.has_position)
     return false;
   const f32 wx = pointer.x;
@@ -446,7 +450,8 @@ bool MenuMouse::Clicked() const {
     return false;
   const InputActions &actions = InputActions::Get();
   return actions.Pressed(Action::Confirm) && !actions.Forced() &&
-         platform::HID().IsButtonDown(rex::MouseButton::kLeft);
+         REX_INTERFACE(rex::hid::IInputSystem)->IsButtonDown(
+             rex::MouseButton::kLeft);
 }
 
 void MenuMouse::SpendClick() {
@@ -460,7 +465,7 @@ void MenuMouse::Select(const AnimeMenu &menu, int index) {
 
 void MenuMouse::ArmWheelGuard() {
   mouseHasCursor_ = false;
-  const auto pointer = platform::HID().GetPointer();
+  const auto pointer = REX_INTERFACE(rex::hid::IInputSystem)->GetPointer();
   wheelGuard_ = pointer.has_position;
   wheelGuardX_ = pointer.x;
   wheelGuardY_ = pointer.y;
@@ -487,7 +492,8 @@ int MenuMouse::SelectableNear(u32 va, int index, int lo, int hi) const {
 void MenuMouse::ScrollbarDrag(u32 va) {
   const bool down =
       InputSources::Get().MouseEnabled() &&
-      platform::HID().IsButtonDown(rex::MouseButton::kLeft) &&
+      REX_INTERFACE(rex::hid::IInputSystem)->IsButtonDown(
+          rex::MouseButton::kLeft) &&
       !HostPointerClaim::Held();
   const bool pressed = down && !buttonWasDown_;
   buttonWasDown_ = down;
@@ -543,7 +549,7 @@ void MenuMouse::ScrollbarDrag(u32 va) {
   if (travel <= 0.0f)
     return;
   const f32 reach =
-      std::clamp((along - dragGrab_ - bar.trackStart) / travel, 0.0f, 1.0f);
+      rex::saturate((along - dragGrab_ - bar.trackStart) / travel);
   ApplyScroll(target, int(std::lround(reach * f32(pages - 1))));
 }
 
@@ -608,6 +614,7 @@ void MenuMouse::Apply(u32 va, int index, bool commandSelect) {
 }
 
 void MenuMouse::BeginFrame() {
+  auto &hid = *REX_INTERFACE(rex::hid::IInputSystem);
   clickSpent_ = false;
   PublishOwner(owned_);
   owned_ = 0;
@@ -626,12 +633,12 @@ void MenuMouse::BeginFrame() {
   const bool mouse = InputSources::Get().MouseEnabled();
   if (!mouse)
     mouseHasCursor_ = false;
-  if (platform::HID().TakePointerMoved() && mouse &&
+  if (hid.TakePointerMoved() && mouse &&
       !HostPointerClaim::Held()) {
     // While the wheel guard stands, only a deliberate move reclaims the
     // cursor for hover, the pixel of drift a wheel spin causes does not.
     constexpr f32 kWheelReclaimPx = 12.0f;
-    const auto pointer = platform::HID().GetPointer();
+    const auto pointer = hid.GetPointer();
     const f32 x = pointer.x;
     const f32 y = pointer.y;
     const bool parked = wheelGuard_ && pointer.has_position &&
@@ -646,7 +653,7 @@ void MenuMouse::BeginFrame() {
 
   // Overwritten, not accumulated: a spin made while nothing reads the wheel
   // belongs to that frame, not to whatever screen opens next.
-  wheel_ = platform::HID().TakeWheel();
+  wheel_ = hid.TakeWheel();
   if (!mouse)
     wheel_ = 0;
 
@@ -771,8 +778,8 @@ REX_MIDASM_AT(bdMechatPlayerUpdateHook, 0x820F3B40, before);
 
 // r11 holds the turning flag of mgMS::PlayerActionUnit, set while a turn runs
 // and the aim is skipped.
-REX_MIDASM_HOOK(bdMechatAimTakeHook, (PPCRegister & r11)) {
-  bd::engine::TakeMechatAim(r11.u32 == 0);
+REX_MIDASM_HOOK(bdMechatAimTakeHook, (u32 value)) {
+  bd::engine::TakeMechatAim(value == 0);
 }
 REX_MIDASM_AT(bdMechatAimTakeHook, 0x820FE5C8, before, r11);
 
@@ -788,9 +795,9 @@ REX_MIDASM_HOOK(bdMechatAimHook, (PPCRegister & f12, PPCRegister & f13)) {
 }
 REX_MIDASM_AT(bdMechatAimHook, 0x820FE7A0, before, f12, f13);
 
-REX_MIDASM_HOOK(bdScriptWindowStateHook, (PPCRegister & r11)) {
+REX_MIDASM_HOOK(bdScriptWindowStateHook, (u32 windowState)) {
   using bd::engine::ScriptWindowState;
-  const auto value = static_cast<ScriptWindowState>(r11.u32);
+  const auto value = static_cast<ScriptWindowState>(windowState);
   if (value == ScriptWindowState::Shown ||
       value == ScriptWindowState::Confirmed)
     bd::engine::MenuMouse::Get().MarkInputOwned(

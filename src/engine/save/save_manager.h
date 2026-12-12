@@ -20,6 +20,7 @@
 #include <vector>
 
 #include <rex/types.h>
+#include <rex/utility.h>
 #include <toml++/toml.h>
 
 #include "engine/events.h"
@@ -58,7 +59,7 @@ struct SaveSession {
   SaveStatus Status(std::string_view id) const;
 };
 
-class SaveStore {
+class SaveStore : public rex::NonCopyable {
 public:
   static SaveStore &Get();
 
@@ -89,8 +90,6 @@ public:
 
 private:
   SaveStore() = default;
-  SaveStore(const SaveStore &) = delete;
-  SaveStore &operator=(const SaveStore &) = delete;
 
   std::filesystem::path SlotDir(std::string_view slot) const;
 

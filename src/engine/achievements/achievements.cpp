@@ -105,15 +105,11 @@ void Unlock(u32 id) {
         a->info.id, rex::xam::AchievementNotification::kShow);
 }
 
-// The two predicates that describe a state rather than an edge. Both are
-// evaluated on SaveLoaded, catching a save loaded already holding enough gold
-// or enough Nothings.
-//
-// Gold is also evaluated on BattleEnded, because spoils credit it through a
-// route with no publisher. That still leaves the shop till, the camp item
-// screen and field item drops uncovered, so this predicate is not proof that
-// gold never crossed the line, only that it had crossed it at one of the
-// moments something looked.
+// The two predicates that describe a state rather than an edge, evaluated on
+// SaveLoaded to catch a save that holds enough gold or Nothings. Gold is
+// evaluated on BattleEnded too, because spoils credit it through a route with
+// no publisher. The shop till, the camp item screen and field item drops stay
+// uncovered, so a false result does not prove gold never crossed the line.
 void EvaluateLevelTriggered() {
   if (Game::Get().ItemSaveData().Gold() >= kGoldForCashman)
     Unlock(kCashman);

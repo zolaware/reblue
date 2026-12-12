@@ -32,6 +32,9 @@
 #include "ui/ui.h"
 
 #include <rex/ui/window.h>
+#include <rex/module.h>
+#include <rex/ui/ui_system.h>
+#include <rex/hid/input_system.h>
 
 namespace bd::engine {
 namespace {
@@ -146,7 +149,7 @@ const PageSlots &Slots(SettingsPage page) {
 const SettingRow &At(SettingsPage page, int index) { return *Find(page, index); }
 
 bool Windowed() {
-  rex::ui::IUISystem *ui = platform::UI();
+  auto *ui = REX_INTERFACE(rex::ui::IUISystem);
   return !ui || !ui->GetSettings().fullscreen.Get();
 }
 
@@ -314,7 +317,8 @@ std::optional<engine::Source> OverlaySource(const OverlayBind &bind) {
   const std::string text = CvarGet(bind.setting);
   if (text.empty())
     return std::nullopt;
-  const auto source = bd::platform::HID().ParseInputSource(text);
+  const auto source =
+      REX_INTERFACE(rex::hid::IInputSystem)->ParseInputSource(text);
   if (!source)
     return std::nullopt;
   return *source;
@@ -332,7 +336,8 @@ int OverlayHolding(const engine::Source &source, int except) {
 }
 
 std::string SourceText(const engine::Source *source) {
-  return source ? bd::platform::HID().InputSourceToString(*source)
+  return source ? REX_INTERFACE(rex::hid::IInputSystem)->InputSourceToString(
+                      *source)
                 : std::string();
 }
 
@@ -570,7 +575,7 @@ struct MonitorList {
 
 const MonitorList &Monitors() {
   static MonitorList list;
-  const auto found = platform::UI()->GetDisplays();
+  const auto found = REX_INTERFACE(rex::ui::IUISystem)->GetDisplays();
   const int displays = std::min(static_cast<int>(found.size()),
                                 MonitorList::kMaxDisplays);
   if (list.builtDisplays == displays)
@@ -595,12 +600,14 @@ const MonitorList &Monitors() {
 
 // One display leaves the row nothing to choose between, so it grays out the
 // way a keybind row does without its mode.
-bool SingleDisplay() { return platform::UI()->GetDisplays().size() <= 1; }
+bool SingleDisplay() {
+  return REX_INTERFACE(rex::ui::IUISystem)->GetDisplays().size() <= 1;
+}
 
 // A write of the value a setting already holds notifies nobody, so the window
 // is sized from the display settings again after the display rows change.
 void ApplyWindowSize() {
-  if (rex::ui::IUISystem *ui = platform::UI())
+  if (auto *ui = REX_INTERFACE(rex::ui::IUISystem))
     ui->ApplyWindowSize();
 }
 
@@ -623,7 +630,7 @@ const SettingRow *MonitorRow() {
 // The display the Monitor row shows, held or in effect. Auto is the first one
 // the host lists, where the window opens.
 bool SelectedDisplay(rex::ui::Monitor &out) {
-  const auto displays = platform::UI()->GetDisplays();
+  const auto displays = REX_INTERFACE(rex::ui::IUISystem)->GetDisplays();
   if (displays.empty())
     return false;
   size_t at = 0;
@@ -753,7 +760,7 @@ int IndexForCode(const SettingRow &s, const std::string &code) {
 
 // Two sizes can share a width, so the height decides between them.
 int WindowSizeIndex(const SettingRow &s) {
-  rex::ui::IUISystem *ui = platform::UI();
+  auto *ui = REX_INTERFACE(rex::ui::IUISystem);
   if (!ui)
     return 0;
   const double w = ui->GetSettings().window_width.Get();
@@ -1041,7 +1048,7 @@ std::string SettingsDescription(SettingsPage page, int index) {
   return Localized(At(page, index).desc);
 }
 
-void SettingsDisableRestartRows(bool disable) { s_disableRestart = disable; }
+void SettingsDisableRestart(bool disable) { s_disableRestart = disable; }
 
 void SettingsInit() {
   s_held.clear();
@@ -1172,7 +1179,8 @@ std::string BindEntry::ChipToken(int chip) const {
   const int at = ChipSource(*this, chip);
   if (at < 0)
     return {};
-  return bd::platform::HID().InputSourceToString(sources[static_cast<size_t>(at)]);
+  return REX_INTERFACE(rex::hid::IInputSystem)->InputSourceToString(
+      sources[static_cast<size_t>(at)]);
 }
 
 std::string BindEntry::ChipLegend(int chip) const {
@@ -1194,7 +1202,8 @@ bool BindEntry::ChipFixed(int chip) const {
 }
 
 bool BindEntry::ChipAccepts(int chip, const std::string &token) {
-  const auto source = bd::platform::HID().ParseInputSource(token);
+  const auto source =
+      REX_INTERFACE(rex::hid::IInputSystem)->ParseInputSource(token);
   return source && PadChip(chip) == PadSource(*source);
 }
 
@@ -1435,7 +1444,8 @@ bool BindEntry::SetChip(int chip, const std::string &token,
   if (chip < 0 || chip >= kBindChipCount || ChipFixed(chip))
     return false;
 
-  const auto parsed = bd::platform::HID().ParseInputSource(token);
+  const auto parsed =
+      REX_INTERFACE(rex::hid::IInputSystem)->ParseInputSource(token);
   if (!parsed) {
     REXBD_WARN("config '{}' is not a bindable input", token);
     return false;

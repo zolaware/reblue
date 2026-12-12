@@ -31,11 +31,11 @@ bool TutorialsOff() { return bd::cvars::Get().disable_tutorials.Get(); }
 // Opcode 5053, one page of an SCA sequence. Skipping the whole opcode leaves
 // nothing to unwind, since the handler seizes player control and hides the
 // field only once its own first state runs.
-REX_MIDASM_BRANCH(bdScriptScaSkipHook, (PPCRegister &r3, PPCRegister &r31)) {
+REX_MIDASM_BRANCH(bdScriptScaSkipHook, (PPCRegister &r3, u32 scriptVA)) {
   if (!TutorialsOff())
     return false;
 
-  const u32 group = bd::engine::Script(r31.u32).CurrentOp().Group();
+  const u32 group = bd::engine::Script(scriptVA).CurrentOp().Group();
   if (group != kScaGroupTutorial && group != kScaGroupMinigameTutorial)
     return false;
 

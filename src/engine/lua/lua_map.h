@@ -135,7 +135,7 @@ public:
 
   // The reload path. Runs every mod's map functions again against a parsed
   // copy of the stock scene, so a handle reads what the first load saw and the
-  // edits land on a scratch image that is thrown away.
+  // edits go to a scratch image that is thrown away.
   void Rebind(const Script &script);
 
   // The scene image the load step copied, as the engine is about to link it.

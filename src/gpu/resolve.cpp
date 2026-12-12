@@ -460,7 +460,7 @@ constexpr u32 kMsWeightOffsetReg = 0;
 constexpr u32 kMsWeightMaxTaps = 13;
 constexpr u32 kMsWeightCountReg = 26;
 
-// Tap steps in host texels. At or under the minimum the taps already land on
+// Tap steps in host texels. At or under the minimum the taps hit
 // neighboring texels, so 720p without supersampling keeps its exact frame. The
 // maximum is copy_color_ps's kMaxBoxTaps.
 constexpr f32 kPrefilterMinStep = 1.25f;

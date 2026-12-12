@@ -22,6 +22,7 @@
 
 #include <rex/cli.h>
 #include <rex/input_keys.h>
+#include <rex/platform.h>
 #include <rex/app/title_app.h>
 #include <rex/ui/ui_system.h>
 
@@ -91,7 +92,7 @@ private:
   // prompt path does beyond this is in FinishUpgrade.
   void RestampInstall(const bd::installer::InstallConfig &cfg);
 
-#if defined(_WIN32) && defined(REBLUE_BUILD_INSTALLER)
+#if REX_PLATFORM_WIN32 && defined(REBLUE_BUILD_INSTALLER)
   // Raises the prompt over the setup frames. Accepting runs FinishUpgrade,
   // anything else boots the install as it stands, leaving the record alone so
   // the offer comes back next launch.
@@ -148,7 +149,7 @@ private:
   std::unique_ptr<bd::ui::UpdatePromptDialog> update_prompt_;
   rex::ScopeGuard update_prompt_guard_;
 
-#if defined(_WIN32) && defined(REBLUE_BUILD_INSTALLER)
+#if REX_PLATFORM_WIN32 && defined(REBLUE_BUILD_INSTALLER)
   bool upgrade_prompt_pending_ = false;
 #endif
 

@@ -48,7 +48,7 @@ public:
   bool HasChild() const;
   void SetChild(const Task &child);
 
-  // Drops the child screen and puts the task's own name back, which is what
+  // Drops the child screen and puts the task's own name back, the one
   // the dispatcher reads once the child is gone.
   void ClearChild();
 

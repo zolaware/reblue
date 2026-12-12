@@ -119,19 +119,19 @@ u32 BindTextureSRVLocked(VideoState &s, GuestTexture *tex) {
   return slot;
 }
 
-u32 Video::AllocateBindlessTextureSlot() {
+u32 Video::AllocateBindlessSlot() {
   // AllocateSlot's kInvalidDescriptorIndex is the sentinel callers expect, so
   // no remap is needed.
   return AllocateSlot(state());
 }
 
-void Video::FreeBindlessTextureSlot(u32 slot) {
+void Video::FreeBindlessSlot(u32 slot) {
   auto &s = state();
   std::lock_guard lock(s.mutex);
   ParkDescriptorSlotLocked(s, slot, kNullTexture2DDescriptorIndex);
 }
 
-void Video::FreeBindlessTextureSlotLocked(u32 slot) {
+void Video::FreeBindlessSlotLocked(u32 slot) {
   ParkDescriptorSlotLocked(state(), slot, kNullTexture2DDescriptorIndex);
 }
 

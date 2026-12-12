@@ -35,7 +35,7 @@ struct MiniMapDB_t {
   /* 0x790 */ u8 _pad790[0x794 - 0x790];
   /* 0x794 */ be_u32 texEntries; // null until the .mmp and its texture resolve
 };
-static_assert(sizeof(MiniMapDB_t) == 0x798);
+REX_STATIC_ASSERT_SIZE(MiniMapDB_t, 0x798);
 static_assert(offsetof(MiniMapDB_t, offsetRot) == 0x024);
 static_assert(offsetof(MiniMapDB_t, texRot) == 0x764);
 static_assert(offsetof(MiniMapDB_t, texHolder) == 0x78C);

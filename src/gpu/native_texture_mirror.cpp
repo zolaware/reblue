@@ -327,8 +327,8 @@ GuestTexture *BuildMippedMirror(const MirrorLayout &L,
 // faces left to right, but the water/glass fetch is a hardware cube (RefEnv,
 // fetch slot 5), which would otherwise read the null placeholder. Slice the
 // untiled mip-0 atlas into the TextureCube companion that slot publishes.
-void AttachCubeAtlasCompanion(const MirrorLayout &L, GuestTexture *tex,
-                              const std::vector<u8> &staging, u32 guest_va) {
+void SliceCubeAtlas(const MirrorLayout &L, GuestTexture *tex,
+                    const std::vector<u8> &staging, u32 guest_va) {
   const u32 face_blocks_w =
       rex::RoundUp(L.height, L.texels_per_edge) / L.texels_per_edge;
   const u32 face_visible_row = face_blocks_w * L.bytes_per_block;
@@ -385,7 +385,7 @@ GuestTexture *Build2DMirror(const MirrorLayout &L, const u8 *src,
       bd::mem::cstr(name_va, 5) == "cube_" && dxt &&
       L.height > 0u && L.width == L.height * 6u;
   if (is_cube_atlas) {
-    AttachCubeAtlasCompanion(L, tex, staging, guest_va);
+    SliceCubeAtlas(L, tex, staging, guest_va);
   }
   return tex;
 }
@@ -647,7 +647,7 @@ bool NativeTexture::Replace(std::span<const u8> blob) const {
   return GetOrCreateNativeMirror(guest_va) != nullptr;
 }
 
-void DrainEvictedNativeTextures(u32 slot) {
+void DrainEvictedMirrors(u32 slot) {
   std::vector<std::unique_ptr<GuestTexture>> dead;
   {
     std::lock_guard<std::mutex> lock(g_mirror_mutex);
@@ -666,16 +666,14 @@ void DrainEvictedNativeTextures(u32 slot) {
 
 // Midasm hook at global scope, externed by the generated recompiler dispatch,
 // so name and signature must match the hook config. Fires in
-// hcgTextureListRelease's refcount-zero block when the name-refcounted
-// preload table releases a native texture's last reference. hcgTextureCacheAdd
-// registered flt_82DBB148[k] with bdAllocRenderBuffer's return (== the
-// g_native_mirrors key) and unk_82DBB170[k] with the XPhysical allocation. That
-// free path calls XPhysicalFree directly, bypassing LoadTexture__Release, so
-// the host mirror must be evicted here.
-//   r25 = flt_82DBB148[k] = mirror key   r26 = unk_82DBB170[k] = XPhysical
-//   marker
-REX_MIDASM_HOOK(bdPreloadTableFreeTextureHook, (PPCRegister &r25, PPCRegister &r26)) {
-  if (r26.u32)
-    bd::gpu::EvictNativeTexture(r25.u32);
+// hcgTextureListRelease's refcount-zero block when the preload table releases
+// a native texture's last reference. hcgTextureCacheAdd registered
+// flt_82DBB148[k] with bdAllocRenderBuffer's return (the g_native_mirrors key)
+// and unk_82DBB170[k] with the XPhysical allocation. That free path calls
+// XPhysicalFree and bypasses LoadTexture__Release, so the host mirror is
+// evicted here. r25 = flt_82DBB148[k] (mirror key), r26 = unk_82DBB170[k].
+REX_MIDASM_HOOK(bdPreloadTableFreeTextureHook, (u32 guestVA, u32 physical)) {
+  if (physical)
+    bd::gpu::EvictNativeTexture(guestVA);
 }
 REX_MIDASM_AT(bdPreloadTableFreeTextureHook, 0x8228522C, before, r25, r26);

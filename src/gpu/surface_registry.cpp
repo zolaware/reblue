@@ -12,6 +12,7 @@
 #include <mutex>
 #include <rex/platform/perf.h>
 #include <rex/types.h>
+#include <rex/hash.h>
 #include <unordered_map>
 #include <vector>
 
@@ -48,7 +49,7 @@ struct Key {
 
 struct KeyHash {
   size_t operator()(const Key &k) const {
-    return std::hash<u64>()(k.shape) ^ (std::hash<u64>()(k.host) * 0x9E3779B1u);
+    return rex::hash_combine(0, k.shape, k.host);
   }
 };
 

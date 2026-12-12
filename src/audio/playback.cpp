@@ -7,6 +7,8 @@
 #include "audio/playback.h"
 
 #include <rex/kernel/title_runtime.h>
+#include <rex/module.h>
+#include <rex/ui/ui_system.h>
 
 #include "platform/platform.h"
 
@@ -18,7 +20,7 @@ Playback &Playback::Get() {
 }
 
 void Playback::SetPaused(bool paused) {
-  rex::ui::IUISystem *ui = bd::platform::UI();
+  auto *ui = REX_INTERFACE(rex::ui::IUISystem);
   if (!ui)
     return;
   ui->PostTask([paused] {

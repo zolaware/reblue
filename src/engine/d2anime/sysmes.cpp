@@ -37,14 +37,14 @@ struct SelMesWinConfig_t {
   be_u32 defaultSel;
 };
 static_assert(offsetof(SelMesWinConfig_t, defaultSel) == 0x2B0);
-static_assert(sizeof(SelMesWinConfig_t) == 0x2B4);
+REX_STATIC_ASSERT_SIZE(SelMesWinConfig_t, 0x2B4);
 
 // NormMesWin config blob passed to NormMesWinTask_Create, copied into the
 // task there. Opaque: NormMesWinConfig_Init and LoadStrings fill it.
 struct NormMesWinConfig_t {
   u8 _pad000[0x1AC];
 };
-static_assert(sizeof(NormMesWinConfig_t) == 0x1AC);
+REX_STATIC_ASSERT_SIZE(NormMesWinConfig_t, 0x1AC);
 
 } // namespace
 

@@ -9,6 +9,7 @@
 #include <cstring>
 
 #include <rex/ppc/hook.h>
+#include <rex/string/text.h>
 
 #include "core/logging.h"
 #include "core/memory_helpers.h"
@@ -40,7 +41,7 @@ struct VisualTexture_t {
   /* 0x18 */ be_u32 handleArg0;
   /* 0x1C */ be_u32 handleArg1;
 };
-static_assert(sizeof(VisualTexture_t) == 0x20);
+REX_STATIC_ASSERT_SIZE(VisualTexture_t, 0x20);
 
 // What the request takes for the list itself. The engine copies both the
 // descriptor and its entries into a table of its own, and publishes that table
@@ -49,7 +50,7 @@ struct TexlistDesc_t {
   /* 0x00 */ be_u32 count;
   /* 0x04 */ be_u32 entries;
 };
-static_assert(sizeof(TexlistDesc_t) == 0x08);
+REX_STATIC_ASSERT_SIZE(TexlistDesc_t, 0x08);
 
 // One texture of the list. The name is a bare basename, joined to the request's
 // directory as '%s%s.dds'. The engine writes the loaded texture object into
@@ -59,7 +60,7 @@ struct TexlistEntry_t {
   /* 0x14 */ be_f32 scale;
   /* 0x18 */ be_u32 texture;
 };
-static_assert(sizeof(TexlistEntry_t) == 0x1C);
+REX_STATIC_ASSERT_SIZE(TexlistEntry_t, 0x1C);
 
 constexpr u32 kVisualTextureVtable = 0x8206A9EC;
 constexpr u32 kLoadHandleVtable = 0x8206A9B0; // LH_Texlist
@@ -113,13 +114,13 @@ bool Texlist::Request() {
   request->holder.handleVtable = kLoadHandleVtable;
 
   for (u32 i = 0; i < count_; ++i)
-    std::snprintf(request->entries[i].name, sizeof(request->entries->name),
-                  "%s", names_[i]);
+    rex::string::CopyTruncating(request->entries[i].name, names_[i],
+                                sizeof(request->entries->name));
 
   request->desc.count = count_;
   request->desc.entries = block + offsetof(TexlistRequest_t, entries);
 
-  std::snprintf(request->dir, sizeof(request->dir), "%s", dir_);
+  rex::string::CopyTruncating(request->dir, dir_, sizeof(request->dir));
 
   block_.store(block, std::memory_order_relaxed);
   TexlistRequest(block + offsetof(TexlistRequest_t, holder),

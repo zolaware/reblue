@@ -7,7 +7,9 @@
  */
 #include "platform/desktop_shortcut.h"
 
-#if defined(_WIN32)
+#include <rex/platform.h>
+
+#if REX_PLATFORM_WIN32
 #include "core/windows_lean.h"
 
 #include <shlobj.h>
@@ -16,6 +18,7 @@
 #include <string>
 
 #include <rex/string/text.h>
+#include <rex/utility.h>
 
 namespace bd::platform {
 namespace {
@@ -34,7 +37,7 @@ std::wstring ShortcutFileName(std::string_view name) {
 
 // S_FALSE still took a reference and has to be released. Only
 // RPC_E_CHANGED_MODE leaves nothing to tear down.
-class ComScope {
+class ComScope : public rex::NonCopyable {
 public:
   ComScope() {
     const HRESULT hr = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
@@ -45,8 +48,6 @@ public:
     if (owned_)
       CoUninitialize();
   }
-  ComScope(const ComScope &) = delete;
-  ComScope &operator=(const ComScope &) = delete;
   explicit operator bool() const { return ok_; }
 
 private:

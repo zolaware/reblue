@@ -7,7 +7,9 @@
  */
 #include "installer/self_install.h"
 
-#if defined(_WIN32)
+#include <rex/platform.h>
+
+#if REX_PLATFORM_WIN32
 
 #include <iterator>
 
@@ -43,4 +45,4 @@ bool CopyProgramTo(const fs::path &install, std::string &error) {
 
 } // namespace bd::installer
 
-#endif // defined(_WIN32)
+#endif // REX_PLATFORM_WIN32

@@ -74,14 +74,14 @@ struct DiscStage_t {
   /* 0x08 */ be_u32 chapter;
 };
 static_assert(offsetof(DiscStage_t, chapter) == 0x08);
-static_assert(sizeof(DiscStage_t) == 0x0C);
+REX_STATIC_ASSERT_SIZE(DiscStage_t, 0x0C);
 
 struct BattleMapRow_t {
   /* 0x00 */ be_u32 category;
   /* 0x04 */ be_i32 combinedNum;
   /* 0x08 */ be_u32 map;
 };
-static_assert(sizeof(BattleMapRow_t) == 0x0C);
+REX_STATIC_ASSERT_SIZE(BattleMapRow_t, 0x0C);
 
 static_assert(sizeof(rex::kernel::GuestStdVector<
                      BattleMapRow_t,
@@ -1170,8 +1170,8 @@ REX_DETOUR(ScriptManTask__UnloadScript, void, (u32 task, u32 script)) {
 
 // The count of party members still standing, as ScriptManTask::OnChildComplete
 // has just read it to tell a lost battle from a won one.
-REX_MIDASM_HOOK(bdBattleReturnHook, (PPCRegister &standing)) {
-  bd::engine::g_battleLost = static_cast<i32>(standing.u32) <= 0;
+REX_MIDASM_HOOK(bdBattleReturnHook, (u32 standing)) {
+  bd::engine::g_battleLost = static_cast<i32>(standing) <= 0;
   ++bd::engine::g_battleReturns;
 }
 REX_MIDASM_AT(bdBattleReturnHook, 0x821A2CDC, before, r3);

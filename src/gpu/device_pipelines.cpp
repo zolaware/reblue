@@ -59,7 +59,7 @@ namespace bd::gpu {
 
 namespace {
 
-bool BuildNullTextureDescriptors(VideoState &s) {
+bool BuildNullDescriptors(VideoState &s) {
   for (u32 i = 0; i < kNullTextureDescriptorCount; ++i) {
     plume::RenderTextureDesc desc;
     desc.width = 1;
@@ -219,7 +219,7 @@ bool BuildPipelineLayout(VideoState &s) {
   for (u32 i = 0; i < kNullTextureDescriptorCount; ++i) {
     s.descriptor_slot_used[i] = true;
   }
-  if (!BuildNullTextureDescriptors(s)) {
+  if (!BuildNullDescriptors(s)) {
     return false;
   }
 

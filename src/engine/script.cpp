@@ -262,7 +262,7 @@ struct MessageRecord_t {
   /* 0x14 */ be_u32 speaker;
   /* 0x18 */ be_u32 extra;
 };
-static_assert(sizeof(MessageRecord_t) == 0x1C);
+REX_STATIC_ASSERT_SIZE(MessageRecord_t, 0x1C);
 static_assert(offsetof(MessageRecord_t, line1) == 0x04);
 static_assert(offsetof(MessageRecord_t, speaker) == 0x14);
 
@@ -280,7 +280,7 @@ struct StageWarpName_t {
   /* 0x110 */ be_f32 expand;
   /* 0x114 */ be_f32 fadeOut;
 };
-static_assert(sizeof(StageWarpName_t) == 0x118);
+REX_STATIC_ASSERT_SIZE(StageWarpName_t, 0x118);
 static_assert(offsetof(StageWarpName_t, name) == 0x04);
 static_assert(offsetof(StageWarpName_t, nameAlt) == 0x84);
 static_assert(offsetof(StageWarpName_t, camera) == 0x104);
@@ -308,7 +308,7 @@ struct StageRecord_t {
   /* 0x1D0 */ be_i32 classRanks[kStageClassCount];
   /* 0x1F4 */ be_i32 items[kStageItemCount];
 };
-static_assert(sizeof(StageRecord_t) == 0x210);
+REX_STATIC_ASSERT_SIZE(StageRecord_t, 0x210);
 static_assert(offsetof(StageRecord_t, devName) == 0x100);
 static_assert(offsetof(StageRecord_t, warps) == 0x180);
 static_assert(offsetof(StageRecord_t, lightCRC) == 0x190);
@@ -325,7 +325,7 @@ static_assert(offsetof(StageRecord_t, items) == 0x1F4);
 
 using StageVector = rex::kernel::GuestStdVector<
     StageRecord_t, rex::kernel::GuestStdVectorLayout::kWithAllocator>;
-static_assert(sizeof(StageVector) == 0x10);
+REX_STATIC_ASSERT_SIZE(StageVector, 0x10);
 
 constexpr u32 kTeamsLoaded = 2;
 constexpr u32 kMaxTeamWalk = 4096;
@@ -435,8 +435,8 @@ constexpr u32 kNameKindCharacter = 1;
 
 // The live host text. The engine looks a message up again every time it lays
 // the window out, so the records stay until the next set replaces them.
-// serving is whether the last record looked up was one of ours, which is what
-// tells the plate's name lookup that the window it is for shows host text.
+// serving is whether the last record looked up was one of ours. It tells the
+// plate's name lookup that the window it is for shows host text.
 struct TextState {
   u32 block = 0;
   u32 messages = 0;
@@ -624,7 +624,7 @@ struct MoveCharacterRecord_t {
   /* 0x28 */ be_u32 flags;
   /* 0x2C */ be_u32 callbackVar;
 };
-static_assert(sizeof(MoveCharacterRecord_t) == 0x30);
+REX_STATIC_ASSERT_SIZE(MoveCharacterRecord_t, 0x30);
 static_assert(offsetof(MoveCharacterRecord_t, targetType) == 0x08);
 static_assert(offsetof(MoveCharacterRecord_t, x) == 0x10);
 static_assert(offsetof(MoveCharacterRecord_t, yaw) == 0x1C);
@@ -1804,8 +1804,8 @@ std::string Script::DisplayName(u32 category, u32 combinedNum) {
 // script task in r31. Every pass of a block and every later frame of an
 // instruction that takes time comes through here.
 REX_MIDASM_HOOK(bdScriptOpDispatchHook,
-                (PPCRegister &script, PPCRegister &record)) {
-  bd::engine::OnScriptOpDispatch(script.u32, record.u32);
+                (u32 script, u32 record)) {
+  bd::engine::OnScriptOpDispatch(script, record);
 }
 REX_MIDASM_AT(bdScriptOpDispatchHook, 0x821ADD48, before, r31, r8);
 
@@ -1869,8 +1869,8 @@ REX_HOOK_RAW(bdScriptCharApplyEntry) {
 }
 
 REX_MIDASM_HOOK(bdSceneImageSwapHook,
-                (PPCRegister &script, PPCRegister &binarySlot)) {
-  bd::engine::SwapSceneImage(script.u32, binarySlot.u32);
+                (u32 script, u32 binarySlot)) {
+  bd::engine::SwapSceneImage(script, binarySlot);
 }
 REX_MIDASM_AT(bdSceneImageSwapHook, 0x821A9060, before, r23, r31);
 
@@ -1905,10 +1905,10 @@ REX_HOOK_RAW(ScriptManTask__SetFieldSuspended) {
 
 // The name NpcTask::Draw prints over the head of the NPC the player can talk
 // to, which it reads from the model record of the NPC's character.
-REX_MIDASM_HOOK(bdNpcHeadNameHook, (PPCRegister &name, PPCRegister &npc)) {
+REX_MIDASM_HOOK(bdNpcHeadNameHook, (PPCRegister &name, u32 npc)) {
   const bd::engine::Script script =
       bd::engine::Game::Get().ScriptManTask().Script();
-  const u32 entry = bd::engine::NpcTask(npc.u32).Entry();
+  const u32 entry = bd::engine::NpcTask(npc).Entry();
   if (const u32 label = bd::engine::EntryLabel(script, entry))
     name.u64 = label;
 }

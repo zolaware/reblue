@@ -18,6 +18,8 @@
 #include <imgui.h>
 #include <rex/string/text.h>
 #include <rex/ui/style.h>
+#include <rex/module.h>
+#include <rex/ui/ui_system.h>
 
 #include "core/cvar_table.h"
 #include "core/parse.h"
@@ -1907,7 +1909,7 @@ DevPanel::~DevPanel() {
 }
 
 void DevPanel::Toggle() {
-  rex::ui::IUISystem *ui = platform::UI();
+  auto *ui = REX_INTERFACE(rex::ui::IUISystem);
   if (!ui)
     return;
   ui->PostTask([] {

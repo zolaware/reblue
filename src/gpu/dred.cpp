@@ -11,7 +11,7 @@
 
 namespace bd::gpu {
 bool EnableDred() { return false; }
-bool PrepareDredCommandObjects() { return false; }
+bool PrepareDredObjects() { return false; }
 void LogDredReport(const char *) {}
 } // namespace bd::gpu
 
@@ -228,7 +228,7 @@ bool EnableDred() {
   return true;
 }
 
-bool PrepareDredCommandObjects() {
+bool PrepareDredObjects() {
   auto *d3d = D3D12Device();
   if (!d3d)
     return false;

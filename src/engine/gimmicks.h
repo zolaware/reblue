@@ -19,6 +19,7 @@
 #include <vector>
 
 #include <rex/types.h>
+#include <rex/utility.h>
 
 #include "engine/chara.h"
 #include "engine/events.h"
@@ -103,12 +104,9 @@ struct Exit {
 //
 // Points whose flag is -1 respawn on every map load and count in neither total
 // nor remaining, so a floor made only of those reads as 0 of 0.
-class Gimmicks {
+class Gimmicks : public rex::NonCopyable {
 public:
   static Gimmicks &Get();
-
-  Gimmicks(const Gimmicks &) = delete;
-  Gimmicks &operator=(const Gimmicks &) = delete;
 
   void Init();
   void Build(const Script &script);

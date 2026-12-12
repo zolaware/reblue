@@ -21,6 +21,11 @@
 #include <type_traits>
 
 #include <rex/types.h>
+#include <rex/module.h>
+#include <rex/ui/ui_system.h>
+#include <rex/gpu/graphics_system.h>
+#include <rex/hid/input_system.h>
+#include <rex/apu/audio_system.h>
 
 #include "audio/audio.h"
 #include "engine/config.h"
@@ -95,7 +100,7 @@ bool SetPreset(gpu::QualityPreset preset) {
 }
 
 double DisplayModeNum() {
-  rex::ui::IUISystem *ui = platform::UI();
+  auto *ui = REX_INTERFACE(rex::ui::IUISystem);
   if (!ui || !ui->GetSettings().fullscreen.Get())
     return 0.0;
   return ui->GetSettings().fullscreen_exclusive.Get() ? 2.0 : 1.0;
@@ -118,7 +123,7 @@ bool SetRenderResolution(const char *preset) {
   if (!preset || !*preset) {
     (void)CvarReset("ui.resolution");
   } else {
-    rex::ui::IUISystem *ui = platform::UI();
+    auto *ui = REX_INTERFACE(rex::ui::IUISystem);
     ok = ui && ui->GetSettings()
                    .resolution.Set(rex::SettingLayer::kRuntime, preset)
                    .has_value();
@@ -343,22 +348,22 @@ template <auto Member> SettingOf<Member> *BdSetting() {
 template <auto Member> rex::SettingBase *BdBase() { return BdSetting<Member>(); }
 
 template <auto Member> SettingOf<Member> *UISetting() {
-  rex::ui::IUISystem *ui = platform::UI();
+  auto *ui = REX_INTERFACE(rex::ui::IUISystem);
   return ui ? &(ui->GetSettings().*Member) : nullptr;
 }
 
 template <auto Member> SettingOf<Member> *AudioSetting() {
-  rex::apu::IAudioSystem *audio = platform::Systems::Get().Audio();
+  auto *audio = REX_INTERFACE(rex::apu::IAudioSystem);
   return audio ? &(audio->GetSettings().*Member) : nullptr;
 }
 
 template <auto Member> SettingOf<Member> *InputSetting() {
-  rex::hid::IInputSystem *input = platform::Systems::Get().Input();
+  auto *input = REX_INTERFACE(rex::hid::IInputSystem);
   return input ? &(input->GetSettings().*Member) : nullptr;
 }
 
 template <auto Member> SettingOf<Member> *GraphicsSetting() {
-  rex::gpu::IGraphicsSystem *graphics = platform::Graphics();
+  auto *graphics = REX_INTERFACE(rex::gpu::IGraphicsSystem);
   return graphics ? &(graphics->GetSettings().*Member) : nullptr;
 }
 
@@ -374,7 +379,7 @@ template <auto Setting> double ReadRow() { return ReadSetting(Setting()); }
 template <auto Setting> double DefaultRow() { return ReadDefault(Setting()); }
 
 double DisplayModeDefault() {
-  rex::ui::IUISystem *ui = platform::UI();
+  auto *ui = REX_INTERFACE(rex::ui::IUISystem);
   if (!ui || ReadDefault(&ui->GetSettings().fullscreen) == 0.0)
     return 0.0;
   return ReadDefault(&ui->GetSettings().fullscreen_exclusive) != 0.0 ? 2.0
@@ -643,12 +648,12 @@ constexpr SettingRow kUISettings[] = {
      .desc = "settings.display.cursor_auto_hide.desc",
      .binding = {.get =
                      [] {
-                       rex::ui::IUISystem *ui = platform::UI();
+                       auto *ui = REX_INTERFACE(rex::ui::IUISystem);
                        return ui ? ui->GetSettings().cursor_timeout.Get() : 0.0;
                      },
                  .set =
                      [](double v) {
-                       rex::ui::IUISystem *ui = platform::UI();
+                       auto *ui = REX_INTERFACE(rex::ui::IUISystem);
                        return ui && ui->GetSettings()
                                         .cursor_timeout
                                         .Set(rex::SettingLayer::kRuntime,

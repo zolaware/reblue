@@ -89,16 +89,12 @@ inline std::string cstr(u32 va, size_t max_length = kMaxCStringBytes) {
 
 // ---- checked accessors ----
 //
-// at() translates whatever it is handed, since TranslateVirtual never fails, so
-// a chained guest pointer freed and reused as unrelated data still resolves to
-// a host address and faults on read. The try_ forms validate first, checking
-// for non-null, aligned for T, and inside a committed readable heap, then
-// return null or the fallback. Use them for anything reading a pointer chain
-// off the guest thread: the console, the UI, the state readers. Guest thread
-// sites that know their pointer is live can stay on at()/load().
-//
-// These are defined out of line, since the validation needs the title memory and
-// this header is included nearly everywhere.
+// at() translates any address, since TranslateVirtual never fails, so a freed
+// and reused pointer in a chain resolves to a host address and faults on read.
+// The try_ forms return null or the fallback unless the address is non-null,
+// aligned for T and inside a committed readable heap. Use them for pointer
+// chains read off the guest thread. They are defined out of line because the
+// validation needs the title memory.
 
 template <typename T> inline T *try_at(u32 va) {
   const std::optional<rex::kernel::MemoryView> v = view();

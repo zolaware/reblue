@@ -25,7 +25,7 @@ constexpr int kInstallSchemaVersion = 3;
 
 inline constexpr int kDiscCount = 3;
 
-#if defined(_WIN32)
+#if REX_PLATFORM_WIN32
 inline constexpr const char *kGameExecutable = "reblue.exe";
 #endif
 
@@ -33,7 +33,7 @@ inline constexpr const char *kPortableRecordName = ".reblue_install";
 
 enum class InstallConnector { kPortableFile, kRegistry, kConfigFile };
 
-#if defined(_WIN32)
+#if REX_PLATFORM_WIN32
 inline constexpr InstallConnector kPlatformConnector =
     InstallConnector::kRegistry;
 #else

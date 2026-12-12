@@ -21,16 +21,13 @@
 namespace bd::engine {
 
 // One derived stat, split into the sources Player__CalcBattleParams sums. final
-// is what the engine actually stored, so a mismatch against the sum shows
-// rather than hides.
-//
-// Two class candidates, because the engine has two paths. It seeds a scratch
-// block from the latched class, raises it field by field to the maximum over
-// every unlocked class, then in the config[89] branch calls
-// Chara_CopyStatBlock, which refreshes that block from the latched class and
-// so discards the maximum for these five stats while keeping it for the
-// resist bytes. The other branch keeps the maximum. Recording both lets the
-// sum check say which path ran instead of guessing.
+// is what the engine stored, so a mismatch against the sum shows. There are two
+// class candidates because the engine seeds a scratch block from the latched
+// class and raises it to the maximum over every unlocked class, then in the
+// config[89] branch calls Chara_CopyStatBlock, which refreshes the block from
+// the latched class. That discards the maximum for these five stats and keeps
+// it for the resist bytes. The other branch keeps the maximum. Both candidates
+// let the sum check name the path that ran.
 struct StatContribution {
   const char *name;
   u32 final;

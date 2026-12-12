@@ -7,6 +7,11 @@
 #include <string>
 #include <string_view>
 
+#include <rex/module.h>
+#include <rex/gpu/graphics_system.h>
+#include <rex/hid/input_system.h>
+#include <rex/ui/ui_system.h>
+
 #include "core/cvar_table.h"
 #include "platform/platform.h"
 
@@ -17,24 +22,24 @@ HudMode GetHudMode() {
 }
 
 i32 GetFPSLimit() {
-  rex::gpu::IGraphicsSystem *graphics = platform::Graphics();
+  auto *graphics = REX_INTERFACE(rex::gpu::IGraphicsSystem);
   return graphics ? static_cast<i32>(graphics->GetSettings().frame_limit.Get()) : 0;
 }
 
 bool SetFPSLimit(i32 limit) {
-  rex::gpu::IGraphicsSystem *graphics = platform::Graphics();
+  auto *graphics = REX_INTERFACE(rex::gpu::IGraphicsSystem);
   return graphics && graphics->GetSettings()
                          .frame_limit.Set(rex::SettingLayer::kRuntime, static_cast<f64>(limit))
                          .has_value();
 }
 
 bool IsVibrationEnabled() {
-  return platform::HID().GetSettings().vibration.Get();
+  return REX_INTERFACE(rex::hid::IInputSystem)->GetSettings().vibration.Get();
 }
 
 bool SetVibration(bool on) {
-  return platform::HID()
-      .GetSettings()
+  return REX_INTERFACE(rex::hid::IInputSystem)
+      ->GetSettings()
       .vibration.Set(rex::SettingLayer::kRuntime, on)
       .has_value();
 }

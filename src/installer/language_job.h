@@ -15,13 +15,14 @@
 #include <memory>
 #include <string>
 #include <vector>
+#include <rex/utility.h>
 
 namespace bd::installer {
 
 enum class LanguageAddResult { Canceled, Missing, NothingNew, Failed, Picked };
 enum class LanguageJobOutcome { Running, Done, Canceled, Failed };
 
-class LanguageJob {
+class LanguageJob : public rex::NonCopyable {
 public:
   static LanguageJob &Get();
 
@@ -51,8 +52,6 @@ public:
 private:
   LanguageJob();
   ~LanguageJob();
-  LanguageJob(const LanguageJob &) = delete;
-  LanguageJob &operator=(const LanguageJob &) = delete;
 
   struct State;
   std::unique_ptr<State> state_;

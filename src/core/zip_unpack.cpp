@@ -18,7 +18,7 @@
 namespace bd {
 namespace {
 
-#if defined(__APPLE__)
+#if REX_PLATFORM_MAC
 constexpr mz_uint kHostUnix = 3;
 constexpr u32 kModeTypeMask = 0xF000;
 constexpr u32 kModeSymlink = 0xA000;
@@ -124,7 +124,7 @@ bool UnpackZip(const std::filesystem::path &zip_path,
     const auto out_path = dest / std::filesystem::path(name);
     std::filesystem::create_directories(out_path.parent_path(), ec);
 
-#if defined(__APPLE__)
+#if REX_PLATFORM_MAC
     mz_zip_archive_file_stat stat{};
     if (!mz_zip_reader_file_stat(&zip, static_cast<mz_uint>(i), &stat)) {
       error = "unreadable entry header for '" + name + "' in " +
@@ -150,7 +150,7 @@ bool UnpackZip(const std::filesystem::path &zip_path,
       return false;
     }
 
-#if defined(__APPLE__)
+#if REX_PLATFORM_MAC
     if (const u32 permissions = mode & 0777; permissions != 0) {
       std::filesystem::permissions(
           out_path, static_cast<std::filesystem::perms>(permissions),

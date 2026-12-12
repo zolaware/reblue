@@ -28,7 +28,7 @@ struct X3DVol_t {
 static_assert(offsetof(X3DVol_t, reverbMatrix) == 0x188);
 static_assert(offsetof(X3DVol_t, reverbFlag) == 0x1A4);
 
-void ClearUnmanagedReverbSend(u32 x3dVol) {
+void ClearReverbSend(u32 x3dVol) {
   auto *vol = mem::try_at<X3DVol_t>(x3dVol);
   if (!vol || u32(vol->reverbFlag) == kX3DVolReverbManaged)
     return;
@@ -41,6 +41,6 @@ void ClearUnmanagedReverbSend(u32 x3dVol) {
 
 REX_DETOUR(X3DVOL_SetX3DVol, u32, (u32 x3dVol)) {
   const u32 result = original(x3dVol);
-  bd::audio::ClearUnmanagedReverbSend(x3dVol);
+  bd::audio::ClearReverbSend(x3dVol);
   return result;
 }

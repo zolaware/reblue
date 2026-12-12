@@ -34,7 +34,7 @@ inline constexpr u32 kSceneStateStageTransition = 5;
 inline constexpr u32 kSceneStateGameOver = 9;
 inline constexpr u32 kSceneStateFadeOutDone = 11;
 
-// No scene state at all, which is what an unresolved root reads as.
+// No scene state at all. An unresolved root reads as this.
 inline constexpr u32 kSceneStateNone = ~0u;
 
 struct EnemyItemSlot_t {
@@ -43,7 +43,7 @@ struct EnemyItemSlot_t {
 };
 static_assert(offsetof(EnemyItemSlot_t, item) == 0x00);
 static_assert(offsetof(EnemyItemSlot_t, rate) == 0x04);
-static_assert(sizeof(EnemyItemSlot_t) == 0x08);
+REX_STATIC_ASSERT_SIZE(EnemyItemSlot_t, 0x08);
 
 inline constexpr std::array<MirrorField, 2> kEnemyItemSlotFields{{
     {"item", offsetof(EnemyItemSlot_t, item), MirrorKind::kI32},
@@ -122,7 +122,7 @@ static_assert(offsetof(EnemyRow_t, medals) == 0x0DC);
 static_assert(offsetof(EnemyRow_t, drops) == 0x0E0);
 static_assert(offsetof(EnemyRow_t, steals) == 0x0F0);
 static_assert(offsetof(EnemyRow_t, movement) == 0x100);
-static_assert(sizeof(EnemyRow_t) == 0x104);
+REX_STATIC_ASSERT_SIZE(EnemyRow_t, 0x104);
 
 inline constexpr std::array<MirrorField, 26> kEnemyFields{{
     {"number", offsetof(EnemyRow_t, number), MirrorKind::kU32},

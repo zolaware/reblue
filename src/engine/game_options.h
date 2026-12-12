@@ -41,7 +41,7 @@ using OptionValue = std::conditional_t<(O >= Option::MusicVolume), f64, i32>;
 
 // Every accessor reads as zero before the engine address space exists, and
 // reads the engine's defaults between then and bdGameConfigInit.
-class GameOptions {
+class GameOptions : public rex::NonCopyable {
 public:
   static GameOptions &Get();
 
@@ -99,8 +99,6 @@ public:
 
 private:
   GameOptions() = default;
-  GameOptions(const GameOptions &) = delete;
-  GameOptions &operator=(const GameOptions &) = delete;
 
   i32 IntValue(Option o) const;
   f64 FloatValue(Option o) const;

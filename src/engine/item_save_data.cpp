@@ -46,7 +46,7 @@ struct ItemSlot_t {
 };
 static_assert(offsetof(ItemSlot_t, itemId) == 0x00);
 static_assert(offsetof(ItemSlot_t, count) == 0x04);
-static_assert(sizeof(ItemSlot_t) == 0x08);
+REX_STATIC_ASSERT_SIZE(ItemSlot_t, 0x08);
 
 struct ItemSaveData_t {
   /* 0x0000 */ ItemSlot_t slots[ItemSaveData::kSlotCount];
@@ -57,7 +57,7 @@ struct ItemSaveData_t {
 static_assert(offsetof(ItemSaveData_t, slots) == 0x0000);
 static_assert(offsetof(ItemSaveData_t, gold) == 0x1000);
 static_assert(offsetof(ItemSaveData_t, medals) == 0x1004);
-static_assert(sizeof(ItemSaveData_t) == 0x100C);
+REX_STATIC_ASSERT_SIZE(ItemSaveData_t, 0x100C);
 
 std::optional<ItemSource> g_itemSource;
 std::optional<ItemLocationKey> g_itemLocation;
@@ -97,7 +97,7 @@ struct ShopCartEntry_t {
 };
 static_assert(offsetof(ShopCartEntry_t, count) == 0x1C);
 static_assert(offsetof(ShopCartEntry_t, price) == 0x20);
-static_assert(sizeof(ShopCartEntry_t) == 0x30);
+REX_STATIC_ASSERT_SIZE(ShopCartEntry_t, 0x30);
 
 std::optional<ItemLocationKey> ShopLocation(u32 item) {
   if (!g_shopTable)

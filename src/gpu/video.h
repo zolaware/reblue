@@ -140,16 +140,16 @@ public:
 
   // UINT32_MAX if full. Needs exclusive VideoState: hold state().mutex, or run
   // while the render thread is parked holding it.
-  static u32 AllocateBindlessTextureSlot();
+  static u32 AllocateBindlessSlot();
 
   // Rewrites the slot's SRV to the 2D null sentinel so stale indices still
   // sample a live descriptor. Same access contract as the allocator. No-op for
   // UINT32_MAX / sentinels.
-  static void FreeBindlessTextureSlot(u32 slot);
+  static void FreeBindlessSlot(u32 slot);
 
-  // FreeBindlessTextureSlot for a caller that already has exclusive
+  // FreeBindlessSlot for a caller that already has exclusive
   // VideoState, like the overlay pass under a parked Present. Takes no lock.
-  static void FreeBindlessTextureSlotLocked(u32 slot);
+  static void FreeBindlessSlotLocked(u32 slot);
 
   // Invoked from Present after the gamma composite, while the back buffer is
   // still COLOR_WRITE and bound. No-op if unset.
@@ -199,7 +199,7 @@ public:
   static void ResolveRtToTexture(GuestTexture *dst);
 
   // Before a post blur draw: averages its slot 0 source down until the taps
-  // land one texel apart, and points prefiltered_slot0 at the result. Call
+  // are one texel apart, and points prefiltered_slot0 at the result. Call
   // before the draw's framebuffer bind, and clear prefiltered_slot0 after the
   // draw. False when the draw needs no prefilter.
   static bool PrefilterBlurSourceLocked(u32 device_guest);

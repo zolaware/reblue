@@ -134,11 +134,10 @@ struct DirEntry {
 // load order needs. A miss in the Overlay tier means the file is not ours and
 // the caller runs the engine's own IO, which reaches the disc and the
 // registered .ipk packs. A miss in the Fallback tier means it exists nowhere.
-//
-// A patch holds a place in the same ordering without serving anything on its
-// own: its rows extend whatever the entries below it serve for that key, or
-// the disc file and then the Fallback tier when none of them does. A patch
-// under a mount that replaces the whole file is shadowed by it.
+// A patch holds a place in the same ordering without serving a file. Its rows
+// extend what the entries below it serve for that key, or the disc file and
+// then the Fallback tier when none does. A mount that replaces the whole file
+// shadows a patch under it.
 class FileSystem {
 public:
   // Replaces any mount already registered under 'name'. A priority below

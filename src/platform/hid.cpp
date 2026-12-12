@@ -9,7 +9,9 @@
 
 #include <atomic>
 
-#include "platform/platform.h"
+#include <rex/hid/input_system.h>
+#include <rex/input_keys.h>
+#include <rex/module.h>
 
 namespace bd::platform {
 namespace {
@@ -23,13 +25,11 @@ void ApplyPointerMode() {
     mode = rex::PointerMode::kLocked;
   else if (g_game_cursor.load(std::memory_order_relaxed))
     mode = rex::PointerMode::kHidden;
-  if (auto *hid = Systems::Get().Input())
+  if (auto *hid = REX_INTERFACE(rex::hid::IInputSystem))
     hid->SetPointerMode(mode);
 }
 
 } // namespace
-
-rex::hid::IInputSystem &HID() { return *Systems::Get().Input(); }
 
 void SetGameCursorActive(bool active) {
   if (g_game_cursor.exchange(active, std::memory_order_relaxed) != active)

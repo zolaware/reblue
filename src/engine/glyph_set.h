@@ -76,14 +76,11 @@ int KeyIndex(const rex::InputSource &source);
 
 // Publishes the button glyph set. The eleven Help_*_Uv globals are pinned to
 // the sheet's pad cells once per bag, since the shipped rects assume the
-// disc's smaller sheet. What a device change or a rebind moves is the texels
-// under those cells, rewritten in the served blob and every loaded instance.
-//
-// Texels rather than UVs because the engine copies a 'uv.' reference at parse
-// instead of linking it: a UV write cannot reach a CSV already on screen, but
-// every prompt samples the texture live.
-//
-// A pad button has one bound key, so eleven cells cover any keyboard.
+// disc's smaller sheet. A device change or rebind rewrites the texels under
+// those cells, in the served blob and every loaded instance. Texels, not UVs,
+// because the engine copies a 'uv.' reference at parse and a UV write cannot
+// reach a CSV on screen, while every prompt samples the texture live. A pad
+// button has one bound key, so eleven cells cover any keyboard.
 class Glyphs {
 public:
   static Glyphs &Get();

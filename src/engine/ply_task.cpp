@@ -7,10 +7,28 @@
 #include "engine/ply_task.h"
 
 #include <cstddef>
+#include <unordered_map>
+
+#include <rex/ppc/context.h>
+#include <rex/ppc/hook.h>
+#include <rex/ppc/midasm.h>
+
+#include "engine/frame_clock.h"
 
 namespace bd::engine {
 
 namespace {
+
+constexpr f32 kBlinkAlpha = 0.5f;
+constexpr u64 kBlinkWindowTicks = 2;
+constexpr f32 kAmbientStep = 0.1f;
+
+struct BlinkState {
+  u64 tick = 0;
+  f32 alpha = 1.0f;
+  u32 dirty = 0;
+  bool held = false;
+};
 
 constexpr u32 kFlagVisible = 0x1;
 constexpr u32 kFlagHidden = 0x4;
@@ -30,6 +48,16 @@ static_assert(offsetof(PlyTask_t, nextRoster) == 0x2898);
 static_assert(offsetof(PlyTask_t, nextParty) == 0x289C);
 static_assert(offsetof(PlyTask_t, uniqueId) == 0x28A4);
 static_assert(offsetof(PlyTask_t, blinkArm) == 0x28C0);
+
+} // namespace
+
+struct PlyTask::HostState {
+  std::unordered_map<u32, BlinkState> blinkWindow;
+};
+
+namespace {
+
+PlyTask::HostState g_host;
 
 } // namespace
 
@@ -72,4 +100,80 @@ bool PlyTask::SetBlinkArm(u32 v) {
   return true;
 }
 
+void PlyTask::HoldBlinkAlpha() {
+  Player chara = Chara();
+  if (!chara)
+    return;
+  const u32 task = Address();
+  const u32 arm = BlinkArm();
+  if (arm == 1) {
+    SetBlinkArm(0u);
+    g_host.blinkWindow[task].tick = TickCount();
+  }
+  if (arm > 1)
+    return;
+  auto it = g_host.blinkWindow.find(task);
+  if (it == g_host.blinkWindow.end() || it->second.held)
+    return;
+  const f32 cur = chara.Alpha();
+  if (cur > kBlinkAlpha) {
+    it->second.alpha = cur;
+    it->second.dirty = chara.AlphaDirty();
+    it->second.held = true;
+    chara.SetAlpha(kBlinkAlpha);
+    chara.SetAlphaDirty(1u);
+  }
+}
+
+void PlyTask::RampAmbient() {
+  Player chara = Chara();
+  if (!chara)
+    return;
+  const f32 green = chara.Ambient(1);
+  if (green >= 1.0f)
+    return;
+  const f32 next = green + kAmbientStep * f32(FrameDelta() / kTickSeconds);
+  if (next >= 1.0f) {
+    chara.SetAmbient(0, 1.0f);
+    chara.SetAmbient(1, 1.0f);
+    chara.SetAmbient(2, 1.0f);
+  } else {
+    chara.SetAmbient(1, next);
+    chara.SetAmbient(2, next);
+  }
+}
+
+void PlyTask::FlushBlinkWindow() {
+  const u64 tick = TickCount();
+  for (auto it = g_host.blinkWindow.begin(); it != g_host.blinkWindow.end();) {
+    if (it->second.held) {
+      if (auto chara = PlyTask(it->first).Chara()) {
+        chara.SetAlpha(it->second.alpha);
+        chara.SetAlphaDirty(it->second.dirty);
+      }
+      it->second.held = false;
+    }
+    if (tick - it->second.tick > kBlinkWindowTicks)
+      it = g_host.blinkWindow.erase(it);
+    else
+      ++it;
+  }
+}
+
+void PlyTask::ResetHostState() { g_host = HostState{}; }
+
 } // namespace bd::engine
+
+REX_MIDASM_BRANCH(bdPlayerAmbientRampGateHook, (u32 plyTask)) {
+  if (!bd::engine::InterpolationActive())
+    return false;
+  bd::engine::PlyTask(plyTask).RampAmbient();
+  return true;
+}
+REX_MIDASM_AT(bdPlayerAmbientRampGateHook, 0x823B4FB4, before, 0x823B4FDC, r31);
+
+REX_DETOUR(PlyTask__Draw, void, (u32 task)) {
+  bd::engine::PlyTask(bd::engine::InterpolationActive() ? task : 0)
+      .HoldBlinkAlpha();
+  original(task);
+}

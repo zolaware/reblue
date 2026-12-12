@@ -52,7 +52,7 @@ struct ShaderTableEntry_t {
   /* 0x44 */ char psPath[0x40];
   /* 0x84 */ be_u32 psHandle;
 };
-static_assert(sizeof(ShaderTableEntry_t) == 0x88);
+REX_STATIC_ASSERT_SIZE(ShaderTableEntry_t, 0x88);
 static_assert(offsetof(ShaderTableEntry_t, vsHandle) == 0x40);
 static_assert(offsetof(ShaderTableEntry_t, psPath) == 0x44);
 static_assert(offsetof(ShaderTableEntry_t, psHandle) == 0x84);
@@ -71,7 +71,7 @@ struct VertexDeclSlot_t {
   /* 0x08 */ be_u32 formatWord;
   /* 0x0C */ be_u32 decl;
 };
-static_assert(sizeof(VertexDeclSlot_t) == 0x10);
+REX_STATIC_ASSERT_SIZE(VertexDeclSlot_t, 0x10);
 static_assert(offsetof(VertexDeclSlot_t, refCount) == 0x04);
 static_assert(offsetof(VertexDeclSlot_t, formatWord) == 0x08);
 static_assert(offsetof(VertexDeclSlot_t, decl) == 0x0C);
@@ -417,19 +417,19 @@ void ReemitPredictions() {
 // Midasm hooks: bracket bdSceneGraphBuild so predicted PSOs are queued before
 // the model goes live. Hook C registers decls, and bdModelLoadEnd closes the
 // token.
-REX_MIDASM_HOOK(bdModelLoadBeginHook, (PPCRegister &r30)) {
+REX_MIDASM_HOOK(bdModelLoadBeginHook, (u32 loadModelVa)) {
   bd::gpu::BeginLoadCapture();
-  bd::gpu::OnLoadBegin(r30.u32);
+  bd::gpu::OnLoadBegin(loadModelVa);
 }
 REX_MIDASM_AT(bdModelLoadBeginHook, 0x8217B9F8, before, r30);
 
-REX_MIDASM_HOOK(bdModelLoadRequestTechHook, (PPCRegister &r3)) {
-  bd::gpu::OnModelTechniqueKnown(r3.u32, true);
+REX_MIDASM_HOOK(bdModelLoadRequestTechHook, (u32 visualVa)) {
+  bd::gpu::OnModelTechniqueKnown(visualVa, true);
 }
 REX_MIDASM_AT(bdModelLoadRequestTechHook, 0x82140178, before, r3);
 
-REX_MIDASM_HOOK(bdModelLoadAssetMapHook, (PPCRegister &r3, PPCRegister &r31)) {
-  bd::gpu::OnLoadModelCreated(r3.u32, r31.u32);
+REX_MIDASM_HOOK(bdModelLoadAssetMapHook, (u32 loadModelVa, u32 visualVa)) {
+  bd::gpu::OnLoadModelCreated(loadModelVa, visualVa);
 }
 REX_MIDASM_AT(bdModelLoadAssetMapHook, 0x8214023C, before, r3, r31);
 
@@ -456,7 +456,7 @@ REX_MIDASM_AT(bdModelLoadEndHook, 0x8217B9FC, before);
 
 // r3 = the declaration cache slot hcgVertexDeclarationRegist returned, r31 =
 // per-vertex stride.
-REX_MIDASM_HOOK(bdSceneGraphPredictDeclHook, (PPCRegister &r3, PPCRegister &r31)) {
-  bd::gpu::OnDeclRegistered(r3.u32, static_cast<u8>(r31.u32));
+REX_MIDASM_HOOK(bdSceneGraphPredictDeclHook, (u32 slotVa, u32 stride)) {
+  bd::gpu::OnDeclRegistered(slotVa, static_cast<u8>(stride));
 }
 REX_MIDASM_AT(bdSceneGraphPredictDeclHook, 0x8227E4B4, before, r3, r31);

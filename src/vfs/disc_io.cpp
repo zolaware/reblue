@@ -97,7 +97,7 @@ static_assert(offsetof(BdIoOp_t, readSize) == 0x120);
 static_assert(offsetof(BdIoOp_t, fileSize) == 0x124);
 static_assert(offsetof(BdIoOp_t, compressed) == 0x128);
 static_assert(offsetof(BdIoOp_t, request) == 0x144);
-static_assert(sizeof(BdIoOp_t) == 0x14C);
+REX_STATIC_ASSERT_SIZE(BdIoOp_t, 0x14C);
 
 std::string OpPath(u32 op_addr) {
   const auto *op = bd::mem::at<const BdIoOp_t>(op_addr);
@@ -111,13 +111,11 @@ std::string OpPath(u32 op_addr) {
 // bdFileSystemInit gives only IO channel 0 a scratch buffer. Compressed pack
 // reads stage through it and each ReadFile chunk is clamped to
 // min(remaining, scratchSize), so a compressed read routed to channels 1-3
-// computes chunk = 0 and spins the worker forever. An area transition can drop
-// a read's enqueue-time Priority pack hit and route it there. Reproduces on
-// Xenia too, so it is the engine's race and not the recompilation's.
-//
-// The scratch comes from the engine's own read buffer allocator and is never
-// freed, channels living for the process. Installed lazily on the channel's own
-// worker thread, so nothing races the field and the engine heap is live.
+// computes chunk = 0 and spins the worker forever. An area transition can
+// discard a read's enqueue-time Priority pack hit and route it there. The
+// scratch comes from the engine's read buffer allocator and is never freed,
+// since channels live for the process. It is installed on the channel's own
+// worker thread, so nothing races the field.
 
 REX_IMPORT(__imp__bdFilePhysicalMallocRead, guest_bdFilePhysicalMallocRead,
            u32(u32, u32));
@@ -181,12 +179,12 @@ REX_DETOUR(bdIOThreadReadFile, u32, (u32 channel, u32 op)) {
 // Only safe when the request TOTAL is 0. A chunk clamped to a zero scratch size
 // also arrives with r5 = 0 and would spin on that jump, but
 // AllocateChannelScratch above kills it at the source.
-REX_MIDASM_BRANCH(bdZeroLengthReadGuard, (PPCRegister &r5, PPCRegister &r31)) {
-  if (r5.u32 != 0)
+REX_MIDASM_BRANCH(bdZeroLengthReadGuard, (u32 readLength, u32 opAddr)) {
+  if (readLength != 0)
     return false;
   static rex::log::OncePerKey<1> logged;
   REXBD_WARN_ONCE(logged, 0, "disc zero-length read guarded (recovering): '{}'",
-                  OpPath(r31.u32));
+                  OpPath(opAddr));
   return true;
 }
 REX_MIDASM_AT(bdZeroLengthReadGuard, 0x82271AE0, before, 0x82271AEC, r5, r31);

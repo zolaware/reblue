@@ -38,7 +38,7 @@ struct AnimeItemData_t {
 static_assert(offsetof(AnimeItemData_t, index) == 0x00);
 static_assert(offsetof(AnimeItemData_t, enabled) == 0x04);
 static_assert(offsetof(AnimeItemData_t, customColor) == 0x0C);
-static_assert(sizeof(AnimeItemData_t) == 0x20);
+REX_STATIC_ASSERT_SIZE(AnimeItemData_t, 0x20);
 
 struct AnimeMenu_t {
   /* 0x000 */ be_u32 vtable;

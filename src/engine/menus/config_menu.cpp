@@ -33,6 +33,7 @@
 #include <rex/string/text.h>
 #include <rex/ppc/hook.h>
 #include <rex/types.h>
+#include <rex/hid/input_system.h>
 
 namespace bd::engine {
 

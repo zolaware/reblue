@@ -66,7 +66,7 @@ struct SideSwitch {
   bool landed = false;
 };
 
-// Long enough for the switch to land and for the new list's open animation,
+// Long enough for the switch to finish and for the new list's open animation,
 // through which the list does not take focus.
 constexpr int kSideSwitchTicks = 30;
 

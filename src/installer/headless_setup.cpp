@@ -32,6 +32,8 @@
 #include "installer/self_install.h"
 #include "vfs/vfs.h"
 
+#include <rex/platform.h>
+
 namespace bd::installer {
 namespace {
 
@@ -325,7 +327,7 @@ u64 TreeSize(const fs::path &entry) {
   return total;
 }
 
-#if defined(_WIN32)
+#if REX_PLATFORM_WIN32
 u64 ProgramSize(const fs::path &folder) {
   u64 total = 0;
   for (const char *file : kProgramFiles)
@@ -731,7 +733,7 @@ rex::ExitCode HeadlessSetup::Move(const Request &request) {
     u64 needed = 0;
     for (const fs::path &entry : entries)
       needed += TreeSize(entry);
-#if defined(_WIN32)
+#if REX_PLATFORM_WIN32
     if (program_here)
       needed += ProgramSize(source);
 #endif
@@ -748,7 +750,7 @@ rex::ExitCode HeadlessSetup::Move(const Request &request) {
     }
   }
 
-#if defined(_WIN32)
+#if REX_PLATFORM_WIN32
   if (program_here) {
     std::string copy_error;
     if (!CopyProgramTo(dest, copy_error)) {
@@ -775,7 +777,7 @@ rex::ExitCode HeadlessSetup::Move(const Request &request) {
   if (!clean)
     REXBD_WARN("{}", i18n::Fmt("installer.setup.move_leftover", source_text));
   if (program_left) {
-#if defined(_WIN32)
+#if REX_PLATFORM_WIN32
     REXBD_WARN("{}",
                i18n::Fmt("installer.setup.move_program_copied", source_text));
 #else

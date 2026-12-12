@@ -13,6 +13,8 @@
 
 #include <rex/types.h>
 
+#include "engine/task.h"
+
 namespace bd::engine {
 
 struct BdPrim2DVertex {
@@ -22,7 +24,7 @@ struct BdPrim2DVertex {
   be_f32 v;
   be_u32 color;
 };
-static_assert(sizeof(BdPrim2DVertex) == 0x14);
+REX_STATIC_ASSERT_SIZE(BdPrim2DVertex, 0x14);
 static_assert(offsetof(BdPrim2DVertex, u) == 0x08);
 static_assert(offsetof(BdPrim2DVertex, color) == 0x10);
 
@@ -44,6 +46,18 @@ struct BaseDfs_t {
 static_assert(offsetof(BaseDfs_t, width) == 0x1D0);
 static_assert(offsetof(BaseDfs_t, height) == 0x1D4);
 static_assert(offsetof(BaseDfs_t, outline) == 0x1E8);
-static_assert(sizeof(BaseDfs_t) == 0x238);
+REX_STATIC_ASSERT_SIZE(BaseDfs_t, 0x238);
+
+class FreeDfsTask : public Task {
+public:
+  FreeDfsTask() = default;
+  explicit FreeDfsTask(u32 address) : Task(address) {}
+
+  // The face frost of the last tick, defined in free_dfs_task.cpp.
+  struct HostState;
+
+  // After the title unloaded. Clears the captured frost.
+  static void ResetHostState();
+};
 
 } // namespace bd::engine

@@ -10,11 +10,14 @@
  */
 #pragma once
 
+#include <atomic>
+
 #include <rex/types.h>
+#include <rex/utility.h>
 
 namespace bd::engine {
 
-class HudFade {
+class HudFade : public rex::NonCopyable {
 public:
   static HudFade &Get();
 
@@ -28,14 +31,25 @@ public:
   // hook touches a register.
   float Alpha() const { return alpha_; }
 
+  // Called by each draw hook of a HUD element that is on screen.
+  void MarkDrawn();
+
+  // Whether the party cards and their ailment icons are currently faded.
+  bool PartyCardsFaded() const {
+    return partyCardsFaded_.load(std::memory_order_relaxed);
+  }
+  void SetPartyCardsFaded(bool faded) {
+    partyCardsFaded_.store(faded, std::memory_order_relaxed);
+  }
+
 private:
   HudFade() = default;
-  HudFade(const HudFade &) = delete;
-  HudFade &operator=(const HudFade &) = delete;
 
   float alpha_ = 1.0f;
   double idle_ = 0.0;
   double lastPoll_ = 0.0;
+  std::atomic<double> lastDrawnAt_{0.0};
+  std::atomic<bool> partyCardsFaded_{false};
 };
 
 } // namespace bd::engine

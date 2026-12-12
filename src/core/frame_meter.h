@@ -15,6 +15,7 @@
 #include <optional>
 
 #include <rex/types.h>
+#include <rex/utility.h>
 
 namespace bd {
 
@@ -22,7 +23,7 @@ inline constexpr u32 kFrameMeterGraphPoints = 120;
 
 enum class FrameBound : u8 { None, CPUMain, CPURender, GPU };
 
-class FrameMeter {
+class FrameMeter : public rex::NonCopyable {
 public:
   struct Sample {
     f64 fps = 0.0;
@@ -63,8 +64,6 @@ private:
   };
 
   FrameMeter() = default;
-  FrameMeter(const FrameMeter &) = delete;
-  FrameMeter &operator=(const FrameMeter &) = delete;
 
   void ResetAccumulators();
 

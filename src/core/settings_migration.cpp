@@ -22,6 +22,8 @@
 #include <rex/platform/file.h>
 #include <rex/settings_registry.h>
 #include <rex/types.h>
+#include <rex/module.h>
+#include <rex/ui/ui_system.h>
 
 #include "core/cvar_table.h"
 #include "core/logging.h"
@@ -41,15 +43,15 @@ struct Step {
 };
 
 bool ConfigWasLoaded() {
-  for (const rex::SettingBase *setting : rex::GetSettingsRegistry().Enumerate()) {
+  for (const rex::SettingBase *setting : REX_SETTINGS().Enumerate()) {
     if (setting->GetLayer() == rex::SettingLayer::kFile)
       return true;
   }
   return false;
 }
 
-void SplitWindowSizeFromResolution() {
-  rex::ui::IUISystem *ui = platform::UI();
+void SplitWindowSize() {
+  auto *ui = REX_INTERFACE(rex::ui::IUISystem);
   if (!ui)
     return;
   rex::ui::UISettings &settings = ui->GetSettings();
@@ -66,7 +68,7 @@ void SplitWindowSizeFromResolution() {
                                 std::to_string(w) + "x" + std::to_string(h));
 }
 
-void PreserveUngatedPostAndReflections() {
+void HoldPostAndReflections() {
   CvarSet("bd.bloom_quality",
           std::to_string(static_cast<i32>(gpu::BloomQuality::High)));
   CvarSet("bd.reflection_quality",
@@ -84,9 +86,9 @@ void SplitCameraInvert() {
 // itself, so no registry step exists for it. Versions 5 and 7 are file steps too.
 constexpr Step kSteps[] = {
     {1, "window size split from render resolution",
-     SplitWindowSizeFromResolution},
+     SplitWindowSize},
     {2, "post and reflection cost held at what it was",
-     PreserveUngatedPostAndReflections},
+     HoldPostAndReflections},
     {6, "camera invert split into X and Y", SplitCameraInvert}};
 
 constexpr std::string_view kReblueBareKeys[] = {"profile", "config_version",
@@ -165,7 +167,7 @@ void SettingsMigration::RewriteFile(const std::filesystem::path &file) {
     }
     const std::string name = ScopedName(key.str());
     if (name.empty()) {
-      if (rex::GetSettingsRegistry().IsAlias(key.str())) {
+      if (REX_SETTINGS().IsAlias(key.str())) {
         node.visit([&](auto &value) {
           out.insert_or_assign(std::string(key.str()), value);
         });

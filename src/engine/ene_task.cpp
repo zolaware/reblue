@@ -38,7 +38,7 @@ static_assert(offsetof(EneTask_t, chara) == 0x0070);
 static_assert(offsetof(EneTask_t, typeId) == 0x1BA4);
 static_assert(offsetof(EneTask_t, spawnNext) == 0x1BA8);
 static_assert(offsetof(EneTask_t, nextInGroup) == 0x1BAC);
-static_assert(sizeof(EneTask_t) == 0x1E28);
+REX_STATIC_ASSERT_SIZE(EneTask_t, 0x1E28);
 
 } // namespace
 

@@ -60,16 +60,14 @@ public:
     f32 thumbStart, thumbLen;
   };
 
-  // The engine's own answer to which menu is taking input, copied from
+  // The engine's own answer to which menu takes input, copied from
   // AnimeMenu_CheckConfirmInput at 0x8217F128. AnimeMenu_BuildInputBitmask at
   // 0x8217FBE0 leads with the same test and writes an empty bitmask without
-  // it, so a menu that fails here cannot move its cursor however visible.
-  //
-  // Screens raise the active flag on the list they hand the pad to and drop it
-  // on every other menu they leave on screen: Magic at 0x822EE710, Status at
-  // 0x822F46E8. Visible cannot stand in, since both pass 1 to
-  // AnimeMenu__SetVisibleAndPlay for the focused list and the unfocused one
-  // alike, and party strips carry 0 there for their whole life while drawn.
+  // it, so a failing menu cannot move its cursor however visible. Screens
+  // raise the active flag on the list they hand the pad to and clear it on the
+  // other menus on screen (Magic at 0x822EE710, Status at 0x822F46E8). Visible
+  // cannot stand in, since the focused and unfocused lists both get 1 from
+  // AnimeMenu__SetVisibleAndPlay and party strips carry 0 while drawn.
   bool HasFocus() const;
 
   // The CSV menu row's x,y,w,h,pri. PosX/PosY are where the engine actually
@@ -173,8 +171,8 @@ public:
   u32 ShoulderPageJump() const;
 
   // The engine moves this menu's cursor up and down only, and every other
-  // input is the host's. Kept host-side and cleared when the engine destroys
-  // the menu, so an address reused by a later menu starts clear.
+  // input is the host's. Held here and cleared when the engine destroys the
+  // menu, so an address reused by a later menu starts clear.
   bool IsVerticalOnly() const;
   void SetVerticalOnly(bool on);
 

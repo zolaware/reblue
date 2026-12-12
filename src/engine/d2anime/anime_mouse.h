@@ -12,6 +12,7 @@
 #include <functional>
 
 #include <rex/types.h>
+#include <rex/utility.h>
 
 #include "engine/d2anime/anime_menu.h"
 #include "engine/d2anime/command_select_task.h"
@@ -28,7 +29,7 @@ namespace bd::engine {
 // Observe and act are split across a frame boundary. Acting from inside the
 // tick would put a cursor write in the middle of the engine's own cursor
 // bookkeeping.
-class MenuMouse {
+class MenuMouse : public rex::NonCopyable {
 public:
   static MenuMouse &Get();
 
@@ -146,8 +147,6 @@ private:
   void PublishOwner(OwnerMask marked);
 
   MenuMouse() = default;
-  MenuMouse(const MenuMouse &) = delete;
-  MenuMouse &operator=(const MenuMouse &) = delete;
 
   RowFilter rowFilter_;
   OwnerMask owned_ = 0;

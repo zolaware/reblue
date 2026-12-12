@@ -27,12 +27,12 @@ UpdateChannel ChannelOfName(const std::string &name) {
 } // namespace
 
 rex::SettingBase *FindSetting(std::string_view name) {
-  auto found = rex::GetSettingsRegistry().Find(name);
+  auto found = REX_SETTINGS().Find(name);
   return found ? *found : nullptr;
 }
 
 bool CvarSet(std::string_view name, std::string_view value) {
-  return rex::GetSettingsRegistry().SetText(name, value).has_value();
+  return REX_SETTINGS().SetText(name, value).has_value();
 }
 
 std::string CvarGet(std::string_view name) {
@@ -46,7 +46,7 @@ bool CvarIsSet(std::string_view name) {
 }
 
 bool CvarReset(std::string_view name) {
-  return rex::GetSettingsRegistry().Reset(name).has_value();
+  return REX_SETTINGS().Reset(name).has_value();
 }
 
 namespace cvars {
@@ -73,7 +73,7 @@ void Table::SetProfile(std::filesystem::path config_file) {
 void Table::Flush() {
   if (config_file_.empty())
     return;
-  if (auto saved = rex::GetSettingsRegistry().Save(config_file_); !saved)
+  if (auto saved = REX_SETTINGS().Save(config_file_); !saved)
     REXBD_WARN("config save failed: {}", saved.error().message);
 }
 

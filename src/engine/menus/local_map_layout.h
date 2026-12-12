@@ -54,13 +54,12 @@ inline constexpr const char *kPromptCountLabel = "CountLabel";
 
 // The marker legend, right-aligned inside the map window where the stock
 // legend column stood. A square floor texture fits the 520-tall window with
-// 136 to spare on either side, so the panel sits on that band rather than on
-// the map. One row per distinct swatch the map can draw, filled from the top
-// with the ones this map needs. Each row's label is CSV, its swatch a prim
+// 136 to spare on either side, so the panel sits on that band, not on the map.
+// One row per distinct swatch the map can draw, filled from the top with the
+// ones this map needs. Each label is CSV, and each swatch is a prim
 // local_map.cpp draws at these coordinates, since only the marker code knows
-// the marker geometry.
-//
-// The two x values are the stock column's, posx(-160) plus 1065 and 1091.
+// the marker geometry. The two x values are the stock column's, posx(-160)
+// plus 1065 and 1091.
 inline constexpr int kLegendRows = 9;
 inline constexpr int kLegendTop = 248; // top row against the window's top edge
 inline constexpr int kLegendRowH = 30; // the stock 377 -> 407 -> 437 pitch

@@ -60,13 +60,15 @@ std::string_view Locale::Name() const {
                          : rex::kernel::XLanguage::kInvalid);
 }
 
+static_assert(kLocaleCount == 10, "addr::kLanguageAvailable holds ten bytes");
+
 u32 Language::AvailableMask() const {
-  const u8 *avail = bd::mem::try_at<const u8>(addr::kLanguageAvailable);
+  const auto *avail = bd::mem::try_global(addr::kLanguageAvailable);
   if (!avail)
     return 0;
   u32 mask = 0;
   for (u32 i = 0; i < kLocaleCount; ++i)
-    if (avail[i])
+    if ((*avail)[i])
       mask |= 1u << i;
   return mask;
 }

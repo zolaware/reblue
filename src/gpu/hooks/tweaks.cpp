@@ -166,8 +166,8 @@ void WatchStageChanges() {
 REX_MIDASM_BRANCH(bdSceneTilingSuppressHook, ()) { return true; }
 REX_MIDASM_AT(bdSceneTilingSuppressHook, 0x82186C40, before, 0x82186C54);
 
-REX_MIDASM_HOOK(bdSceneRenderScaleHook, (PPCRegister &r31)) {
-  bd::engine::VisualRender render(r31.u32);
+REX_MIDASM_HOOK(bdSceneRenderScaleHook, (u32 renderVA)) {
+  bd::engine::VisualRender render(renderVA);
   const f32 rate = static_cast<f32>(bd::cvars::Get().supersampling.Get());
   if (render.RenderRate() != rate)
     render.SetRenderRate(rate);
@@ -223,18 +223,18 @@ REX_MIDASM_HOOK(bdReflectionResolutionScaleHook,
 }
 REX_MIDASM_AT(bdReflectionResolutionScaleHook, 0x82178670, before, r31);
 
-REX_MIDASM_HOOK(bdReflectionSurfaceTagHook, (PPCRegister &r3)) {
+REX_MIDASM_HOOK(bdReflectionSurfaceTagHook, (u32 surfaceVA)) {
   auto *surface =
-      bd::gpu::HostResourceHeap::FromGuest<bd::gpu::GuestTexture>(r3.u32);
+      bd::gpu::HostResourceHeap::FromGuest<bd::gpu::GuestTexture>(surfaceVA);
   if (surface)
     surface->reflection = true;
 }
 REX_MIDASM_AT(bdReflectionSurfaceTagHook, 0x821876A4, after, r3);
 REX_MIDASM_AT(bdReflectionSurfaceTagHook, 0x821876E0, after, r3);
 
-REX_MIDASM_HOOK(bdReflectionTextureSeedHook, (PPCRegister &r3)) {
+REX_MIDASM_HOOK(bdReflectionTextureSeedHook, (u32 textureVA)) {
   auto *texture =
-      bd::gpu::HostResourceHeap::FromGuest<bd::gpu::GuestTexture>(r3.u32);
+      bd::gpu::HostResourceHeap::FromGuest<bd::gpu::GuestTexture>(textureVA);
   if (!texture)
     return;
   texture->reflection = true;
@@ -255,8 +255,8 @@ REX_MIDASM_AT(bdShadowResolutionScaleHook, 0x821871E4, before, r3, r4);
 REX_MIDASM_AT(bdShadowResolutionScaleHook, 0x8217517C, before, r3, r4);
 
 // The cube shadow depth surface is created at its own size.
-REX_MIDASM_HOOK(bdShadowTargetExemptHook, (PPCRegister &r3, PPCRegister &r4)) {
-  bd::gpu::SurfaceRegistry::ExemptNext(r3.u32, r4.u32);
+REX_MIDASM_HOOK(bdShadowTargetExemptHook, (u32 width, u32 height)) {
+  bd::gpu::SurfaceRegistry::ExemptNext(width, height);
 }
 REX_MIDASM_AT(bdShadowTargetExemptHook, 0x8218746C, before, r3, r4);
 
@@ -282,9 +282,9 @@ REX_MIDASM_AT(bdSsScatterTextureSizeHook, 0x821751C4, before, r3, r4);
 
 // r6 is the scattering texture the prepass resolves into. It follows the
 // render rate here, and the blur surfaces built from its size follow it.
-REX_MIDASM_HOOK(bdSsScatterTextureResizeHook, (PPCRegister &r6)) {
+REX_MIDASM_HOOK(bdSsScatterTextureResizeHook, (u32 textureVA)) {
   auto *texture =
-      bd::gpu::HostResourceHeap::FromGuest<bd::gpu::GuestTexture>(r6.u32);
+      bd::gpu::HostResourceHeap::FromGuest<bd::gpu::GuestTexture>(textureVA);
   if (!texture)
     return;
   u32 w = 0;
@@ -332,8 +332,8 @@ REX_MIDASM_HOOK(bdDOFStrengthScaleHook, (be_f32 * constants)) {
 }
 REX_MIDASM_AT(bdDOFStrengthScaleHook, 0x82217224, after, r11);
 
-REX_MIDASM_HOOK(bdGaussianBlurTapStepHook, (PPCRegister &f0, PPCRegister &f13, PPCRegister &r28)) {
-  if (r28.u32 == kSsScatterBlurEA)
+REX_MIDASM_HOOK(bdGaussianBlurTapStepHook, (PPCRegister &f0, PPCRegister &f13, u32 blur)) {
+  if (blur == kSsScatterBlurEA)
     PinScatterBlurTapStep(f0, f13);
   else
     ScaleBlurTapStep(f0, f13, 1.0);
@@ -351,9 +351,9 @@ REX_MIDASM_HOOK(bdBloomTargetSizeHook, (PPCRegister &r4, PPCRegister &r5)) {
 REX_MIDASM_AT(bdBloomTargetSizeHook, 0x8221B360, after, r4, r5);
 REX_MIDASM_AT(bdBloomTargetSizeHook, 0x8221B38C, after, r4, r5);
 
-REX_MIDASM_HOOK(bdBloomPoolInvalidateHook, (PPCRegister &r31)) {
-  if (BloomQualityChanged(r31.u32))
-    InvalidatePoolKeys(r31.u32, kBloomPoolSlotDims);
+REX_MIDASM_HOOK(bdBloomPoolInvalidateHook, (u32 owner)) {
+  if (BloomQualityChanged(owner))
+    InvalidatePoolKeys(owner, kBloomPoolSlotDims);
 }
 REX_MIDASM_AT(bdBloomPoolInvalidateHook, 0x8221B238, before, r31);
 
@@ -417,12 +417,12 @@ REX_MIDASM_AT(bdMotionBlurQuadInsetHook, 0x8213d18c, before, r5);
 // The engine drops a 2D prim with no trace when the Visual::Tag frame pool has
 // under 0x25A00 bytes free, which is indistinguishable from a task never
 // submitting one. f31 is the prim's z.
-REX_MIDASM_HOOK(bdPrimBeginDropWarnHook, (PPCRegister &f31)) {
+REX_MIDASM_HOOK(bdPrimBeginDropWarnHook, (f64 z)) {
   static u32 dropCount = 0;
   ++dropCount;
   if (dropCount <= 16 || (dropCount & 0x3FF) == 0)
     REXBD_WARN("bdPrimBegin: 2D prim dropped (z={}, {} total this session)",
-            f31.f64, dropCount);
+            z, dropCount);
 }
 REX_MIDASM_AT(bdPrimBeginDropWarnHook, 0x82146478, before, f31);
 

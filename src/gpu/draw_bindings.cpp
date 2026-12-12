@@ -11,6 +11,7 @@
 #include "gpu/frame.h"
 
 #include <atomic>
+#include <bit>
 #include <cmath>
 #include <cstring>
 #include <mutex>
@@ -136,16 +137,13 @@ i32 Video::ColorWriteOverride() {
 }
 
 void Video::SetAlphaThreshold(float value) {
-  u32 bits;
-  std::memcpy(&bits, &value, sizeof(bits));
-  g_alpha_threshold_bits.store(bits, std::memory_order_relaxed);
+  g_alpha_threshold_bits.store(std::bit_cast<u32>(value),
+                               std::memory_order_relaxed);
 }
 
 float Video::AlphaThreshold() {
-  const u32 bits = g_alpha_threshold_bits.load(std::memory_order_relaxed);
-  float value;
-  std::memcpy(&value, &bits, sizeof(value));
-  return value;
+  return std::bit_cast<float>(
+      g_alpha_threshold_bits.load(std::memory_order_relaxed));
 }
 
 void Video::SetAlphaTestMode(bool enable) {

@@ -1,0 +1,48 @@
+/**
+ * @file    engine/map/compass_task.cpp
+ * @brief   The compass blink hold between logic ticks.
+ *
+ * @copyright Copyright (c) 2026 Tom Clay <tomc@tctechstuff.com>
+ *            All rights reserved.
+ * @license   BSD 3-Clause License
+ *            See LICENSE file in the project root for full license text.
+ */
+#include "engine/map/compass_task.h"
+
+#include <rex/ppc/context.h>
+#include <rex/ppc/midasm.h>
+
+#include "engine/frame_clock.h"
+
+namespace bd::engine {
+
+struct CompassTask::HostState {
+  bool blinkActive = false;
+};
+
+namespace {
+
+CompassTask::HostState g_host;
+
+} // namespace
+
+bool CompassTask::HoldBlink(bool blinking) {
+  if (blinking) {
+    g_host.blinkActive = true;
+    return false;
+  }
+  if (TickDue()) {
+    g_host.blinkActive = false;
+    return false;
+  }
+  return g_host.blinkActive;
+}
+
+void CompassTask::ResetHostState() { g_host = HostState{}; }
+
+} // namespace bd::engine
+
+REX_MIDASM_BRANCH(bdCompassBlinkHoldHook, (u32 blinking)) {
+  return bd::engine::CompassTask::HoldBlink(blinking != 0);
+}
+REX_MIDASM_AT(bdCompassBlinkHoldHook, 0x8239CBF4, before, 0x8239CBF8, r11);

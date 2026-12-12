@@ -132,13 +132,13 @@ engine::SofdecPlayer Game::SofdecPlayer() const {
 
 } // namespace bd::engine
 
-REX_MIDASM_HOOK(bdMoviePlaybackHook, (PPCRegister &r31)) { bd::engine::OnPresent(r31.u32); }
+REX_MIDASM_HOOK(bdMoviePlaybackHook, (u32 playTask)) { bd::engine::OnPresent(playTask); }
 REX_MIDASM_AT(bdMoviePlaybackHook, 0x8212FB6C, before, r31);
 
-REX_MIDASM_BRANCH(bdMovieTaskDrawTickGateHook, (PPCRegister &r31, PPCRegister &r11)) {
+REX_MIDASM_BRANCH(bdMovieTaskDrawTickGateHook, (u32 playTask, PPCRegister &r11)) {
   if (bd::engine::TickDue())
     return false;
-  const u32 player = bd::engine::PlayTaskPlayer(r31.u32);
+  const u32 player = bd::engine::PlayTaskPlayer(playTask);
   if (!player)
     return false;
   r11.u32 = player;

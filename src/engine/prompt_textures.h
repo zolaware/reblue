@@ -14,16 +14,13 @@
 namespace bd::engine {
 
 // Everything outside the footers: the field interact icon, the script and
-// battle prompt atlas, the menu character pager, and the QTE buttons.
-//
-// The footers all read eleven shared globals, so restamping one sheet moves
-// every one of them at once. These do not. Each names a texture of its own
-// and picks its cell itself, whole-texture for the field and QTE art and
-// through SCA_DECIDE_BTN_UV name substitution for the script atlas, so each
-// file is served composed for the device driving right now.
-//
-// Composition runs per read in the VFS provider. Sync rewrites the instances
-// already loaded when the device or a bind changes.
+// battle prompt atlas, the menu character pager, and the QTE buttons. The
+// footers read eleven shared globals, so restamping one sheet moves all of
+// them. These each name a texture of their own and pick the cell themselves,
+// whole-texture for the field and QTE art and through SCA_DECIDE_BTN_UV name
+// substitution for the script atlas, so each file is served composed for the
+// device driving right now. Composition runs per read in the VFS provider.
+// Sync rewrites the loaded instances when the device or a bind changes.
 class PromptTextures {
 public:
   static PromptTextures &Get();

@@ -17,6 +17,7 @@
 #include <cmath>
 #include <memory>
 #include <rex/types.h>
+#include <rex/utility.h>
 #include <unordered_map>
 #include <unordered_set>
 
@@ -44,9 +45,9 @@ union GuestTextureX360 {
   D3DSurface as_surface;
   u8 raw[52];
 };
-static_assert(sizeof(GuestTextureX360) == 0x34);
+REX_STATIC_ASSERT_SIZE(GuestTextureX360, 0x34);
 
-struct GuestTexture {
+struct GuestTexture : rex::NonCopyable {
   GuestTextureX360 x360;
 
   ResourceType type = ResourceType::Texture;
@@ -82,7 +83,7 @@ struct GuestTexture {
   bool pendingDestroy = false;
   bool pendingGPURead = false;
   bool reflection = false;
-  // Set by the shadow creation sites, which have a size lever of their own.
+  // Set by the shadow creation sites, which have a size setting of their own.
   bool scaleExempt = false;
   // Any CPU write marks content that a recreate at another size would lose.
   bool cpuWritten = false;
@@ -111,8 +112,6 @@ struct GuestTexture {
 
   GuestTexture() = default;
   explicit GuestTexture(ResourceType t) : type(t) {}
-  GuestTexture(const GuestTexture &) = delete;
-  GuestTexture &operator=(const GuestTexture &) = delete;
 };
 
 union GuestBufferX360 {
@@ -120,9 +119,9 @@ union GuestBufferX360 {
   D3DIndexBuffer as_index_buffer;   // 32 bytes
   u8 raw[32];
 };
-static_assert(sizeof(GuestBufferX360) == 0x20);
+REX_STATIC_ASSERT_SIZE(GuestBufferX360, 0x20);
 
-struct GuestBuffer {
+struct GuestBuffer : rex::NonCopyable {
   GuestBufferX360 x360;
 
   ResourceType type = ResourceType::VertexBuffer;
@@ -154,12 +153,10 @@ struct GuestBuffer {
 
   GuestBuffer() = default;
   explicit GuestBuffer(ResourceType t) : type(t) {}
-  GuestBuffer(const GuestBuffer &) = delete;
-  GuestBuffer &operator=(const GuestBuffer &) = delete;
 };
 
 // VertexShader / PixelShader, both bare D3DResource (24 bytes).
-struct GuestShader {
+struct GuestShader : rex::NonCopyable {
   D3DVertexShader x360; // == D3DPixelShader layout
 
   ResourceType type = ResourceType::VertexShader;
@@ -173,8 +170,6 @@ struct GuestShader {
 
   GuestShader() = default;
   explicit GuestShader(ResourceType t) : type(t) {}
-  GuestShader(const GuestShader &) = delete;
-  GuestShader &operator=(const GuestShader &) = delete;
 };
 
 u64 ShaderHash(const GuestShader *s);
@@ -188,9 +183,9 @@ struct GuestVertexElement {
   u8 usageIndex;
   u8 padding;
 };
-static_assert(sizeof(GuestVertexElement) == 0x0C);
+REX_STATIC_ASSERT_SIZE(GuestVertexElement, 0x0C);
 
-struct GuestVertexDeclaration {
+struct GuestVertexDeclaration : rex::NonCopyable {
   D3DVertexDeclaration x360;
 
   ResourceType type = ResourceType::VertexDeclaration;
@@ -221,8 +216,6 @@ struct GuestVertexDeclaration {
   u32 indexVertexStream = 0;
 
   GuestVertexDeclaration() = default;
-  GuestVertexDeclaration(const GuestVertexDeclaration &) = delete;
-  GuestVertexDeclaration &operator=(const GuestVertexDeclaration &) = delete;
 };
 
 // Reserved bindless descriptors for unbound textures: a shader may legally

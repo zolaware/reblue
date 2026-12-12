@@ -41,7 +41,7 @@ constexpr const char *kStagingDir = ".update";
 // Written last, so an interrupted download can never look installable.
 constexpr const char *kReadyMarker = "ready";
 
-#if defined(__APPLE__)
+#if REX_PLATFORM_MAC
 std::filesystem::path RunningBundle() {
   const auto exe = rex::platform::GetExecutablePath();
   // <bundle>.app/Contents/MacOS/reblue
@@ -54,7 +54,7 @@ std::filesystem::path RunningBundle() {
 }
 #endif
 
-#if !defined(_WIN32) && !defined(__APPLE__)
+#if !REX_PLATFORM_WIN32 && !REX_PLATFORM_MAC
 std::filesystem::path RunningAppImage() {
   const auto value = rex::platform::GetEnvironmentValue("APPIMAGE");
   if (!value || value->empty())
@@ -85,7 +85,7 @@ Updates::ApplyResult ToApplyResult(Package::Result result) {
   return Updates::ApplyResult::kUnpackFailed;
 }
 
-#if defined(_WIN32) || defined(__APPLE__)
+#if REX_PLATFORM_WIN32 || REX_PLATFORM_MAC
 std::vector<std::string> ReadReplacedList(const std::filesystem::path &path) {
   const auto bytes = rex::platform::ReadHostFile(path);
   if (!bytes)
@@ -127,7 +127,7 @@ void Updates::Init(std::filesystem::path install_root) {
     return;
   install_root_ = std::move(install_root);
 
-#if defined(_WIN32) || defined(__APPLE__)
+#if REX_PLATFORM_WIN32 || REX_PLATFORM_MAC
   const std::filesystem::path target = install_root_;
 #else
   const std::filesystem::path appimage = RunningAppImage();
@@ -246,8 +246,9 @@ void Updates::Check(const std::string &url) {
   generation_.fetch_add(1);
 
   // Packs carry their own versions and their own document, so this runs
-  // whether or not the app itself has an update waiting. Before the stage
-  // lands, which is when whatever waits on this check reads the content one.
+  // when the app has no update waiting too. It starts before the stage
+  // becomes kDone, the point where whatever waits on this check reads the
+  // content one.
   ContentSync::Get().Start(content_url);
 
   stage_.store(Stage::kDone);
@@ -322,7 +323,7 @@ Updates::ApplyResult Updates::Apply() {
   apply_total_.store(artifact->size, std::memory_order_relaxed);
 
   namespace fs = std::filesystem;
-#if !defined(_WIN32) && !defined(__APPLE__)
+#if !REX_PLATFORM_WIN32 && !REX_PLATFORM_MAC
   const fs::path appimage = RunningAppImage();
   if (appimage.empty()) {
     REXBD_ERROR("Update apply needs a running Type 2 AppImage");
@@ -357,7 +358,7 @@ Updates::ApplyResult Updates::Apply() {
                    ("reblue-" + manifest->app_version + ".zip");
   const auto staging = install_root_ / kStagingDir;
 
-#if defined(__APPLE__)
+#if REX_PLATFORM_MAC
   // Nothing to swap the download into, so this fails before spending the
   // bandwidth rather than after.
   if (RunningBundle().empty()) {
@@ -373,7 +374,7 @@ Updates::ApplyResult Updates::Apply() {
     return ToApplyResult(fetched);
 
   std::error_code ec;
-#if defined(__APPLE__)
+#if REX_PLATFORM_MAC
   // The bundle is a top-level entry of the archive, beside recomplauncher.json,
   // so this is both the "did it unpack" check and the "is it the mac artifact"
   // check.
@@ -405,7 +406,7 @@ Updates::ApplyResult Updates::Apply() {
 #endif
 }
 
-#if defined(_WIN32)
+#if REX_PLATFORM_WIN32
 namespace {
 
 namespace fs = std::filesystem;
@@ -582,7 +583,7 @@ void Updates::ClearReplaced(const fs::path &install_root) {
   }
   WriteReplacedList(list_path, pending);
 }
-#elif defined(__APPLE__)
+#elif REX_PLATFORM_MAC
 namespace {
 
 namespace fs = std::filesystem;
@@ -630,7 +631,8 @@ bool Updates::InstallStaged(const fs::path &install_root) {
 
   // Unlike Windows, macOS lets a running bundle be renamed out from under its
   // own process: the image stays mapped by inode. So the swap is two renames
-  // of one directory each, and the whole signed tree lands or none of it does.
+  // of one directory each, and the whole signed tree is replaced or none of
+  // it is.
   const auto aside = fs::path(bundle.native() + kReplacedSuffix);
   fs::remove_all(aside, ec);
   fs::rename(bundle, aside, ec);

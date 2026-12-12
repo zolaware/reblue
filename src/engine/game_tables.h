@@ -57,7 +57,7 @@ static_assert(offsetof(PHENOME__TABLE, targetShape) == 0x20);
 static_assert(offsetof(PHENOME__TABLE, reach) == 0x24);
 static_assert(offsetof(PHENOME__TABLE, targetSide) == 0x28);
 static_assert(offsetof(PHENOME__TABLE, usable) == 0x2C);
-static_assert(sizeof(PHENOME__TABLE) == 0x40);
+REX_STATIC_ASSERT_SIZE(PHENOME__TABLE, 0x40);
 
 // The command a skill row's file type names.
 enum class SkillCommand : u32 {
@@ -1492,7 +1492,7 @@ static_assert(offsetof(ITEM__TABLE, phenome) == 0x00);
 static_assert(offsetof(ITEM__TABLE, price) == 0x40);
 static_assert(offsetof(ITEM__TABLE, icon) == 0x44);
 static_assert(offsetof(ITEM__TABLE, classMask) == 0x4C);
-static_assert(sizeof(ITEM__TABLE) == 0x50);
+REX_STATIC_ASSERT_SIZE(ITEM__TABLE, 0x50);
 
 inline constexpr std::array<MirrorField, 14> kItemTableFields{{
     {"flags", offsetof(PHENOME__TABLE, flags), MirrorKind::kU32},
@@ -1538,7 +1538,7 @@ static_assert(offsetof(SKILL__TABLE, mp) == 0x44);
 static_assert(offsetof(SKILL__TABLE, charge) == 0x4C);
 static_assert(offsetof(SKILL__TABLE, chargeArea) == 0x54);
 static_assert(offsetof(SKILL__TABLE, areaMode) == 0x5C);
-static_assert(sizeof(SKILL__TABLE) == 0x64);
+REX_STATIC_ASSERT_SIZE(SKILL__TABLE, 0x64);
 
 inline constexpr std::array<MirrorField, 16> kSkillTableFields{{
     {.lua = "flags", .offset = offsetof(PHENOME__TABLE, flags),
@@ -1590,7 +1590,7 @@ static_assert(offsetof(EffectRow_t, value) == 0x0C);
 static_assert(offsetof(EffectRow_t, duration) == 0x10);
 static_assert(offsetof(EffectRow_t, rate) == 0x14);
 static_assert(offsetof(EffectRow_t, mode) == 0x18);
-static_assert(sizeof(EffectRow_t) == 0x1C);
+REX_STATIC_ASSERT_SIZE(EffectRow_t, 0x1C);
 
 inline constexpr std::array<MirrorField, 7> kEffectTableFields{{
     {"pool_key", offsetof(EffectRow_t, id), MirrorKind::kU32},
@@ -1928,7 +1928,7 @@ struct CharaModelPack_t {
 };
 static_assert(offsetof(CharaModelPack_t, model) == 0x00);
 static_assert(offsetof(CharaModelPack_t, ipk) == 0x40);
-static_assert(sizeof(CharaModelPack_t) == 0x80);
+REX_STATIC_ASSERT_SIZE(CharaModelPack_t, 0x80);
 
 // The cells of an effect row, indexed by their column in the file.
 inline constexpr u32 kEffectCellCount = 17;
@@ -1997,7 +1997,7 @@ static_assert(offsetof(IdChrTableRow_t, premotion) == 0x140);
 static_assert(offsetof(IdChrTableRow_t, colorFlag) == 0x144);
 static_assert(offsetof(IdChrTableRow_t, scale) == 0x148);
 static_assert(offsetof(IdChrTableRow_t, locopMask) == 0x14C);
-static_assert(sizeof(IdChrTableRow_t) == 0x150);
+REX_STATIC_ASSERT_SIZE(IdChrTableRow_t, 0x150);
 
 inline constexpr std::array<MirrorField, 8> kIdChrTableFields{{
     {"official_name", offsetof(IdChrTableRow_t, officialName),
@@ -2037,7 +2037,7 @@ static_assert(offsetof(IdChrModelRow_t, collisionOffset) == 0xC8);
 static_assert(offsetof(IdChrModelRow_t, collisionHeight) == 0xD4);
 static_assert(offsetof(IdChrModelRow_t, moveMotionBlendRate) == 0xD8);
 static_assert(offsetof(IdChrModelRow_t, speedInfo) == 0xDC);
-static_assert(sizeof(IdChrModelRow_t) == 0xE4);
+REX_STATIC_ASSERT_SIZE(IdChrModelRow_t, 0xE4);
 
 inline constexpr std::array<MirrorField, 9> kIdChrModelFields{{
     {"model_name", offsetof(IdChrModelRow_t, modelName), MirrorKind::kText16,
@@ -2071,7 +2071,7 @@ static_assert(offsetof(NamelistChrRow_t, id) == 0x000);
 static_assert(offsetof(NamelistChrRow_t, name) == 0x020);
 static_assert(offsetof(NamelistChrRow_t, lengthHint) == 0x0A0);
 static_assert(offsetof(NamelistChrRow_t, crc) == 0x120);
-static_assert(sizeof(NamelistChrRow_t) == 0x124);
+REX_STATIC_ASSERT_SIZE(NamelistChrRow_t, 0x124);
 
 inline constexpr std::array<MirrorField, 4> kNamelistChrFields{{
     {"id", offsetof(NamelistChrRow_t, id), MirrorKind::kText8, 1, kChrIdChars},
@@ -2093,7 +2093,7 @@ struct BGMRecord_t {
 static_assert(offsetof(BGMRecord_t, cue) == 0x00);
 static_assert(offsetof(BGMRecord_t, soundBank) == 0x04);
 static_assert(offsetof(BGMRecord_t, waveBank) == 0x08);
-static_assert(sizeof(BGMRecord_t) == 0x10);
+REX_STATIC_ASSERT_SIZE(BGMRecord_t, 0x10);
 
 inline constexpr u32 kBGMTableCount = 87;
 inline constexpr u32 kBGMNameCap = 32;
@@ -2109,14 +2109,11 @@ inline constexpr MirrorType kBGMType{"bgm", sizeof(BGMRecord_t), kBGMFields};
 
 // Both tables are flat arrays the engine searches linearly by an id field. The
 // item table holds the records the equipment array and the item save data
-// index, and ITEM__TABLE__FindById is fed one everywhere the camp screens
-// call it. The skill table is a different array with its own record size.
-//
-// The name each record carries is already in the active language, so reading
-// them beats parsing the shipped .u16 files ourselves.
-//
-// A lookup by id is a linear scan, so call it once per subject per frame
-// rather than per draw.
+// index, and ITEM__TABLE__FindById is fed one everywhere the camp screens call
+// it. The skill table is a different array with its own record size. Each
+// record's name is in the active language, so read it instead of parsing the
+// shipped .u16 files. A lookup is a linear scan, so call it once per subject
+// per frame, not per draw.
 class GameTables {
 public:
   static GameTables &Get();

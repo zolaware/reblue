@@ -19,6 +19,7 @@
 
 #include <plume_render_interface.h>
 #include <rex/path_settings.h>
+#include <rex/platform/thread.h>
 #include <rex/platform/file.h>
 #include <rex/kernel/title_runtime.h>
 #include <rex/string/text.h>
@@ -93,7 +94,7 @@ void StopSaver() {
 
 } // namespace
 
-void InitVulkanPipelineCache(plume::RenderDevice *device) {
+void InitVulkanCache(plume::RenderDevice *device) {
   StopSaver();
 
   const auto path = CacheFilePath();
@@ -116,11 +117,12 @@ void InitVulkanPipelineCache(plume::RenderDevice *device) {
     std::lock_guard<std::mutex> lock(g_mutex);
     g_device = device;
     g_savedSize = device->getPipelineCacheData(current) ? current.size() : 0;
-    g_saver = new std::jthread(SaverLoop);
+    g_saver = new std::jthread(
+        rex::platform::Spawn("vulkan pipeline cache", SaverLoop));
   }
 }
 
-void ShutdownVulkanPipelineCache() {
+void ShutdownVulkanCache() {
   StopSaver();
   SaveIfGrown();
   std::lock_guard<std::mutex> lock(g_mutex);

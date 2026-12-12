@@ -27,6 +27,10 @@
 #include <rex/types.h>
 #include <rex/input_keys.h>
 #include <rex/platform/process.h>
+#include <rex/string/text.h>
+#include <rex/math.h>
+#include <rex/module.h>
+#include <rex/hid/input_system.h>
 
 #include "core/logging.h"
 #include "core/memory_helpers.h"
@@ -117,7 +121,7 @@ constexpr GlyphCell kCells[] = {
     {"Help_RT_Uv", 19, int(Button::RT), Action::LastItem},
     {"Help_STARTUv", 24, int(Button::Start), Action::WorldMap},
 };
-static_assert(int(sizeof(kCells) / sizeof(kCells[0])) == Glyphs::kHelpCells);
+static_assert(int(rex::CountOf(kCells)) == Glyphs::kHelpCells);
 
 // Longest name is Help_CROSS_Uv at thirteen characters.
 constexpr u32 kNameStride = 16;
@@ -636,7 +640,7 @@ void Glyphs::Rebind() {
     for (int i = 0; i < kHelpCells; ++i) {
       char *dst = mem::try_at<char>(nameBlock_ + u32(i) * kNameStride);
       if (dst)
-        std::snprintf(dst, kNameStride, "%s", kCells[i].name);
+        rex::string::CopyTruncating(dst, kCells[i].name, kNameStride);
     }
   }
 
@@ -930,6 +934,7 @@ PadSet Glyphs::WantedPad() const {
 }
 
 void Glyphs::Tick() {
+  auto &hid = *REX_INTERFACE(rex::hid::IInputSystem);
   InitOnce();
 
   // Drained every tick whether or not it is read, so a press made while the
@@ -937,8 +942,8 @@ void Glyphs::Tick() {
   InputSources &in = InputSources::Get();
   const bool pad = in.TakePadInputSeen();
   const bool keyboard =
-      (in.KeyboardEnabled() && platform::HID().IsAnyKeyDown()) ||
-      (in.MouseEnabled() && platform::HID().IsAnyButtonDown());
+      (in.KeyboardEnabled() && hid.IsAnyKeyDown()) ||
+      (in.MouseEnabled() && hid.IsAnyButtonDown());
 
   if (keyboard) {
     lastDevice_ = GlyphSet::Keyboard;

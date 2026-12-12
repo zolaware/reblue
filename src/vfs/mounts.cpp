@@ -47,7 +47,7 @@ struct IpkHeader_t {
   u32 total;
 };
 static_assert(offsetof(IpkHeader_t, count) == 0x08);
-static_assert(sizeof(IpkHeader_t) == 0x10);
+REX_STATIC_ASSERT_SIZE(IpkHeader_t, 0x10);
 
 struct IpkRecord_t {
   char name[0x40]; // NUL-padded, not necessarily NUL-terminated
@@ -62,7 +62,7 @@ static_assert(offsetof(IpkRecord_t, compressed) == 0x40);
 static_assert(offsetof(IpkRecord_t, zsize) == 0x44);
 static_assert(offsetof(IpkRecord_t, offset) == 0x48);
 static_assert(offsetof(IpkRecord_t, size) == 0x4C);
-static_assert(sizeof(IpkRecord_t) == 0x60);
+REX_STATIC_ASSERT_SIZE(IpkRecord_t, 0x60);
 
 // ShippedPackMount::Entry::flags.
 constexpr u32 kEntryCompressed = 1u << 0;
@@ -114,7 +114,7 @@ struct IndexHeader_t {
   u64 stamp;
   u64 blob_bytes;
 };
-static_assert(sizeof(IndexHeader_t) == 0x20);
+REX_STATIC_ASSERT_SIZE(IndexHeader_t, 0x20);
 
 // The stamp covers which archives the pack tree holds and not their contents,
 // so a cached index is stale exactly when one is added, dropped, or rewritten.

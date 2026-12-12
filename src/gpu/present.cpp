@@ -19,6 +19,8 @@
 #include <plume_render_interface.h>
 
 #include <rex/platform/perf.h>
+#include <rex/module.h>
+#include <rex/gpu/graphics_system.h>
 
 #include "gpu/gpu_profiling.h"
 
@@ -323,7 +325,7 @@ void Video::Present(GuestTexture *frontBuffer) {
   s.frame_present_committed = true;
   REX_PROFILE_FRAME();
   FrameMeter::Get().Present();
-  if (rex::gpu::IGraphicsSystem *graphics = bd::platform::Graphics())
+  if (auto *graphics = REX_INTERFACE(rex::gpu::IGraphicsSystem))
     graphics->ReportFrame();
   Video::SyncBackBufferSizeLocked();
   lock.unlock();

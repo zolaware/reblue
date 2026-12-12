@@ -22,7 +22,7 @@ struct FieldEncounterItem_t {
   /* 0x00 */ be_u32 id; // zero past the last item
   /* 0x04 */ u8 _pad004[0x08];
 };
-static_assert(sizeof(FieldEncounterItem_t) == 0x0C);
+REX_STATIC_ASSERT_SIZE(FieldEncounterItem_t, 0x0C);
 
 struct FieldEncounterMenu_t {
   /* 0x000 */ u8 _pad000[0x74];

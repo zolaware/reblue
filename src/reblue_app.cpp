@@ -21,6 +21,7 @@
 #include <imgui.h>
 
 #include <rex/path_settings.h>
+#include <rex/platform.h>
 #include <rex/platform/perf.h>
 #include <rex/app/app.h>
 #include <rex/exit_code.h>
@@ -42,6 +43,7 @@
 #include <rex/xam/language.h>
 
 #include <rex/string/text.h>
+#include <rex/module.h>
 
 #include "audio/audio.h"
 #include "core/app_root.h"
@@ -162,7 +164,6 @@ rex::Result<void> ReblueApp::OnInit() {
   if (!location_warning_.empty())
     GetUI().ShowMessage(rex::MessageType::kWarning, "re:Blue",
                         location_warning_);
-  bd::platform::Systems::Get().Init();
   bd::engine::Bindings::Get().Init(GetInput());
   bd::engine::Bindings::Get().Register();
   bd::SettingsMigration::Apply();
@@ -229,7 +230,7 @@ void ReblueApp::ApplyLaunchSettings() {
   // The SDK settings and achievements overlays are developer tools here. Only
   // a bind cleared here goes back to its default, so a bind from the config
   // file stays.
-  rex::SettingsRegistry &settings = rex::GetSettingsRegistry();
+  rex::SettingsRegistry &settings = REX_SETTINGS();
   for (const char *name : {"ui.bind.settings", "ui.bind.achievements"}) {
     if (!devmode) {
       (void)settings.SetText(rex::SettingLayer::kTitle, name, "");
@@ -300,7 +301,7 @@ rex::Result<void> ReblueApp::OnConfigure(rex::SettingsRegistry &settings) {
   title("app.single_instance", "reblue");
   // Blue Dragon is single player and polls title user 0, so every pad drives it.
   title("hid.shared_pads", "true");
-#if defined(__APPLE__)
+#if REX_PLATFORM_MAC
   title("hid.sdl.mappings_file",
         (rex::platform::GetExecutableFolder() / "gamecontrollerdb.txt").string());
 #endif
@@ -413,7 +414,7 @@ rex::Result<void> ReblueApp::OnConfigure(rex::SettingsRegistry &settings) {
   bd::SettingsMigration::RewriteFile(profile_cfg);
   bd::platform::WarmReboot::Get().SetProfile(active_profile_);
 
-#if defined(_WIN32)
+#if REX_PLATFORM_WIN32
   const auto program_dir = rex::platform::GetExecutableFolder();
   if (program_dir != install_root_) {
     const auto warning =
@@ -427,13 +428,13 @@ rex::Result<void> ReblueApp::OnConfigure(rex::SettingsRegistry &settings) {
   }
 #endif
 
-#if !defined(_WIN32) && !defined(__APPLE__)
+#if !REX_PLATFORM_WIN32 && !REX_PLATFORM_MAC
   bd::platform::Updates::ClearReplaced(install_root_);
 #else
   // A build-dir exe run against this install is not part of it, so swapping
   // release binaries in under it would strand the debugger on the wrong image.
   // The mac bundle lives wherever the user dragged it, so there is no folder.
-#if defined(_WIN32)
+#if REX_PLATFORM_WIN32
   if (program_dir == install_root_)
 #endif
   {
@@ -449,7 +450,7 @@ rex::Result<void> ReblueApp::OnConfigure(rex::SettingsRegistry &settings) {
 
 bool ReblueApp::NeedsUpgradePrompt(
     const bd::installer::InstallConfig &cfg) const {
-#if defined(_WIN32) && defined(REBLUE_BUILD_INSTALLER)
+#if REX_PLATFORM_WIN32 && defined(REBLUE_BUILD_INSTALLER)
   return !cfg.Portable() && rex::platform::GetExecutableFolder() != cfg.install_root;
 #else
   (void)cfg;
@@ -462,7 +463,7 @@ void ReblueApp::RestampInstall(const bd::installer::InstallConfig &cfg) {
     REXBD_WARN("Install record restamp failed, this upgrade will be offered again");
 }
 
-#if defined(_WIN32) && defined(REBLUE_BUILD_INSTALLER)
+#if REX_PLATFORM_WIN32 && defined(REBLUE_BUILD_INSTALLER)
 void ReblueApp::BeginUpgrade(const bd::installer::InstallConfig &cfg) {
   constexpr u32 kAcceptButton = 0;
   bd::i18n::SyncLocale();
@@ -541,7 +542,7 @@ bool ReblueApp::PrepareSetup() {
         const bool newer = bd::platform::Version::Compare(
                                REBLUE_VERSION_STRING, cfg->app_version) > 0;
         if (kOfficialBuild && newer) {
-#if defined(_WIN32) && defined(REBLUE_BUILD_INSTALLER)
+#if REX_PLATFORM_WIN32 && defined(REBLUE_BUILD_INSTALLER)
           if (NeedsUpgradePrompt(*cfg)) {
             // The prompt draws through the setup frames, so the renderer has
             // to be up before it is raised. From here FinishUpgrade owns the
@@ -613,7 +614,7 @@ bool ReblueApp::PrepareSetup() {
 }
 
 bool ReblueApp::SetupActive() const {
-#if defined(_WIN32) && defined(REBLUE_BUILD_INSTALLER)
+#if REX_PLATFORM_WIN32 && defined(REBLUE_BUILD_INSTALLER)
   return installer_wizard_ != nullptr || upgrade_prompt_pending_;
 #elif defined(REBLUE_BUILD_INSTALLER)
   return installer_wizard_ != nullptr;
@@ -664,10 +665,10 @@ void ReblueApp::FinishInstaller(bool completed,
   install_root_ = cfg.install_root;
   bd::SetAppRoot(install_root_);
 
-#if defined(_WIN32)
+#if REX_PLATFORM_WIN32
   std::string copy_error;
   if (!bd::installer::CopyProgramTo(install_root_, copy_error)) {
-    const auto answer = bd::platform::UI()->ShowChoice(
+    const auto answer = REX_INTERFACE(rex::ui::IUISystem)->ShowChoice(
         {.type = rex::MessageType::kError,
          .title = "Install failed",
          .body = "Could not copy " + copy_error + " into " +
@@ -701,14 +702,14 @@ void ReblueApp::FinishInstaller(bool completed,
       choices.update_check.has_value()) {
     const auto profile_cfg = profile_root_ / bd::kConfigFileName;
     if (choices.reset_config) {
-      for (rex::SettingBase *setting : rex::GetSettingsRegistry().Enumerate()) {
+      for (rex::SettingBase *setting : REX_SETTINGS().Enumerate()) {
         const std::string &name = setting->GetName();
         if (name.starts_with("app.") || name.starts_with("title."))
           continue;
         (void)setting->Reset();
       }
     } else if (std::filesystem::exists(profile_cfg, ec)) {
-      if (auto loaded = rex::GetSettingsRegistry().Load(profile_cfg); !loaded)
+      if (auto loaded = REX_SETTINGS().Load(profile_cfg); !loaded)
         REXBD_WARN("config read back failed: {}", loaded.error().message);
     }
     // After the load, not before: it would otherwise put back whatever the
@@ -726,7 +727,7 @@ void ReblueApp::FinishInstaller(bool completed,
     bd::cvars::Get().Flush();
   }
 
-#if defined(_WIN32)
+#if REX_PLATFORM_WIN32
   if (choices.create_shortcut) {
     std::string shortcut_error;
     if (!bd::platform::CreateDesktopShortcut(
@@ -984,6 +985,5 @@ void ReblueApp::OnShutdown() {
   bd::vfs::VFS::Get().Log().Shutdown();
   bd::gpu::Video::BeginShutdown();
   bd::gpu::Video::Shutdown();
-  bd::platform::Systems::Get().Shutdown();
   bd::gpu::HostHeap::Get().Shutdown();
 }

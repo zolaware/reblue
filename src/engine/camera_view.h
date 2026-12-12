@@ -13,6 +13,9 @@
 
 #include <rex/types.h>
 
+#include "engine/frame_interp.h"
+#include "engine/object.h"
+
 namespace bd::engine {
 
 struct CameraViewParams_t {
@@ -30,7 +33,7 @@ static_assert(offsetof(CameraViewParams_t, proj) == 0xE0);
 static_assert(offsetof(CameraViewParams_t, eye) == 0x120);
 static_assert(offsetof(CameraViewParams_t, at) == 0x12C);
 static_assert(offsetof(CameraViewParams_t, renderList) == 0x178);
-static_assert(sizeof(CameraViewParams_t) == 0x198);
+REX_STATIC_ASSERT_SIZE(CameraViewParams_t, 0x198);
 
 // Visual::Screen, the color or depth target of a camera view.
 struct VisualScreen_t {
@@ -65,6 +68,40 @@ static_assert(offsetof(CameraView_t, view) == 0xB8);
 static_assert(offsetof(CameraView_t, proj) == 0xF8);
 static_assert(offsetof(CameraView_t, renderSize) == 0x1D0);
 static_assert(offsetof(CameraView_t, rate) == 0x348);
-static_assert(sizeof(CameraView_t) == 0x20F0);
+REX_STATIC_ASSERT_SIZE(CameraView_t, 0x20F0);
+
+class CameraView : public Object {
+public:
+  CameraView() = default;
+  explicit CameraView(u32 address) : Object(address) {}
+
+  // The first node of the camera view list whose id is zero.
+  static CameraView Main();
+
+  // False when the view does not resolve.
+  bool Matrices(float view[16], float proj[16]) const;
+};
+
+class CameraViewParams : public Object {
+public:
+  // The view, projection and camera point tracks, defined in camera_view.cpp.
+  struct HostState;
+
+  CameraViewParams() = default;
+  explicit CameraViewParams(u32 address) : Object(address) {}
+
+  // Points view and proj at blended copies of the matrices they name when one
+  // is due. Takes the lock.
+  static void ServeCameraMatrices(u32 &view, u32 &proj);
+
+  // The render view holds the sun or the cube shadow light's view.
+  static bool InShadowDepthPass();
+
+  static void Prune(const FrameInterp::Lock &);
+
+  // After the title unloaded. Clears every track without touching game
+  // memory.
+  static void ResetHostState();
+};
 
 } // namespace bd::engine

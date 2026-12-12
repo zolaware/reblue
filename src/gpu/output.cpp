@@ -17,6 +17,8 @@
 #include <vector>
 
 #include <rex/utility.h>
+#include <rex/module.h>
+#include <rex/ui/ui_system.h>
 
 #include "core/cvar_table.h"
 #include "core/logging.h"
@@ -43,7 +45,7 @@ void Watch() {
     if (now != 0)
       ReemitPredictions();
   }));
-  if (rex::ui::IUISystem *ui = platform::UI())
+  if (auto *ui = REX_INTERFACE(rex::ui::IUISystem))
     g_watches.push_back(ui->GetSettings().resolution.OnChange(
         [](const std::string &) { Output::Recompute(); }));
   WatchStageChanges();
@@ -73,7 +75,7 @@ AspectShape ConfiguredShape() {
   return {16.0 / 9.0, "16:9"};
 }
 
-bool ClampedConfiguredResolution(u32 &w, u32 &h) {
+bool ClampedResolution(u32 &w, u32 &h) {
   i32 cfg_w = 0;
   i32 cfg_h = 0;
   if (!Output::ConfiguredResolution(cfg_w, cfg_h))
@@ -100,7 +102,7 @@ bool SetByPlayer(const rex::SettingBase &setting) {
 } // namespace
 
 bool Output::ConfiguredResolution(i32 &w, i32 &h) {
-  rex::ui::IUISystem *ui = platform::UI();
+  auto *ui = REX_INTERFACE(rex::ui::IUISystem);
   if (!ui)
     return false;
   rex::ui::UISettings &settings = ui->GetSettings();
@@ -121,7 +123,7 @@ void Output::Init(u32 window_w, u32 window_h) {
   }
   u32 sw = 0;
   u32 sh = 0;
-  if (!ClampedConfiguredResolution(sw, sh)) {
+  if (!ClampedResolution(sw, sh)) {
     sw = window_w;
     sh = window_h;
   }
@@ -137,7 +139,7 @@ bool Output::Recompute() {
 
   u32 sw = 0;
   u32 sh = 0;
-  if (!ClampedConfiguredResolution(sw, sh)) {
+  if (!ClampedResolution(sw, sh)) {
     sw = Video::OutputWidth();
     sh = Video::OutputHeight();
   }

@@ -38,7 +38,7 @@ static_assert(offsetof(PlayRecord_t, savedPlayTime) == 0xA48);
 static_assert(offsetof(PlayRecord_t, battlesWon) == 0xA54);
 static_assert(offsetof(PlayRecord_t, surroundWins) == 0xA58);
 static_assert(offsetof(PlayRecord_t, escapes) == 0xA60);
-static_assert(sizeof(PlayRecord_t) == 0xB48);
+REX_STATIC_ASSERT_SIZE(PlayRecord_t, 0xB48);
 
 } // namespace
 

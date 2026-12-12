@@ -60,12 +60,11 @@ private:
 // One IPK1 archive. The record table is parsed once on open and entry bytes are
 // inflated per read, so only the index stays resident.
 //
-// A record name says nothing about where the file lives: the engine resolves a
-// packed file by basename alone (bdPackIndexSearch), so archives name records
-// however they like, some rooted at the disc root, some at the point the engine
-// mounts them, most flat. There is no tree to recover from them, so enumeration
-// reports each record under 'key_prefix', the archive's own location, and both
-// forms of a key read.
+// The engine resolves a packed file by basename alone (bdPackIndexSearch), so
+// archives name records however they like, rooted at the disc root, at their
+// mount point, or flat. There is no tree to recover, so enumeration reports
+// each record under 'key_prefix', the archive's own location, and both forms
+// of a key read.
 class IPKMount final : public Mount {
 public:
   // Null if the file is missing or is not an IPK1 archive.
@@ -100,19 +99,14 @@ private:
   std::unique_ptr<rex::memory::MappedMemory> mapped_;
 };
 
-// Every .ipk the game ships, addressed by guest path.
-//
-// The engine only reads an archive it has registered, and it registers them
-// along the route the player took, so entering somewhere unusual leaves whole
-// subtrees unreadable, and a required file that does not resolve is a fatal
-// load error. Hence Tier::Fallback.
-//
-// An archive names its records relative to its mount point, which neither the
-// record nor the archive path states: chara\ipk\pc02.ipk holds ply\pc02\* for
-// guest chara\ply\pc02\*, map\ipk\bg01_00.ipk holds map\town\bg01\* verbatim,
-// and game_start.ipk puts the disc root under bd_root\. So the index is keyed
-// by record name and a request matches the longest tail of itself that names
-// one.
+// Every .ipk the game ships, addressed by guest path. The engine reads only
+// archives it has registered, and it registers them along the route the player
+// took, so entering somewhere unusual leaves whole subtrees unreadable and an
+// unresolved required file is a fatal load error. Hence Tier::Fallback. An
+// archive names its records relative to a mount point that neither the record
+// nor the archive path states, so the index is keyed by record name and a
+// request matches the longest tail of itself that names one. game_start.ipk
+// puts the disc root under bd_root\.
 class ShippedPackMount final : public Mount {
 public:
   // Every .ipk the game ships lives under <game_root>/pack, so the mount owns
@@ -147,7 +141,7 @@ private:
     u32 size = 0;
     u32 flags = 0; // kEntryCompressed, kEntryAlias
   };
-  static_assert(sizeof(Entry) == 0x1C);
+  REX_STATIC_ASSERT_SIZE(Entry, 0x1C);
 
   // Fills the archive list and returns the stamp for the pack tree. The
   // stamp decides whether a cached index still describes it.

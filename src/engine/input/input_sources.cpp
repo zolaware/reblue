@@ -5,6 +5,9 @@
 
 #include <rex/hid/pad.h>
 #include <rex/input_keys.h>
+#include <rex/math.h>
+#include <rex/module.h>
+#include <rex/hid/input_system.h>
 
 #include "core/cvar_table.h"
 #include "core/guest_global.h"
@@ -34,7 +37,7 @@ constexpr u32 kPadButtonBits[24] = {
 };
 
 u32 PadButtonBit(u16 id) {
-  constexpr u16 kCount = sizeof(kPadButtonBits) / sizeof(kPadButtonBits[0]);
+  constexpr u16 kCount = rex::CountOf(kPadButtonBits);
   return id < kCount ? kPadButtonBits[id] : 0u;
 }
 
@@ -151,6 +154,7 @@ bool InputSources::TakePadInputSeen() {
 }
 
 void InputSources::Sample(u32 padBlock) {
+  auto &hid = *REX_INTERFACE(rex::hid::IInputSystem);
   if (const auto *pad = mem::try_at<const PadBlock_t>(padBlock)) {
     padHeld_ = pad->held;
     for (int i = 0; i < 4; ++i)
@@ -162,15 +166,15 @@ void InputSources::Sample(u32 padBlock) {
     }
   }
 
-  if (consumedKey_ != rex::VirtualKey::kNone && !platform::HID().IsKeyDown(consumedKey_))
+  if (consumedKey_ != rex::VirtualKey::kNone && !hid.IsKeyDown(consumedKey_))
     consumedKey_ = rex::VirtualKey::kNone;
-  wheel_ = platform::HID().GetWheel();
+  wheel_ = hid.GetWheel();
 
   const u64 tick = TickCount();
   const bool unbroken = tick == sampledTick_ || tick == sampledTick_ + 1;
   sampledTick_ = tick;
 
-  const u16 pressed = platform::HID().TakePadPresses(kPadUser).value_or(0);
+  const u16 pressed = hid.TakePadPresses(kPadUser).value_or(0);
   if (unbroken)
     padHeld_ |= PadPressBits(pressed);
 
@@ -226,6 +230,7 @@ void InputSources::ConsumeShortcut(Action action) {
 }
 
 bool InputSources::Active(const Source &source) const {
+  auto &hid = *REX_INTERFACE(rex::hid::IInputSystem);
   if (MouseTaken(source))
     return false;
   switch (source.type) {
@@ -234,15 +239,15 @@ bool InputSources::Active(const Source &source) const {
       return true;
     if (static_cast<rex::VirtualKey>(source.code) == consumedKey_)
       return false;
-    const u8 held = static_cast<u8>(platform::HID().GetModifiers());
+    const u8 held = static_cast<u8>(hid.GetModifiers());
     const u8 mods = static_cast<u8>(source.modifiers);
     const rex::MouseButton button = MouseKeyButton(source.code);
     if (button != rex::MouseButton::kNone)
       return (held & mods) == mods &&
-             platform::HID().IsButtonDown(button);
+             hid.IsButtonDown(button);
     if (held != mods)
       return false;
-    return platform::HID().IsKeyDown(
+    return hid.IsKeyDown(
         static_cast<rex::VirtualKey>(source.code));
   }
   case SourceKind::kMouseWheel:

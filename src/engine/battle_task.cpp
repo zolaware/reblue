@@ -59,20 +59,20 @@ struct BattleMember_t {
   /* 0x1C */ u8 _pad1C[0x20 - 0x1C];
 };
 static_assert(offsetof(BattleMember_t, actor) == 0x18);
-static_assert(sizeof(BattleMember_t) == 0x20);
+REX_STATIC_ASSERT_SIZE(BattleMember_t, 0x20);
 
 struct BattleGroup_t {
   /* 0x00 */ rex::kernel::GuestStdVector<BattleMember_t, rex::kernel::GuestStdVectorLayout::kWithAllocator> members;
 };
 static_assert(offsetof(BattleGroup_t, members) == 0x00);
-static_assert(sizeof(BattleGroup_t) == 0x10);
+REX_STATIC_ASSERT_SIZE(BattleGroup_t, 0x10);
 
 struct BattleCommand_t {
   /* 0x00 */ rex::kernel::GuestStdVector<BattleGroup_t, rex::kernel::GuestStdVectorLayout::kWithAllocator> groups;
   /* 0x10 */ u8 _pad10[0x7C - 0x10];
 };
 static_assert(offsetof(BattleCommand_t, groups) == 0x00);
-static_assert(sizeof(BattleCommand_t) == 0x7C);
+REX_STATIC_ASSERT_SIZE(BattleCommand_t, 0x7C);
 
 struct BattleShape_t {
   /* 0x00 */ u8 _pad00[0x20];
@@ -137,7 +137,7 @@ struct PopUpDesc_t {
   /* 0x2C */ be_u32 kind;
   /* 0x30 */ be_u32 digitStyle;
 };
-static_assert(sizeof(PopUpDesc_t) == 0x34);
+REX_STATIC_ASSERT_SIZE(PopUpDesc_t, 0x34);
 static_assert(offsetof(PopUpDesc_t, position) == 0x08);
 static_assert(offsetof(PopUpDesc_t, color) == 0x20);
 static_assert(offsetof(PopUpDesc_t, kind) == 0x2C);
@@ -662,8 +662,8 @@ REX_DETOUR(ScriptManTask__Update, void, (u32 task)) {
 
 // The EneTask append that ends every enemy spawn. The task is 0 on the
 // allocation failure path, which still runs the append.
-REX_MIDASM_HOOK(bdEnemySpawnLinkHook, (PPCRegister &r3)) {
-  const bd::engine::EneTask task(r3.u32);
+REX_MIDASM_HOOK(bdEnemySpawnLinkHook, (u32 enemy)) {
+  const bd::engine::EneTask task(enemy);
   if (!task)
     return;
   bd::engine::Events::Publish(bd::engine::EnemySpawned{task.Address()});
@@ -673,8 +673,8 @@ REX_MIDASM_AT(bdEnemySpawnLinkHook, 0x82201EE4, after, r3);
 // The pointer to the ground attribute word of the ray hit under an enemy,
 // which the next instruction loads to pick its idle motion. Ground with no
 // attribute leaves it null, and the hook skips the load as for no ground hit.
-REX_MIDASM_BRANCH(bdEnemyGroundAttributeHook, (PPCRegister &attributeVa)) {
-  return attributeVa.u32 == 0;
+REX_MIDASM_BRANCH(bdEnemyGroundAttributeHook, (u32 attributeVa)) {
+  return attributeVa == 0;
 }
 REX_MIDASM_AT(bdEnemyGroundAttributeHook, 0x82204CA0, before, 0x82204D04, r11);
 
@@ -704,10 +704,10 @@ REX_DETOUR(Chara_AddStatus, void,
 
 // The effect call inside SKILL__TABLE__Use, bracketed so a loss of HP under
 // it can name the skill.
-REX_MIDASM_HOOK(bdSkillEffectBeginHook, (PPCRegister &r29)) {
+REX_MIDASM_HOOK(bdSkillEffectBeginHook, (u32 skill)) {
   if (bd::engine::g_skillsInUse.size() >= bd::engine::kMaxSkillsInUse)
     bd::engine::g_skillsInUse.clear();
-  bd::engine::g_skillsInUse.push_back(r29.u32);
+  bd::engine::g_skillsInUse.push_back(skill);
 }
 REX_MIDASM_AT(bdSkillEffectBeginHook, 0x823760EC, before, r29);
 

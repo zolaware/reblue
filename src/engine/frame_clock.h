@@ -34,8 +34,4 @@ void PublishRenderClock();
 void BindRenderThread();
 bool IsRenderThread();
 
-// After the title unloaded. Clears every interpolation track and scratch slot
-// without touching game memory. Defined in frame_interp.cpp.
-void ResetFrameInterp();
-
 } // namespace bd::engine

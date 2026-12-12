@@ -395,7 +395,7 @@ struct CharaSkillSlot_t {
   /* 0x04 */ be_u32 rank;
 };
 static_assert(offsetof(CharaSkillSlot_t, rank) == 0x04);
-static_assert(sizeof(CharaSkillSlot_t) == 0x08);
+REX_STATIC_ASSERT_SIZE(CharaSkillSlot_t, 0x08);
 
 // Player__RecalcParams stores 9 into a pair it clears (0x823B2670).
 inline constexpr u32 kSkillSlotEmptyClass = 9;

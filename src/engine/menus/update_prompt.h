@@ -15,6 +15,7 @@
 #include <string>
 
 #include <rex/types.h>
+#include <rex/utility.h>
 
 #include "engine/d2anime/d2anime.h"
 #include "engine/task.h"
@@ -23,7 +24,7 @@ namespace bd::engine {
 
 // Engine thread only: the windows it puts the answers in are engine tasks, and
 // the engine polls them for input as it does its own screens.
-class UpdatePrompt {
+class UpdatePrompt : public rex::NonCopyable {
 public:
   static UpdatePrompt &Get();
 
@@ -38,8 +39,6 @@ public:
 
 private:
   UpdatePrompt() = default;
-  UpdatePrompt(const UpdatePrompt &) = delete;
-  UpdatePrompt &operator=(const UpdatePrompt &) = delete;
 
   enum class Phase {
     kIdle,

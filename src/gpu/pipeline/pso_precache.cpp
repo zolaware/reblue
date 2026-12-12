@@ -108,7 +108,7 @@ void WorkerLoop(const std::stop_token &stop) {
 
 void StartWorkerPool() {
   std::call_once(g_startOnce, [] {
-    const unsigned hw = std::thread::hardware_concurrency();
+    const unsigned hw = rex::platform::GetLogicalProcessorCount();
     unsigned count = hw > 3 ? (hw * 2u) / 3u : 2u;
     if (hw > 5u && count > hw - 3u)
       count = hw - 3u; // leave 3 for the game
@@ -116,7 +116,7 @@ void StartWorkerPool() {
       count = 2u;
     std::lock_guard<std::mutex> lock(g_queueMutex);
     for (unsigned i = 0; i < count; ++i)
-      g_workers.emplace_back(WorkerLoop);
+      g_workers.push_back(rex::platform::Spawn("pso precache", WorkerLoop));
     REXBD_DEBUG("pso_precache: started {} compiler thread(s)", count);
   });
 }

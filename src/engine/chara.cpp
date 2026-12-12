@@ -83,23 +83,21 @@ REX_GUEST_GLOBAL(be_u32, kD3DDevice, 0x827A84D4);        // g_pD3DDevice
 
 namespace {
 
-// Effect types are carried as raw numbers rather than an enum: the set comes
-// from the dev comments in the shipped data tables rather than from engine
-// code, so it is advisory and open-ended. effect_names.h labels them.
-//
-// Type 11 is the one known contradiction. Player__ApplyPassiveEffect handles it
-// as a structural type the recompute consumes, Player__RecalcParams adds its
-// value to a non-active class's skill slot count, and the SkEf comment names a
-// paralysis barrier. A barrier that widens the slot count fits all three, but
-// that is unconfirmed in-engine.
-//
+// Effect types are raw numbers, not an enum. The set comes from dev comments in
+// the shipped data tables, so it is advisory and open-ended. effect_names.h
+// labels them. Type 11 is the one known contradiction. It is structural in
+// Player__ApplyPassiveEffect, Player__RecalcParams adds its value to a
+// non-active class's skill slot count, and the SkEf comment names a paralysis
+// barrier. A barrier that widens the slot count fits all three, unconfirmed
+// in-engine.
+
 // An element of CharaBattleParams_t::passiveEffects, rebuilt from the equipped
 // skills on every Player__RecalcParams.
 struct CharaPassiveEffect_t {
   /* 0x00 */ be_u32 type;
   /* 0x04 */ be_u32 value;
 };
-static_assert(sizeof(CharaPassiveEffect_t) == 0x08);
+REX_STATIC_ASSERT_SIZE(CharaPassiveEffect_t, 0x08);
 
 // An element of CharaBattleParams_t::timedEffects. Chara_SetTimedEffect erases
 // any entry of the same type before pushing a replacement, so type is a key.
@@ -110,7 +108,7 @@ struct CharaTimedEffect_t {
   /* 0x04 */ be_u32 value;
   /* 0x08 */ be_u32 extra;
 };
-static_assert(sizeof(CharaTimedEffect_t) == 0x0C);
+REX_STATIC_ASSERT_SIZE(CharaTimedEffect_t, 0x0C);
 
 // Chara + 0x16FC. What battle math reads and equipment feeds: the resistances,
 // the derived stats, live HP/MP and the status word. Player__RecalcParams
@@ -155,7 +153,7 @@ struct CharaBattleParams_t {
       CharaPassiveEffect_t, rex::kernel::GuestStdVectorLayout::kWithAllocator>
       passiveEffects;
 };
-static_assert(sizeof(CharaBattleParams_t) == 0xF0);
+REX_STATIC_ASSERT_SIZE(CharaBattleParams_t, 0xF0);
 static_assert(offsetof(CharaBattleParams_t, statusResist) == 0x20);
 static_assert(offsetof(CharaBattleParams_t, elementDefense) == 0x2C);
 static_assert(offsetof(CharaBattleParams_t, attack) == 0x38);
@@ -190,7 +188,7 @@ struct CharaStatBlock_t {
   /* 0x158 */ u8 resistBonus[kCharaResistCount];
   /* 0x163 */ u8 _pad163[0x05];
 };
-static_assert(sizeof(CharaStatBlock_t) == 0x168);
+REX_STATIC_ASSERT_SIZE(CharaStatBlock_t, 0x168);
 static_assert(offsetof(CharaStatBlock_t, rank) == 0x010);
 static_assert(offsetof(CharaStatBlock_t, sp) == 0x014);
 static_assert(offsetof(CharaStatBlock_t, equipment) == 0x028);
@@ -201,7 +199,7 @@ static_assert(offsetof(CharaStatBlock_t, resistBonus) == 0x158);
 
 // One of the nine job records in PlayerChara_t::classes.
 using CharaClassRecord_t = CharaStatBlock_t;
-static_assert(sizeof(CharaClassRecord_t) == 0x168);
+REX_STATIC_ASSERT_SIZE(CharaClassRecord_t, 0x168);
 static_assert(offsetof(CharaClassRecord_t, rank) == 0x10);
 static_assert(offsetof(CharaClassRecord_t, sp) == 0x14);
 
@@ -226,7 +224,7 @@ struct CharaVO_t {
 };
 static_assert(offsetof(CharaVO_t, base) == 0x0000);
 static_assert(offsetof(CharaVO_t, mirror) == 0x1594);
-static_assert(sizeof(CharaVO_t) == 0x159C);
+REX_STATIC_ASSERT_SIZE(CharaVO_t, 0x159C);
 
 constexpr u32 kCharaVOOffset = 0x08;
 
@@ -258,7 +256,7 @@ struct Chara_t {
       slotId; // 10/20/30/40/50, the engine spells pc%02d from slotId/10
   /* 0x1828 */ u8 _pad1828[0x2C8];
 };
-static_assert(sizeof(Chara_t) == 0x1AF0);
+REX_STATIC_ASSERT_SIZE(Chara_t, 0x1AF0);
 static_assert(offsetof(Chara_t, ambient) == 0x0B54);
 static_assert(offsetof(Chara_t, alpha) == 0x0BD0);
 static_assert(offsetof(Chara_t, alphaDirty) == 0x0BE4);
@@ -290,7 +288,7 @@ struct PlayerChara_t {
   /* 0x2800 */ be_u32 permanentBonus[kPermanentBonusCount];
   /* 0x281C */ u8 _pad281C[0x0C];
 };
-static_assert(sizeof(PlayerChara_t) == 0x2828);
+REX_STATIC_ASSERT_SIZE(PlayerChara_t, 0x2828);
 static_assert(offsetof(PlayerChara_t, baseStats) == 0x1AF0);
 static_assert(offsetof(PlayerChara_t, level) == 0x1B00);
 static_assert(offsetof(PlayerChara_t, exp) == 0x1B04);
@@ -313,7 +311,7 @@ struct CharaSkillDef_t {
   /* 0x10 */ be_u32 name;
   /* 0x14 */ be_u32 desc;
 };
-static_assert(sizeof(CharaSkillDef_t) == 0x18);
+REX_STATIC_ASSERT_SIZE(CharaSkillDef_t, 0x18);
 static_assert(offsetof(CharaSkillDef_t, index) == 0x04);
 static_assert(offsetof(CharaSkillDef_t, code) == 0x08);
 static_assert(offsetof(CharaSkillDef_t, param) == 0x0C);
@@ -342,7 +340,7 @@ struct CharaClassTableEntry_t {
   /* 0x1B8 */ CharaSkillDef_t innate[kClassInnateCount];
   /* 0x200 */ u8 _pad200[0x30];
 };
-static_assert(sizeof(CharaClassTableEntry_t) == 0x230);
+REX_STATIC_ASSERT_SIZE(CharaClassTableEntry_t, 0x230);
 static_assert(offsetof(CharaClassTableEntry_t, classId) == 0x010);
 static_assert(offsetof(CharaClassTableEntry_t, strength) == 0x014);
 static_assert(offsetof(CharaClassTableEntry_t, vitality) == 0x01C);
@@ -1597,7 +1595,7 @@ static_assert(offsetof(NpcTask_t, idleCenter) == 0x1BCC);
 static_assert(offsetof(NpcTask_t, renderFlags) == 0x1BE8);
 static_assert(offsetof(NpcTask_t, pauseLevel) == 0x1BF0);
 static_assert(offsetof(NpcTask_t, carrier) == 0x1C28);
-static_assert(sizeof(NpcTask_t) == 0x1C38);
+REX_STATIC_ASSERT_SIZE(NpcTask_t, 0x1C38);
 
 struct NpcManTask_t {
   /* 0x00 */ u8 _pad00[0x70];
@@ -1612,7 +1610,7 @@ struct NpcTaskSource_t {
   /* 0x08 */ be_u32 kind;
   /* 0x0C */ be_u32 model;
 };
-static_assert(sizeof(NpcTaskSource_t) == 0x10);
+REX_STATIC_ASSERT_SIZE(NpcTaskSource_t, 0x10);
 
 // The source kind the load step gives an NPC built from a scene entry.
 constexpr u32 kNpcSourceSceneEntry = 1;
@@ -1847,27 +1845,27 @@ REX_DETOUR(Player__RecalcParams, void, (u32 chara, u32 params)) {
   bd::engine::ApplySkillGrants(chara, params);
 }
 
-REX_MIDASM_HOOK(CharaConstructedHook, (PPCRegister &r31)) {
-  bd::engine::g_destroyedCharas.erase(r31.u32);
+REX_MIDASM_HOOK(CharaConstructedHook, (u32 chara)) {
+  bd::engine::g_destroyedCharas.erase(chara);
   std::lock_guard<std::mutex> lock(bd::engine::g_liveCharasMutex);
-  bd::engine::g_liveCharas.insert(r31.u32);
+  bd::engine::g_liveCharas.insert(chara);
 }
 REX_MIDASM_AT(CharaConstructedHook, 0x822B7EB8, before, r31);
 
-REX_MIDASM_HOOK(CharaDestroyedHook, (PPCRegister &r31)) {
-  bd::engine::g_destroyedCharas.insert(r31.u32);
+REX_MIDASM_HOOK(CharaDestroyedHook, (u32 chara)) {
+  bd::engine::g_destroyedCharas.insert(chara);
   std::lock_guard<std::mutex> lock(bd::engine::g_liveCharasMutex);
-  bd::engine::g_liveCharas.erase(r31.u32);
+  bd::engine::g_liveCharas.erase(chara);
 }
 REX_MIDASM_AT(CharaDestroyedHook, 0x822B7FEC, before, r31);
 
 // All three technique paths of bdCameraRender join here, after the character
 // branch has set toon technique 1 and before the scene tree draws. Base
 // technique 12 draws as technique 12 in the main pass and 13 in the prepass.
-REX_MIDASM_HOOK(bdCameraRenderSsScatterHook, (PPCRegister &r31)) {
-  if (!bd::engine::DrawsWithSsScatter(r31.u32))
+REX_MIDASM_HOOK(bdCameraRenderSsScatterHook, (u32 visualObject)) {
+  if (!bd::engine::DrawsWithSsScatter(visualObject))
     return;
-  if (auto *vo = bd::mem::try_at<bd::engine::VisualObject_t>(r31.u32))
+  if (auto *vo = bd::mem::try_at<bd::engine::VisualObject_t>(visualObject))
     vo->baseTechnique = bd::engine::kTechniqueSsScatter;
 }
 REX_MIDASM_AT(bdCameraRenderSsScatterHook, 0x821430D4, before, r31);
@@ -1883,8 +1881,8 @@ REX_DETOUR(CharaVO__BindConstantsAndTexture, void, (u32 visualObject)) {
     bd::engine::BindSsScatter();
 }
 
-REX_MIDASM_BRANCH(issActorReleaseDestroyedCharaHook, (PPCRegister &r31)) {
-  auto *actor = bd::mem::at<bd::engine::IssActor_t>(r31.u32);
+REX_MIDASM_BRANCH(issActorReleaseDestroyedCharaHook, (u32 actorVA)) {
+  auto *actor = bd::mem::at<bd::engine::IssActor_t>(actorVA);
   const auto *holder =
       actor ? bd::mem::at<bd::engine::EvtChara_t>(actor->evtChara) : nullptr;
   if (!holder || u32(holder->owns) != 0)
@@ -1894,7 +1892,7 @@ REX_MIDASM_BRANCH(issActorReleaseDestroyedCharaHook, (PPCRegister &r31)) {
     return false;
   REXBD_DEBUG("issActor '{}' released after its borrowed Chara {:08X} was "
               "destroyed, borrowedTask {:08X} fieldTask {:08X}",
-              bd::mem::cstr(r31.u32 +
+              bd::mem::cstr(actorVA +
                                 offsetof(bd::engine::IssActor_t, modelName),
                             sizeof(actor->modelName)),
               chara, u32(actor->borrowedTask), u32(actor->fieldTask));

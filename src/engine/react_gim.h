@@ -45,7 +45,7 @@ static_assert(offsetof(ReactGim_t, selectTimer) == 0x940);
 static_assert(offsetof(ReactGim_t, selectedMember) == 0x944);
 static_assert(offsetof(ReactGim_t, memberSelect) == 0x948);
 static_assert(offsetof(ReactGim_t, statusPanel) == 0x94C);
-static_assert(sizeof(ReactGim_t) == 0x950);
+REX_STATIC_ASSERT_SIZE(ReactGim_t, 0x950);
 
 // Gmk__UpdateItemSelectState's step. Build creates the picker and its options
 // and moves on to Open in the same call.

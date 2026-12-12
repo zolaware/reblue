@@ -68,17 +68,14 @@ bool IsFullFrameView(f64 width) {
 
 } // namespace
 
-// The projection aspect is a camera field seeded with a literal 16:9, never
+// The projection aspect is a camera field seeded with a literal 16:9, not
 // derived from the screen, so widening the render target alone stretches the
-// image. The composed ratio holds the vertical view and opens the horizontal,
-// and going narrower holds the horizontal instead rather than crop what the
-// game was framed for. Cameras carrying an aspect keep it. bd_fov_offset
-// applies here too, since scaling the half-angle's tangent changes the term,
-// and drops out under AuthoredFraming.
-//
-// BD open-codes this matrix in three places, all hooked here. Patching the
-// register rather than the camera leaves the globals BD reads back for its
-// own fov conversions at the ratio those were written for.
+// image. The composed ratio holds the vertical view and opens the horizontal.
+// Going narrower holds the horizontal instead of cropping. Cameras carrying an
+// aspect keep it. bd_fov_offset applies here too, since scaling the half-angle
+// tangent changes the term, and is off under AuthoredFraming. All three places
+// BD open-codes this matrix are hooked, and patching the register leaves the
+// globals BD reads for its own fov conversions at their written ratio.
 REX_MIDASM_HOOK(bdProjectionAspectHook, (PPCRegister &fov_half, PPCRegister &aspect)) {
   if (std::fabs(aspect.f64 - kDesignCanvasAspect) > kDesignCanvasAspectEpsilon)
     return;

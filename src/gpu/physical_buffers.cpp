@@ -348,7 +348,7 @@ bd::gpu::GuestBuffer *RegisterPhysicalGeometry(u32 struct_va, u32 base_va,
 // the render thread's draw-time lookups by the BD DrawStart/DrawEnd handshake.
 // The guest block memory is the engine's, freed by the following
 // XPhysicalFree.
-void EvictPhysicalBuffersInBlock(u32 block_base, u32 block_size) {
+void EvictPhysicalBlock(u32 block_base, u32 block_size) {
   if (!block_base || !block_size)
     return;
   const u32 block_end = block_base + block_size;
@@ -570,7 +570,7 @@ REX_MIDASM_HOOK(bdSceneGraphDestroyHook,
     return;
   if (!obj)
     return;
-  bd::gpu::EvictPhysicalBuffersInBlock(block_base, obj->BlockSize());
+  bd::gpu::EvictPhysicalBlock(block_base, obj->BlockSize());
 }
 REX_MIDASM_AT(bdSceneGraphDestroyHook, 0x8227EC14, before, r3, r31);
 

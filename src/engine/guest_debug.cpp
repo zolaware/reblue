@@ -33,6 +33,7 @@
 #include <rex/ppc/midasm.h>
 #include <rex/types.h>
 #include <rex/utility.h>
+#include <rex/string/text.h>
 
 namespace bd::engine {
 
@@ -48,7 +49,7 @@ struct SoundDebugGlobals_t {
 static_assert(offsetof(SoundDebugGlobals_t, cue_monitor_mode) == 0x00);
 static_assert(offsetof(SoundDebugGlobals_t, peak_meter) == 0x04);
 static_assert(offsetof(SoundDebugGlobals_t, peak_meter_db) == 0x08);
-static_assert(sizeof(SoundDebugGlobals_t) == 0x0C);
+REX_STATIC_ASSERT_SIZE(SoundDebugGlobals_t, 0x0C);
 
 } // namespace
 
@@ -188,10 +189,7 @@ void RequestPadLog(u16 key, std::string_view args = {}) {
     REXBD_WARN("pad log commands need devmode");
     return;
   }
-  const auto first = args.find_first_not_of(" \t");
-  args = first == std::string_view::npos
-             ? std::string_view{}
-             : args.substr(first, args.find_last_not_of(" \t") - first + 1);
+  args = rex::string::Trim(args, " \t");
   PadLogPress press{key, std::nullopt};
   if (!args.empty()) {
     const auto slot = ParseNumber<u32>(args);

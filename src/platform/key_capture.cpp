@@ -9,6 +9,7 @@
 #include <rex/input_keys.h>
 #include <rex/hid/binding.h>
 #include <rex/hid/input_system.h>
+#include <rex/module.h>
 
 #include "platform/hid.h"
 
@@ -21,7 +22,7 @@ KeyCapture &KeyCapture::Get() {
 
 rex::hid::IKeyCapture &KeyCapture::Capture() {
   if (!capture_)
-    capture_ = HID().CreateKeyCapture({});
+    capture_ = REX_INTERFACE(rex::hid::IInputSystem)->CreateKeyCapture({});
   return *capture_;
 }
 
@@ -35,7 +36,9 @@ void KeyCapture::Begin() { Capture().Begin(); }
 
 std::string KeyCapture::Poll() {
   const auto source = Capture().Poll();
-  return source ? bd::platform::HID().InputSourceToString(*source) : std::string();
+  if (!source)
+    return std::string();
+  return REX_INTERFACE(rex::hid::IInputSystem)->InputSourceToString(*source);
 }
 
 bool KeyCapture::WasCanceled() { return Capture().WasCanceled(); }

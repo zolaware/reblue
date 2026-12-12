@@ -9,7 +9,6 @@
 
 #include <algorithm>
 #include <chrono>
-#include <utility>
 
 #include <rex/ppc/context.h>
 #include <rex/types.h>
@@ -40,10 +39,6 @@ constexpr bd::engine::Button kWakeButtons[] = {
 // cards on the 30Hz logic tick, so above 30fps a count reaches any threshold
 // the cards alone can never clear.
 constexpr double kOffScreenSeconds = 0.25;
-bool g_hudDrawn = false;
-double g_lastDrawnAt = 0.0;
-
-bool g_partyCardsFaded = false;
 
 // SimpleStatusTask mode 0 is field, 1 battle.
 constexpr u32 kModeField = 0;
@@ -62,7 +57,7 @@ bool AnyWakeButtonHeld() {
 }
 
 void ScaleHudColor(PPCRegister &color) {
-  g_hudDrawn = true;
+  bd::engine::HudFade::Get().MarkDrawn();
   const float a = bd::engine::HudFade::Get().Alpha();
   if (a >= 1.0f)
     return;
@@ -80,13 +75,16 @@ HudFade &HudFade::Get() {
   return s;
 }
 
+void HudFade::MarkDrawn() {
+  lastDrawnAt_.store(NowSeconds(), std::memory_order_relaxed);
+}
+
 void HudFade::Reset() {
   alpha_ = 1.0f;
   idle_ = 0.0;
   lastPoll_ = 0.0;
-  g_hudDrawn = false;
-  g_lastDrawnAt = 0.0;
-  g_partyCardsFaded = false;
+  lastDrawnAt_.store(0.0, std::memory_order_relaxed);
+  partyCardsFaded_.store(false, std::memory_order_relaxed);
 }
 
 void HudFade::Poll() {
@@ -109,9 +107,8 @@ void HudFade::Poll() {
 
   // Gated on the draws, not on engine state: EngineMode reads Loading while BD
   // streams, which is the whole time you walk.
-  if (std::exchange(g_hudDrawn, false)) {
-    g_lastDrawnAt = now;
-  } else if (now - g_lastDrawnAt >= kOffScreenSeconds) {
+  const double drawnAt = lastDrawnAt_.load(std::memory_order_relaxed);
+  if (now - drawnAt >= kOffScreenSeconds) {
     idle_ = 0.0;
     alpha_ = 1.0f;
     return;
@@ -131,7 +128,7 @@ void HudFade::Poll() {
 // they follow the cards' fade rather than the idle clock. The flag keeps the
 // battle result screen's icons out of it.
 REX_MIDASM_HOOK(bdStatusAilmentIconFadeHook, (PPCRegister &r8)) {
-  if (!g_partyCardsFaded)
+  if (!bd::engine::HudFade::Get().PartyCardsFaded())
     return;
   const float a = bd::engine::HudFade::Get().Alpha();
   const u32 argb = r8.u32;
@@ -154,18 +151,19 @@ REX_MIDASM_AT(bdMiniMapLayerFadeHook, 0x821494EC, after, r31);
 
 // A CSV transition drives the same 'alpha', so the write repeats every frame to
 // run last. 'SpAlpha' and 'SpColor' are the battle-only tension bar.
-REX_MIDASM_HOOK(bdPartyCardFadeHook, (PPCRegister &r29)) {
-  const bd::engine::SimpleStatusTask task(r29.u32);
+REX_MIDASM_HOOK(bdPartyCardFadeHook, (u32 statusTask)) {
+  const bd::engine::SimpleStatusTask task(statusTask);
 
   const bool shown = task.Anime().IsVisible() && task.Mode() == kModeField;
+  auto &hud = bd::engine::HudFade::Get();
   if (shown)
-    g_hudDrawn = true;
+    hud.MarkDrawn();
 
-  const float a = bd::engine::HudFade::Get().Alpha();
+  const float a = hud.Alpha();
   const bool fade = a < 1.0f && shown;
-  if (!fade && !g_partyCardsFaded)
+  if (!fade && !hud.PartyCardsFaded())
     return;
-  g_partyCardsFaded = fade;
+  hud.SetPartyCardsFaded(fade);
 
   const double alpha = (fade ? a : 1.0f) * 255.0;
   for (int row = 0; row < kPartyRowCount; ++row) {

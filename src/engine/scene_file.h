@@ -102,7 +102,7 @@ struct ScriptOpRecord_t {
 };
 static_assert(offsetof(ScriptOpRecord_t, opcode) == 0x0);
 static_assert(offsetof(ScriptOpRecord_t, size) == 0x4);
-static_assert(sizeof(ScriptOpRecord_t) == 0x8);
+REX_STATIC_ASSERT_SIZE(ScriptOpRecord_t, 0x8);
 
 inline constexpr size_t kScriptOpHeaderWords =
     sizeof(ScriptOpRecord_t) / sizeof(u32);
@@ -210,7 +210,7 @@ static_assert(offsetof(SceneHeader_t, scriptSize) == 0x2A8);
 static_assert(offsetof(SceneHeader_t, entryPool) == 0x2AC);
 static_assert(offsetof(SceneHeader_t, waypointSize) == 0x2B0);
 static_assert(offsetof(SceneHeader_t, waypoints) == 0x2B4);
-static_assert(sizeof(SceneHeader_t) == 0x2B8);
+REX_STATIC_ASSERT_SIZE(SceneHeader_t, 0x2B8);
 
 struct SceneEntry_t {
   /* 0x00 */ be_u32 id;
@@ -245,7 +245,7 @@ static_assert(offsetof(SceneEntry_t, radius) == 0x44);
 static_assert(offsetof(SceneEntry_t, blockCount) == 0x64);
 static_assert(offsetof(SceneEntry_t, blocks) == 0x68);
 static_assert(offsetof(SceneEntry_t, next) == 0x6C);
-static_assert(sizeof(SceneEntry_t) == 0x70);
+REX_STATIC_ASSERT_SIZE(SceneEntry_t, 0x70);
 
 struct SceneCondition_t {
   /* 0x00 */ be_u32 type;
@@ -257,7 +257,7 @@ static_assert(offsetof(SceneCondition_t, type) == 0x00);
 static_assert(offsetof(SceneCondition_t, operand) == 0x04);
 static_assert(offsetof(SceneCondition_t, op) == 0x08);
 static_assert(offsetof(SceneCondition_t, value) == 0x0C);
-static_assert(sizeof(SceneCondition_t) == 0x10);
+REX_STATIC_ASSERT_SIZE(SceneCondition_t, 0x10);
 
 struct SceneBlock_t {
   /* 0x00 */ be_i32 chapterMin;
@@ -311,7 +311,7 @@ static_assert(offsetof(SceneBlock_t, paramSize) == 0xF0);
 static_assert(offsetof(SceneBlock_t, bytecode) == 0xF4);
 static_assert(offsetof(SceneBlock_t, params) == 0xF8);
 static_assert(offsetof(SceneBlock_t, next) == 0xFC);
-static_assert(sizeof(SceneBlock_t) == 0x100);
+REX_STATIC_ASSERT_SIZE(SceneBlock_t, 0x100);
 
 struct SearchPoint_t {
   /* 0x000 */ u8 _pad000[0x08];
@@ -334,7 +334,7 @@ static_assert(offsetof(SearchPoint_t, kind) == 0x0AC);
 static_assert(offsetof(SearchPoint_t, param) == 0x0B0);
 static_assert(offsetof(SearchPoint_t, paramNum) == 0x0B4);
 static_assert(offsetof(SearchPoint_t, paramTarget) == 0x0B8);
-static_assert(sizeof(SearchPoint_t) == 0x114);
+REX_STATIC_ASSERT_SIZE(SearchPoint_t, 0x114);
 
 class SceneBlock : public Object {
 public:
@@ -374,7 +374,7 @@ public:
   Vec3 Position() const;
   bool SetPosition(const Vec3 &position);
 
-  // Radians, which is what the load pass turns the file's degrees into.
+  // Radians. The load pass turns the file's degrees into radians.
   f32 Facing() const;
   bool SetFacing(f32 radians);
 
@@ -588,7 +588,7 @@ struct TeamFileHeader_t {
   /* 0x08 */ be_u32 _pad08[2];
 };
 static_assert(offsetof(TeamFileHeader_t, firstTeam) == 0x04);
-static_assert(sizeof(TeamFileHeader_t) == 0x10);
+REX_STATIC_ASSERT_SIZE(TeamFileHeader_t, 0x10);
 
 struct TeamRecord_t {
   /* 0x00 */ be_u32 firstMember;
@@ -598,7 +598,7 @@ struct TeamRecord_t {
 };
 static_assert(offsetof(TeamRecord_t, nextTeam) == 0x04);
 static_assert(offsetof(TeamRecord_t, weight) == 0x08);
-static_assert(sizeof(TeamRecord_t) == 0x10);
+REX_STATIC_ASSERT_SIZE(TeamRecord_t, 0x10);
 
 struct TeamMemberRecord_t {
   /* 0x00 */ be_u32 enemy;
@@ -611,7 +611,7 @@ struct TeamMemberRecord_t {
 static_assert(offsetof(TeamMemberRecord_t, unknown04) == 0x04);
 static_assert(offsetof(TeamMemberRecord_t, slot) == 0x0C);
 static_assert(offsetof(TeamMemberRecord_t, nextMember) == 0x10);
-static_assert(sizeof(TeamMemberRecord_t) == 0x20);
+REX_STATIC_ASSERT_SIZE(TeamMemberRecord_t, 0x20);
 
 // enemy is the id db gives the row, so a boss is its number plus
 // kEnemyBossIdBase. slot is the place in the battle formation.
@@ -627,7 +627,7 @@ struct SceneTeam {
 };
 
 // A stage's enemy teams. An enemy entry names its team by index, counted
-// from zero, so teams are only ever added at the end.
+// from zero, so teams are added only at the end.
 class TeamImage {
 public:
   // The most enemies a stock team holds, one per formation slot.

@@ -30,11 +30,17 @@
 #include "ui/ui.h"
 #include "vfs/vfs.h"
 
+#include <rex/platform.h>
+#include <rex/module.h>
+#include <rex/ui/ui_system.h>
+
 namespace bd::installer {
 namespace {
 constexpr rex::ui::Color kDim = rex::ui::Color::FromRGBA(0.32f, 0.34f, 0.40f);
 
-const rex::ui::Style &UIStyle() { return bd::platform::UI()->GetStyle(); }
+const rex::ui::Style &UIStyle() {
+  return REX_INTERFACE(rex::ui::IUISystem)->GetStyle();
+}
 
 void Join(std::string &list, const char *item) {
   if (!list.empty())
@@ -139,7 +145,7 @@ void InstallerWizard::Finish(bool completed) {
 
   auto cb = on_done_;
   const WizardChoices choices = choices_;
-  bd::platform::UI()->PostTask(
+  REX_INTERFACE(rex::ui::IUISystem)->PostTask(
       [cb, completed, cfg, choices]() { cb(completed, cfg, choices); });
 }
 
@@ -244,7 +250,7 @@ bool InstallerWizard::InputsReady() const {
 }
 
 void InstallerWizard::PickSource() {
-  auto picked = bd::platform::UI()->ShowFileDialog(
+  auto picked = REX_INTERFACE(rex::ui::IUISystem)->ShowFileDialog(
       {.title = i18n::Text("installer.dialog.select_source"),
        .filters = {{i18n::Text("installer.filter.any"), "*"},
                    {i18n::Text("installer.filter.iso"), "iso"}}});
@@ -254,7 +260,7 @@ void InstallerWizard::PickSource() {
 }
 
 void InstallerWizard::PickInstallDir() {
-  auto picked = bd::platform::UI()->ShowFileDialog(
+  auto picked = REX_INTERFACE(rex::ui::IUISystem)->ShowFileDialog(
       {.mode = rex::ui::FileDialogConfig::Mode::kOpenFolder,
        .title = i18n::Text("installer.dialog.select_folder")});
   if (!picked || picked->empty())
@@ -932,7 +938,7 @@ void InstallerWizard::DrawPreferences() {
     PathLine(url, true);
   }
 
-#if defined(_WIN32)
+#if REX_PLATFORM_WIN32
   if (ImGui::Checkbox(i18n::Text("installer.option.shortcut").c_str(), &create_shortcut_))
     choices_.create_shortcut = create_shortcut_;
 #endif
@@ -1028,7 +1034,7 @@ void InstallerWizard::InitDLCCatalog() {
 }
 
 void InstallerWizard::PickAndInstallDLC() {
-  auto picked = bd::platform::UI()->ShowFileDialog(
+  auto picked = REX_INTERFACE(rex::ui::IUISystem)->ShowFileDialog(
       {.title = i18n::Text("installer.dialog.select_dlc"),
        .filters = {{i18n::Text("installer.filter.dlc"), "*"}}});
   if (!picked || picked->empty())

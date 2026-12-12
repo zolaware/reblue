@@ -53,7 +53,7 @@ struct BattleTargetScratch_t {
 static_assert(offsetof(BattleTargetScratch_t, selection) == 0x20);
 static_assert(offsetof(BattleTargetScratch_t, screen) == 0x40);
 static_assert(offsetof(BattleTargetScratch_t, world) == 0x50);
-static_assert(sizeof(BattleTargetScratch_t) == 0x60);
+REX_STATIC_ASSERT_SIZE(BattleTargetScratch_t, 0x60);
 
 struct Candidate {
   u32 actor = 0;

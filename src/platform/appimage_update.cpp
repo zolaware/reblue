@@ -7,7 +7,9 @@
  */
 #include "platform/appimage_update.h"
 
-#if !defined(_WIN32) && !defined(__APPLE__)
+#include <rex/platform.h>
+
+#if !REX_PLATFORM_WIN32 && !REX_PLATFORM_MAC
 
 #include <algorithm>
 #include <array>

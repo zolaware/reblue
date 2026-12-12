@@ -50,7 +50,7 @@ static_assert(offsetof(PartyPanelRow_t, varBag) == 0x140);
 static_assert(offsetof(PartyPanelRow_t, member) == 0x144);
 static_assert(offsetof(PartyPanelRow_t, shown) == 0x148);
 static_assert(offsetof(PartyPanelRow_t, order) == 0x14C);
-static_assert(sizeof(PartyPanelRow_t) == 0x160);
+REX_STATIC_ASSERT_SIZE(PartyPanelRow_t, 0x160);
 
 struct PartyPanel_t {
   /* 0x000 */ be_u32 layoutBag;
@@ -58,7 +58,7 @@ struct PartyPanel_t {
   /* 0x6E4 */ u8 unk_0x6E4[0x748 - 0x6E4];
 };
 static_assert(offsetof(PartyPanel_t, rows) == 0x004);
-static_assert(sizeof(PartyPanel_t) == 0x748);
+REX_STATIC_ASSERT_SIZE(PartyPanel_t, 0x748);
 
 struct CampMainTask_t {
   /* 0x0000 */ u8 unk_0x0000[0x6C];
@@ -88,7 +88,7 @@ struct ItmConvEntry_t {
 static_assert(offsetof(ItmConvEntry_t, itemId) == 0x00);
 static_assert(offsetof(ItmConvEntry_t, number) == 0x04);
 static_assert(offsetof(ItmConvEntry_t, category) == 0x08);
-static_assert(sizeof(ItmConvEntry_t) == 0x0C);
+REX_STATIC_ASSERT_SIZE(ItmConvEntry_t, 0x0C);
 
 // bdItmConvLoad fills a vector of ItmConvEntry_t pointers, first and last.
 // The ene_dic parser fills a vector of entry pointers, each entry starting
@@ -148,7 +148,7 @@ struct LeaderClick {
   int ticks = 0;
 };
 
-// The press lands on the poll after the click.
+// The press arrives on the poll after the click.
 constexpr int kLeaderClickTicks = 2;
 
 LeaderClick g_leaderClick;

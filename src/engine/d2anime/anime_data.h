@@ -62,12 +62,14 @@ static_assert(offsetof(AnimeData_t, frame) == 0x150);
 static_assert(offsetof(AnimeData_t, speed) == 0x154);
 static_assert(offsetof(AnimeData_t, childEnabled) == 0x160);
 static_assert(offsetof(AnimeData_t, activeChain) == 0x174);
-static_assert(sizeof(AnimeData_t) == 0x1C4);
+REX_STATIC_ASSERT_SIZE(AnimeData_t, 0x1C4);
 
 class AnimeData : public Object {
 public:
   AnimeData() = default;
   explicit AnimeData(u32 address) : Object(address) {}
+
+  static constexpr f32 kFirstFrame = 1.0f;
 
   f32 Length() const;
   f32 Frame() const;

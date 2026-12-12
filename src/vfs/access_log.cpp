@@ -18,6 +18,7 @@
 #include <rex/filesystem/file_system.h>
 #include <rex/logging/log_category.h>
 #include <rex/platform/file.h>
+#include <rex/platform/thread.h>
 #include <rex/string/text.h>
 
 #include "core/app_root.h"
@@ -140,7 +141,8 @@ void AccessLog::Init(const std::filesystem::path &disc_root) {
   LoadSummaryLocked();
 
   if (!writer_.joinable())
-    writer_ = std::jthread([this](std::stop_token stop) { WriterLoop(stop); });
+    writer_ = rex::platform::Spawn(
+        "access log", [this](std::stop_token stop) { WriterLoop(stop); });
 }
 
 void AccessLog::Shutdown() {

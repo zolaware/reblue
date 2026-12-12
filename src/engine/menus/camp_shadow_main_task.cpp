@@ -57,8 +57,8 @@ struct CharacterSwitch {
   int ticks = 0;
 };
 
-// Each step lands a tick after Force queues its press, and the portraits'
-// open animation keeps them from taking focus for a few ticks more.
+// Each step takes effect a tick after Force queues its press, and the
+// portraits' open animation keeps them from taking focus for a few ticks more.
 constexpr int kCharacterSwitchTicks = 30;
 
 CharacterSwitch g_switch;
