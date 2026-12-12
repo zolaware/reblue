@@ -5,7 +5,6 @@
  * @license   BSD 3-Clause - see LICENSE
  */
 #include "engine/d2anime/sysmes.h"
-#include "core/i18n.h"
 #include "core/logging.h"
 #include "engine/d2anime/anime_data.h"
 #include "engine/d2anime/d2anime_task.h"
@@ -19,25 +18,12 @@
 #include <rex/types.h>
 #include "core/memory_helpers.h"
 
-REX_IMPORT(__imp__SelMesWinTask_Create, CreateSelMes, u32(u32, u32));
-REX_IMPORT(__imp__SelMesWinConfig_Init, InitSelMesConfig, void(u32));
-REX_IMPORT(__imp__SelMesWinConfig_LoadStrings, LoadSelMesStrings,
-           void(u32, u32, u32));
 REX_IMPORT(__imp__NormMesWinTask_Create, CreateNormMes, u32(u32, u32));
 REX_IMPORT(__imp__NormMesWinConfig_Init, InitNormMesConfig, void(u32));
 REX_IMPORT(__imp__NormMesWinConfig_LoadStrings, LoadNormMesStrings,
            void(u32, u32, u32));
 
 namespace {
-
-// SelMesWin config blob passed to SelMesWinTask_Create. The body is opaque,
-// only the trailing defaultSel field is written by the host.
-struct SelMesWinConfig_t {
-  u8 _pad000[0x2B0];
-  be_u32 defaultSel;
-};
-static_assert(offsetof(SelMesWinConfig_t, defaultSel) == 0x2B0);
-REX_STATIC_ASSERT_SIZE(SelMesWinConfig_t, 0x2B4);
 
 // NormMesWin config blob passed to NormMesWinTask_Create, copied into the
 // task there. Opaque: NormMesWinConfig_Init and LoadStrings fill it.
@@ -50,75 +36,9 @@ REX_STATIC_ASSERT_SIZE(NormMesWinConfig_t, 0x1AC);
 
 namespace bd::engine {
 
-bool SysMesConfirm::Create(const Task &parent, const char *q1, const char *q2,
-                           const char *q3, const char *a1, const char *a2,
-                           int defaultSel) {
-  if (task_) {
-    REXBD_WARN("sysmes already active, killing previous");
-    Kill();
-  }
-
-  // Engine stores these as wchar_t, and LoadStrings reads them back by RBDEL_
-  // name.
-  const u32 parentTask = parent.Address();
-  AnimeData vb = D2AnimeTask(parentTask).AnimeData();
-  vb.SetText("RBDEL_SQ1", q1);
-  vb.SetText("RBDEL_SQ2", q2 ? q2 : "");
-  vb.SetText("RBDEL_SQ3", q3 ? q3 : "");
-  vb.SetText("RBDEL_SA1", a1 ? std::string_view(a1)
-                             : std::string_view(i18n::Text("common.yes")));
-  vb.SetText("RBDEL_SA2", a2 ? std::string_view(a2)
-                             : std::string_view(i18n::Text("common.no")));
-
-  // The call bridges address the PPC stack of the calling title thread.
-  rex::ppc::StackFrame frame;
-
-  const auto config = frame.Push<SelMesWinConfig_t>();
-  const u32 configAddr = config.GetGuestAddress();
-
-  InitSelMesConfig(configAddr);
-
-  u32 prefixAddr = frame.PushString("RBDEL").GetGuestAddress();
-  LoadSelMesStrings(configAddr, parentTask, prefixAddr);
-
-  config->defaultSel = static_cast<u32>(defaultSel);
-
-  task_ = SelMesWinTask(CreateSelMes(parentTask, configAddr));
-
-  if (!task_ || !parent) {
-    REXBD_ERROR("sysmes SelMesWinTask_Create gave no usable task");
-    task_.Reset();
-    return false;
-  }
-  task_.SetNotifyParent(parent);
-
-  REXBD_DEBUG("sysmes created SelMesWinTask at 0x{:08X} (parent=0x{:08X})",
-              task_.Address(), parentTask);
-  return true;
-}
-
-// A popup that no longer resolves reports done, so a screen waiting on one the
-// engine has already torn down moves on.
-bool SysMesConfirm::Poll() const {
-  return !task_ || task_.Confirmed() || task_.Canceled();
-}
-
-bool SysMesConfirm::Confirmed() const {
-  return task_.Confirmed() && SelectedAnswer() == 0;
-}
-
-bool SysMesConfirm::Canceled() const { return task_.Canceled(); }
-
-int SysMesConfirm::SelectedAnswer() const {
-  const CommandSelectTask select = task_.CommandSelect();
-  if (!select)
-    return -1;
-  return select.CursorIndex();
-}
-
-bool SysMesNotice::Show(const Task &parent, std::string_view line1,
-                        std::string_view line2, std::string_view line3) {
-  if (task_ && shown1_ == line1 && shown2_ == line2 && shown3_ == line3)
+bool NormMesWinTask::Show(const Task &parent, std::string_view line1,
+                          std::string_view line2, std::string_view line3) {
+  if (*this && shown1_ == line1 && shown2_ == line2 && shown3_ == line3)
     return true;
   Kill();
 
@@ -139,8 +59,8 @@ bool SysMesNotice::Show(const Task &parent, std::string_view line1,
   u32 prefixAddr = frame.PushString("RBNOT").GetGuestAddress();
   LoadNormMesStrings(configAddr, parentTask, prefixAddr);
 
-  task_ = Task(CreateNormMes(parentTask, configAddr));
-  if (!task_) {
+  Task::operator=(Task(CreateNormMes(parentTask, configAddr)));
+  if (!*this) {
     REXBD_ERROR("sysmes NormMesWinTask_Create gave no usable task");
     return false;
   }
@@ -149,23 +69,23 @@ bool SysMesNotice::Show(const Task &parent, std::string_view line1,
   shown2_ = line2;
   shown3_ = line3;
   REXBD_DEBUG("sysmes created NormMesWinTask at 0x{:08X} (parent=0x{:08X})",
-           task_.Address(), parentTask);
+              Address(), parentTask);
   return true;
 }
 
-void SysMesNotice::Kill() {
-  const u32 addr = task_.Address();
+void NormMesWinTask::Kill() {
+  const u32 addr = Address();
   if (!addr)
     return;
-  task_.Kill();
-  task_.Reset();
+  Task::Kill();
+  Task::Reset();
   shown1_.clear();
   shown2_.clear();
   shown3_.clear();
 }
 
-void SysMesNotice::Drop() {
-  task_.Reset();
+void NormMesWinTask::Reset() {
+  Task::Reset();
   shown1_.clear();
   shown2_.clear();
   shown3_.clear();
@@ -183,15 +103,6 @@ void SysMesVars::Emit(CsvBuilder &b) {
       .vars(s1, s2, s3, noticeFs, noticeLn)
       .pos(noticePs)
       .vars(noticeWcl, noticeEcl, noticeFcl);
-}
-
-void SysMesConfirm::Kill() {
-  const u32 addr = task_.Address();
-  if (!addr)
-    return;
-  task_.Kill();
-  REXBD_DEBUG("sysmes killed SelMesWinTask at 0x{:08X}", addr);
-  task_.Reset();
 }
 
 } // namespace bd::engine

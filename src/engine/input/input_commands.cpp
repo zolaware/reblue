@@ -21,7 +21,7 @@ rex::Result<void> bd::commands::InputBinds(std::string_view) {
     std::string list;
     for (const auto &s : b.Sources(action)) {
       const std::string formatted =
-          REX_INTERFACE(rex::hid::IInputSystem)->InputSourceToString(s);
+          REX_INPUT()->InputSourceToString(s);
       if (formatted.empty())
         continue;
       if (!list.empty())

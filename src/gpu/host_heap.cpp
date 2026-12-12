@@ -16,6 +16,7 @@
 #include <rex/kernel/guest_allocator.h>
 #include <rex/kernel/guest_memory.h>
 #include <rex/kernel/heap.h>
+#include <rex/kernel/title_runtime.h>
 
 #include "core/logging.h"
 #include "core/memory_helpers.h"
@@ -71,7 +72,7 @@ bool HostHeap::Init() {
   if (s.allocator)
     return true;
 
-  rex::kernel::GuestMemory *memory = bd::mem::memory();
+  rex::kernel::GuestMemory *memory = REX_GUEST_MEMORY();
   if (!memory) {
     REXBD_ERROR("HostHeap::Init: no title memory");
     return false;

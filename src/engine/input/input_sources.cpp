@@ -154,7 +154,7 @@ bool InputSources::TakePadInputSeen() {
 }
 
 void InputSources::Sample(u32 padBlock) {
-  auto &hid = *REX_INTERFACE(rex::hid::IInputSystem);
+  auto &hid = *REX_INPUT();
   if (const auto *pad = mem::try_at<const PadBlock_t>(padBlock)) {
     padHeld_ = pad->held;
     for (int i = 0; i < 4; ++i)
@@ -230,7 +230,7 @@ void InputSources::ConsumeShortcut(Action action) {
 }
 
 bool InputSources::Active(const Source &source) const {
-  auto &hid = *REX_INTERFACE(rex::hid::IInputSystem);
+  auto &hid = *REX_INPUT();
   if (MouseTaken(source))
     return false;
   switch (source.type) {

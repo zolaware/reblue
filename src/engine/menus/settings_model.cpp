@@ -61,7 +61,7 @@ std::string OptionLabel(const SettingRow &s, const SettingOption &o) {
 const SettingsPageTable &Table(SettingsPage page) { return SettingsRowTable(page); }
 
 bool Windowed() {
-  auto *ui = REX_INTERFACE(rex::ui::IUISystem);
+  auto *ui = REX_UI();
   return !ui || !ui->GetSettings().fullscreen.Get();
 }
 
@@ -82,13 +82,13 @@ const char *LocaleKey(u32 locale) {
 // One display leaves the row nothing to choose between, so it grays out the
 // way a keybind row does without its mode.
 bool SingleDisplay() {
-  return REX_INTERFACE(rex::ui::IUISystem)->GetDisplays().size() <= 1;
+  return REX_UI()->GetDisplays().size() <= 1;
 }
 
 // A write of the value a setting already holds notifies nobody, so the window
 // is sized from the display settings again after the display rows change.
 void ApplyWindowSize() {
-  REX_INTERFACE(rex::ui::IUISystem)->ApplyWindowSize();
+  REX_UI()->ApplyWindowSize();
 }
 
 const SettingRow *MonitorRow() {
@@ -387,7 +387,7 @@ struct SettingsModel::State {
 
   const MonitorList &Monitors() {
     MonitorList &list = monitors;
-    const auto found = REX_INTERFACE(rex::ui::IUISystem)->GetDisplays();
+    const auto found = REX_UI()->GetDisplays();
     const int displays = std::min(static_cast<int>(found.size()),
                                   MonitorList::kMaxDisplays);
     if (list.builtDisplays == displays)
@@ -413,7 +413,7 @@ struct SettingsModel::State {
   // The display the Monitor row shows, held or in effect. Auto is the first
   // one the host lists, where the window opens.
   bool SelectedDisplay(rex::ui::Monitor &out) {
-    const auto displays = REX_INTERFACE(rex::ui::IUISystem)->GetDisplays();
+    const auto displays = REX_UI()->GetDisplays();
     if (displays.empty())
       return false;
     size_t at = 0;
@@ -522,7 +522,7 @@ struct SettingsModel::State {
   // Two sizes can share a width, so the height decides between them.
   int WindowSizeIndex(const SettingRow &s) {
     const rex::ui::UISettings &settings =
-        REX_INTERFACE(rex::ui::IUISystem)->GetSettings();
+        REX_UI()->GetSettings();
     const double w = settings.window_width.Get();
     const double h = settings.window_height.Get();
     const RowOpts o = OptsOf(s);

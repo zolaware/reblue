@@ -63,7 +63,7 @@ std::string_view Locale::Name() const {
 static_assert(kLocaleCount == 10, "addr::kLanguageAvailable holds ten bytes");
 
 u32 Language::AvailableMask() const {
-  const auto *avail = bd::mem::try_global(addr::kLanguageAvailable);
+  const auto *avail = addr::kLanguageAvailable.TryGetHost();
   if (!avail)
     return 0;
   u32 mask = 0;

@@ -11,9 +11,9 @@
 #include "installer/installer_wizard.h"
 
 #include <imgui.h>
-#include <rex/module.h>
 #include <rex/string/text.h>
 #include <rex/ui/style.h>
+#include <rex/ui/ui_system.h>
 
 #include <functional>
 #include <string>
@@ -320,7 +320,7 @@ void InstallerWizard::DrawDLCSection() {
   }
 
   ImGui::Spacing();
-  const rex::ui::Style &style = REX_INTERFACE(rex::ui::IUISystem)->GetStyle();
+  const rex::ui::Style &style = REX_UI()->GetStyle();
   if (ImGui::Button(i18n::Text("installer.dlc.add_file").c_str(),
                     ImVec2(style.metrics.value_width, 0)))
     PickAndInstallDLC();

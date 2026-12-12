@@ -146,8 +146,7 @@ bool IsFormatAddress(u32 fmt, u32 sp) {
 
 // Reapplied every frame, since engine init can rewrite the globals.
 void ApplyAudioDebugPokes() {
-  const auto view = bd::mem::view();
-  auto *g = view ? addr::kSoundDebugGlobals.TryGetHost(*view) : nullptr;
+  auto *g = addr::kSoundDebugGlobals.TryGetHost();
   if (!g)
     return;
   const auto &cvars = bd::cvars::Get();

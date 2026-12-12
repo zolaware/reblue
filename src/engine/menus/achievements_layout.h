@@ -93,20 +93,20 @@ public:
   static constexpr double kIconDimAlpha = 96.0;
   static constexpr double kLineAlpha = 64.0;
 
-  StringV score{"Score", ""};
+  BD_ANIME_VAR(vString, Score, "");
   // The row's cell in the icon atlas. Zeroed until the host picks one, which
   // is the atlas's reserved empty cell, so a row that draws before it is told
   // which achievement it holds draws nothing rather than the whole sheet.
-  FloatV iconU0{"IconU0", 0.0};
-  FloatV iconV0{"IconV0", 0.0};
-  FloatV iconU1{"IconU1", 0.0};
-  FloatV iconV1{"IconV1", 0.0};
+  BD_ANIME_VAR(vFloat, IconU0, 0.0);
+  BD_ANIME_VAR(vFloat, IconV0, 0.0);
+  BD_ANIME_VAR(vFloat, IconU1, 0.0);
+  BD_ANIME_VAR(vFloat, IconV1, 0.0);
   // Scaled by the host so the list fades in behind the entry transition instead
   // of appearing whole.
-  FloatV rowAlpha{"RowAlpha", kRowAlpha};
-  FloatV iconAlpha{"IconAlpha", kIconAlpha};
-  FloatV iconDimAlpha{"IconDimAlpha", kIconDimAlpha};
-  FloatV lineAlpha{"LineAlpha", kLineAlpha};
+  BD_ANIME_VAR(vFloat, RowAlpha, kRowAlpha);
+  BD_ANIME_VAR(vFloat, IconAlpha, kIconAlpha);
+  BD_ANIME_VAR(vFloat, IconDimAlpha, kIconDimAlpha);
+  BD_ANIME_VAR(vFloat, LineAlpha, kLineAlpha);
 
   // Camp Encyclopedia pane: the divider sits at x=594, so the row has to fit
   // between it and the screen edge.
@@ -120,7 +120,7 @@ public:
 
 protected:
   void declareVars(CsvBuilder &b) override;
-  AnimeWindow rowWindow() const override;
+  WndOrg rowWindow() const override;
   AnimeMessage rowLabel() const override;
   void buildValue(CsvBuilder &b) override;
 
@@ -135,10 +135,10 @@ private:
   // template's pos element, so a literal here would be measured against a pri
   // the widget picked and the selected row's BTN01_ON would bury its label.
   static constexpr int kRowPri = 3;
-  static constexpr const char *kLabelPri = "pos.pri-0.5";
-  static constexpr const char *kIconPri = "pos.pri-2";
+  static constexpr AnimeExpr kLabelPri = "pos.pri-0.5";
+  static constexpr AnimeExpr kIconPri = "pos.pri-2";
   // Behind the row window, the layer a settings row draws its rule on.
-  static constexpr const char *kLinePri = "pos.pri+1";
+  static constexpr AnimeExpr kLinePri = "pos.pri+1";
 
   // The rule closing a row, spelled the way a settings row spells it so the
   // two sections' lines run down one column.
@@ -157,39 +157,39 @@ public:
 // backdrop and no footer, since the camp frame already owns both.
 class AchievementsLayout : public AnimeLayout, public EncyclopediaGeometry {
 public:
-  FloatV start{"start", 1.0};
-  FloatV alpha{"alpha", 255.0};
-  StringV title{"Title", ""};
-  StringV rowLabel{"RowLabel", ""};
-  StringV summary{"Summary", ""};
-  StringV rowDesc0{"RowDesc0", ""};
-  StringV rowDesc1{"RowDesc1", ""};
+  vFloat start{"start", 1.0};
+  vFloat alpha{"alpha", 255.0};
+  BD_ANIME_VAR(vString, Title, "");
+  vString rowLabel{"RowLabel", ""};
+  BD_ANIME_VAR(vString, Summary, "");
+  BD_ANIME_VAR(vString, RowDesc0, "");
+  BD_ANIME_VAR(vString, RowDesc1, "");
   // Scaled by the host alongside the list rows, so the whole right-hand pane
   // arrives together instead of the strip's transition ending on a full screen.
-  FloatV listAlpha{"ListAlpha", 255.0};
-  FloatV descAlpha{"DescAlpha", 200.0};
+  BD_ANIME_VAR(vFloat, ListAlpha, 255.0);
+  BD_ANIME_VAR(vFloat, DescAlpha, 200.0);
 
   // pri 3 puts the rows on the same layer the stock record lists use
   // (L_dia_mon.csv), the layer the row template's pos.pri-relative depths are
   // measured against.
-  AnimeMenuWidget list{.name = "AchvList",
-                       .x = kListX,
-                       .y = kListY,
-                       .w = AchievementRowTemplate::kScreenRowW,
-                       .h = 0,
-                       .priority = 3,
-                       .startCurX = kListX - 10,
-                       .startCurY = kListY + 20,
-                       .curDir = "RIGHT",
-                       .itemW = AchievementRowTemplate::kScreenRowW,
-                       .itemH = AchievementRowTemplate::kScreenRowH,
-                       .itemAlpha = 128,
-                       .itemOnType = kWndBtnOn,
-                       .itemOffType = kWndBtnOff,
-                       .rows = 0,
-                       .cols = 1,
-                       .defaultItem = 0,
-                       .templateCSV = "L_dia_ach_row.csv"};
+  BD_ANIME_MENU(AchvList,
+                .x = kListX,
+                .y = kListY,
+                .w = AchievementRowTemplate::kScreenRowW,
+                .h = 0,
+                .priority = 3,
+                .startCurX = kListX - 10,
+                .startCurY = kListY + 20,
+                .curDir = "RIGHT",
+                .itemW = AchievementRowTemplate::kScreenRowW,
+                .itemH = AchievementRowTemplate::kScreenRowH,
+                .itemAlpha = 128,
+                .itemOnType = kWndBtnOn,
+                .itemOffType = kWndBtnOff,
+                .rows = 0,
+                .cols = 1,
+                .defaultItem = 0,
+                .templateCSV = "L_dia_ach_row.csv");
 
   // AnimeMenu_CalcItemPosition spreads h over the row count, so nine 42px rows
   // from y=149 stride 44.5 and the last one ends at 547, clear of the
@@ -219,7 +219,7 @@ private:
 
   // dia_str_xx.u16 holds the five stock record names, so the redrawn strip
   // stays localized without restating the text.
-  AnimePanel strBundle_{"str", "dia_str_xx.u16", "start", 0, 1};
+  D2AniOrg strBundle_{"str", "dia_str_xx.u16", "start", 0, 1};
 
 public:
   static AchievementsLayout &Get();
@@ -236,9 +236,9 @@ public:
 class AchievementsTransitionLayout : public AnimeLayout,
                                      public EncyclopediaGeometry {
 public:
-  FloatV dispInterval{"disp_interval", 18.0};
-  StringV title{"Title", ""};
-  StringV rowLabel{"RowLabel", ""};
+  vFloat dispInterval{"disp_interval", 18.0};
+  BD_ANIME_VAR(vString, Title, "");
+  vString rowLabel{"RowLabel", ""};
 
   // The frame by which every chain has finished, where AchievementsMenu swaps
   // in the real screen. It swaps on the anime clock, not on loadState 5, which
@@ -281,8 +281,8 @@ private:
       ":d2anime\\camp\\itm\\res\\icon_item";
   static constexpr const char *kCategoryLabel = "cmp_str.CMP_S0009";
 
-  AnimePanel strBundle_{"str", "dia_str_xx.u16", "1", 0, 1};
-  AnimePanel cmpBundle_{"cmp_str", ":d2anime\\camp\\cmp_str_xx.u16", "1", 0, 1};
+  D2AniOrg strBundle_{"str", "dia_str_xx.u16", "1", 0, 1};
+  D2AniOrg cmpBundle_{"cmp_str", ":d2anime\\camp\\cmp_str_xx.u16", "1", 0, 1};
 
 public:
   // Plays once on the way in from the Encyclopedia top screen
@@ -299,11 +299,11 @@ class AchievementsRowLayout : public AnimeLayout, public EncyclopediaGeometry {
 public:
   // Exactly one is 1 and the rest -1: a chain whose frame start never arrives
   // draws nothing. Named for the screen each belongs to.
-  FloatV top{"start", 1.0};  // top screen, static, SltTop draws the window
-  FloatV fade{"Fade", -1.0}; // btl / adv / itm / mon transition, fades in place
-  FloatV slide{"Slide", -1.0}; // mgc transition, walks to the sub-screen column
-  FloatV sub{"Sub", -1.0};     // Spell Record screen, static
-  StringV label{"Label", ""};
+  vFloat top{"start", 1.0};  // top screen, static, SltTop draws the window
+  vFloat fade{"Fade", -1.0}; // btl / adv / itm / mon transition, fades in place
+  vFloat slide{"Slide", -1.0}; // mgc transition, walks to the sub-screen column
+  vFloat sub{"Sub", -1.0};     // Spell Record screen, static
+  vString label{"Label", ""};
 
   void build(CsvBuilder &b) override;
 
@@ -333,17 +333,17 @@ public:
 class AchievementsPreviewLayout : public AnimeLayout,
                                   public EncyclopediaGeometry {
 public:
-  FloatV start{"start", 1.0};
+  vFloat start{"start", 1.0};
   // The pane's own DiaryAlpha, copied in per frame. See the note on build().
-  FloatV alpha{"alpha", 0.0};
-  StringV label{"Label", ""};
+  vFloat alpha{"alpha", 0.0};
+  vString label{"Label", ""};
 
   void build(CsvBuilder &b) override;
 
 private:
   // What every window in L_itm_cate.csv's pane draws at, spelled against our
   // own variable.
-  static constexpr const char *kPaneWindowAlpha = "alpha-127";
+  static constexpr AnimeExpr kPaneWindowAlpha = "alpha-127";
 
 public:
   static AchievementsPreviewLayout &Get();

@@ -78,7 +78,7 @@ bool PerfOverlay::Draw(ImGuiIO &io) {
     const auto binds = engine::Bindings::Get().Sources(engine::Action::DebugKeyboard);
     Line(IM_COL32(255, 195, 72, 255), binds.empty() ? "Debug keys ON" :
          std::format("Debug keys ON  |  {} to turn off",
-                     REX_INTERFACE(rex::hid::IInputSystem)->InputSourceToString(
+                     REX_INPUT()->InputSourceToString(
                          binds.front())));
   }
   if (!sample) {

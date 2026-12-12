@@ -10,9 +10,11 @@
  */
 #pragma once
 
+#include <cstddef>
 #include <string>
 
 #include "engine/d2anime/anime_layout.h"
+#include "engine/d2anime/host_ftr_task.h"
 
 namespace bd::engine {
 
@@ -27,28 +29,14 @@ inline constexpr const char *kPromptOpenFlg = "OpenFlg";
 inline constexpr const char *kPromptAreaFlg = "AreaFlg";
 inline constexpr const char *kPromptFloorFlg = "FloorFlg";
 
-// The button caps, through per-layout element vars (see PromptGlyph): this
-// layout lives a whole field scene, so a rebind or a device switch would
-// never reach a uv. snapshot. local_map.cpp rewrites these on every glyph
-// generation.
-inline constexpr PromptGlyph kPromptGlyphs[] = {
-    {BD_UV_VAR("OpenUv"), Action::AreaMap},
-    {BD_UV_VAR("BackUv"), Action::AreaMap},
-    {BD_UV_VAR("ZoomOutUv"), Action::ZoomOut},
-    {BD_UV_VAR("ZoomInUv"), Action::ZoomIn},
-    {BD_UV_VAR("FloorUv"), Action::Count},
-};
-inline constexpr int kPromptGlyphOpen = 0;
-inline constexpr int kPromptGlyphBack = 1;
-inline constexpr int kPromptGlyphZoomOut = 2;
-inline constexpr int kPromptGlyphZoomIn = 3;
-inline constexpr int kPromptGlyphFloor = 4;
+// The footer prompts, in the order LocalMapLayout::footer holds them.
+inline constexpr size_t kPromptOpen = 0;
+inline constexpr size_t kPromptBack = 1;
+inline constexpr size_t kPromptZoomOut = 2;
+inline constexpr size_t kPromptZoomIn = 3;
+inline constexpr size_t kPromptFloor = 4;
 
-// String vars carrying the host's own labels.
-inline constexpr const char *kPromptOpenLabel = "OpenLabel";
-inline constexpr const char *kPromptBackLabel = "BackLabel";
-inline constexpr const char *kPromptZoomLabel = "ZoomLabel";
-inline constexpr const char *kPromptFloorLabel = "FloorLabel";
+// String vars carrying the host's own header lines.
 inline constexpr const char *kPromptTitleLabel = "TitleLabel";
 inline constexpr const char *kPromptCountLabel = "CountLabel";
 
@@ -85,6 +73,11 @@ class LocalMapLayout : public AnimeLayout {
 public:
   static LocalMapLayout &Get();
   void build(CsvBuilder &b) override;
+
+  HostFtrTask footer;
+
+private:
+  LocalMapLayout();
 };
 
 } // namespace bd::engine

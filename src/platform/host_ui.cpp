@@ -24,7 +24,7 @@ PPCFunc *FindTitleFunction(u32 address) {
 }
 
 void ShowFatal(std::string_view title, std::string_view body) {
-  if (auto *ui = REX_INTERFACE(rex::ui::IUISystem)) {
+  if (auto *ui = REX_UI()) {
     ui->ShowMessage(rex::MessageType::kError, title, body);
     return;
   }

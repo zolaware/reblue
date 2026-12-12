@@ -22,7 +22,7 @@ KeyCapture &KeyCapture::Get() {
 
 rex::hid::IKeyCapture &KeyCapture::Capture() {
   if (!capture_)
-    capture_ = REX_INTERFACE(rex::hid::IInputSystem)->CreateKeyCapture({});
+    capture_ = REX_INPUT()->CreateKeyCapture({});
   return *capture_;
 }
 
@@ -38,7 +38,7 @@ std::string KeyCapture::Poll() {
   const auto source = Capture().Poll();
   if (!source)
     return std::string();
-  return REX_INTERFACE(rex::hid::IInputSystem)->InputSourceToString(*source);
+  return REX_INPUT()->InputSourceToString(*source);
 }
 
 bool KeyCapture::WasCanceled() { return Capture().WasCanceled(); }

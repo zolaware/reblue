@@ -29,23 +29,14 @@ namespace bd::mem {
 template <typename T, u32 Address>
 inline T global_load(rex::kernel::GuestGlobal<rex::BE<T>, Address> global,
                      T fallback = T{}) {
-  const auto v = view();
-  const rex::BE<T> *value = v ? global.TryGetHost(*v) : nullptr;
+  const rex::BE<T> *value = global.TryGetHost();
   return value ? static_cast<T>(*value) : fallback;
-}
-
-// A struct or array global, or null when its page is unreadable.
-template <typename T, u32 Address>
-inline T *try_global(rex::kernel::GuestGlobal<T, Address> global) {
-  const auto v = view();
-  return v ? global.TryGetHost(*v) : nullptr;
 }
 
 template <typename T, u32 Address>
 inline bool global_store(rex::kernel::GuestGlobal<rex::BE<T>, Address> global,
                          T value) {
-  const auto v = view();
-  rex::BE<T> *slot = v ? global.TryGetHost(*v) : nullptr;
+  rex::BE<T> *slot = global.TryGetHost();
   if (!slot)
     return false;
   *slot = value;

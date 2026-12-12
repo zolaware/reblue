@@ -208,7 +208,7 @@ void ServeShaderEye() {
   if (!InterpolationActive() || !t_renderViewObj)
     return;
   const u32 eyeVa = t_renderViewObj + offsetof(CameraViewParams_t, eye);
-  auto *staged = mem::try_global(addr::kShaderEye);
+  auto *staged = addr::kShaderEye.TryGetHost();
   auto *raw = mem::try_at<be_f32>(eyeVa);
   if (!staged || !raw)
     return;
@@ -245,9 +245,9 @@ bool CameraView::Matrices(float view[16], float proj[16]) const {
 }
 
 bool CameraViewParams::InShadowDepthPass() {
-  const auto *view = mem::try_global(addr::kRenderView);
-  const auto *sun = mem::try_global(addr::kShadowLightView);
-  const auto *cube = mem::try_global(addr::kCubeShadowLightView);
+  const auto *view = addr::kRenderView.TryGetHost();
+  const auto *sun = addr::kShadowLightView.TryGetHost();
+  const auto *cube = addr::kCubeShadowLightView.TryGetHost();
   if (!view)
     return false;
   bool isSun = sun != nullptr;

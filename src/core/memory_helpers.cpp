@@ -5,7 +5,6 @@
  */
 #include "core/memory_helpers.h"
 
-#include <atomic>
 #include <optional>
 
 #include <cstring>
@@ -23,25 +22,17 @@ constexpr u32 kNoZeroFill = 0;
 REX_IMPORT(__imp__hcHeapAlloc, TitleHeapAlloc, u32(u32, u32, u32));
 REX_IMPORT(__imp__hcHeapFree, TitleHeapFree, u32(u32, u32));
 
-std::atomic<rex::kernel::GuestMemory *> s_memory{nullptr};
-
 } // namespace
 
-void Init() { s_memory.store(REX_GUEST_MEMORY(), std::memory_order_release); }
-
-void Shutdown() { s_memory.store(nullptr, std::memory_order_release); }
-
-rex::kernel::GuestMemory *memory() { return s_memory.load(std::memory_order_acquire); }
-
 std::optional<rex::kernel::MemoryView> view() {
-  rex::kernel::GuestMemory *mem = memory();
+  rex::kernel::GuestMemory *mem = REX_GUEST_MEMORY();
   if (!mem)
     return std::nullopt;
   return mem->GetView();
 }
 
 u32 SystemAlloc(u32 size, u32 alignment) {
-  rex::kernel::GuestMemory *mem = memory();
+  rex::kernel::GuestMemory *mem = REX_GUEST_MEMORY();
   if (!mem)
     return 0;
   auto block = mem->Allocate(size, alignment, rex::kernel::GuestProtect::kReadWrite,
@@ -50,7 +41,7 @@ u32 SystemAlloc(u32 size, u32 alignment) {
 }
 
 void SystemFree(u32 address) {
-  if (rex::kernel::GuestMemory *mem = memory(); mem && address)
+  if (rex::kernel::GuestMemory *mem = REX_GUEST_MEMORY(); mem && address)
     (void)mem->Free(address);
 }
 

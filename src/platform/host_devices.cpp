@@ -43,7 +43,7 @@ PadBrand BrandOf(const rex::hid::PadInfo &pad) {
 } // namespace
 
 PadBrand ConnectedPad() {
-  const auto pad = REX_INTERFACE(rex::hid::IInputSystem)->GetPadInfo(0);
+  const auto pad = REX_INPUT()->GetPadInfo(0);
   return pad ? BrandOf(*pad) : PadBrand::Unknown;
 }
 

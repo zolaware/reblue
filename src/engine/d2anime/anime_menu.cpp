@@ -11,6 +11,7 @@
 #include <unordered_set>
 
 #include <rex/ppc/hook.h>
+#include <rex/ppc/stack.h>
 #include <rex/types.h>
 
 #include "core/guest_global.h"
@@ -24,6 +25,11 @@ REX_IMPORT(__imp__AnimeMenu_SetVisibleAndPlay, MenuSetVisibleAndPlay,
            void(u32, u32));
 REX_IMPORT(__imp__AnimeMenu_AddEntryData, MenuAddEntryData, u32(u32, u32, u32));
 REX_IMPORT(__imp__AnimeMenu_AnimateCursor, MenuAnimateCursor, void(u32, u32));
+REX_IMPORT(__imp__AnimeMenu_ResetAndRebuild, MenuResetAndRebuild, void(u32));
+// The last argument points at a pointer to the wide string, which the engine
+// copies.
+REX_IMPORT(__imp__AnimeMenu_SetItemWStringPtrVar, MenuSetItemWStringPtrVar,
+           u32(u32, u32, u32, u32));
 
 namespace bd::engine {
 
@@ -637,6 +643,25 @@ void AnimeMenu::AddEntryData(int index, bool enabled) {
   MenuAddEntryData(addr, static_cast<u32>(index), enabled ? 1 : 0);
 }
 
+void AnimeMenu::ResetAndRebuild() {
+  const u32 addr = Address();
+  if (!addr)
+    return;
+  MenuResetAndRebuild(addr);
+}
+
+void AnimeMenu::SetItemString(int index, const char *name,
+                              std::u16string_view text) {
+  const u32 addr = Address();
+  if (!addr || index < 0)
+    return;
+  rex::ppc::StackFrame frame;
+  const u32 nameAddr = frame.PushString(name).GetGuestAddress();
+  const u32 textAddr = frame.PushWideString(text).GetGuestAddress();
+  const u32 textPtr = frame.Push<u32>(textAddr).GetGuestAddress();
+  MenuSetItemWStringPtrVar(addr, static_cast<u32>(index), nameAddr, textPtr);
+}
+
 int AnimeMenu::EntryCount() const {
   const auto *self = Self<AnimeMenu_t>();
   return self ? static_cast<int>(self->entryData.size()) : 0;
@@ -675,7 +700,7 @@ void D2AnimeCursor::Poll(const AnimeMenu &menu, size_t count,
 
 } // namespace bd::engine
 
-REX_DETOUR(AnimeMenu_dtor, u32, (u32 menu, u32 flags)) {
+REX_DETOUR(AnimeMenu_Dtor, u32, (u32 menu, u32 flags)) {
   bd::engine::AnimeMenu(menu).SetVerticalOnly(false);
   return original(menu, flags);
 }

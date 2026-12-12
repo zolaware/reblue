@@ -9,6 +9,7 @@
 
 #include <format>
 #include <string>
+#include <string_view>
 
 #include <rex/types.h>
 
@@ -35,6 +36,10 @@ constexpr ColorFields kRowColor = BD_VAR_COLOR("Color");
 
 } // namespace
 
+std::string AnimeExpr::Offset(std::string_view var, int offset) {
+  return std::format("{}+{}", var, offset);
+}
+
 void CsvBuilder::line(const std::string &content) {
   csv_ += content;
   int commas = 0;
@@ -46,30 +51,30 @@ void CsvBuilder::line(const std::string &content) {
   csv_ += "\r\n";
 }
 
-CsvBuilder &CsvBuilder::panel(const AnimePanel &p) {
+CsvBuilder &CsvBuilder::panel(const D2AniOrg &p) {
   line(std::format("d2anime,{},{},{},{},{}", p.frameStart, p.frameInterval,
                    p.name, p.csvFile, p.loop));
   return *this;
 }
 
-CsvBuilder &CsvBuilder::var(const FloatV &v) {
+CsvBuilder &CsvBuilder::var(const vFloat &v) {
   line(std::format("float,{},{}", v.name(), v.value()));
   return *this;
 }
 
-CsvBuilder &CsvBuilder::var(const StringV &v) {
+CsvBuilder &CsvBuilder::var(const vString &v) {
   line(std::format("string,{},{}", v.name(), v.value()));
   return *this;
 }
 
-CsvBuilder &CsvBuilder::var(const ColorV &v) {
+CsvBuilder &CsvBuilder::var(const vColor &v) {
   auto c = v.value();
   // Engine parser order: color,name,alpha,red,green,blue
   line(std::format("color,{},{},{},{},{}", v.name(), c.a, c.r, c.g, c.b));
   return *this;
 }
 
-CsvBuilder &CsvBuilder::pos(const AnimePos &p) {
+CsvBuilder &CsvBuilder::pos(const vPos &p) {
   if (p.hasPri)
     line(std::format("pos,{},{},{},{},{},{}", p.name, p.x, p.y, p.w, p.h,
                      p.pri));
@@ -78,16 +83,15 @@ CsvBuilder &CsvBuilder::pos(const AnimePos &p) {
   return *this;
 }
 
-CsvBuilder &CsvBuilder::window(const AnimeWindow &w, Key k) {
-  std::string alpha =
-      w.alphaExpr ? std::string(w.alphaExpr) : std::format("{}", w.alpha);
+CsvBuilder &CsvBuilder::window(const WndOrg &w, Key k) {
+  std::string alpha = w.alphaExpr.Or(w.alpha);
   if (w.posRef) {
     const char *wndType = w.wndTypeVar ? w.wndTypeVar : w.wndTypeLiteral;
     std::string xf = w.offsetX ? std::format("{}.x+{}", w.posRef, w.offsetX)
                                : std::format("{}.x", w.posRef);
     std::string yf = w.offsetY ? std::format("{}.y+{}", w.posRef, w.offsetY)
                                : std::format("{}.y", w.posRef);
-    std::string wf = w.relWExpr ? std::string(w.relWExpr)
+    std::string wf = w.relWExpr ? std::string(w.relWExpr.c_str())
                      : w.relW   ? std::format("{}", w.relW)
                                 : std::format("{}.w", w.posRef);
     std::string hf =
@@ -99,8 +103,7 @@ CsvBuilder &CsvBuilder::window(const AnimeWindow &w, Key k) {
     const char *wndType =
         w.wndTypeVar ? w.wndTypeVar
                      : (w.wndTypeLiteral ? w.wndTypeLiteral : kWndBtnOff);
-    std::string yf =
-        w.yExpr ? std::string(w.yExpr) : std::format("{}", w.y);
+    std::string yf = w.yExpr.Or(w.y);
     line(std::format("{},{},{},{},{},{},{},{},{},{},{}",
                      KeyHead(k, "window", w.frameStart, w.frameInterval), w.x,
                      yf, w.w, w.h, w.priority, wndType, alpha, w.r, w.g, w.b));
@@ -109,10 +112,8 @@ CsvBuilder &CsvBuilder::window(const AnimeWindow &w, Key k) {
 }
 
 CsvBuilder &CsvBuilder::message(const AnimeMessage &m) {
-  std::string pri = m.priorityExpr ? std::string(m.priorityExpr)
-                                   : std::format("{}", m.priority);
-  std::string fontW = m.fontWExpr ? std::string(m.fontWExpr)
-                                  : std::format("{}", m.fontW);
+  std::string pri = m.priorityExpr.Or(m.priority);
+  std::string fontW = m.fontWExpr.Or(m.fontW);
   std::string row = std::format(
       "message,{},{},{}.x+{},{}.y+{},{},{},{},{},{},{},{},{}", m.frameStart,
       m.frameInterval, m.posRef, m.offsetX, m.posRef, m.offsetY, fontW,
@@ -128,12 +129,10 @@ CsvBuilder &CsvBuilder::message(const AnimeMessage &m) {
 }
 
 CsvBuilder &CsvBuilder::message(const AnimeMessageAbs &m, Key k) {
-  std::string alpha =
-      m.alphaExpr ? std::string(m.alphaExpr) : std::format("{}", m.alpha);
-  std::string xf = m.xExpr ? std::string(m.xExpr) : std::format("{}", m.x);
-  std::string yf = m.yExpr ? std::string(m.yExpr) : std::format("{}", m.y);
-  const std::string fontW =
-      m.fontWExpr ? std::string(m.fontWExpr) : std::format("{}", m.fontW);
+  std::string alpha = m.alphaExpr.Or(m.alpha);
+  std::string xf = m.xExpr.Or(m.x);
+  std::string yf = m.yExpr.Or(m.y);
+  const std::string fontW = m.fontWExpr.Or(m.fontW);
   std::string r = std::format("{}", m.r);
   std::string g = std::format("{}", m.g);
   std::string bl = std::format("{}", m.b);
@@ -161,19 +160,13 @@ CsvBuilder &CsvBuilder::message(const AnimeMessageAbs &m, Key k) {
 }
 
 CsvBuilder &CsvBuilder::tex(const AnimeTex &t) {
-  std::string wf = t.wExpr ? std::string(t.wExpr) : std::format("{}", t.w);
-  std::string u0f =
-      t.u0Expr ? std::string(t.u0Expr) : std::format("{}", t.uv.u0);
-  std::string v0f =
-      t.v0Expr ? std::string(t.v0Expr) : std::format("{}", t.uv.v0);
-  std::string u1f =
-      t.u1Expr ? std::string(t.u1Expr) : std::format("{}", t.uv.u1);
-  std::string v1f =
-      t.v1Expr ? std::string(t.v1Expr) : std::format("{}", t.uv.v1);
-  std::string pri = t.priorityExpr ? std::string(t.priorityExpr)
-                                   : std::format("{}", t.priority);
-  std::string alpha =
-      t.alphaExpr ? std::string(t.alphaExpr) : std::format("{}", t.alpha);
+  std::string wf = t.wExpr.Or(t.w);
+  std::string u0f = t.u0Expr.Or(t.uv.u0);
+  std::string v0f = t.v0Expr.Or(t.uv.v0);
+  std::string u1f = t.u1Expr.Or(t.uv.u1);
+  std::string v1f = t.v1Expr.Or(t.uv.v1);
+  std::string pri = t.priorityExpr.Or(t.priority);
+  std::string alpha = t.alphaExpr.Or(t.alpha);
   std::string row =
       std::format("tex,{},{},{}.x+{},{}.y+{},{},{},{},{},{},{},{},{},{}",
                   t.frameStart, t.frameInterval, t.posRef, t.offsetX, t.posRef,
@@ -187,22 +180,18 @@ CsvBuilder &CsvBuilder::tex(const AnimeTex &t) {
 }
 
 CsvBuilder &CsvBuilder::tex(const AnimeTexAbs &t, Key k) {
-  std::string alpha =
-      t.alphaExpr ? std::string(t.alphaExpr) : std::format("{}", t.alpha);
-  std::string xf = t.xExpr ? std::string(t.xExpr) : std::format("{}", t.x);
-  std::string yf = t.yExpr ? std::string(t.yExpr) : std::format("{}", t.y);
-  std::string wf = t.wExpr ? std::string(t.wExpr) : std::format("{}", t.w);
+  std::string alpha = t.alphaExpr.Or(t.alpha);
+  std::string xf = t.xExpr.Or(t.x);
+  std::string yf = t.yExpr.Or(t.y);
+  std::string wf = t.wExpr.Or(t.w);
   std::string u0f = t.helpUv ? std::string(t.helpUv->u0)
                              : std::format("{}", t.uv.u0);
   std::string v0f = t.helpUv ? std::string(t.helpUv->v0)
                              : std::format("{}", t.uv.v0);
-  std::string u1f = t.helpUv  ? std::string(t.helpUv->u1)
-                    : t.u1Expr ? std::string(t.u1Expr)
-                               : std::format("{}", t.uv.u1);
+  std::string u1f = t.helpUv ? std::string(t.helpUv->u1) : t.u1Expr.Or(t.uv.u1);
   std::string v1f = t.helpUv ? std::string(t.helpUv->v1)
                              : std::format("{}", t.uv.v1);
-  std::string pri = t.priorityExpr ? std::string(t.priorityExpr)
-                                   : std::format("{}", t.priority);
+  std::string pri = t.priorityExpr.Or(t.priority);
   line(std::format("{},{},{},{},{},{},{},{},{},{},{},{}",
                    KeyHead(k, "tex", t.frameStart, t.frameInterval), xf, yf, wf,
                    t.h, pri, alpha, u0f, v0f, u1f, v1f, t.file));
@@ -210,8 +199,8 @@ CsvBuilder &CsvBuilder::tex(const AnimeTexAbs &t, Key k) {
 }
 
 CsvBuilder &CsvBuilder::frame(const AnimeFrame &f, Key k) {
-  std::string yf = f.yExpr ? std::string(f.yExpr) : std::format("{}", f.y);
-  std::string wf = f.wExpr ? std::string(f.wExpr) : std::format("{}", f.w);
+  std::string yf = f.yExpr.Or(f.y);
+  std::string wf = f.wExpr.Or(f.w);
   std::string row =
       std::format("{},{},{},{},{},{},{},{},{},{}",
                   KeyHead(k, "frame", f.frameStart, f.frameInterval), f.x, yf,
@@ -225,24 +214,22 @@ CsvBuilder &CsvBuilder::frame(const AnimeFrame &f, Key k) {
 }
 
 CsvBuilder &CsvBuilder::frame(const AnimeFrameRel &f) {
-  std::string xExpr =
-      f.offsetXExpr ? f.offsetXExpr : std::format("{}", f.offsetX);
-  std::string wExpr = f.wExpr ? f.wExpr : std::format("{}", f.w);
-  std::string pri = f.priorityExpr ? std::string(f.priorityExpr)
-                                   : std::format("{}", f.priority);
+  std::string xExpr = f.offsetXExpr.Or(f.offsetX);
+  std::string wExpr = f.wExpr.Or(f.w);
+  std::string pri = f.priorityExpr.Or(f.priority);
   line(std::format("frame,{},{},{}.x+{},{}.y+{},{},{},{},{},{},{},{}",
                    f.frameStart, f.frameInterval, f.posRef, xExpr, f.posRef,
                    f.offsetY, wExpr, f.h, pri, f.alphaRef, f.r, f.g, f.b));
   return *this;
 }
 
-CsvBuilder &CsvBuilder::transition(const AnimeTransition &t) {
+CsvBuilder &CsvBuilder::transition(const TransOrg &t) {
   line(std::format("trans,{},{},{},{},{},{},{}", t.frameStart, t.frameInterval,
                    t.kind, t.var, t.from, t.to, t.enable));
   return *this;
 }
 
-CsvBuilder &CsvBuilder::menu(const AnimeMenuWidget &m) {
+CsvBuilder &CsvBuilder::menu(const MenuOrg &m) {
   line(std::format("menu,{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{}",
                    m.x, m.y, m.w, m.h, m.priority, m.name, m.startCurX,
                    m.startCurY, m.curDir, m.itemW, m.itemH, m.itemAlpha,
@@ -251,7 +238,7 @@ CsvBuilder &CsvBuilder::menu(const AnimeMenuWidget &m) {
   return *this;
 }
 
-CsvBuilder &CsvBuilder::menuSet(const AnimeMenuWidget &m, int index,
+CsvBuilder &CsvBuilder::menuSet(const MenuOrg &m, int index,
                                 const char *varName, const char *value) {
   return menuSet(m.name, index, varName, value);
 }
@@ -262,7 +249,7 @@ CsvBuilder &CsvBuilder::menuSet(const char *menuName, int index,
   return *this;
 }
 
-CsvBuilder &CsvBuilder::set(const AnimePanel &p, const char *varName,
+CsvBuilder &CsvBuilder::set(const D2AniOrg &p, const char *varName,
                             const char *value) {
   line(std::format("set,{}.{},{}", p.name, varName, value));
   return *this;
@@ -326,11 +313,11 @@ void AnimeLayout::SyncVars(AnimeData varBag) {
     std::visit(
         [&](auto *var) {
           using T = std::remove_pointer_t<decltype(var)>;
-          if constexpr (std::is_same_v<T, FloatV>) {
+          if constexpr (std::is_same_v<T, vFloat>) {
             varBag.SetFloat(var->name(), var->value());
-          } else if constexpr (std::is_same_v<T, StringV>) {
+          } else if constexpr (std::is_same_v<T, vString>) {
             varBag.SetText(var->name(), var->value());
-          } else if constexpr (std::is_same_v<T, ColorV>) {
+          } else if constexpr (std::is_same_v<T, vColor>) {
             varBag.SetColor(var->name(), var->argb());
           }
         },
@@ -338,7 +325,7 @@ void AnimeLayout::SyncVars(AnimeData varBag) {
   }
 }
 
-AnimeWindow RowTemplate::rowWindow() const {
+WndOrg RowTemplate::rowWindow() const {
   return {.frameStart = "start",
           .posRef = "pos",
           .wndTypeVar = "WndType",

@@ -24,7 +24,6 @@
 #include <rex/platform.h>
 #include <rex/platform/perf.h>
 #include <rex/app/app.h>
-#include <rex/exit_code.h>
 #include <rex/title.h>
 #include <rex/filesystem/file_system.h>
 #include <rex/logging/log_category.h>
@@ -57,7 +56,6 @@
 #include "installer/installer.h"
 #include "platform/platform.h"
 #include "vfs/vfs.h"
-#include "core/memory_helpers.h"
 
 namespace {
 
@@ -166,7 +164,6 @@ rex::Result<void> ReblueApp::OnInit() {
   (void)ui.GetSettings().aspect_ratio.Set(bd::gpu::Output::ConfiguredWindowAspect());
   ui_listener_guard_ = ui.AddEventListener(*this);
   update_offer_.Init(ui);
-  bd::platform::TitleRestart::Get().Init([this] { RequestTitleRestart(); });
   return rex::Ok();
 }
 
@@ -206,26 +203,15 @@ void ReblueApp::ApplyLaunchSettings() {
   }
 }
 
-void ReblueApp::RequestTitleRestart() {
-  if (rex::app::IsShutdownRequested() || restart_requested_.exchange(true))
-    return;
-  GetUI().PostTask([this] { RunTitleRestart(); });
-}
-
-void ReblueApp::RunTitleRestart() {
-  if (rex::app::IsShutdownRequested())
-    return;
-  REXBD_INFO("Restarting the title");
-  bd::cvars::Get().Flush();
-  UnloadTitle();
-  // An exit the old run reported before the unload waits in the UI queue, and
-  // the unload stops any later report. Clearing the flag from a task queued
-  // behind it makes OnTitleExit ignore that exit and no exit of the new run.
-  GetUI().PostTask([this] { restart_requested_.store(false); });
-  ResetHostState();
-  ApplyLaunchSettings();
-  if (auto launched = LaunchTitle(); !launched)
-    rex::app::RequestShutdown(static_cast<i32>(rex::ExitCode::kFailure));
+rex::Result<std::shared_ptr<rex::filesystem::IFileSystemProvider>>
+ReblueApp::CreateGameSource() {
+  if (relaunch_) {
+    relaunch_ = false;
+    REXBD_INFO("Restarting the title");
+    ResetHostState();
+    ApplyLaunchSettings();
+  }
+  return rex::app::TitleApp::CreateGameSource();
 }
 
 void ReblueApp::ResetHostState() {
@@ -407,7 +393,6 @@ rex::Result<void> ReblueApp::OnConfigure(rex::SettingsRegistry &settings) {
 }
 
 rex::Result<void> ReblueApp::OnTitleLaunch(rex::kernel::TitleRuntime &title) {
-  bd::mem::Init();
   bd::engine::Game::Get().AttachTitle();
   title.GetDebugOutput().SetCategory(rex::log::engine);
 
@@ -468,12 +453,6 @@ void ReblueApp::InstallOverlayDrawHook() {
   bd::gpu::Video::SetOverlayDrawHook([this](plume::RenderCommandList *cmd,
                                             plume::RenderFramebuffer *fb, u32 w,
                                             u32 h) {
-    // The UI thread stops pumping once shutdown starts, and while a restart
-    // unloads the title, so the frame build DrawOverlays marshals would block
-    // the title thread with s.mutex held. Skipping the overlay for those
-    // frames costs nothing.
-    if (rex::app::IsShutdownRequested() || restart_requested_.load())
-      return;
     REX_PROFILE_SCOPE("OverlayDraw");
     overlay_drawer_->SetTarget(cmd, fb, w, h);
     GetUI().DrawOverlays(*overlay_drawer_);
@@ -527,8 +506,6 @@ rex::Result<void> ReblueApp::OnAction(const rex::CLIActionHit &hit) {
 
 // A title exit ends the process in place of the SDK's restart prompt.
 void ReblueApp::OnTitleExit(rex::kernel::TitleExitReason reason) {
-  if (restart_requested_.load())
-    return;
   REXBD_INFO("title exited ({})", rex::kernel::GetTitleExitReasonName(reason));
   bd::engine::Game::Get().ClearTasks();
   rex::app::RequestShutdown(0);
@@ -540,9 +517,7 @@ void ReblueApp::OnTitleUnload(rex::kernel::TitleRuntime &) {
   bd::vfs::VFS::Get().ResetPendingReads();
   bd::engine::LuaMods::Get().Reset();
   bd::engine::Game::Get().DetachTitle();
-  // Cleared before the title memory is freed, to prevent a late write from
-  // another thread.
-  bd::mem::Shutdown();
+  relaunch_ = true;
 }
 
 void ReblueApp::OnShutdown() {

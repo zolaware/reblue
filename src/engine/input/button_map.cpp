@@ -95,7 +95,7 @@ const u32 *ShippedMechat() {
 }
 
 bool MakeWritable(u32 va, u32 size) {
-  rex::kernel::GuestMemory *memory = bd::mem::memory();
+  rex::kernel::GuestMemory *memory = REX_GUEST_MEMORY();
   return memory && memory->Protect(va, size, rex::kernel::GuestProtect::kReadWrite);
 }
 

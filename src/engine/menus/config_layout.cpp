@@ -151,8 +151,8 @@ SectionTemplate::SectionTemplate()
 }
 
 // Always drawn, unlike the content rows which fade with their list.
-AnimeWindow SectionTemplate::rowWindow() const {
-  AnimeWindow w = RowTemplate::rowWindow();
+WndOrg SectionTemplate::rowWindow() const {
+  WndOrg w = RowTemplate::rowWindow();
   w.frameStart = "1";
   return w;
 }
@@ -176,16 +176,16 @@ TableItemTemplate::TableItemTemplate()
 
 void TableItemTemplate::declareVars(CsvBuilder &b) {
   ToggleRowTemplate::declareVars(b);
-  b.vars(FloatV{kTableLabelFontWVar, SettingItemTemplate::kLabelFontW},
-         ColorV{kTableStateColorVar, 255, 255, 255},
-         FloatV{kTableRowVisVar, 1.0}, FloatV{kTableHdrVisVar, -1.0},
-         StringV{kTableHdrVar, ""});
+  b.vars(vFloat{kTableLabelFontWVar, SettingItemTemplate::kLabelFontW},
+         vColor{kTableStateColorVar, 255, 255, 255},
+         vFloat{kTableRowVisVar, 1.0}, vFloat{kTableHdrVisVar, -1.0},
+         vString{kTableHdrVar, ""});
   for (const char *col : kTableColVars)
-    b.vars(StringV{col, ""});
+    b.vars(vString{col, ""});
 }
 
-AnimeWindow TableItemTemplate::rowWindow() const {
-  AnimeWindow w = ToggleRowTemplate::rowWindow();
+WndOrg TableItemTemplate::rowWindow() const {
+  WndOrg w = ToggleRowTemplate::rowWindow();
   w.frameStart = kTableRowVisVar;
   return w;
 }
@@ -194,7 +194,7 @@ AnimeMessage TableItemTemplate::rowLabel() const {
   AnimeMessage m = ToggleRowTemplate::rowLabel();
   m.offsetX = kTableLabelX;
   m.fontW = SettingItemTemplate::kLabelFontW;
-  m.fontWExpr = kTableLabelFontWVar;
+  m.fontWExpr = AnimeExpr(kTableLabelFontWVar);
   m.fontH = SettingItemTemplate::kLabelFontH;
   m.offsetY = CenterY(m.fontH);
   return m;
@@ -265,11 +265,11 @@ void AchievementTableTemplate::buildValue(CsvBuilder &b) {
                  .h = kIconSize,
                  .priority = kTableLightPri,
                  .file = Achievements::kIconAtlasRef,
-                 .u0Expr = iconU0.name(),
-                 .v0Expr = iconV0.name(),
-                 .u1Expr = iconU1.name(),
-                 .v1Expr = iconV1.name(),
-                 .alphaExpr = iconAlpha.name()});
+                 .u0Expr = iconU0,
+                 .v0Expr = iconV0,
+                 .u1Expr = iconU1,
+                 .v1Expr = iconV1,
+                 .alphaExpr = iconAlpha});
 }
 
 void DetailPaneTemplate::EmitPane(CsvBuilder &b, const char *shiftVar) {
@@ -306,22 +306,23 @@ void DetailPaneTemplate::EmitPane(CsvBuilder &b, const char *shiftVar) {
                               .g = kPanelHeadG,
                               .b = kPanelHeadB,
                               .contentVar = headLines[i].name(),
-                              .fontWExpr = headFontW[i].name()});
+                              .fontWExpr = headFontW[i]});
   for (int i = 0; i < kDescLines; ++i) {
     const int y = kPanelDescY + i * kPanelTextPitch;
     const std::string yExpr =
-        shiftVar ? std::format("{}+{}", shiftVar, y) : std::string();
-    b.message(AnimeMessageAbs{.frameStart = "start",
-                              .x = x,
-                              .y = y,
-                              .fontW = kPanelTextFontW,
-                              .fontH = kPanelTextFontH,
-                              .priority = kPanelTextPri,
-                              .r = kPanelTextR,
-                              .g = kPanelTextG,
-                              .b = kPanelTextB,
-                              .contentVar = descLines[i].name(),
-                              .yExpr = shiftVar ? yExpr.c_str() : nullptr});
+        shiftVar ? AnimeExpr::Offset(shiftVar, y) : std::string();
+    b.message(
+        AnimeMessageAbs{.frameStart = "start",
+                        .x = x,
+                        .y = y,
+                        .fontW = kPanelTextFontW,
+                        .fontH = kPanelTextFontH,
+                        .priority = kPanelTextPri,
+                        .r = kPanelTextR,
+                        .g = kPanelTextG,
+                        .b = kPanelTextB,
+                        .contentVar = descLines[i].name(),
+                        .yExpr = shiftVar ? AnimeExpr(yExpr) : AnimeExpr()});
   }
   for (int i = 0; i < kPanelInfoLines; ++i)
     b.message(AnimeMessageAbs{.frameStart = "start",
@@ -340,9 +341,9 @@ void DetailPaneTemplate::EmitPane(CsvBuilder &b, const char *shiftVar) {
 void DlcDetailTemplate::build(CsvBuilder &b) {
   b.comment("language features");
   for (int i = 0; i < kFeatureCount; ++i)
-    b.vars(StringV{kFeatureNameVars[i], ""}, FloatV{kFeatureOnVars[i], -1.0},
-           FloatV{kFeatureOffVars[i], -1.0});
-  b.var(StringV{kProgressVar, ""}).blank();
+    b.vars(vString{kFeatureNameVars[i], ""}, vFloat{kFeatureOnVars[i], -1.0},
+           vFloat{kFeatureOffVars[i], -1.0});
+  b.var(vString{kProgressVar, ""}).blank();
   EmitPane(b, nullptr);
 
   b.comment("language feature lights").comment(kColsTex);
@@ -414,23 +415,23 @@ AnimeMessage NodataTemplate::rowLabel() const {
 }
 
 void SettingItemTemplate::declareVars(CsvBuilder &b) {
-  b.vars(FloatV{"Dim", 255.0}, ColorV{"LblCol", 255, 255, 255, 255},
-         FloatV{"RowVis", 1.0}, FloatV{"HdrVis", -1.0}, StringV{"Hdr", ""},
-         FloatV{"LblFW", kLabelFontW});
+  b.vars(vFloat{"Dim", 255.0}, vColor{"LblCol", 255, 255, 255, 255},
+         vFloat{"RowVis", 1.0}, vFloat{"HdrVis", -1.0}, vString{"Hdr", ""},
+         vFloat{"LblFW", kLabelFontW});
   for (const auto &opt : kSettingOptVars)
-    b.vars(FloatV{opt.vis, -1.0}, StringV{opt.name, ""},
-           StringV{opt.wnd, kWndBtnOff}, FloatV{opt.dim, 255.0},
-           FloatV{opt.fontW, kValueFontW});
-  b.vars(FloatV{"SldVis", -1.0}, FloatV{"SldFill", 0.0},
-         FloatV{"SldRate", 0.0}, FloatV{"SldThumbTravel", 0.0},
-         StringV{"SldVal", ""}, FloatV{"SldValFW", kValueFontW});
+    b.vars(vFloat{opt.vis, -1.0}, vString{opt.name, ""},
+           vString{opt.wnd, kWndBtnOff}, vFloat{opt.dim, 255.0},
+           vFloat{opt.fontW, kValueFontW});
+  b.vars(vFloat{"SldVis", -1.0}, vFloat{"SldFill", 0.0}, vFloat{"SldRate", 0.0},
+         vFloat{"SldThumbTravel", 0.0}, vString{"SldVal", ""},
+         vFloat{"SldValFW", kValueFontW});
 }
 
 // The highlight runs as far as the row's divider. A section title carries no
 // highlight at all, which RowVis takes away. The engine owns WndType and would
 // light the cell the cursor passed over.
-AnimeWindow SettingItemTemplate::rowWindow() const {
-  AnimeWindow w = RowTemplate::rowWindow();
+WndOrg SettingItemTemplate::rowWindow() const {
+  WndOrg w = RowTemplate::rowWindow();
   w.frameStart = "RowVis";
   w.relW = kDividerX + kRowContentW;
   return w;
@@ -470,14 +471,14 @@ void SettingItemTemplate::buildValue(CsvBuilder &b) {
   for (int k = 0; k < kMaxOpts; ++k) {
     const auto &opt = kSettingOptVars[k];
     const int bx = kBtnX0 + k * kBtnStride;
-    b.window(AnimeWindow{.frameStart = opt.vis,
-                         .posRef = "pos",
-                         .wndTypeVar = opt.wnd,
-                         .alpha = 128,
-                         .offsetX = bx,
-                         .offsetY = kBtnY,
-                         .relW = kBtnW,
-                         .relH = kBtnH});
+    b.window(WndOrg{.frameStart = opt.vis,
+                    .posRef = "pos",
+                    .wndTypeVar = opt.wnd,
+                    .alpha = 128,
+                    .offsetX = bx,
+                    .offsetY = kBtnY,
+                    .relW = kBtnW,
+                    .relH = kBtnH});
     b.message(AnimeMessage{.frameStart = opt.vis,
                            .posRef = "pos",
                            .offsetX = bx + kBtnW / 2,
@@ -492,21 +493,22 @@ void SettingItemTemplate::buildValue(CsvBuilder &b) {
                            .contentVar = opt.name,
                            .font = "meiryo",
                            .posType = "center",
-                           .fontWExpr = opt.fontW});
+                           .fontWExpr = AnimeExpr(opt.fontW)});
   }
   b.blank();
 
-  const std::string thumbX = std::format("SldThumbTravel+{}", kThumbX);
-  const std::string thumbY = std::format("pos.y+{}", kSldY + kThumbDropY);
-  b.comment("slider: background window + camp bar track + rate-scaled fill + thumb + value text")
-      .window(AnimeWindow{.frameStart = "SldVis",
-                          .posRef = "pos",
-                          .wndTypeLiteral = kWndBtnOn,
-                          .alpha = 128,
-                          .offsetX = kSldX,
-                          .offsetY = kSldY,
-                          .relW = kSldW,
-                          .relH = kSldH})
+  const std::string thumbX = AnimeExpr::Offset("SldThumbTravel", kThumbX);
+  const std::string thumbY = AnimeExpr::Offset("pos.y", kSldY + kThumbDropY);
+  b.comment("slider: background window + camp bar track + rate-scaled fill + "
+            "thumb + value text")
+      .window(WndOrg{.frameStart = "SldVis",
+                     .posRef = "pos",
+                     .wndTypeLiteral = kWndBtnOn,
+                     .alpha = 128,
+                     .offsetX = kSldX,
+                     .offsetY = kSldY,
+                     .relW = kSldW,
+                     .relH = kSldH})
       .tex(AnimeTex{.frameStart = "SldVis",
                     .posRef = "pos",
                     .offsetX = kTrackX,
@@ -537,8 +539,8 @@ void SettingItemTemplate::buildValue(CsvBuilder &b) {
                        .alpha = 255,
                        .uv = {0, 0, 0, 0},
                        .file = kSlideConfigTex,
-                       .xExpr = thumbX.c_str(),
-                       .yExpr = thumbY.c_str()})
+                       .xExpr = AnimeExpr(thumbX),
+                       .yExpr = AnimeExpr(thumbY)})
       .message(AnimeMessage{.frameStart = "SldVis",
                             .posRef = "pos",
                             .offsetX = kSldValX,
@@ -585,22 +587,21 @@ int KeybindItemTemplate::ChipAt(f32 x) {
 }
 
 void KeybindItemTemplate::declareVars(CsvBuilder &b) {
-  b.vars(FloatV{"Dim", 255.0}, FloatV{"RowVis", 1.0}, FloatV{"HdrVis", -1.0},
-         StringV{"Hdr", ""},
-         FloatV{"LblFW", SettingItemTemplate::kLabelFontW});
+  b.vars(vFloat{"Dim", 255.0}, vFloat{"RowVis", 1.0}, vFloat{"HdrVis", -1.0},
+         vString{"Hdr", ""}, vFloat{"LblFW", SettingItemTemplate::kLabelFontW});
   for (const KeybindSlotVars &slot : kKeybindSlotVars) {
-    b.vars(StringV{slot.textVar, ""}, StringV{slot.wndVar, kWndBtnOff},
-           ColorV{slot.colorVar, 255, 255, 255});
-    b.vars(FloatV{slot.capVar, -1.0}, FloatV{slot.pairVar, -1.0},
-           FloatV{slot.padCapVar, -1.0});
-    b.pos(AnimePos{slot.uvVar, 0, 0, 0, 0});
-    b.pos(AnimePos{slot.modUvVar, 0, 0, 0, 0});
-    b.pos(AnimePos{slot.padUvVar, 0, 0, 0, 0});
+    b.vars(vString{slot.textVar, ""}, vString{slot.wndVar, kWndBtnOff},
+           vColor{slot.colorVar, 255, 255, 255});
+    b.vars(vFloat{slot.capVar, -1.0}, vFloat{slot.pairVar, -1.0},
+           vFloat{slot.padCapVar, -1.0});
+    b.pos(vPos{slot.uvVar, 0, 0, 0, 0});
+    b.pos(vPos{slot.modUvVar, 0, 0, 0, 0});
+    b.pos(vPos{slot.padUvVar, 0, 0, 0, 0});
   }
 }
 
-AnimeWindow KeybindItemTemplate::rowWindow() const {
-  AnimeWindow w = RowTemplate::rowWindow();
+WndOrg KeybindItemTemplate::rowWindow() const {
+  WndOrg w = RowTemplate::rowWindow();
   w.frameStart = "RowVis";
   return w;
 }
@@ -640,21 +641,21 @@ void KeybindItemTemplate::buildValue(CsvBuilder &b) {
                       .h = h,
                       .priority = 1,
                       .file = kHelpSheetTex,
-                      .u0Expr = uv.u0,
-                      .v0Expr = uv.v0,
-                      .u1Expr = uv.u1,
-                      .v1Expr = uv.v1,
+                      .u0Expr = AnimeExpr(uv.u0),
+                      .v0Expr = AnimeExpr(uv.v0),
+                      .u1Expr = AnimeExpr(uv.u1),
+                      .v1Expr = AnimeExpr(uv.v1),
                       .alphaExpr = "Dim"};
     };
     b.comment(slot.comment)
-        .window(AnimeWindow{.frameStart = "RowVis",
-                            .posRef = "pos",
-                            .wndTypeVar = slot.wndVar,
-                            .alpha = 128,
-                            .offsetX = x,
-                            .offsetY = kChipY,
-                            .relW = kChipW,
-                            .relH = kChipH})
+        .window(WndOrg{.frameStart = "RowVis",
+                       .posRef = "pos",
+                       .wndTypeVar = slot.wndVar,
+                       .alpha = 128,
+                       .offsetX = x,
+                       .offsetY = kChipY,
+                       .relW = kChipW,
+                       .relH = kChipH})
         // The centered text carries only what a cap cannot: the capture
         // marker, an empty chip's mark, and a key with no art.
         .message(AnimeMessage{.frameStart = "RowVis",
@@ -671,8 +672,8 @@ void KeybindItemTemplate::buildValue(CsvBuilder &b) {
                               .contentVar = slot.textVar,
                               .font = "meiryo",
                               .posType = "center"})
-        .tex(cap(slot.capVar, capX, kKeyCapW, kKeyCapH, kKeyCapY,
-                 slot.uvFields))
+        .tex(
+            cap(slot.capVar, capX, kKeyCapW, kKeyCapH, kKeyCapY, slot.uvFields))
         .tex(cap(slot.pairVar, modX, kKeyModCapW, kKeyCapH, kKeyCapY,
                  slot.modUvFields))
         .tex(cap(slot.pairVar, pairKeyX, kKeyCapW, kKeyCapH, kKeyCapY,
@@ -707,7 +708,7 @@ void ConfigLayout::SetSectionCount(int count) {
       sectionCount_ * kSectionRowH + (sectionCount_ - 1) * kSectionRowGap;
 }
 
-void ConfigLayout::SetListCount(AnimeMenuWidget &list, size_t count) {
+void ConfigLayout::SetListCount(MenuOrg &list, size_t count) {
   if (count == 0) {
     list.h = 65;
     list.rows = 1;
@@ -773,16 +774,16 @@ void ConfigLayout::SetSettingsCounts(
 
 void ConfigLayout::build(CsvBuilder &b) {
   // The screen part and the separator sit where UpdateBreadcrumb measured.
-  const std::string sepX = std::format("{}+{}", crumbSepX.name(), kCrumbX);
-  const std::string screenX =
-      std::format("{}+{}", crumbScreenX.name(), kCrumbX);
+  const std::string sepX = AnimeExpr::Offset(crumbSepX.name(), kCrumbX);
+  const std::string screenX = AnimeExpr::Offset(crumbScreenX.name(), kCrumbX);
   const struct {
     const char *var;
-    const char *xExpr;
+    AnimeExpr xExpr;
     int alpha;
-  } kCrumbParts[] = {{crumbParent.name(), nullptr, kCrumbParentAlpha},
-                     {crumbSep.name(), sepX.c_str(), kCrumbParentAlpha},
-                     {crumbScreen.name(), screenX.c_str(), kCrumbScreenAlpha}};
+  } kCrumbParts[] = {
+      {crumbParent.name(), AnimeExpr(), kCrumbParentAlpha},
+      {crumbSep.name(), AnimeExpr(sepX), kCrumbParentAlpha},
+      {crumbScreen.name(), AnimeExpr(screenX), kCrumbScreenAlpha}};
 
   // The two rules bracketing the content area.
   constexpr int kRuleY[] = {kHeaderRuleY, kFooterRuleY};
@@ -804,7 +805,7 @@ void ConfigLayout::build(CsvBuilder &b) {
   // close blocks they share with no other list, hence the second gap.
   const struct {
     const char *comment;
-    const AnimeMenuWidget *menu;
+    const MenuOrg *menu;
     int gap;
   } kLists[] = {
       {"section sidebar", &sectionMenu, 2},
@@ -841,18 +842,18 @@ void ConfigLayout::build(CsvBuilder &b) {
 
   if (standalone_)
     b.comment(kColsWindow)
-        .window(AnimeWindow{.frameStart = "start",
-                            .x = -100,
-                            .y = -100,
-                            .w = 2000,
-                            .h = 2000,
-                            .priority = 5,
-                            .wndTypeVar = nullptr,
-                            .wndTypeLiteral = kWndBtnOff,
-                            .alpha = 255,
-                            .r = 40,
-                            .g = 0,
-                            .b = 145})
+        .window(WndOrg{.frameStart = "start",
+                       .x = -100,
+                       .y = -100,
+                       .w = 2000,
+                       .h = 2000,
+                       .priority = 5,
+                       .wndTypeVar = nullptr,
+                       .wndTypeLiteral = kWndBtnOff,
+                       .alpha = 255,
+                       .r = 40,
+                       .g = 0,
+                       .b = 145})
         .blank();
 
   b.comment("breadcrumb").comment(kColsMessage);
@@ -880,15 +881,15 @@ void ConfigLayout::build(CsvBuilder &b) {
 
   b.blank().comment("extras overview tiles").comment(kColsWindow);
   for (int tile = 0; tile < kExtrasCount; ++tile)
-    b.window(AnimeWindow{.frameStart = extrasVis.name(),
-                         .x = TileX(tile),
-                         .y = TileY(tile),
-                         .w = kTileW,
-                         .h = kTileH,
-                         .priority = kTilePri,
-                         .wndTypeVar = nullptr,
-                         .wndTypeLiteral = kWndBtnOff,
-                         .alpha = 128});
+    b.window(WndOrg{.frameStart = extrasVis.name(),
+                    .x = TileX(tile),
+                    .y = TileY(tile),
+                    .w = kTileW,
+                    .h = kTileH,
+                    .priority = kTilePri,
+                    .wndTypeVar = nullptr,
+                    .wndTypeLiteral = kWndBtnOff,
+                    .alpha = 128});
   b.comment(kColsMessage);
   for (int tile = 0; tile < kExtrasCount; ++tile) {
     const int x = TileX(tile) + kTilePadX;
@@ -931,15 +932,15 @@ void ConfigLayout::build(CsvBuilder &b) {
   b.blank().comment("list and detail panels of a list inside Extras")
       .comment(kColsWindow);
   for (const auto &panel : kExtrasPanels)
-    b.window(AnimeWindow{.frameStart = extrasPanelVis.name(),
-                         .x = panel.x,
-                         .y = kPanelTopY,
-                         .w = panel.w,
-                         .h = kPanelBottomY - kPanelTopY,
-                         .priority = kPanelPri,
-                         .wndTypeVar = nullptr,
-                         .wndTypeLiteral = kWndBtnOff,
-                         .alpha = kPanelAlpha});
+    b.window(WndOrg{.frameStart = extrasPanelVis.name(),
+                    .x = panel.x,
+                    .y = kPanelTopY,
+                    .w = panel.w,
+                    .h = kPanelBottomY - kPanelTopY,
+                    .priority = kPanelPri,
+                    .wndTypeVar = nullptr,
+                    .wndTypeLiteral = kWndBtnOff,
+                    .alpha = kPanelAlpha});
   b.comment(kColsFrame).frame(AnimeFrame{.frameStart = captionVis.name(),
                                          .x = kConfigListX,
                                          .y = kExtrasCaptionRuleY,
@@ -967,17 +968,18 @@ void ConfigLayout::build(CsvBuilder &b) {
     b.message(caption(kConfigListX + kTableColCenter[col],
                       captionCols[col].name(), "center"));
 
-  b.blank().comment("binding list panel and the rule under its captions")
+  b.blank()
+      .comment("binding list panel and the rule under its captions")
       .comment(kColsWindow)
-      .window(AnimeWindow{.frameStart = kbChromeVis.name(),
-                          .x = kPanelLeftX,
-                          .y = kPanelTopY,
-                          .w = kPanelRightX - kPanelLeftX,
-                          .h = kPanelBottomY - kPanelTopY,
-                          .priority = kPanelPri,
-                          .wndTypeVar = nullptr,
-                          .wndTypeLiteral = kWndBtnOff,
-                          .alpha = kPanelAlpha})
+      .window(WndOrg{.frameStart = kbChromeVis.name(),
+                     .x = kPanelLeftX,
+                     .y = kPanelTopY,
+                     .w = kPanelRightX - kPanelLeftX,
+                     .h = kPanelBottomY - kPanelTopY,
+                     .priority = kPanelPri,
+                     .wndTypeVar = nullptr,
+                     .wndTypeLiteral = kWndBtnOff,
+                     .alpha = kPanelAlpha})
       .comment(kColsFrame)
       .frame(AnimeFrame{.frameStart = kbChromeVis.name(),
                         .x = kKeybindListX,
@@ -1042,14 +1044,14 @@ void ConfigLayout::build(CsvBuilder &b) {
 
   b.blank().comment("binding jump entries").comment(kColsWindow);
   for (int group = 0; group < kBindGroupCount; ++group)
-    b.window(AnimeWindow{.frameStart = kbChromeVis.name(),
-                         .x = kSideListX,
-                         .y = KeybindGroupY(group),
-                         .w = kSideListW,
-                         .h = kSectionRowH,
-                         .priority = kBindChromePri,
-                         .wndTypeVar = kbGroupWnd[group].name(),
-                         .alpha = kSideListAlpha});
+    b.window(WndOrg{.frameStart = kbChromeVis.name(),
+                    .x = kSideListX,
+                    .y = KeybindGroupY(group),
+                    .w = kSideListW,
+                    .h = kSectionRowH,
+                    .priority = kBindChromePri,
+                    .wndTypeVar = kbGroupWnd[group].name(),
+                    .alpha = kSideListAlpha});
   b.comment(kColsMessage);
   for (int group = 0; group < kBindGroupCount; ++group)
     b.message(AnimeMessageAbs{
@@ -1144,17 +1146,17 @@ void ConfigLayout::build(CsvBuilder &b) {
                                .g = kDescGray,
                                .b = kDescGray,
                                .contentVar = rowDesc.name(),
-                               .fontWExpr = rowDescFontW.name()})
+                               .fontWExpr = rowDescFontW})
       .comment(kColsWindow)
-      .window(AnimeWindow{.frameStart = descVis.name(),
-                          .x = kPanelLeftX,
-                          .y = kDescPanelY,
-                          .w = kPanelRightX - kPanelLeftX,
-                          .h = kDescPanelH,
-                          .priority = kPanelPri,
-                          .wndTypeVar = nullptr,
-                          .wndTypeLiteral = kWndBtnOff,
-                          .alpha = kPanelAlpha})
+      .window(WndOrg{.frameStart = descVis.name(),
+                     .x = kPanelLeftX,
+                     .y = kDescPanelY,
+                     .w = kPanelRightX - kPanelLeftX,
+                     .h = kDescPanelH,
+                     .priority = kPanelPri,
+                     .wndTypeVar = nullptr,
+                     .wndTypeLiteral = kWndBtnOff,
+                     .alpha = kPanelAlpha})
       .blank()
       .comment("divider between the left column and the page area")
       .comment(kColsFrame)
@@ -1166,9 +1168,9 @@ void ConfigLayout::build(CsvBuilder &b) {
                         .priority = kPanelRulePri,
                         .alphaRef = kPanelRuleAlpha})
       .blank()
-      .setVal("cfg_icon.pos", std::format("{},{},{},{},0", kCampIconX,
-                                          kCampIconY, kCampIconSize,
-                                          kCampIconSize))
+      .setVal("cfg_icon.pos",
+              std::format("{},{},{},{},0", kCampIconX, kCampIconY,
+                          kCampIconSize, kCampIconSize))
       .blank();
 
   // Both surfaces draw the same five prompts. The camp screen's own band
@@ -1176,7 +1178,7 @@ void ConfigLayout::build(CsvBuilder &b) {
   // this takes over the band it already ruled off.
   b.blank().comment("footer cap rects, written by ConfigMenu");
   for (const FooterCap &g : kFooterGlyphs) {
-    b.pos(AnimePos{g.posVar, 0, 0, 0, 0});
+    b.pos(vPos{g.posVar, 0, 0, 0, 0});
     Glyphs::DeclareChordCap(b, g.posVar);
   }
   b.blank().comment("footer button icons").comment(kColsTex);
@@ -1198,14 +1200,14 @@ void ConfigLayout::build(CsvBuilder &b) {
   b.comment("footer labels").comment(kColsMessage);
   for (const auto &f : kFooter) {
     const std::string labelX =
-        std::format("{}+{}", f.xVar, kFooterStartX + kFooterLabelStep);
+        AnimeExpr::Offset(f.xVar, kFooterStartX + kFooterLabelStep);
     b.message(AnimeMessageAbs{.frameStart = f.visVar,
                               .x = kFooterStartX + kFooterLabelStep,
                               .y = kFooterLabelY,
                               .fontW = kFooterFontW,
                               .fontH = kFooterFontH,
                               .contentVar = f.labelVar,
-                              .xExpr = labelX.c_str()});
+                              .xExpr = AnimeExpr(labelX)});
   }
   b.blank();
 

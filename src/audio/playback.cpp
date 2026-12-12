@@ -18,7 +18,7 @@ Playback &Playback::Get() {
 }
 
 void Playback::SetPaused(bool paused) {
-  REX_INTERFACE(rex::ui::IUISystem)->PostTask([paused] {
+  REX_UI()->PostTask([paused] {
     if (rex::kernel::TitleRuntime *title = REX_RUNTIME())
       title->SetAudioPaused(paused);
   });

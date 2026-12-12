@@ -18,23 +18,23 @@
 namespace bd::engine {
 
 i32 GetFPSLimit() {
-  auto *graphics = REX_INTERFACE(rex::gpu::IGraphicsSystem);
+  auto *graphics = REX_GRAPHICS();
   return graphics ? static_cast<i32>(graphics->GetSettings().frame_limit.Get()) : 0;
 }
 
 bool SetFPSLimit(i32 limit) {
-  auto *graphics = REX_INTERFACE(rex::gpu::IGraphicsSystem);
+  auto *graphics = REX_GRAPHICS();
   return graphics && graphics->GetSettings()
                          .frame_limit.Set(rex::SettingLayer::kRuntime, static_cast<f64>(limit))
                          .has_value();
 }
 
 bool IsVibrationEnabled() {
-  return REX_INTERFACE(rex::hid::IInputSystem)->GetSettings().vibration.Get();
+  return REX_INPUT()->GetSettings().vibration.Get();
 }
 
 bool SetVibration(bool on) {
-  return REX_INTERFACE(rex::hid::IInputSystem)
+  return REX_INPUT()
       ->GetSettings()
       .vibration.Set(rex::SettingLayer::kRuntime, on)
       .has_value();

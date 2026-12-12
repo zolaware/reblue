@@ -184,8 +184,7 @@ void WritePadZero(bool route) {
     words = PadWords{.claimed = ~0u};
   }
 
-  const auto view = mem::view();
-  auto *pad = view ? addr::kPadZeroBlock.TryGetHost(*view) : nullptr;
+  auto *pad = addr::kPadZeroBlock.TryGetHost();
   if (!pad)
     return;
 
@@ -213,9 +212,8 @@ void RewriteLastPadLogRecord() {
   if (mem::global_load(addr::kAttractMode) != kAttractRecord)
     return;
 
-  const auto view = mem::view();
-  const auto *log = view ? addr::kPadLog.TryGetHost(*view) : nullptr;
-  const auto *pad = view ? addr::kPadZeroBlock.TryGetHost(*view) : nullptr;
+  const auto *log = addr::kPadLog.TryGetHost();
+  const auto *pad = addr::kPadZeroBlock.TryGetHost();
   if (!log || !pad || log->empty())
     return;
 

@@ -13,12 +13,12 @@
 namespace bd::gpu {
 
 bool IsVsyncEnabled() {
-  auto *graphics = REX_INTERFACE(rex::gpu::IGraphicsSystem);
+  auto *graphics = REX_GRAPHICS();
   return !graphics || graphics->GetSettings().vsync.Get();
 }
 
 bool SetVsync(bool on) {
-  auto *graphics = REX_INTERFACE(rex::gpu::IGraphicsSystem);
+  auto *graphics = REX_GRAPHICS();
   return graphics && graphics->GetSettings()
                          .vsync.Set(rex::SettingLayer::kRuntime, on)
                          .has_value();

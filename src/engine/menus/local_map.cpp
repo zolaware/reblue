@@ -178,6 +178,7 @@ public:
     const bool mounted = mounted_;
     *this = AreaMap();
     mounted_ = mounted;
+    LocalMapLayout::Get().footer.Reset();
   }
 
 private:
@@ -223,7 +224,6 @@ private:
 
   D2AnimeTask prompts_;
   bool mounted_ = false;
-  u32 glyphGen_ = 0;
 };
 
 void AreaMap::CollectFloors() {
@@ -431,14 +431,9 @@ void AreaMap::SyncPrompts(bool available) {
   if (!prompts_)
     return;
 
-  // The caps live in this layout's own vars, so a rebind or a device switch
-  // reaches here rather than in the uv. bag the parse snapshotted.
-  if (prompts_.IsReady()) {
-    if (Glyphs::Get().Changed(glyphGen_)) {
-      for (const PromptGlyph &g : kPromptGlyphs)
-        Glyphs::Get().PushChordCap(prompts_, g.posVar, g.uv, g.action);
-    }
-  }
+  HostFtrTask &footer = LocalMapLayout::Get().footer;
+  if (prompts_.IsReady())
+    footer.Update(prompts_);
 
   prompts_.SetFloat(kPromptOpenFlg, !active_ && available ? 1.0 : -1.0);
   prompts_.SetFloat(kPromptAreaFlg, active_ ? 1.0 : -1.0);
@@ -450,9 +445,10 @@ void AreaMap::SyncPrompts(bool available) {
       prompts_.SetText(kPromptLegendLabel[row], legend_[row].label);
   }
 
-  prompts_.SetText(kPromptOpenLabel, i18n::Text("map.area"));
-  prompts_.SetText(kPromptBackLabel, i18n::Text("map.world"));
-  prompts_.SetText(kPromptZoomLabel, i18n::Text("map.zoom"));
+  const AnimeData bag = prompts_.AnimeData();
+  footer.SetLabel(bag, kPromptOpen, i18n::Text("map.area"));
+  footer.SetLabel(bag, kPromptBack, i18n::Text("map.world"));
+  footer.SetLabel(bag, kPromptZoomIn, i18n::Text("map.zoom"));
 
   if (!active_)
     return;
@@ -467,8 +463,8 @@ void AreaMap::SyncPrompts(bool available) {
   if (!steppable)
     return;
 
-  prompts_.SetText(kPromptFloorLabel,
-                   i18n::Fmt("map.floor", SelectedIndex() + 1, floors_.size()));
+  footer.SetLabel(bag, kPromptFloor,
+                  i18n::Fmt("map.floor", SelectedIndex() + 1, floors_.size()));
 }
 
 void AreaMap::Pan() {
@@ -496,7 +492,7 @@ bool AreaMap::Update(const MechattMapMainTask &screen) {
     exits_.clear();
     legend_.clear();
     prompts_ = D2AnimeTask();
-    glyphGen_ = 0;
+    LocalMapLayout::Get().footer.Reset();
     // Ahead of the state gate, so the CSV and its textures get the whole open
     // transition to settle. Loading on the first interactive frame instead
     // costs the prompt its first moments on screen.

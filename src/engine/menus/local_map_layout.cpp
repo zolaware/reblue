@@ -7,6 +7,8 @@
  */
 #include "engine/menus/local_map_layout.h"
 
+#include <iterator>
+
 #include "engine/d2anime/d2anime.h"
 #include "engine/glyph_set.h"
 
@@ -17,11 +19,8 @@ namespace {
 // The stock footer band, from d2anime\wrmap\L_wrmap_ftr.csv: its pos is
 // 0,606,1280,85, icons sit 16 into it and their labels 18, so a prompt of ours
 // only reads as one of the row's when it sits on the same two lines.
-constexpr int kIconY = 622;
-constexpr int kLabelY = 639;
-constexpr int kIconSize = 64;
-constexpr int kLabelFontW = 27;
-constexpr int kLabelFontH = 30;
+constexpr HostFtrTask::Band kBand = {
+    .iconY = 622, .iconSize = 64, .labelY = 639, .fontW = 27, .fontH = 30};
 constexpr int kLabelGap = 51;
 
 // Free slots in that row. The stock prompts hold 201 (B) and 629/669 (LB/RB),
@@ -31,6 +30,30 @@ constexpr int kBackIconX = 400;
 constexpr int kZoomIconX = 629;
 constexpr int kZoomIconX2 = 669;
 constexpr int kFloorIconX = 900;
+
+// This layout lives a whole field scene, past any rebind or device switch, so
+// its caps sit in its own vars rather than a uv. snapshot. The zoom pair shares
+// the label after its second cap.
+constexpr HostFtrTask::Prompt kPrompts[] = {
+    {{BD_UV_VAR("OpenUv"), Action::AreaMap},
+     "OpenLabel",
+     kOpenIconX,
+     kOpenIconX + kLabelGap},
+    {{BD_UV_VAR("BackUv"), Action::AreaMap},
+     "BackLabel",
+     kBackIconX,
+     kBackIconX + kLabelGap},
+    {{BD_UV_VAR("ZoomOutUv"), Action::ZoomOut}, nullptr, kZoomIconX, 0},
+    {{BD_UV_VAR("ZoomInUv"), Action::ZoomIn},
+     "ZoomLabel",
+     kZoomIconX2,
+     kZoomIconX2 + kLabelGap},
+    {{BD_UV_VAR("FloorUv"), Action::Count},
+     "FloorLabel",
+     kFloorIconX,
+     kFloorIconX + kLabelGap},
+};
+static_assert(std::size(kPrompts) == kPromptFloor + 1);
 
 // The stock header title sits at 180,45 with font 43x48, so its bottom edge
 // sits at 93, two above its underline at 95. Two lines take the same anchor:
@@ -93,17 +116,18 @@ constexpr UVRect kUvWrpHogan = {0.0f, 0.0f, 0.875f, 0.5f};
 constexpr UVRect kUvWrpMemoriYoko = {0.0f, 0.75f, 0.0625f, 1.0f};
 constexpr UVRect kUvWrpMemoriTate = {0.96875f, 0.0f, 1.0f, 0.5f};
 
-void Icon(CsvBuilder &b, const char *flag, int x, const PromptGlyph &glyph) {
+void Icon(CsvBuilder &b, const char *flag, size_t prompt) {
+  const HostFtrTask::Prompt &p = kPrompts[prompt];
   Glyphs::EmitChordCap(b,
                        AnimeTexAbs{.frameStart = flag,
-                                   .x = x,
-                                   .y = kIconY,
-                                   .w = kIconSize,
-                                   .h = kIconSize,
+                                   .x = p.iconX,
+                                   .y = kBand.iconY,
+                                   .w = kBand.iconSize,
+                                   .h = kBand.iconSize,
                                    .priority = 0,
                                    .file = kHelpSheetTex,
-                                   .helpUv = &glyph.uv},
-                       glyph.posVar);
+                                   .helpUv = &p.glyph.uv},
+                       p.glyph.posVar);
 }
 
 void LegendRow(CsvBuilder &b, int row) {
@@ -121,14 +145,15 @@ void LegendRow(CsvBuilder &b, int row) {
                             .contentVar = kPromptLegendLabel[row]});
 }
 
-void Label(CsvBuilder &b, const char *flag, int x, const char *contentVar) {
+void Label(CsvBuilder &b, const char *flag, size_t prompt) {
+  const HostFtrTask::Prompt &p = kPrompts[prompt];
   b.message(AnimeMessageAbs{.frameStart = flag,
-                            .x = x,
-                            .y = kLabelY,
-                            .fontW = kLabelFontW,
-                            .fontH = kLabelFontH,
+                            .x = p.labelX,
+                            .y = kBand.labelY,
+                            .fontW = kBand.fontW,
+                            .fontH = kBand.fontH,
                             .priority = 0,
-                            .contentVar = contentVar,
+                            .contentVar = p.label,
                             .posType = "left",
                             .font = "meiryo"});
 }
@@ -176,6 +201,10 @@ void BuildGridAndTicks(CsvBuilder &b) {
 
 } // namespace
 
+LocalMapLayout::LocalMapLayout()
+    : footer({kPrompts[0], kPrompts[1], kPrompts[2], kPrompts[3], kPrompts[4]},
+             kBand) {}
+
 LocalMapLayout &LocalMapLayout::Get() {
   static LocalMapLayout s;
   return s;
@@ -186,28 +215,28 @@ void LocalMapLayout::build(CsvBuilder &b) {
             "screen.");
   // Both start hidden: the layout loads with the field scene, well before the
   // map screen has anything to say.
-  b.var(FloatV{kPromptOpenFlg, -1.0});
-  b.var(FloatV{kPromptAreaFlg, -1.0});
-  b.var(StringV{kPromptOpenLabel, "Area Map"});
-  b.var(StringV{kPromptBackLabel, "World Map"});
-  b.var(StringV{kPromptZoomLabel, "Zoom"});
-  b.var(FloatV{kPromptFloorFlg, -1.0});
-  b.var(StringV{kPromptFloorLabel, "Floor"});
-  b.var(StringV{kPromptTitleLabel, "Area Map"});
-  b.var(StringV{kPromptCountLabel, ""});
+  b.var(vFloat{kPromptOpenFlg, -1.0});
+  b.var(vFloat{kPromptAreaFlg, -1.0});
+  b.var(vString{kPrompts[kPromptOpen].label, "Area Map"});
+  b.var(vString{kPrompts[kPromptBack].label, "World Map"});
+  b.var(vString{kPrompts[kPromptZoomIn].label, "Zoom"});
+  b.var(vFloat{kPromptFloorFlg, -1.0});
+  b.var(vString{kPrompts[kPromptFloor].label, "Floor"});
+  b.var(vString{kPromptTitleLabel, "Area Map"});
+  b.var(vString{kPromptCountLabel, ""});
   for (int row = 0; row < kLegendRows; ++row) {
-    b.var(FloatV{kPromptLegendFlg[row], -1.0});
-    b.var(StringV{kPromptLegendLabel[row], ""});
+    b.var(vFloat{kPromptLegendFlg[row], -1.0});
+    b.var(vString{kPromptLegendLabel[row], ""});
   }
-  // The cap rects, written by local_map.cpp before the layout ever shows.
-  for (const PromptGlyph &g : kPromptGlyphs) {
-    b.pos(AnimePos{g.posVar, 0, 0, 0, 0});
-    Glyphs::DeclareChordCap(b, g.posVar);
+  // The cap rects, which footer.Update writes before the layout ever shows.
+  for (const HostFtrTask::Prompt &p : footer.Prompts()) {
+    b.pos(vPos{p.glyph.posVar, 0, 0, 0, 0});
+    Glyphs::DeclareChordCap(b, p.glyph.posVar);
   }
   b.blank();
 
-  Icon(b, kPromptOpenFlg, kOpenIconX, kPromptGlyphs[kPromptGlyphOpen]);
-  Label(b, kPromptOpenFlg, kOpenIconX + kLabelGap, kPromptOpenLabel);
+  Icon(b, kPromptOpenFlg, kPromptOpen);
+  Label(b, kPromptOpenFlg, kPromptOpen);
   b.blank();
 
   BuildGridAndTicks(b);
@@ -222,13 +251,13 @@ void LocalMapLayout::build(CsvBuilder &b) {
                     .file = kCompassTex});
   b.blank();
 
-  Icon(b, kPromptAreaFlg, kBackIconX, kPromptGlyphs[kPromptGlyphBack]);
-  Label(b, kPromptAreaFlg, kBackIconX + kLabelGap, kPromptBackLabel);
-  Icon(b, kPromptAreaFlg, kZoomIconX, kPromptGlyphs[kPromptGlyphZoomOut]);
-  Icon(b, kPromptAreaFlg, kZoomIconX2, kPromptGlyphs[kPromptGlyphZoomIn]);
-  Label(b, kPromptAreaFlg, kZoomIconX2 + kLabelGap, kPromptZoomLabel);
-  Icon(b, kPromptFloorFlg, kFloorIconX, kPromptGlyphs[kPromptGlyphFloor]);
-  Label(b, kPromptFloorFlg, kFloorIconX + kLabelGap, kPromptFloorLabel);
+  Icon(b, kPromptAreaFlg, kPromptBack);
+  Label(b, kPromptAreaFlg, kPromptBack);
+  Icon(b, kPromptAreaFlg, kPromptZoomOut);
+  Icon(b, kPromptAreaFlg, kPromptZoomIn);
+  Label(b, kPromptAreaFlg, kPromptZoomIn);
+  Icon(b, kPromptFloorFlg, kPromptFloor);
+  Label(b, kPromptFloorFlg, kPromptFloor);
   b.blank();
 
   for (int row = 0; row < kLegendRows; ++row)

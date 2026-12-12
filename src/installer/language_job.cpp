@@ -68,7 +68,7 @@ void LanguageJob::ClearSources() {
 LanguageAddResult LanguageJob::AddSources(std::string &detail) {
   detail.clear();
 
-  auto chosen = REX_INTERFACE(rex::ui::IUISystem)->ShowFileDialog(
+  auto chosen = REX_UI()->ShowFileDialog(
       {.mode = rex::ui::FileDialogConfig::Mode::kOpenFiles,
        .title = i18n::Text("installer.dialog.select_source"),
        .filters = {{i18n::Text("installer.filter.any"), "*"},

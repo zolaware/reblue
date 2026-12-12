@@ -17,8 +17,9 @@
 
 namespace bd::engine {
 
-class AchievementsMenu {
+class AchievementsMenu final : public HostMainTask {
 public:
+  // INTRO stays first. HostMainTask::Reset returns to state zero.
   enum class State {
     INTRO,   // S_dia_top_ach.csv playing, the list loaded but hidden
     INIT,    // waiting for task ready + menu discovery
@@ -56,8 +57,7 @@ public:
   void Update();
 
   bool IsActive() const { return active_; }
-  bool IsClosing() const { return state_ == State::CLOSING; }
-  u32 TaskAddr() const { return task_.Address(); }
+  bool IsClosing() const { return Current() == State::CLOSING; }
 
   static constexpr const char *kDiaryDir = "d2anime\\camp\\dia\\";
 
@@ -72,6 +72,11 @@ public:
 private:
   static inline bool registered_ = false;
 
+  State Current() const { return static_cast<State>(CurrentState()); }
+  // The transition screen, empty when it did not load.
+  D2AnimeTask Intro() const;
+
+  void Step() override;
   void ResetViewer();
   void Transition(State next);
   void StartOutro();
@@ -83,18 +88,12 @@ private:
   void UpdateRowDesc(int cursor);
   void HandleList();
 
-  State state_ = State::INTRO;
   bool active_ = false;
-  D2AnimeCursor cursor_;
   int intro_frames_ = 0;
   float intro_speed_ = 1.0f;
   // 0 while the strip is still walking, 1 once the list is fully up. Every
   // alpha on the right-hand pane is scaled by it.
   float fade_ = 0.0f;
-
-  D2AnimeTask intro_;
-  D2AnimeTask task_;
-  AnimeMenu list_menu_;
 };
 
 } // namespace bd::engine

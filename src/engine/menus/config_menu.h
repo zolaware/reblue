@@ -397,8 +397,8 @@ private:
   std::string lang_notice_;
   int lang_pick_ = 0;
   std::vector<bool> lang_accept_;
-  SysMesConfirm confirm_popup_;
-  SysMesNotice notice_popup_;
+  SelMesWinTask confirm_popup_;
+  NormMesWinTask notice_popup_;
   std::string notice_source_;
   std::vector<std::string> notice_wrapped_;
 };

@@ -33,8 +33,7 @@ namespace {
 
 rex::Result<rex::filesystem::XContentPackageHeader>
 ReadSTFSHeader(const std::filesystem::path &package) {
-  return REX_INTERFACE(rex::filesystem::IFileSystemFactory)
-      ->ReadPackageHeader(package);
+  return REX_FILES()->ReadPackageHeader(package);
 }
 
 using ContentId = std::array<u8, 0x14>;
@@ -167,8 +166,7 @@ bool DLCCatalog::Install(const std::filesystem::path &package) {
 
   REXBD_INFO("dlc installing '{}' from {}", display_name, package.string());
 
-  auto container = REX_INTERFACE(rex::filesystem::IFileSystemFactory)
-                       ->OpenContainer(package);
+  auto container = REX_FILES()->OpenContainer(package);
   if (!container) {
     REXBD_ERROR("dlc failed to open STFS package: {}: {}", package.string(),
              container.error().message);

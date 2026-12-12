@@ -15,6 +15,7 @@
 
 #include <rex/kernel/guest_memory.h>
 #include <rex/kernel/memory_view.h>
+#include <rex/kernel/title_runtime.h>
 #include <rex/types.h>
 
 namespace rex::kernel {
@@ -28,9 +29,6 @@ template <typename T> using be = rex::BE<T>;
 
 namespace mem {
 
-void Init();
-void Shutdown();
-rex::kernel::GuestMemory *memory();
 std::optional<rex::kernel::MemoryView> view();
 
 // System heap blocks, which the title never allocates from. Zero on failure.
@@ -93,8 +91,7 @@ inline std::string cstr(u32 va, size_t max_length = kMaxCStringBytes) {
 // and reused pointer in a chain resolves to a host address and faults on read.
 // The try_ forms return null or the fallback unless the address is non-null,
 // aligned for T and inside a committed readable heap. Use them for pointer
-// chains read off the guest thread. They are defined out of line because the
-// validation needs the title memory.
+// chains read off the guest thread.
 
 template <typename T> inline T *try_at(u32 va) {
   const std::optional<rex::kernel::MemoryView> v = view();
@@ -103,10 +100,9 @@ template <typename T> inline T *try_at(u32 va) {
 
 // The SDK accepts any alignment, and a misaligned guest pointer is a stale one.
 template <typename T> inline T try_load(u32 va, T fallback = T{}) {
-  const std::optional<rex::kernel::MemoryView> v = view();
-  if (!v || va % alignof(be<T>) != 0)
+  if (va % alignof(be<T>) != 0)
     return fallback;
-  return v->template TryLoad<T>(va).value_or(fallback);
+  return REX_GUEST_LOAD(T, va, fallback);
 }
 
 template <typename T> inline bool try_store(u32 va, T value) {
@@ -117,7 +113,7 @@ template <typename T> inline bool try_store(u32 va, T value) {
 // True when the title could read every byte of the range. The check for a
 // whole object, where try_at validates one address.
 inline bool readable(u32 va, u32 bytes) {
-  rex::kernel::GuestMemory *m = memory();
+  rex::kernel::GuestMemory *m = REX_GUEST_MEMORY();
   return m && m->GetReadOnlySpan(va, bytes).has_value();
 }
 

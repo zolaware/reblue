@@ -83,38 +83,38 @@ constexpr int kDiscSides = 16;
         const float s = turned ? kSqrtHalf : 0.0f;
   const float xs[4] = {-halfW, -halfW, halfW, halfW};
   const float ys[4] = {-halfH, halfH, halfH, -halfH};
-        const u32 shaded = ColorV::ScaleAlpha(color, alpha / 255.0f);
+  const u32 shaded = vColor::ScaleAlpha(color, alpha / 255.0f);
 
-        PrimBegin(kTexturedQuad2D, z);
-        PrimSetTexture(0, texture);
-        for (int i = 0; i < 4; ++i)
-            PrimPushVertex2D(cx + xs[i] * c - ys[i] * s, cy + xs[i] * s + ys[i] * c,
-                kSolidU, kSolidV, shaded);
-        PrimEnd();
-        if (z - kMarkerZStep > zFloor)
-            z -= kMarkerZStep;
+  PrimBegin(kTexturedQuad2D, z);
+  PrimSetTexture(0, texture);
+  for (int i = 0; i < 4; ++i)
+    PrimPushVertex2D(cx + xs[i] * c - ys[i] * s, cy + xs[i] * s + ys[i] * c,
+                     kSolidU, kSolidV, shaded);
+  PrimEnd();
+  if (z - kMarkerZStep > zFloor)
+    z -= kMarkerZStep;
     }
 
     void QuadWriter::DrawIcon(u32 tex, float cx, float cy, float halfW, float halfH,
                           const UVRect &uv, u32 color) {
-        const u32 shaded = ColorV::ScaleAlpha(color, alpha / 255.0f);
+      const u32 shaded = vColor::ScaleAlpha(color, alpha / 255.0f);
 
-        PrimBegin(kTexturedQuad2D, z);
-        PrimSetTexture(0, tex);
-        PrimPushVertex2D(cx - halfW, cy - halfH, uv.u0, uv.v0, shaded);
-        PrimPushVertex2D(cx - halfW, cy + halfH, uv.u0, uv.v1, shaded);
-        PrimPushVertex2D(cx + halfW, cy + halfH, uv.u1, uv.v1, shaded);
-        PrimPushVertex2D(cx + halfW, cy - halfH, uv.u1, uv.v0, shaded);
-        PrimEnd();
-        if (z - kMarkerZStep > zFloor)
-            z -= kMarkerZStep;
+      PrimBegin(kTexturedQuad2D, z);
+      PrimSetTexture(0, tex);
+      PrimPushVertex2D(cx - halfW, cy - halfH, uv.u0, uv.v0, shaded);
+      PrimPushVertex2D(cx - halfW, cy + halfH, uv.u0, uv.v1, shaded);
+      PrimPushVertex2D(cx + halfW, cy + halfH, uv.u1, uv.v1, shaded);
+      PrimPushVertex2D(cx + halfW, cy - halfH, uv.u1, uv.v0, shaded);
+      PrimEnd();
+      if (z - kMarkerZStep > zFloor)
+        z -= kMarkerZStep;
     }
 
 void QuadWriter::DrawPolygon(std::span<const MapPoint> points, u32 color) {
   const size_t count = points.size();
   if (count < 3)
     return;
-  const u32 shaded = ColorV::ScaleAlpha(color, alpha / 255.0f);
+  const u32 shaded = vColor::ScaleAlpha(color, alpha / 255.0f);
   // Each quad takes the next two edges of the fan. An odd remainder repeats
   // its last vertex and draws as a triangle.
   for (size_t i = 1; i + 1 < count; i += 2) {

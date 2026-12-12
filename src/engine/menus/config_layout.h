@@ -67,7 +67,7 @@ public:
   SectionTemplate();
 
 protected:
-  AnimeWindow rowWindow() const override;
+  WndOrg rowWindow() const override;
   AnimeMessage rowLabel() const override;
 };
 
@@ -173,7 +173,7 @@ public:
 
 protected:
   void declareVars(CsvBuilder &b) override;
-  AnimeWindow rowWindow() const override;
+  WndOrg rowWindow() const override;
   AnimeMessage rowLabel() const override;
   void buildValue(CsvBuilder &b) override;
 
@@ -268,7 +268,7 @@ public:
 
 protected:
   void declareVars(CsvBuilder &b) override;
-  AnimeWindow rowWindow() const override;
+  WndOrg rowWindow() const override;
   AnimeMessage rowLabel() const override;
   void buildValue(CsvBuilder &b) override;
 };
@@ -290,11 +290,11 @@ public:
   static constexpr const char *kIconUVVars[] = {"IconU0", "IconV0", "IconU1",
                                                 "IconV1"};
   static constexpr const char *kIconAlphaVar = "IconAlpha";
-  FloatV iconU0{kIconUVVars[0], 0.0};
-  FloatV iconV0{kIconUVVars[1], 0.0};
-  FloatV iconU1{kIconUVVars[2], 0.0};
-  FloatV iconV1{kIconUVVars[3], 0.0};
-  FloatV iconAlpha{kIconAlphaVar, kIconAlpha};
+  vFloat iconU0{kIconUVVars[0], 0.0};
+  vFloat iconV0{kIconUVVars[1], 0.0};
+  vFloat iconU1{kIconUVVars[2], 0.0};
+  vFloat iconV1{kIconUVVars[3], 0.0};
+  vFloat iconAlpha{kIconAlphaVar, kIconAlpha};
 
 protected:
   void declareVars(CsvBuilder &b) override;
@@ -348,17 +348,17 @@ inline constexpr int PanelDescLines(int shift) {
 
 class DetailPaneTemplate : public AnimeLayout {
 public:
-  FloatV start{"start", 1.0};
-  FloatV alpha{"alpha", 255.0};
-  StringV headLines[kPanelHeadLines]{{"Head0", ""}, {"Head1", ""}};
-  FloatV headFontW[kPanelHeadLines]{{"HeadFW0", kPanelHeadFontW},
+  vFloat start{"start", 1.0};
+  vFloat alpha{"alpha", 255.0};
+  vString headLines[kPanelHeadLines]{{"Head0", ""}, {"Head1", ""}};
+  vFloat headFontW[kPanelHeadLines]{{"HeadFW0", kPanelHeadFontW},
                                     {"HeadFW1", kPanelHeadFontW}};
-  StringV descLines[12]{{"Desc0", ""},  {"Desc1", ""},  {"Desc2", ""},
-                        {"Desc3", ""},  {"Desc4", ""},  {"Desc5", ""},
-                        {"Desc6", ""},  {"Desc7", ""},  {"Desc8", ""},
-                        {"Desc9", ""},  {"Desc10", ""}, {"Desc11", ""}};
-  StringV infoLines[kPanelInfoLines]{{"Info0", ""}, {"Info1", ""},
-                                     {"Info2", ""}};
+  vString descLines[12]{{"Desc0", ""}, {"Desc1", ""},  {"Desc2", ""},
+                        {"Desc3", ""}, {"Desc4", ""},  {"Desc5", ""},
+                        {"Desc6", ""}, {"Desc7", ""},  {"Desc8", ""},
+                        {"Desc9", ""}, {"Desc10", ""}, {"Desc11", ""}};
+  vString infoLines[kPanelInfoLines]{
+      {"Info0", ""}, {"Info1", ""}, {"Info2", ""}};
   static constexpr int kDescLines =
       static_cast<int>(std::extent_v<decltype(descLines)>);
   static_assert(kDescLines <= PanelDescLines(0));
@@ -395,9 +395,9 @@ public:
 // name when it has one.
 class DetailTemplate : public DetailPaneTemplate {
 public:
-  FloatV hasPreview{"HasPreview", -1.0};
-  StringV previewFile{"PreviewFile", kMarkConfigTex};
-  FloatV descDrop{"DescDrop", 0.0};
+  vFloat hasPreview{"HasPreview", -1.0};
+  vString previewFile{"PreviewFile", kMarkConfigTex};
+  vFloat descDrop{"DescDrop", 0.0};
 
   // The stock 380 by 200 preview scaled to the panel's text width.
   static constexpr int kPreviewW = kPanelTextW;
@@ -424,7 +424,7 @@ public:
 
   static const char *Text();
 
-  StringV text{"VerNote", ""};
+  vString text{"VerNote", ""};
 
   // The text's variable and message rows, registered with owner so its
   // SyncVars writes the text.
@@ -576,7 +576,7 @@ public:
 
 protected:
   void declareVars(CsvBuilder &b) override;
-  AnimeWindow rowWindow() const override;
+  WndOrg rowWindow() const override;
   AnimeMessage rowLabel() const override;
   void buildValue(CsvBuilder &b) override;
 };
@@ -589,39 +589,39 @@ public:
   // The camp Config screen's own animated header icon, borrowed whole. A panel
   // path resolves relative to the CSV naming it, so this takes the engine's
   // disc root escape the same way kMarkConfigTex does.
-  AnimePanel cfgIcon{.name = "cfg_icon",
-                     .csvFile = ":d2anime\\camp\\cfg\\L_cfg_icon.csv",
-                     .loop = 1};
-  AnimePanel detail{"detail", "l_modmgr_detail.csv"};
-  AnimePanel dlcDetail{"dlcdetail", "l_modmgr_dlcdetail.csv"};
+  D2AniOrg cfgIcon{.name = "cfg_icon",
+                   .csvFile = ":d2anime\\camp\\cfg\\L_cfg_icon.csv",
+                   .loop = 1};
+  D2AniOrg detail{"detail", "l_modmgr_detail.csv"};
+  D2AniOrg dlcDetail{"dlcdetail", "l_modmgr_dlcdetail.csv"};
 
-  FloatV start{"start", 1.0};
-  FloatV alpha{"alpha", 255.0};
-  StringV title{"Title", "re:Blue Configuration"};
+  vFloat start{"start", 1.0};
+  vFloat alpha{"alpha", 255.0};
+  vString title{"Title", "re:Blue Configuration"};
   // The page and the screen below it, over the list. The screen part starts
   // where the host measured the separator to end.
-  StringV crumbParent{"CrumbParent", ""};
-  StringV crumbSep{"CrumbSep", ""};
-  FloatV crumbSepX{"CrumbSepX", 0.0};
-  StringV crumbScreen{"CrumbScreen", ""};
-  FloatV crumbScreenX{"CrumbScreenX", 0.0};
-  StringV hdrDetails{"HdrDetails", ""};
-  StringV ftrA{"FtrA", ""};
-  StringV ftrB{"FtrB", ""};
-  StringV ftrY{"FtrY", ""};
-  StringV ftrX{"FtrX", ""};
-  StringV ftrBack{"FtrBack", ""};
-  FloatV ftrAVis{"FtrAVis", 1.0};
-  FloatV ftrBVis{"FtrBVis", 1.0};
-  FloatV ftrXVis{"FtrXVis", -1.0};
-  FloatV ftrYVis{"FtrYVis", -1.0};
-  FloatV ftrBackVis{"FtrBackVis", -1.0};
+  vString crumbParent{"CrumbParent", ""};
+  vString crumbSep{"CrumbSep", ""};
+  vFloat crumbSepX{"CrumbSepX", 0.0};
+  vString crumbScreen{"CrumbScreen", ""};
+  vFloat crumbScreenX{"CrumbScreenX", 0.0};
+  vString hdrDetails{"HdrDetails", ""};
+  vString ftrA{"FtrA", ""};
+  vString ftrB{"FtrB", ""};
+  vString ftrY{"FtrY", ""};
+  vString ftrX{"FtrX", ""};
+  vString ftrBack{"FtrBack", ""};
+  vFloat ftrAVis{"FtrAVis", 1.0};
+  vFloat ftrBVis{"FtrBVis", 1.0};
+  vFloat ftrXVis{"FtrXVis", -1.0};
+  vFloat ftrYVis{"FtrYVis", -1.0};
+  vFloat ftrBackVis{"FtrBackVis", -1.0};
   // Each prompt's distance right of kFooterStartX, set by ConfigMenu.
-  FloatV ftrAX{"FtrAX", 0.0};
-  FloatV ftrBX{"FtrBX", 0.0};
-  FloatV ftrXX{"FtrXX", 0.0};
-  FloatV ftrYX{"FtrYX", 0.0};
-  FloatV ftrBackX{"FtrBackX", 0.0};
+  vFloat ftrAX{"FtrAX", 0.0};
+  vFloat ftrBX{"FtrBX", 0.0};
+  vFloat ftrXX{"FtrXX", 0.0};
+  vFloat ftrYX{"FtrYX", 0.0};
+  vFloat ftrBackX{"FtrBackX", 0.0};
 
   // Footer caps in per-layout element vars (see PromptGlyph). This layout is
   // on screen while the binding screen rebinds the keys its caps show, so a
@@ -636,22 +636,22 @@ public:
   };
   // The restart line at the right of the description panel, in the yellow of
   // restart-bound labels, shown while the selected row is one.
-  FloatV restartVis{"RestartVis", -1.0};
-  StringV restartNote{"RestartNote", ""};
+  vFloat restartVis{"RestartVis", -1.0};
+  vString restartNote{"RestartNote", ""};
 
   // The description panel under a settings list, in the panel art of the
   // Extras screens. The selected row's description takes one line, narrowed to
   // fit, over the restart and pending line. It stands clear of the selected
   // row's frame on the last row in view.
-  FloatV descVis{"DescVis", -1.0};
-  StringV rowDesc{"RowDesc", ""};
-  FloatV rowDescFontW{"RowDescFW", kDescFontW};
+  vFloat descVis{"DescVis", -1.0};
+  vString rowDesc{"RowDesc", ""};
+  vFloat rowDescFontW{"RowDescFW", kDescFontW};
   // How many values the page holds, at the left of the notes line.
-  FloatV pendingVis{"PendingVis", -1.0};
-  StringV pendingNote{"PendingNote", ""};
+  vFloat pendingVis{"PendingVis", -1.0};
+  vString pendingNote{"PendingNote", ""};
   // One line in the footer band under a popup, such as the display countdown.
-  FloatV promptNoteVis{"PromptNoteVis", -1.0};
-  StringV promptNote{"PromptNote", ""};
+  vFloat promptNoteVis{"PromptNoteVis", -1.0};
+  vString promptNote{"PromptNote", ""};
 
   static constexpr int kDescGap = 6;
   static constexpr int kDescPanelY =
@@ -672,17 +672,17 @@ public:
 
   VersionFootnote footnote;
 
-  StringV kbHint{"KbHint", ""};
-  StringV kbNotice{"KbNotice", ""};
-  FloatV kbChromeVis{"KbChromeVis", -1.0};
+  vString kbHint{"KbHint", ""};
+  vString kbNotice{"KbNotice", ""};
+  vFloat kbChromeVis{"KbChromeVis", -1.0};
 
-  StringV kbGroupLabel[kBindGroupCount]{
+  vString kbGroupLabel[kBindGroupCount]{
       {"KbGrp0", ""}, {"KbGrp1", ""}, {"KbGrp2", ""}};
-  StringV kbGroupWnd[kBindGroupCount]{{"KbGrpWnd0", kWndBtnOff},
+  vString kbGroupWnd[kBindGroupCount]{{"KbGrpWnd0", kWndBtnOff},
                                       {"KbGrpWnd1", kWndBtnOff},
                                       {"KbGrpWnd2", kWndBtnOff}};
-  StringV kbCaptionAction{"KbCapAction", ""};
-  StringV kbCaptionDevice[kBindDeviceCount]{{"KbCapKeyboard", ""},
+  vString kbCaptionAction{"KbCapAction", ""};
+  vString kbCaptionDevice[kBindDeviceCount]{{"KbCapKeyboard", ""},
                                             {"KbCapController", ""}};
 
   static int BindGroupAt(f32 x, f32 y);
@@ -718,12 +718,12 @@ public:
   // The Extras overview beside the sidebar while Extras is highlighted on it,
   // one tile per Extras entry, two to a row, each with a live count and a
   // second line under it.
-  FloatV extrasVis{"ExtrasVis", -1.0};
-  StringV extrasName[kExtrasCount]{
+  vFloat extrasVis{"ExtrasVis", -1.0};
+  vString extrasName[kExtrasCount]{
       {"XtName0", ""}, {"XtName1", ""}, {"XtName2", ""}, {"XtName3", ""}};
-  StringV extrasCount[kExtrasCount]{
+  vString extrasCount[kExtrasCount]{
       {"XtCount0", ""}, {"XtCount1", ""}, {"XtCount2", ""}, {"XtCount3", ""}};
-  StringV extrasNote[kExtrasCount]{
+  vString extrasNote[kExtrasCount]{
       {"XtNote0", ""}, {"XtNote1", ""}, {"XtNote2", ""}, {"XtNote3", ""}};
 
   // The tiles fill the panels' outer box.
@@ -763,70 +763,70 @@ public:
 
   // The cursor starts on the first row's center, so it follows the row height.
   static constexpr int kSectionMenuY = kConfigListY;
-  AnimeMenuWidget sectionMenu{.name = "SltSection",
-                              .x = kSideListX,
-                              .y = kSectionMenuY,
-                              .w = kSideListW,
-                              .h = kSectionMenuH,
-                              .priority = 3,
-                              .startCurX = kSideListX - 5,
-                              .startCurY = kSectionMenuY + kSectionRowH / 2,
-                              .curDir = "RIGHT",
-                              .itemW = kSideListW,
-                              .itemH = kSectionRowH,
-                              .itemAlpha = 128,
-                              .itemOnType = kWndFrame,
-                              .itemOffType = kWndBtnOff,
-                              .rows = kSectionCount,
-                              .cols = 1,
-                              .defaultItem = kSectionCount,
-                              .templateCSV = "l_modmgr_section.csv"};
+  MenuOrg sectionMenu{.name = "SltSection",
+                      .x = kSideListX,
+                      .y = kSectionMenuY,
+                      .w = kSideListW,
+                      .h = kSectionMenuH,
+                      .priority = 3,
+                      .startCurX = kSideListX - 5,
+                      .startCurY = kSectionMenuY + kSectionRowH / 2,
+                      .curDir = "RIGHT",
+                      .itemW = kSideListW,
+                      .itemH = kSectionRowH,
+                      .itemAlpha = 128,
+                      .itemOnType = kWndFrame,
+                      .itemOffType = kWndBtnOff,
+                      .rows = kSectionCount,
+                      .cols = 1,
+                      .defaultItem = kSectionCount,
+                      .templateCSV = "l_modmgr_section.csv"};
 
   // Same place and rows as the sidebar, shown in its stead.
-  AnimeMenuWidget extrasMenu{
-      .name = "SltExtras",
-      .x = sectionMenu.x,
-      .y = kSectionMenuY,
-      .w = sectionMenu.w,
-      .h = kExtrasCount * kSectionRowH + (kExtrasCount - 1) * kSectionRowGap,
-      .priority = sectionMenu.priority,
-      .startCurX = sectionMenu.startCurX,
-      .startCurY = sectionMenu.startCurY,
-      .curDir = "RIGHT",
-      .itemW = sectionMenu.itemW,
-      .itemH = kSectionRowH,
-      .itemAlpha = sectionMenu.itemAlpha,
-      .itemOnType = kWndFrame,
-      .itemOffType = kWndBtnOff,
-      .rows = kExtrasCount,
-      .cols = 1,
-      .defaultItem = kExtrasCount,
-      .templateCSV = "l_modmgr_section.csv"};
+  MenuOrg extrasMenu{.name = "SltExtras",
+                     .x = sectionMenu.x,
+                     .y = kSectionMenuY,
+                     .w = sectionMenu.w,
+                     .h = kExtrasCount * kSectionRowH +
+                          (kExtrasCount - 1) * kSectionRowGap,
+                     .priority = sectionMenu.priority,
+                     .startCurX = sectionMenu.startCurX,
+                     .startCurY = sectionMenu.startCurY,
+                     .curDir = "RIGHT",
+                     .itemW = sectionMenu.itemW,
+                     .itemH = kSectionRowH,
+                     .itemAlpha = sectionMenu.itemAlpha,
+                     .itemOnType = kWndFrame,
+                     .itemOffType = kWndBtnOff,
+                     .rows = kExtrasCount,
+                     .cols = 1,
+                     .defaultItem = kExtrasCount,
+                     .templateCSV = "l_modmgr_section.csv"};
 
   static constexpr const char *kTableTemplate = "l_modmgr_table.csv";
-  AnimeMenuWidget modList = TableList("ModList");
+  MenuOrg modList = TableList("ModList");
   // The official DLC and the content packs in one list.
-  AnimeMenuWidget dlcList = TableList("DlcList");
-  AnimeMenuWidget langList = TableList("LangList");
+  MenuOrg dlcList = TableList("DlcList");
+  MenuOrg langList = TableList("LangList");
 
   // The list and detail panels of a list inside Extras.
-  FloatV extrasPanelVis{"XtPanelVis", -1.0};
+  vFloat extrasPanelVis{"XtPanelVis", -1.0};
 
   // The caption row over a list inside Extras, with the name column's caption
   // and one per value column.
-  FloatV captionVis{"CapVis", -1.0};
-  StringV captionName{"CapName", ""};
-  StringV captionCols[kTableColumns]{{"Cap0", ""}, {"Cap1", ""}, {"Cap2", ""}};
+  vFloat captionVis{"CapVis", -1.0};
+  vString captionName{"CapName", ""};
+  vString captionCols[kTableColumns]{{"Cap0", ""}, {"Cap1", ""}, {"Cap2", ""}};
 
   // One list per settings page, beside the always-visible sidebar. Filled by
   // the constructor so the page names have a single spelling.
-  AnimeMenuWidget settingsList[kSettingsPageCount]{};
+  MenuOrg settingsList[kSettingsPageCount]{};
 
   // Read-only achievement list, a list inside Extras with its own rows.
   static constexpr const char *kAchvTemplate = "l_modmgr_achv.csv";
-  AnimeMenuWidget achvList = TableList("AchvList", kAchvTemplate);
+  MenuOrg achvList = TableList("AchvList", kAchvTemplate);
 
-  AnimeMenuWidget bindList = BindList("BindList");
+  MenuOrg bindList = BindList("BindList");
 
   void SetModCount(size_t count);
   void SetContentCount(size_t count);
@@ -840,23 +840,22 @@ public:
 private:
   // A scrolling list inside Extras, and the full-width list of a settings
   // page.
-  static constexpr AnimeMenuWidget TableList(const char *name,
-                                             const char *tpl = kTableTemplate);
-  static constexpr AnimeMenuWidget PageList(const char *name, const char *tpl);
-  static constexpr AnimeMenuWidget BindList(const char *name);
+  static constexpr MenuOrg TableList(const char *name,
+                                     const char *tpl = kTableTemplate);
+  static constexpr MenuOrg PageList(const char *name, const char *tpl);
+  static constexpr MenuOrg BindList(const char *name);
 
   int sectionCount_ = kSectionCount;
   bool standalone_ = true;
 
   // Shared by the lists inside Extras. An empty one swaps in the no-data
   // template rather than showing a bare frame.
-  static void SetListCount(AnimeMenuWidget &list, size_t count);
+  static void SetListCount(MenuOrg &list, size_t count);
 
   SysMesVars sysmes;
 };
 
-constexpr AnimeMenuWidget ConfigLayout::TableList(const char *name,
-                                                  const char *tpl) {
+constexpr MenuOrg ConfigLayout::TableList(const char *name, const char *tpl) {
   return {.name = name,
           .x = kConfigListX,
           .y = kExtrasListY,
@@ -877,8 +876,7 @@ constexpr AnimeMenuWidget ConfigLayout::TableList(const char *name,
           .templateCSV = tpl};
 }
 
-constexpr AnimeMenuWidget ConfigLayout::PageList(const char *name,
-                                                 const char *tpl) {
+constexpr MenuOrg ConfigLayout::PageList(const char *name, const char *tpl) {
   return {.name = name,
           .x = kConfigListX,
           .y = kConfigListY,
@@ -899,7 +897,7 @@ constexpr AnimeMenuWidget ConfigLayout::PageList(const char *name,
           .templateCSV = tpl};
 }
 
-constexpr AnimeMenuWidget ConfigLayout::BindList(const char *name) {
+constexpr MenuOrg ConfigLayout::BindList(const char *name) {
   return {.name = name,
           .x = kKeybindListX,
           .y = kKeybindListY,

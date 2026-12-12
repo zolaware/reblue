@@ -576,20 +576,20 @@ std::vector<u8> Glyphs::ComposeSheet() const {
 
 void Glyphs::DeclareChordCap(CsvBuilder &b, const char *posVar) {
   const ChordVarNames n = ChordVarNames::Of(posVar);
-  b.var(FloatV{n.one.c_str(), kCapShown});
-  b.var(FloatV{n.two.c_str(), kCapHidden});
-  b.pos(AnimePos{n.mod.c_str(), 0, 0, 0, 0});
-  b.pos(AnimePos{n.key.c_str(), 0, 0, 0, 0});
+  b.var(vFloat{n.one.c_str(), kCapShown});
+  b.var(vFloat{n.two.c_str(), kCapHidden});
+  b.pos(vPos{n.mod.c_str(), 0, 0, 0, 0});
+  b.pos(vPos{n.key.c_str(), 0, 0, 0, 0});
 }
 
 void Glyphs::EmitChordCap(CsvBuilder &b, const AnimeTexAbs &single,
                           const char *posVar, const char *xOffsetVar) {
   const auto at = [xOffsetVar](int x) {
-    return xOffsetVar ? std::format("{}+{}", xOffsetVar, x) : std::string();
+    return xOffsetVar ? AnimeExpr::Offset(xOffsetVar, x) : std::string();
   };
   const auto place = [xOffsetVar](AnimeTexAbs &tex, const std::string &x) {
     if (xOffsetVar)
-      tex.xExpr = x.c_str();
+      tex.xExpr = AnimeExpr(x);
   };
   constexpr int kModUnits = int(kModInkX1Px - kModInkX0Px);
   constexpr int kKeyUnits = int(kKeyInkX1Px - kKeyInkX0Px);
@@ -617,7 +617,7 @@ void Glyphs::EmitChordCap(CsvBuilder &b, const AnimeTexAbs &single,
 
   const ChordVarNames n = ChordVarNames::Of(posVar);
   AnimeTexAbs one = single;
-  one.alphaExpr = n.one.c_str();
+  one.alphaExpr = AnimeExpr(n.one);
   place(one, singleX);
   b.tex(one);
 
@@ -630,7 +630,7 @@ void Glyphs::EmitChordCap(CsvBuilder &b, const AnimeTexAbs &single,
   mod.y = top;
   mod.w = modW;
   mod.h = h;
-  mod.alphaExpr = n.two.c_str();
+  mod.alphaExpr = AnimeExpr(n.two);
   mod.helpUv = &modUv;
   const std::string modX = at(mod.x);
   place(mod, modX);
@@ -708,7 +708,7 @@ PadSet Glyphs::WantedPad() const {
 }
 
 void Glyphs::Tick() {
-  auto &hid = *REX_INTERFACE(rex::hid::IInputSystem);
+  auto &hid = *REX_INPUT();
   InitOnce();
 
   // Drained every tick whether or not it is read, so a press made while the

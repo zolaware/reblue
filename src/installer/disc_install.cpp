@@ -56,7 +56,7 @@ constexpr std::string_view kDigestMount = "\\Device\\Install";
 std::optional<SectionDigest>
 ReadSectionDigest(const rex::filesystem::IContainerImage &container,
                   const rex::filesystem::ContainerNode &root) {
-  auto *factory = REX_INTERFACE(rex::filesystem::IFileSystemFactory);
+  auto *factory = REX_FILES();
   if (!factory)
     return std::nullopt;
   const auto files = factory->Create();
@@ -149,7 +149,7 @@ std::unique_ptr<DiscImage> DiscImage::Open(const fs::path &file) {
   if (!fs::is_regular_file(file, ec))
     return nullptr;
 
-  auto *files = REX_INTERFACE(rex::filesystem::IFileSystemFactory);
+  auto *files = REX_FILES();
   if (!files)
     return nullptr;
   auto opened = files->OpenContainer(file);

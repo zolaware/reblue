@@ -261,7 +261,7 @@ void ReblueApp::FinishInstaller(bool completed,
 #if REX_PLATFORM_WIN32
   std::string copy_error;
   if (!bd::installer::CopyProgramTo(install_root_, copy_error)) {
-    const auto answer = REX_INTERFACE(rex::ui::IUISystem)->ShowChoice(
+    const auto answer = REX_UI()->ShowChoice(
         {.type = rex::MessageType::kError,
          .title = "Install failed",
          .body = "Could not copy " + copy_error + " into " +

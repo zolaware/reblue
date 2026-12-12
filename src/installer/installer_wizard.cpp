@@ -132,7 +132,7 @@ void InstallerWizard::Finish(bool completed) {
 
   auto cb = on_done_;
   const WizardChoices choices = choices_;
-  REX_INTERFACE(rex::ui::IUISystem)->PostTask(
+  REX_UI()->PostTask(
       [cb, completed, cfg, choices]() { cb(completed, cfg, choices); });
 }
 
@@ -237,7 +237,7 @@ bool InstallerWizard::InputsReady() const {
 }
 
 void InstallerWizard::PickSource() {
-  auto picked = REX_INTERFACE(rex::ui::IUISystem)->ShowFileDialog(
+  auto picked = REX_UI()->ShowFileDialog(
       {.title = i18n::Text("installer.dialog.select_source"),
        .filters = {{i18n::Text("installer.filter.any"), "*"},
                    {i18n::Text("installer.filter.iso"), "iso"}}});
@@ -247,7 +247,7 @@ void InstallerWizard::PickSource() {
 }
 
 void InstallerWizard::PickInstallDir() {
-  auto picked = REX_INTERFACE(rex::ui::IUISystem)->ShowFileDialog(
+  auto picked = REX_UI()->ShowFileDialog(
       {.mode = rex::ui::FileDialogConfig::Mode::kOpenFolder,
        .title = i18n::Text("installer.dialog.select_folder")});
   if (!picked || picked->empty())
@@ -482,7 +482,7 @@ void InstallerWizard::InitDLCCatalog() {
 }
 
 void InstallerWizard::PickAndInstallDLC() {
-  auto picked = REX_INTERFACE(rex::ui::IUISystem)->ShowFileDialog(
+  auto picked = REX_UI()->ShowFileDialog(
       {.title = i18n::Text("installer.dialog.select_dlc"),
        .filters = {{i18n::Text("installer.filter.dlc"), "*"}}});
   if (!picked || picked->empty())

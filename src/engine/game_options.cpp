@@ -298,7 +298,7 @@ void GameOptions::Shutdown() { watches_.clear(); }
 void GameOptions::OnSettingChanged(Option o) {
   // With no title loaded, the bdGameConfigInit detour pushes the value at the
   // next launch.
-  if (s_selfWrite || !bd::mem::memory())
+  if (s_selfWrite || !REX_GUEST_MEMORY())
     return;
   PushToEngine();
   if (pending_.fetch_or(OptionBit(o)) == 0)

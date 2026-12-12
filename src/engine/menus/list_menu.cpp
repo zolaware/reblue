@@ -7,12 +7,10 @@
 #include "engine/menus/list_menu.h"
 
 #include <algorithm>
-#include <iterator>
 #include <string_view>
 
 #include "core/i18n.h"
 #include "core/logging.h"
-#include "engine/glyph_set.h"
 #include "engine/input/actions.h"
 #include "engine/script/message_record.h"
 #include "engine/script/script.h"
@@ -54,14 +52,8 @@ constexpr int kFooterBIconX = 450, kFooterBLabelX = 495;
 constexpr int kConfirmIgnoreFrames = 12;
 constexpr int kLoadFrameLimit = 600;
 
-constexpr u32 kNoGeneration = 0xFFFFFFFFu;
-
-constexpr PromptGlyph kFooterGlyphs[] = {
-    {"FtrAUv", {"FtrAUv.x", "FtrAUv.y", "FtrAUv.w", "FtrAUv.h"},
-     Action::Confirm},
-    {"FtrBUv", {"FtrBUv.x", "FtrBUv.y", "FtrBUv.w", "FtrBUv.h"},
-     Action::Cancel},
-};
+// The two prompts, in the order ListMenu labels them.
+constexpr size_t kFooterConfirm = 0, kFooterCancel = 1;
 
 // The camp item list row (L_itm_itmbtn.csv) without its icon: the window the
 // engine drives through WndType, the name, and a count column in the number
@@ -73,11 +65,11 @@ public:
     wndType.set("BTN01_OF");
   }
 
-  StringV value{"Value", ""};
+  BD_ANIME_VAR(vString, Value, "");
 
 protected:
   void declareVars(CsvBuilder &b) override {
-    b.var(value);
+    b.var(Value);
     ToggleRowTemplate::declareVars(b);
   }
 
@@ -97,7 +89,7 @@ protected:
     m.offsetY = kValueY;
     m.fontW = kValueFont;
     m.fontH = kValueFont;
-    m.contentVar = value.name();
+    m.contentVar = Value.name();
     m.font = "highway";
     m.posType = "right";
     b.comment(kColsMessage).message(m);
@@ -106,42 +98,40 @@ protected:
 
 class ListLayout final : public AnimeLayout {
 public:
-  FloatV start{"start", 1.0};
-  FloatV alpha{"alpha", 255.0};
-  StringV title{"Title", ""};
-  StringV desc0{"Desc0", ""};
-  StringV desc1{"Desc1", ""};
-  StringV ftrA{"FtrA", ""};
-  StringV ftrB{"FtrB", ""};
+  vFloat start{"start", 1.0};
+  vFloat alpha{"alpha", 255.0};
+  BD_ANIME_VAR(vString, Title, "");
+  BD_ANIME_VAR(vString, Desc0, "");
+  BD_ANIME_VAR(vString, Desc1, "");
+  HostFtrTask footer{{{{BD_UV_VAR("FtrAUv"), Action::Confirm},
+                       "FtrA",
+                       kFooterAIconX,
+                       kFooterALabelX},
+                      {{BD_UV_VAR("FtrBUv"), Action::Cancel},
+                       "FtrB",
+                       kFooterBIconX,
+                       kFooterBLabelX}},
+                     {kFooterIconY, kFooterIconSize, kFooterLabelY,
+                      kFooterFontW, kFooterFontH}};
 
-  AnimeMenuWidget list{.name = kMenuName,
-                       .x = kListX,
-                       .y = kListY,
-                       .w = kRowW,
-                       .h = 0,
-                       .priority = 3,
-                       .startCurX = kListX - 5,
-                       .startCurY = kListY + kRowH / 2,
-                       .curDir = "RIGHT",
-                       .itemW = kRowW,
-                       .itemH = kRowH,
-                       .itemAlpha = 128,
-                       .itemOnType = "BTN01_ON",
-                       .itemOffType = "BTN01_OF",
-                       .rows = 0,
-                       .cols = 1,
-                       .defaultItem = 0,
-                       .templateCSV = kRowCSV};
-
-  // The engine strides the rows by (h - itemH) / (rows - 1), so this keeps the
-  // stock 45px stride however many rows there are. defaultItem stays 0 so the
-  // engine creates no entries of its own.
-  void SetRowCount(size_t count) {
-    const int rows = static_cast<int>(std::min(count, ListMenu::kWindowRows));
-    list.rows = rows;
-    list.h = (rows - 1) * kRowStride + kRowH;
-    list.defaultItem = 0;
-  }
+  MenuOrg list{.name = kMenuName,
+               .x = kListX,
+               .y = kListY,
+               .w = kRowW,
+               .h = (int(ListMenu::kWindowRows) - 1) * kRowStride + kRowH,
+               .priority = 3,
+               .startCurX = kListX - 5,
+               .startCurY = kListY + kRowH / 2,
+               .curDir = "RIGHT",
+               .itemW = kRowW,
+               .itemH = kRowH,
+               .itemAlpha = 128,
+               .itemOnType = "BTN01_ON",
+               .itemOffType = "BTN01_OF",
+               .rows = int(ListMenu::kWindowRows),
+               .cols = 1,
+               .defaultItem = 0,
+               .templateCSV = kRowCSV};
 
   void build(CsvBuilder &b) override {
     const auto desc = [](int y, const char *var) {
@@ -155,32 +145,33 @@ public:
     };
 
     b.comment("variable definitions").vars(start, alpha);
-    b.var(title).var(desc0).var(desc1).var(ftrA).var(ftrB);
+    b.vars(Title, Desc0, Desc1);
+    footer.DeclareVars(b);
     b.blank();
 
     b.comment("panel behind the whole screen").comment(kColsWindow);
-    b.window(AnimeWindow{.frameStart = "start",
-                         .x = kPanelX,
-                         .y = kPanelY,
-                         .w = kPanelW,
-                         .h = kPanelH,
-                         .priority = 5,
-                         .wndTypeVar = nullptr,
-                         .wndTypeLiteral = "BTN01_OF",
-                         .alpha = 200,
-                         .r = 30,
-                         .g = 50,
-                         .b = 120});
+    b.window(WndOrg{.frameStart = "start",
+                    .x = kPanelX,
+                    .y = kPanelY,
+                    .w = kPanelW,
+                    .h = kPanelH,
+                    .priority = 5,
+                    .wndTypeVar = nullptr,
+                    .wndTypeLiteral = "BTN01_OF",
+                    .alpha = 200,
+                    .r = 30,
+                    .g = 50,
+                    .b = 120});
     b.blank().comment("description box");
-    b.window(AnimeWindow{.frameStart = "start",
-                         .x = kDescX,
-                         .y = kDescY,
-                         .w = kDescW,
-                         .h = kDescH,
-                         .priority = 2,
-                         .wndTypeVar = nullptr,
-                         .wndTypeLiteral = "BTN01_OF",
-                         .alpha = 125});
+    b.window(WndOrg{.frameStart = "start",
+                    .x = kDescX,
+                    .y = kDescY,
+                    .w = kDescW,
+                    .h = kDescH,
+                    .priority = 2,
+                    .wndTypeVar = nullptr,
+                    .wndTypeLiteral = "BTN01_OF",
+                    .alpha = 125});
     b.blank().comment("thin rule under the title").comment(kColsFrame);
     b.frame(AnimeFrame{.frameStart = "start",
                        .x = kRuleX,
@@ -200,47 +191,12 @@ public:
                                  .fontW = 43,
                                  .fontH = 48,
                                  .priority = 0,
-                                 .contentVar = title.name()})
-        .message(desc(kDescLine0Y, desc0.name()))
-        .message(desc(kDescLine1Y, desc1.name()))
+                                 .contentVar = Title.name()})
+        .message(desc(kDescLine0Y, Desc0.name()))
+        .message(desc(kDescLine1Y, Desc1.name()))
         .blank();
 
-    b.comment("footer cap rects, written by ListMenu");
-    for (const PromptGlyph &g : kFooterGlyphs) {
-      b.pos(AnimePos{g.posVar, 0, 0, 0, 0});
-      Glyphs::DeclareChordCap(b, g.posVar);
-    }
-
-    const struct {
-      int iconX, labelX;
-      const char *label;
-    } kFooter[] = {{kFooterAIconX, kFooterALabelX, ftrA.name()},
-                   {kFooterBIconX, kFooterBLabelX, ftrB.name()}};
-    static_assert(std::size(kFooter) == std::size(kFooterGlyphs));
-
-    b.blank().comment("footer button icons").comment(kColsTex);
-    for (size_t i = 0; i < std::size(kFooter); ++i)
-      Glyphs::EmitChordCap(b,
-                           AnimeTexAbs{.frameStart = "start",
-                                       .x = kFooter[i].iconX,
-                                       .y = kFooterIconY,
-                                       .w = kFooterIconSize,
-                                       .h = kFooterIconSize,
-                                       .priority = 0,
-                                       .alpha = 255,
-                                       .uv = {},
-                                       .file = kHelpSheetTex,
-                                       .helpUv = &kFooterGlyphs[i].uv},
-                           kFooterGlyphs[i].posVar);
-    b.blank().comment("footer labels").comment(kColsMessage);
-    for (const auto &f : kFooter)
-      b.message(AnimeMessageAbs{.frameStart = "start",
-                                .x = f.labelX,
-                                .y = kFooterLabelY,
-                                .fontW = kFooterFontW,
-                                .fontH = kFooterFontH,
-                                .contentVar = f.label,
-                                .ruby = true});
+    footer.Build(b);
   }
 };
 
@@ -255,7 +211,6 @@ ListRowTemplate &ListRow() {
 }
 
 // Exactly once per process: adding a mount invalidates the VFS directory index.
-// The providers run per read, so each Open still sees the row count it set.
 void RegisterVFS() {
   static bool registered = false;
   if (registered)
@@ -280,7 +235,7 @@ void ListMenu::Open(const Task &parent, Spec spec) {
   spec_ = std::move(spec);
   const size_t count = spec_.rows.size();
   if (count == 0) {
-    state_ = State::Cancelled;
+    SetState(State::Cancelled);
     return;
   }
 
@@ -309,29 +264,23 @@ void ListMenu::Open(const Task &parent, Spec spec) {
                "dropped or shown as ?");
 
   picked_ = -1;
-  loadFrames_ = 0;
   frames_ = 0;
   shown_ = -1;
-  ready_ = false;
-  glyphGeneration_ = kNoGeneration;
-  cursor_.Reset();
+  ListScreen().footer.Invalidate();
 
   RegisterVFS();
-  ListScreen().SetRowCount(count);
   const std::string csv = std::string(kCSVDir) + kListCSV;
-  task_ = D2AnimeTask::Load(parent, csv.c_str(), D2AnimeTask::Reveal::Held);
-  if (!task_) {
+  if (!Load(parent, {csv.c_str()}, {{0, ListScreen().list.name}},
+            kLoadFrameLimit)) {
     REXBD_WARN("list screen did not load");
-    state_ = State::Cancelled;
+    SetState(State::Cancelled);
     return;
   }
-  state_ = State::Open;
+  SetState(State::Open);
 }
 
 void ListMenu::Close() {
-  task_.Kill();
-  task_ = D2AnimeTask();
-  menu_ = AnimeMenu();
+  HostMainTask::Close();
   spec_ = Spec();
   title_.clear();
   confirm_.clear();
@@ -342,14 +291,11 @@ void ListMenu::Close() {
   values_.clear();
   descriptions_.clear();
   cached_.clear();
-  state_ = State::Idle;
-  ready_ = false;
+  SetState(State::Idle);
 }
 
 void ListMenu::Reset() {
-  task_ = D2AnimeTask();
-  menu_ = AnimeMenu();
-  cursor_.Reset();
+  HostMainTask::Reset();
   spec_ = Spec();
   title_.clear();
   confirm_.clear();
@@ -360,91 +306,75 @@ void ListMenu::Reset() {
   values_.clear();
   descriptions_.clear();
   cached_.clear();
-  state_ = State::Idle;
-  ready_ = false;
+  SetState(State::Idle);
   picked_ = -1;
-  loadFrames_ = 0;
   frames_ = 0;
-  glyphGeneration_ = 0;
+  ListScreen().footer.Reset();
   shown_ = -1;
   released_ = false;
 }
 
 ListMenu::State ListMenu::Finish(State result) {
-  state_ = result;
-  return state_;
+  SetState(result);
+  return result;
 }
 
 ListMenu::State ListMenu::Update() {
-  if (state_ != State::Open)
-    return state_;
-  if (!task_) {
-    REXBD_WARN("list screen is gone, closing the list");
-    return Finish(State::Cancelled);
-  }
-  if (!ready_ && !Prepare())
-    return state_;
-  if (!menu_) {
-    REXBD_WARN("list menu is gone, closing the list");
-    return Finish(State::Cancelled);
-  }
-  Run();
-  return state_;
+  if (Current() != State::Open)
+    return Current();
+  HostMainTask::Update();
+  return Current();
 }
 
-bool ListMenu::Prepare() {
-  if (++loadFrames_ > kLoadFrameLimit) {
-    REXBD_WARN("list screen did not finish loading, closing the list");
+void ListMenu::Step() {
+  if (!Layout(0)) {
+    REXBD_WARN("list screen is gone, closing the list");
     Finish(State::Cancelled);
-    return false;
+    return;
   }
-  if (!task_.IsReady())
-    return false;
-  menu_ = task_.FindMenu(kMenuName);
-  if (!menu_)
-    return false;
+  if (!IsReady()) {
+    switch (Init()) {
+    case InitStatus::Failed:
+      REXBD_WARN("list screen did not finish loading, closing the list");
+      Finish(State::Cancelled);
+      return;
+    case InitStatus::Waiting:
+      return;
+    case InitStatus::Ready:
+      Prepare();
+      break;
+    }
+  }
+  if (!Menu(0)) {
+    REXBD_WARN("list menu is gone, closing the list");
+    Finish(State::Cancelled);
+    return;
+  }
+  Run();
+}
 
+void ListMenu::Prepare() {
+  AnimeMenu menu = Menu(0);
   const int count = static_cast<int>(spec_.rows.size());
-  for (int i = 0; i < count; ++i)
-    menu_.AddEntryData(i, spec_.rows[i].enabled);
+  menu.ResetAndRebuild();
+  for (int i = 0; i < count; ++i) {
+    menu.AddEntryData(i, spec_.rows[i].enabled);
+    menu.SetItemString(i, ListRow().name.name(), labels_[i]);
+    menu.SetItemString(i, ListRow().Value.name(), values_[i]);
+  }
 
-  task_.SetVisibleAndPlay(true);
-  menu_.SetVisibleAndPlay(true);
-  menu_.SetActive(true);
-  menu_.AttachCursor();
+  Reveal();
+  Focus(0);
 
   if (spec_.start > 0 && spec_.start < count) {
     const int rows = static_cast<int>(kWindowRows);
-    menu_.SetScrollOffset(
+    menu.SetScrollOffset(
         static_cast<u16>(std::max(0, std::min(spec_.start, count - rows))));
-    menu_.SetCursorIndex(spec_.start);
+    menu.SetCursorIndex(spec_.start);
   }
 
-  ready_ = true;
   released_ = false;
   frames_ = 0;
-  return true;
-}
-
-void ListMenu::WriteFooterCaps() {
-  const u32 generation = Glyphs::Get().Generation();
-  if (generation == glyphGeneration_)
-    return;
-  glyphGeneration_ = generation;
-  for (const PromptGlyph &g : kFooterGlyphs)
-    Glyphs::Get().PushChordCap(task_, g.posVar, g.uv, g.action);
-}
-
-void ListMenu::WriteRows() {
-  const size_t count = spec_.rows.size();
-  const u32 enabledColor = menu_.EnableColor();
-  const u32 disabledColor = menu_.DisableColor();
-  menu_.ForEachRow(count, [&](int slot, int index, AnimeData bag) {
-    bag.SetTextU16("Name", labels_[index]);
-    bag.SetTextU16("Value", values_[index]);
-    const bool enabled = spec_.rows[index].enabled;
-    menu_.SetToggleRow(slot, bag, enabled, enabled ? enabledColor : disabledColor);
-  });
 }
 
 void ListMenu::Describe(int index) {
@@ -464,27 +394,28 @@ void ListMenu::Describe(int index) {
 }
 
 void ListMenu::Run() {
-  WriteFooterCaps();
-  menu_.SetActive(true);
+  ListLayout &screen = ListScreen();
+  screen.footer.Update(Layout(0));
+  AnimeMenu menu = Menu(0);
+  menu.SetActive(true);
 
   const int count = static_cast<int>(spec_.rows.size());
-  cursor_.Poll(menu_, spec_.rows.size(), [&](int index) { Describe(index); });
+  Cursor().Poll(menu, spec_.rows.size(), [&](int index) { Describe(index); });
 
-  AnimeData bag = task_.AnimeData();
-  bag.SetTextU16("Title", title_);
+  AnimeData bag = Layout(0).AnimeData();
+  bag.SetTextU16(screen.Title.name(), title_);
   if (confirmDefault_.empty())
-    bag.SetTextU16("FtrA", confirm_);
+    screen.footer.SetLabel(bag, kFooterConfirm, confirm_);
   else
-    bag.SetText("FtrA", confirmDefault_);
+    screen.footer.SetLabel(bag, kFooterConfirm, confirmDefault_);
   if (cancelDefault_.empty())
-    bag.SetTextU16("FtrB", cancel_);
+    screen.footer.SetLabel(bag, kFooterCancel, cancel_);
   else
-    bag.SetText("FtrB", cancelDefault_);
+    screen.footer.SetLabel(bag, kFooterCancel, cancelDefault_);
   const Lines blank{};
   const Lines &lines = shown_ >= 0 && shown_ < count ? descriptions_[shown_] : blank;
-  bag.SetTextU16("Desc0", lines[0]);
-  bag.SetTextU16("Desc1", lines[1]);
-  WriteRows();
+  bag.SetTextU16(screen.Desc0.name(), lines[0]);
+  bag.SetTextU16(screen.Desc1.name(), lines[1]);
 
   if (CheckAction(Action::Cancel)) {
     SoundEffect::Play(SoundEffect::kCancel);
@@ -499,7 +430,7 @@ void ListMenu::Run() {
   if (++frames_ <= kConfirmIgnoreFrames || !released_ ||
       !CheckAction(Action::Confirm))
     return;
-  const int index = menu_.CursorIndex();
+  const int index = menu.CursorIndex();
   if (index < 0 || index >= count)
     return;
   if (!spec_.rows[index].enabled) {

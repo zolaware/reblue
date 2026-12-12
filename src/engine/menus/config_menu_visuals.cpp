@@ -915,7 +915,7 @@ void ConfigMenu::RefreshKeybindVisuals() {
       }
 
       const auto source =
-          REX_INTERFACE(rex::hid::IInputSystem)->ParseInputSource(token);
+          REX_INPUT()->ParseInputSource(token);
       if (chip >= kBindPadChip) {
         UVRect uv;
         if (source && source->type == SourceKind::kPadButton &&

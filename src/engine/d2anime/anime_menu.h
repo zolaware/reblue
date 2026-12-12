@@ -11,6 +11,7 @@
 
 #include <cstddef>
 #include <functional>
+#include <string_view>
 
 #include <rex/types.h>
 
@@ -231,6 +232,16 @@ public:
   void SetToggleRow(int slot, AnimeData varBag, bool enabled, u32 color);
 
   void AddEntryData(int index, bool enabled);
+
+  // Removes every entry and puts the cursor and the scroll window back on the
+  // first row, as Camp_TopMenu_BuildEntries does before it adds its entries.
+  void ResetAndRebuild();
+
+  // Stores a string on an entry under the name of a row template variable.
+  // The engine copies it into whichever slot shows the entry each time the
+  // scroll window moves, and puts the template's own value back when the
+  // entry leaves the slot.
+  void SetItemString(int index, const char *name, std::u16string_view text);
 
   // How many entries the widget has. The cursor's upper bound and the drawn
   // cell count both come off this, so it is what makes a row reachable.

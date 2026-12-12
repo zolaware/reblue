@@ -44,7 +44,7 @@ constexpr ArrowBands kMechatRow = {393.0f, 420.0f, 720.0f, 747.0f};
 bool CountArrowClicked(const ShopMainTask &shop) {
   if (!MenuMouse::Get().PointerActive())
     return false;
-  if (!REX_INTERFACE(rex::hid::IInputSystem)->IsButtonDown(
+  if (!REX_INPUT()->IsButtonDown(
           rex::MouseButton::kLeft))
     return false;
 

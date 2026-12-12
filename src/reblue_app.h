@@ -11,7 +11,6 @@
 
 #include <algorithm>
 #include <array>
-#include <atomic>
 #include <filesystem>
 #include <memory>
 #include <optional>
@@ -49,15 +48,13 @@ public:
   // Shutdown released everything.
   void RunHandoff();
 
-  // Any thread. Posts an unload and a launch of the title to the UI thread.
-  // Refused while one is pending or once shutdown is requested.
-  void RequestTitleRestart();
-
 protected:
   rex::AppSysRequirements GetRequirements() const override;
   rex::Result<void> OnConfigure(rex::SettingsRegistry &settings) override;
   rex::Result<i32> OnToolAction(const rex::CLIActionHit &hit) override;
   rex::Result<void> OnInit() override;
+  rex::Result<std::shared_ptr<rex::filesystem::IFileSystemProvider>>
+  CreateGameSource() override;
   rex::Result<void> OnTitleLaunch(rex::kernel::TitleRuntime &title) override;
   void OnTitleExit(rex::kernel::TitleExitReason reason) override;
   void OnTitleUnload(rex::kernel::TitleRuntime &title) override;
@@ -118,13 +115,13 @@ private:
   SavesRoot(const std::filesystem::path &profile_root);
 
   void ApplyLaunchSettings();
-  void RunTitleRestart();
 
   // Clears the app state a restart replaces, before the next launch.
   void ResetHostState();
 
   rex::ScopeGuard ui_listener_guard_;
-  std::atomic<bool> restart_requested_{false};
+  // True after an unload, when the next launch is a title restart.
+  bool relaunch_ = false;
 
 #ifdef REBLUE_BUILD_INSTALLER
   std::unique_ptr<bd::installer::InstallerWizard> installer_wizard_;

@@ -153,11 +153,7 @@ void Mindows::OnInputEvent(const rex::InputEvent &event) {
 }
 
 void Mindows::PollKeyboard(bool publish) {
-  if (!bd::mem::memory())
-    return;
-
-  const auto view = bd::mem::view();
-  auto *entry = view ? addr::kGuestKeyBuffer.TryGetHost(*view) : nullptr;
+  auto *entry = addr::kGuestKeyBuffer.TryGetHost();
   if (!entry)
     return;
 

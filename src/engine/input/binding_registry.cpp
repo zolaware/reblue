@@ -122,7 +122,7 @@ std::vector<Source> ParseOldList(Action action, std::string_view value) {
     if (token.empty() || token == kRetiredMouseLook)
       continue;
     const auto parsed =
-        REX_INTERFACE(rex::hid::IInputSystem)->ParseInputSource(token);
+        REX_INPUT()->ParseInputSource(token);
     if (!parsed) {
       REXBD_WARN("[input] {} bind token '{}' failed to parse",
                   ToString(action), token);
@@ -332,7 +332,7 @@ std::optional<engine::Source> OverlaySource(const OverlayBind &bind) {
   if (text.empty())
     return std::nullopt;
   const auto source =
-      REX_INTERFACE(rex::hid::IInputSystem)->ParseInputSource(text);
+      REX_INPUT()->ParseInputSource(text);
   if (!source)
     return std::nullopt;
   return *source;
@@ -350,7 +350,7 @@ int OverlayHolding(const engine::Source &source, int except) {
 }
 
 std::string SourceText(const engine::Source *source) {
-  return source ? REX_INTERFACE(rex::hid::IInputSystem)->InputSourceToString(
+  return source ? REX_INPUT()->InputSourceToString(
                       *source)
                 : std::string();
 }
@@ -570,7 +570,7 @@ void Bindings::Shutdown() {
 }
 
 void Bindings::Migrate() {
-  auto &hid = *REX_INTERFACE(rex::hid::IInputSystem);
+  auto &hid = *REX_INPUT();
   if (migrated_)
     return;
 
@@ -852,7 +852,7 @@ std::string BindEntry::ChipToken(int chip) const {
   const int at = ChipSource(*this, chip);
   if (at < 0)
     return {};
-  return REX_INTERFACE(rex::hid::IInputSystem)->InputSourceToString(
+  return REX_INPUT()->InputSourceToString(
       sources[static_cast<size_t>(at)]);
 }
 
@@ -876,7 +876,7 @@ bool BindEntry::ChipFixed(int chip) const {
 
 bool BindEntry::ChipAccepts(int chip, const std::string &token) {
   const auto source =
-      REX_INTERFACE(rex::hid::IInputSystem)->ParseInputSource(token);
+      REX_INPUT()->ParseInputSource(token);
   return source && PadChip(chip) == PadSource(*source);
 }
 
@@ -888,7 +888,7 @@ bool BindEntry::SetChip(int chip, const std::string &token,
     return false;
 
   const auto parsed =
-      REX_INTERFACE(rex::hid::IInputSystem)->ParseInputSource(token);
+      REX_INPUT()->ParseInputSource(token);
   if (!parsed) {
     REXBD_WARN("config '{}' is not a bindable input", token);
     return false;

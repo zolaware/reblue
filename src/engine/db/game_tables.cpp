@@ -16,6 +16,7 @@
 #include <unordered_map>
 #include <utility>
 
+#include <rex/kernel/title_runtime.h>
 #include <rex/kernel/types/memory.h>
 
 #include "core/cvar_table.h"
@@ -106,7 +107,7 @@ MirrorRange SkillRows() {
 }
 
 std::string GameTables::Name(u32 stringVA) {
-  rex::kernel::GuestMemory *memory = mem::memory();
+  rex::kernel::GuestMemory *memory = REX_GUEST_MEMORY();
   if (!stringVA || !memory)
     return {};
   const auto wide = memory->ReadString16(stringVA, kMaxNameChars);

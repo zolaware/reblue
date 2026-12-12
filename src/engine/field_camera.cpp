@@ -42,9 +42,7 @@ constexpr u32 kStickActivityMax = 15;
 constexpr f32 kRadiansPerCount = 0.0004f;
 
 f32 RadiansPerCount() {
-  const f64 sensitivity = REX_INTERFACE(rex::hid::IInputSystem)
-                              ->GetSettings()
-                              .mnk_sensitivity.Get();
+  const f64 sensitivity = REX_INPUT()->GetSettings().mnk_sensitivity.Get();
   return sensitivity > 0.0 ? kRadiansPerCount * static_cast<f32>(sensitivity)
                            : kRadiansPerCount;
 }
@@ -210,7 +208,7 @@ void MouseLook(u32 camera, u32 activityBefore) {
   f32 dy = 0.0f;
   const rex::PointerDelta motion =
       mechat ? rex::PointerDelta{}
-             : REX_INTERFACE(rex::hid::IInputSystem)->TakeMotion();
+             : REX_INPUT()->TakeMotion();
   const bool moved = motion.dx != 0.0f || motion.dy != 0.0f;
   if (moved) {
     dx = motion.dx;
@@ -275,7 +273,7 @@ LookGain MouseLookGain() {
 }
 
 bool PendingMouseLook(u64 tick, f32 alpha, PendingLook &out) {
-  const auto motion = REX_INTERFACE(rex::hid::IInputSystem)->PeekMotion();
+  const auto motion = REX_INPUT()->PeekMotion();
   const f32 dx = motion.dx;
   const f32 dy = motion.dy;
   std::lock_guard lock(g_shared.mutex);

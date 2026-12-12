@@ -165,7 +165,7 @@
 0x82127980 = { name = "SequenceDebugMenuTask__Draw", size = 0x34 }
 0x821279B8 = { name = "bdSequenceModuleDrawEntries", size = 0x28C }
 0x82127C48 = { name = "SequenceDebugMenuTask__Dtor", size = 0x8 }
-0x82127C50 = { name = "SequenceControl__dtor", size = 0x68 }
+0x82127C50 = { name = "SequenceControl__Dtor", size = 0x68 }
 0x82127CB8 = { name = "SequenceControl__TransitionDispatch", size = 0xC0 }
 0x82127D78 = { name = "SequenceControl__OnSequenceComplete", size = 0x18 }
 0x82127D90 = { name = "SequenceHolder__FindSequenceByName", size = 0xD0 }
@@ -388,7 +388,7 @@
 0x8214E448 = { name = "AnimeData__LineData__ctor", size = 0x160 }
 0x8214E5A8 = { name = "AnimeData__Data__Dtor", size = 0x50 }
 0x8214E5F8 = { name = "AnimeData__TexOrg__Dtor", size = 0x50 }
-0x8214E648 = { name = "AnimeVar__Pos__ctor_4", size = 0x16C }
+0x8214E648 = { name = "AnimeData__Data__ctor", size = 0x16C }
 0x8214E7B8 = { name = "AnimeData__TexData__Dtor", size = 0x80 }
 0x8214E838 = { name = "AnimeData__TexRotOrg__Dtor", size = 0x5C }
 0x8214E898 = { name = "AnimeData__TexRotData__Dtor", size = 0x50 }
@@ -424,7 +424,7 @@
 0x82152368 = { name = "AnimeVarBag_SetColorRGBA", size = 0x64 }
 0x82152438 = { name = "AnimeVarBag_SetFloatVar", size = 0x17C }
 0x82153780 = { name = "AnimeData__SetAnimTime", size = 0x108 }
-0x82153888 = { name = "AnimeData__D2AniData__ctor_2", size = 0xD4 }
+0x82153888 = { name = "AnimeData__D2AniData__ctor", size = 0xD4 }
 0x82153960 = { name = "AnimeVarBag_GetElementXYWHP", size = 0x88 }
 0x821539E8 = { name = "AnimeVarBag_GetFloatVar", size = 0x64 }
 0x82153A50 = { name = "AnimeVarBag_GetStringVar", size = 0x70 }
@@ -432,7 +432,7 @@
 0x82153BC0 = { name = "AnimeVarBag_ApplyDisableColor", size = 0xFC }
 0x82153CC0 = { name = "AnimeData__ResetAnimChains", size = 0x7C }
 0x82153FC8 = { name = "AnimeData__ResetChildTimers", size = 0x88 }
-0x821540F8 = { name = "AnimeData__D2AniOrg__ctor_2", size = 0xC8 }
+0x821540F8 = { name = "AnimeData__D2AniOrg__ctor", size = 0xC8 }
 0x82154A78 = { name = "AnimeData__Cmd_TexData__Dtor", size = 0x48 }
 0x82154AC0 = { name = "AnimeData__Cmd_TexRotData__Dtor", size = 0x48 }
 0x82154B08 = { name = "AnimeData__Cmd_MsgData__Dtor", size = 0x48 }
@@ -457,16 +457,16 @@
 0x8215A2E0 = { name = "AnimeData__WndData__DtorThunk", size = 0x8 }
 0x8215A2E8 = { name = "AnimeData__TexRotData__DtorThunk", size = 0x8 }
 0x8215A2F0 = { name = "AnimeData__LineData__DtorThunk", size = 0x8 }
-0x8215A628 = { name = "bd__Vibration__VibrationHandleTask__ctor", size = 0x64 }
+0x8215A628 = { name = "bd__Vibration__VibrationHandleTask__dtor", size = 0x64 }
 0x8215A690 = { name = "bd__Vibration__VibrationHandleTask__Update", size = 0x104 }
 0x8215A798 = { name = "bd__Vibration__VibrationHandleTask__Draw", size = 0x3C }
 0x8215A7D8 = { name = "bd__Vibration__VibrationHandleTask__Dtor", size = 0x50 }
 0x8215AF68 = { name = "bdLoadXmlDataFile", size = 0x180 }
 0x8215B0E8 = { name = "bdLoadVibrationData", size = 0xA0 }
-0x8215B8D8 = { name = "AnimeVar__Var__ctor", size = 0x5C }
+0x8215B8D8 = { name = "AnimeVar__Var__dtor", size = 0x5C }
 0x8215B938 = { name = "AnimeVar__Var__Dtor", size = 0x50 }
 0x8215B988 = { name = "AnimeVar__Dtor", size = 0x50 }
-0x8215B9D8 = { name = "AnimeVar__ctor", size = 0x9C }
+0x8215B9D8 = { name = "AnimeVar__dtor", size = 0x9C }
 0x8215BC20 = { name = "AnimeVar_ApplyFloatKeyframes", size = 0x244 }
 0x8215BE68 = { name = "AnimeVar_MatchElementSuffix", size = 0x10C }
 0x8215BF78 = { name = "AnimeVar_MatchUVSuffix", size = 0x10C }
@@ -478,15 +478,15 @@
 0x8215D008 = { name = "AnimeVar_nearby_D008", size = 0x74 }
 0x8215D080 = { name = "AnimeVar__vUv__Dtor", size = 0x50 }
 0x8215D0D0 = { name = "AnimeVar__Uv__ctor", size = 0xF4 }
-0x8215D1C8 = { name = "AnimeVar__Uv__dtor", size = 0x1F4 }
+0x8215D1C8 = { name = "AnimeVar__vUv__dtor", size = 0x1F4 }
 0x8215D3C0 = { name = "AnimeVar__vColor__Dtor", size = 0x50 }
-0x8215D410 = { name = "AnimeVar__Color__ctor_2", size = 0xF4 }
+0x8215D410 = { name = "AnimeVar__vColor__ctor", size = 0xF4 }
 0x8215D508 = { name = "AnimeVar_SetColorComponents", size = 0x8C }
-0x8215D598 = { name = "AnimeVar__Color__dtor", size = 0x1F4 }
+0x8215D598 = { name = "AnimeVar__vColor__dtor", size = 0x1F4 }
 0x8215D790 = { name = "AnimeVar_ApplyColorKeyframes", size = 0x64 }
 0x8215D7F8 = { name = "AnimeVar__vFloat__ctor", size = 0x9C }
 0x8215D898 = { name = "AnimeVar__vFloat__Dtor", size = 0x50 }
-0x8215D8E8 = { name = "AnimeVar__Var__dtor", size = 0xBC }
+0x8215D8E8 = { name = "AnimeVar__vFloat__dtor", size = 0xBC }
 0x8215D9A8 = { name = "AnimeVar__vString__ctor", size = 0xAC }
 0x8215DA58 = { name = "AnimeVar__vString__Dtor", size = 0x50 }
 0x8215DAA8 = { name = "AnimeVar__vString__dtor", size = 0xE4 }
@@ -545,8 +545,8 @@
 0x8217C130 = { name = "bdSoundPackLoad", size = 0x248 }
 0x8217D410 = { name = "bdFindAssetByName", size = 0xC8 }
 0x8217D4D8 = { name = "AnimeMenu_ctor", size = 0x2B8 }
-0x8217D790 = { name = "AnimeMenu_dtor", size = 0x50 }
-0x8217D7E0 = { name = "AnimeVar__Pos__dtor", size = 0x154 }
+0x8217D790 = { name = "AnimeMenu_Dtor", size = 0x50 }
+0x8217D7E0 = { name = "AnimeMenu_dtor", size = 0x154 }
 0x8217D9F8 = { name = "AnimeMenu_UpdateTemplatePositions", size = 0xC4 }
 0x8217DAC0 = { name = "AnimeMenu_Init", size = 0x29C }
 0x8217DD60 = { name = "AnimeMenu_CalcGridPosition", size = 0x134 }
@@ -640,7 +640,7 @@
 0x82199D78 = { name = "bdHdbHeaderParse", size = 0x154 }
 0x82199ED0 = { name = "bdHdbByteSwapFirstTableHeader", size = 0x120 }
 0x82199FF0 = { name = "bdHdbHeaderParseSwapped", size = 0xD4 }
-0x8219A118 = { name = "Import__ctor_2", size = 0x154 }
+0x8219A118 = { name = "Import__ctor", size = 0x154 }
 0x8219BBB8 = { name = "ScriptManTask__dtor", size = 0x1B4 }
 0x8219BD70 = { name = "ScriptManTask__Init", size = 0xC9C }
 0x8219D608 = { name = "bdMapEventTrigger", size = 0xFC }
@@ -1075,7 +1075,7 @@
 0x822F14A8 = { name = "CampDiary__OpenSubScreen" }
 0x822F50E8 = { name = "Camp__Shadow__MainTask__Update" }
 0x822F7258 = { name = "Camp_Shadow_BindSkillClassWindow" }
-0x822F8458 = { name = "RecObjTask__ctor", size = 0x1B4 }
+0x822F8458 = { name = "Record__RecObjTask__ctor", size = 0x1B4 }
 0x822FA8B8 = { name = "bdItemModelProcessStep", size = 0x7A0 }
 0x822FB058 = { name = "CampDiary__SetState" }
 0x822FCCF8 = { name = "Gmk__GmkWindow__Create", size = 0x50 }
@@ -1267,7 +1267,7 @@
 0x82414F88 = { name = "bdEventSceneAddSoundEntry", size = 0x234 }
 0x82415670 = { name = "bdEventSceneSetupSoundEvents", size = 0x320 }
 0x824183B0 = { name = "bdEventSceneStartPlayback", size = 0x24C }
-0x8241D168 = { name = "Sequencer__ObjPath__dtor", size = 0x90 }
+0x8241D168 = { name = "Sequencer__Guid__dtor", size = 0x90 }
 0x8241D1F8 = { name = "Sequencer__Guid__BuildKeyframes", size = 0x1D0 }
 0x8241D3C8 = { name = "Sequencer__Guid__Interpolate", size = 0x4 }
 0x8241D3D0 = { name = "Sequencer__InterpolateKeyframes", size = 0x8CC }

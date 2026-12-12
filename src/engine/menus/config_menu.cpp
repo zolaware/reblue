@@ -29,6 +29,7 @@
 #include <algorithm>
 #include <chrono>
 
+#include <rex/app/app.h>
 #include <rex/ppc/call.h>
 #include <rex/string/text.h>
 #include <rex/ppc/hook.h>
@@ -423,7 +424,7 @@ void ConfigMenu::SetKeybindChrome(const char *hintKey) {
 
 void ConfigMenu::SetFooter(const FooterLabels &f) {
   auto &layout = GetLayout();
-  const auto prompt = [](StringV &label, FloatV &vis, const char *key) {
+  const auto prompt = [](vString &label, vFloat &vis, const char *key) {
     label.set(key ? i18n::Text(key) : std::string());
     vis.set(key ? 1.0 : -1.0);
   };
@@ -448,9 +449,9 @@ void ConfigMenu::SetFooter(const FooterLabels &f) {
 void ConfigMenu::PlaceFooter() {
   auto &layout = GetLayout();
   const struct {
-    const FloatV &vis;
-    const StringV &label;
-    FloatV &x;
+    const vFloat &vis;
+    const vString &label;
+    vFloat &x;
   } order[] = {{layout.ftrAVis, layout.ftrA, layout.ftrAX},
                {layout.ftrXVis, layout.ftrX, layout.ftrXX},
                {layout.ftrYVis, layout.ftrY, layout.ftrYX},
@@ -514,8 +515,8 @@ void ConfigMenu::Create(Task parent, Surface surface, PPCFunc *parentUpdate) {
 
   // A previous life's popup died with its parent's task tree, the handle must
   // not carry into this one.
-  confirm_popup_.Drop();
-  notice_popup_.Drop();
+  confirm_popup_.Reset();
+  notice_popup_.Reset();
 
   // TaskBase__ctor sets the structural parent. The notification link is what
   // TitleTask__OnChildComplete fires on, so only the title surface wires it:
@@ -579,8 +580,8 @@ void ConfigMenu::Destroy() {
   task_.Kill();
   // A live popup is a child of task_ and dies with it, so drop the handle
   // without Kill() so no DEAD flag write reaches freed engine memory later.
-  confirm_popup_.Drop();
-  notice_popup_.Drop();
+  confirm_popup_.Reset();
+  notice_popup_.Reset();
   ResetMenus();
 
   if (!wants_restart_)
@@ -594,13 +595,13 @@ void ConfigMenu::Destroy() {
 
   REXBD_DEBUG("config destroyed");
   if (restart)
-    bd::platform::TitleRestart::Get().Request();
+    rex::app::RequestTitleRestart();
 }
 
 void ConfigMenu::Reset() {
   task_ = D2AnimeTask();
-  confirm_popup_.Drop();
-  notice_popup_.Drop();
+  confirm_popup_.Reset();
+  notice_popup_.Reset();
   ResetMenus();
   state_ = State::Init;
   resume_state_ = State::Section;
@@ -653,12 +654,12 @@ bool ConfigMenu::DiscoverMenus() {
   if (!task_ || !task_.IsReady())
     return false;
 
-  section_menu_ = task_.FindMenu("SltSection");
+  section_menu_ = task_.FindMenu(GetLayout().sectionMenu.name);
   extras_menu_ = task_.FindMenu(GetLayout().extrasMenu.name);
-  modlist_menu_ = task_.FindMenu("ModList");
-  dlclist_menu_ = task_.FindMenu("DlcList");
-  langlist_menu_ = task_.FindMenu("LangList");
-  achvlist_menu_ = task_.FindMenu("AchvList");
+  modlist_menu_ = task_.FindMenu(GetLayout().modList.name);
+  dlclist_menu_ = task_.FindMenu(GetLayout().dlcList.name);
+  langlist_menu_ = task_.FindMenu(GetLayout().langList.name);
+  achvlist_menu_ = task_.FindMenu(GetLayout().achvList.name);
   for (int p = 0; p < kSettingsPageCount; ++p)
     settings_menus_[p] = task_.FindMenu(ConfigLayout::kSettingsListNames[p]);
   bind_menu_ = task_.FindMenu(GetLayout().bindList.name);

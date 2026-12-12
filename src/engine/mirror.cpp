@@ -11,6 +11,7 @@
 #include <utility>
 
 #include <rex/kernel/guest_memory.h>
+#include <rex/kernel/title_runtime.h>
 #include <rex/string/text.h>
 
 #include "core/memory_helpers.h"
@@ -354,7 +355,7 @@ bool MirrorRecord::Live() const {
 }
 
 std::optional<std::string> MirrorCollection::WideText(u32 va, u32 cap) {
-  rex::kernel::GuestMemory *memory = mem::memory();
+  rex::kernel::GuestMemory *memory = REX_GUEST_MEMORY();
   if (!memory)
     return std::nullopt;
   const auto text = memory->ReadString16(va, cap);

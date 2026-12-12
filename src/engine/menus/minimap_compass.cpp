@@ -210,7 +210,7 @@ void MiniMapMarkers::Draw(const MiniMapTask &miniMap) {
   const float heading =
       MapRotation::Heading(db.TexRot() + db.PlyRot(), leader.Rotation()[1]);
   PrimSelectTexture(kChromeArrow, miniMap.ChromeTexAddress());
-  const u32 arrow = ColorV::ScaleAlpha(kCompassArrowColor.ToARGB8(), fade);
+  const u32 arrow = vColor::ScaleAlpha(kCompassArrowColor.ToARGB8(), fade);
   PrimDrawRectRotated(compassX, compassY, kCompassArrowZ, kMarkerSize,
                       kMarkerSize, heading, arrow);
 }

@@ -21,7 +21,7 @@
 
 namespace bd::engine {
 
-class ListMenu {
+class ListMenu final : public HostMainTask {
 public:
   static constexpr size_t kWindowRows = 9;
 
@@ -53,6 +53,8 @@ public:
   // children.
   State Update();
 
+  State Current() const { return static_cast<State>(CurrentState()); }
+
   // Zero based, valid after Update reports Picked.
   int Picked() const { return picked_; }
 
@@ -66,19 +68,14 @@ public:
 private:
   using Lines = std::array<std::u16string, 2>;
 
-  bool Prepare();
+  void Step() override;
+  void Prepare();
   void Run();
-  void WriteRows();
-  void WriteFooterCaps();
   void Describe(int index);
   State Finish(State result);
 
-  State state_ = State::Idle;
-  bool ready_ = false;
   int picked_ = -1;
-  int loadFrames_ = 0;
   int frames_ = 0;
-  u32 glyphGeneration_ = 0;
   int shown_ = -1;
 
   Spec spec_;
@@ -94,10 +91,6 @@ private:
   std::vector<std::u16string> values_;
   std::vector<Lines> descriptions_;
   std::vector<bool> cached_;
-
-  D2AnimeTask task_;
-  AnimeMenu menu_;
-  D2AnimeCursor cursor_;
 };
 
 } // namespace bd::engine

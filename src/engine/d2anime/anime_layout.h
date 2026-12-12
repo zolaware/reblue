@@ -12,10 +12,14 @@
 #include "engine/d2anime/anime_data.h"
 #include "engine/input/actions.h"
 
+#include <cstddef>
+#include <format>
 #include <string>
+#include <string_view>
 #include <variant>
 #include <vector>
 
+#include <rex/assert.h>
 #include <rex/types.h>
 #include <rex/ui/style.h>
 
@@ -25,9 +29,9 @@ struct AnimeColorVal {
   u8 r, g, b, a;
 };
 
-class FloatV {
+class vFloat {
 public:
-  FloatV(const char *name, double defaultVal = 0.0)
+  vFloat(const char *name, double defaultVal = 0.0)
       : name_(name), value_(defaultVal) {}
 
   const char *name() const { return name_; }
@@ -39,9 +43,9 @@ private:
   double value_;
 };
 
-class StringV {
+class vString {
 public:
-  StringV(const char *name, const char *defaultVal = "")
+  vString(const char *name, const char *defaultVal = "")
       : name_(name), value_(defaultVal) {}
 
   const char *name() const { return name_; }
@@ -54,9 +58,9 @@ private:
   std::string value_;
 };
 
-class ColorV {
+class vColor {
 public:
-  ColorV(const char *name, u8 r, u8 g, u8 b, u8 a = 255)
+  vColor(const char *name, u8 r, u8 g, u8 b, u8 a = 255)
       : name_(name), value_{r, g, b, a} {}
 
   const char *name() const { return name_; }
@@ -84,6 +88,65 @@ private:
   AnimeColorVal value_;
 };
 
+// One value column of a d2anime CSV row written as an expression, which is a
+// number, a variable, or one operation on two of them ("pos.x+20"). The engine
+// reads one operation and no more, so a compound such as "pos.x+pos.w-55"
+// parses without error and draws in the wrong place. A literal is checked at
+// compile time, text built at run time when constructed.
+class AnimeExpr {
+public:
+  constexpr AnimeExpr() = default;
+
+  template <size_t N> consteval AnimeExpr(const char (&text)[N]) : text_(text) {
+    if (Operations(text) > 1)
+      throw "a d2anime expression takes one operation";
+  }
+
+  // A variable alone has no operation.
+  AnimeExpr(const vFloat &var) : text_(var.name()) {}
+
+  // The caller keeps the text alive until the row is emitted.
+  explicit AnimeExpr(const char *text) : text_(text) {
+    REX_ASSERT(!text || Operations(text) <= 1, "compound d2anime expression");
+  }
+  explicit AnimeExpr(const std::string &text) : AnimeExpr(text.c_str()) {}
+  AnimeExpr(std::string &&) = delete;
+
+  // "var+offset", the form every runtime expression takes.
+  static std::string Offset(std::string_view var, int offset);
+
+  static constexpr int Operations(std::string_view text) {
+    int count = 0;
+    bool operand = false;
+    for (const char c : text) {
+      const bool op = c == '+' || c == '-' || c == '*' || c == '/';
+      if (op && operand) {
+        ++count;
+        operand = false;
+      } else if (!op) {
+        operand = true;
+      }
+    }
+    return count;
+  }
+
+  explicit operator bool() const { return text_ != nullptr; }
+  const char *c_str() const { return text_; }
+
+  // The expression, or the literal value for a column that has none.
+  template <class T> std::string Or(const T &value) const {
+    return text_ ? std::string(text_) : std::format("{}", value);
+  }
+
+private:
+  const char *text_ = nullptr;
+};
+
+static_assert(AnimeExpr::Operations("pos.x+20") == 1);
+static_assert(AnimeExpr::Operations("pos.x+-5") == 1);
+static_assert(AnimeExpr::Operations("pos.pri-0.5") == 1);
+static_assert(AnimeExpr::Operations("pos.x+pos.w-55") == 2);
+
 // Column legends the disc's own CSVs carry above each block of element rows.
 // Restated in full by every layout before this, and never quite identically.
 inline constexpr const char *kColsPos = "type,name,x,y,w,h";
@@ -105,7 +168,7 @@ inline constexpr const char *kColsMenu =
 inline constexpr const char *kColsPanel =
     "type,frame start,frame interval,name,filename,loop";
 
-struct AnimePos {
+struct vPos {
   const char *name;
   int x, y, w, h;
   int pri = 0; // optional 5th value (used by sysmes _PS)
@@ -148,6 +211,13 @@ struct ColorFields {
 #define BD_COLOR_VAR(var) var, BD_VAR_COLOR(var)
 #define BD_HELP_UV(name) BD_VAR_UV("uv." name)
 
+// A layout member named exactly as its CSV variable or menu, so the row the
+// layout emits and the host lookup through the member use one name.
+#define BD_ANIME_VAR(Type, Name, ...)                                         \
+  Type Name{#Name __VA_OPT__(, ) __VA_ARGS__}
+#define BD_ANIME_MENU(Name, ...)                                              \
+  MenuOrg Name{.name = #Name __VA_OPT__(, ) __VA_ARGS__}
+
 inline constexpr HelpUv kHelpUvA = BD_HELP_UV("Help_A_Uv");
 inline constexpr HelpUv kHelpUvB = BD_HELP_UV("Help_B_Uv");
 inline constexpr HelpUv kHelpUvX = BD_HELP_UV("Help_X_Uv");
@@ -188,10 +258,10 @@ struct AnimeMessage {
   // Emitted in place of the literal priority. A menu widget overwrites its
   // template's pos element, so a row template must express depth relative to
   // it ("pos.pri-0.5") or the row window buries its own label.
-  const char *priorityExpr = nullptr;
+  AnimeExpr priorityExpr;
   // Float var name emitted in place of fontW, for a width set per row the way
   // the stock camp buttons drive FontW.
-  const char *fontWExpr = nullptr;
+  AnimeExpr fontWExpr;
 };
 
 struct AnimeMessageAbs {
@@ -207,10 +277,10 @@ struct AnimeMessageAbs {
   const char *posType = nullptr;
   // Float var name driving the alpha, for content a host fades in and out.
   // Takes precedence over alpha.
-  const char *alphaExpr = nullptr;
+  AnimeExpr alphaExpr;
   // Single-op expression placed where y would go, for a row a page-wide float
   // var slides (cf. camp L_cfg01.csv "OffsetY+269").
-  const char *yExpr = nullptr;
+  AnimeExpr yExpr;
   // Color var name driving alpha and rgb together, the way a row template's
   // "Color" does. Takes precedence over alpha and r/g/b.
   const char *colorVar = nullptr;
@@ -224,9 +294,9 @@ struct AnimeMessageAbs {
   bool ruby = false;
   // Single-op expression placed where x would go, for text that starts where
   // a host measured the text before it to end.
-  const char *xExpr = nullptr;
+  AnimeExpr xExpr;
   // Float var name emitted in place of fontW, see AnimeMessage::fontWExpr.
-  const char *fontWExpr = nullptr;
+  AnimeExpr fontWExpr;
 };
 
 struct AnimeTex {
@@ -240,17 +310,17 @@ struct AnimeTex {
   UVRect uv = {};
   const char *file;          // texture file path (e.g. "res\\mark_config")
   const char *tag = nullptr; // optional tag (e.g. "#ON")
-  const char *priorityExpr = nullptr; // see AnimeMessage::priorityExpr
+  AnimeExpr priorityExpr;    // see AnimeMessage::priorityExpr
   // Float var names driving the width and the UV rect (a slider fill bar, cf.
   // camp L_cfg01.csv volume bars, or a cell of an atlas). Take precedence over
   // w / uv.
-  const char *wExpr = nullptr;
-  const char *u0Expr = nullptr;
-  const char *v0Expr = nullptr;
-  const char *u1Expr = nullptr;
-  const char *v1Expr = nullptr;
+  AnimeExpr wExpr;
+  AnimeExpr u0Expr;
+  AnimeExpr v0Expr;
+  AnimeExpr u1Expr;
+  AnimeExpr v1Expr;
   // Float var name driving the alpha. Takes precedence over alpha.
-  const char *alphaExpr = nullptr;
+  AnimeExpr alphaExpr;
 };
 
 struct AnimeTexAbs {
@@ -263,23 +333,23 @@ struct AnimeTexAbs {
   const char *file;
   // Float var name driving the alpha, for content a host fades in and out.
   // Takes precedence over alpha.
-  const char *alphaExpr = nullptr;
+  AnimeExpr alphaExpr;
   // Single-op expressions placed where x, y, w and u1 would go: a slider knob
   // rides "<Len>+543", its fill bar takes both its width and its UV from the
   // same pair of vars (cf. camp L_cfg02.csv).
-  const char *xExpr = nullptr;
-  const char *yExpr = nullptr;
-  const char *wExpr = nullptr;
-  const char *u1Expr = nullptr;
+  AnimeExpr xExpr;
+  AnimeExpr yExpr;
+  AnimeExpr wExpr;
+  AnimeExpr u1Expr;
   // A named cell of the button icon sheet, which supplies all four UV columns
   // at once and takes precedence over uv and u1Expr.
   const HelpUv *helpUv = nullptr;
   // Fractional depth, which the stock slider art relies on to stack its track,
   // fill and knob.
-  const char *priorityExpr = nullptr;
+  AnimeExpr priorityExpr;
 };
 
-struct AnimeWindow {
+struct WndOrg {
   const char *frameStart; // float var name gating visibility
   int frameInterval = 0;
   const char *posRef;             // nullptr for absolute coords
@@ -295,11 +365,11 @@ struct AnimeWindow {
   int offsetX = 0, offsetY = 0, relW = 0, relH = 0;
   // posRef variant only: float var name driving the width (e.g. a slider fill
   // bar). Takes precedence over relW.
-  const char *relWExpr = nullptr;
+  AnimeExpr relWExpr;
   // Float var name driving the alpha. Takes precedence over alpha.
-  const char *alphaExpr = nullptr;
+  AnimeExpr alphaExpr;
   // Absolute variant only: single-op expression placed where y would go.
-  const char *yExpr = nullptr;
+  AnimeExpr yExpr;
 };
 
 struct AnimeFrame {
@@ -312,8 +382,8 @@ struct AnimeFrame {
   const char *tag = nullptr; // optional tag (e.g. "#line")
   // Single-op expressions placed where y and w would go ("OffsetY+216",
   // "pso.w").
-  const char *yExpr = nullptr;
-  const char *wExpr = nullptr;
+  AnimeExpr yExpr;
+  AnimeExpr wExpr;
 };
 
 struct AnimeFrameRel {
@@ -327,16 +397,16 @@ struct AnimeFrameRel {
   int r = 255, g = 255, b = 255;
   // When set, emitted in place of the literal offsetX/w (e.g. a float var name
   // for a slider's knob position or fill width). Single-op exprs only.
-  const char *offsetXExpr = nullptr;
-  const char *wExpr = nullptr;
-  const char *priorityExpr = nullptr; // see AnimeMessage::priorityExpr
+  AnimeExpr offsetXExpr;
+  AnimeExpr wExpr;
+  AnimeExpr priorityExpr; // see AnimeMessage::priorityExpr
 };
 
 // Timeline tween on a single variable, the engine's own way of animating an
 // otherwise static element (cf. L_shw_cate_btn.csv): the element reads
 // 'pos.x' every frame and this drives 'pos.x' from 'from' to 'to'. The enable
 // field takes a var name or the literal "1".
-struct AnimeTransition {
+struct TransOrg {
   int frameStart = 1;
   int frameInterval = 1;
   const char *kind = "move";
@@ -346,7 +416,7 @@ struct AnimeTransition {
 };
 
 // Child d2anime task reference.
-struct AnimePanel {
+struct D2AniOrg {
   const char *name; // instance name (e.g. "detail")
   const char *csvFile;
   const char *frameStart = "start";
@@ -356,7 +426,7 @@ struct AnimePanel {
   int loop = 0;
 };
 
-struct AnimeMenuWidget {
+struct MenuOrg {
   const char *name; // menu name (e.g. "ModList")
   int x, y, w, h;
   int priority = 3;
@@ -371,7 +441,7 @@ struct AnimeMenuWidget {
   const char *templateCSV;
 };
 
-using AnimeVarRef = std::variant<FloatV *, StringV *, ColorV *>;
+using AnimeVarRef = std::variant<vFloat *, vString *, vColor *>;
 
 class CsvBuilder {
 public:
@@ -385,11 +455,11 @@ public:
     To,    // "-,,,..." destination of the preceding segment
   };
 
-  CsvBuilder &panel(const AnimePanel &p);
+  CsvBuilder &panel(const D2AniOrg &p);
 
-  CsvBuilder &var(const FloatV &v);
-  CsvBuilder &var(const StringV &v);
-  CsvBuilder &var(const ColorV &v);
+  CsvBuilder &var(const vFloat &v);
+  CsvBuilder &var(const vString &v);
+  CsvBuilder &var(const vColor &v);
 
   // Definition rows for a run of variables, in the order given.
   template <class... V> CsvBuilder &vars(const V &...vs) {
@@ -397,9 +467,9 @@ public:
     return *this;
   }
 
-  CsvBuilder &pos(const AnimePos &p);
+  CsvBuilder &pos(const vPos &p);
 
-  CsvBuilder &window(const AnimeWindow &w, Key k = Key::Start);
+  CsvBuilder &window(const WndOrg &w, Key k = Key::Start);
 
   CsvBuilder &message(const AnimeMessage &m);
   CsvBuilder &message(const AnimeMessageAbs &m, Key k = Key::Start);
@@ -410,16 +480,16 @@ public:
   CsvBuilder &frame(const AnimeFrame &f, Key k = Key::Start);
   CsvBuilder &frame(const AnimeFrameRel &f);
 
-  CsvBuilder &transition(const AnimeTransition &t);
+  CsvBuilder &transition(const TransOrg &t);
 
-  CsvBuilder &menu(const AnimeMenuWidget &m);
+  CsvBuilder &menu(const MenuOrg &m);
 
-  CsvBuilder &menuSet(const AnimeMenuWidget &m, int index, const char *varName,
+  CsvBuilder &menuSet(const MenuOrg &m, int index, const char *varName,
                       const char *value);
   CsvBuilder &menuSet(const char *menuName, int index, const char *varName,
                       const char *value);
 
-  CsvBuilder &set(const AnimePanel &p, const char *varName, const char *value);
+  CsvBuilder &set(const D2AniOrg &p, const char *varName, const char *value);
 
   // Free-form forms for child anime vars ("ItmCatbtn01.FadeOutFlg"): 'set'
   // binds to another var, 'setVal' writes a literal.
@@ -483,10 +553,10 @@ protected:
 // looking right in some lists and wrong in others.
 class RowTemplate : public AnimeLayout {
 public:
-  FloatV start{"start", 1.0};
-  FloatV alpha{"alpha", 255.0};
-  StringV name{"Name", ""};
-  StringV wndType{"WndType", "NOWINDOW"};
+  vFloat start{"start", 1.0};
+  vFloat alpha{"alpha", 255.0};
+  vString name{"Name", ""};
+  vString wndType{"WndType", "NOWINDOW"};
 
   void build(CsvBuilder &b) final;
 
@@ -503,7 +573,7 @@ protected:
   virtual void buildValue(CsvBuilder &) {}
 
   // Overridden where a row wants a narrower highlight than its cell, or none.
-  virtual AnimeWindow rowWindow() const;
+  virtual WndOrg rowWindow() const;
   virtual bool hasWindow() const { return true; }
 
   // Overridden for a different inset, font or color source.
@@ -512,7 +582,7 @@ protected:
   // Offset that centers a fontH-tall line in the row.
   int CenterY(int fontH) const { return (pos_.h - fontH) / 2; }
 
-  AnimePos pos_;
+  vPos pos_;
 };
 
 // A row a list marks on or off. AnimeMenu::SetToggleRow writes Color, ChkOn
@@ -521,11 +591,11 @@ protected:
 // drift from the host's spelling with nothing to catch it.
 class ToggleRowTemplate : public RowTemplate {
 public:
-  FloatV chkOn{"ChkOn", -1.0};
-  FloatV chkOff{"ChkOff", -1.0};
-  ColorV color{"Color", 255, 255, 255, 255};
-  ColorV enableColor{"EnableColor", 140, 255, 140, 255};
-  ColorV disableColor{"DisableColor", 127, 127, 127, 255};
+  vFloat chkOn{"ChkOn", -1.0};
+  vFloat chkOff{"ChkOff", -1.0};
+  vColor color{"Color", 255, 255, 255, 255};
+  vColor enableColor{"EnableColor", 140, 255, 140, 255};
+  vColor disableColor{"DisableColor", 127, 127, 127, 255};
 
   // The gate and the atlas tag of one state. A row draws its checkbox by
   // walking this, which keeps the '#ON' cell off the ChkOff float.

@@ -325,7 +325,7 @@ void Video::Present(GuestTexture *frontBuffer) {
   s.frame_present_committed = true;
   REX_PROFILE_FRAME();
   FrameMeter::Get().Present();
-  REX_INTERFACE(rex::gpu::IGraphicsSystem)->ReportFrame();
+  REX_GRAPHICS()->ReportFrame();
   Video::SyncBackBufferSizeLocked();
   lock.unlock();
   {

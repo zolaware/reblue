@@ -25,6 +25,12 @@ namespace {
 
 constexpr const char *kMenuMount = "ui:achievements-menu";
 
+// The HostMainTask layout slots of S_dia_top_ach.csv and L_dia_ach.csv, and
+// the menu slot of the list.
+constexpr size_t kTransitionScreen = 0;
+constexpr size_t kListScreen = 1;
+constexpr size_t kListMenu = 0;
+
 constexpr int kDescFontW = 15;
 
 // Last resort only: the wait is on the transition's own anime frame, so this
@@ -84,10 +90,14 @@ void AchievementsMenu::RegisterVFS() {
 }
 
 void AchievementsMenu::Preload(const Task &parent) {
-  if (task_)
+  if (Layout(kListScreen))
     return;
+  // The list went with the Diary task when Create loaded it there before this
+  // finished, so both screens start over.
+  if (LayoutCount() > kListScreen)
+    HostMainTask::Close();
 
-  if (!intro_) {
+  if (!Intro()) {
     // Before the CSVs are generated: the row count is baked into the menu
     // widget, and the transition names our own strip row.
     i18n::SyncLocale();
@@ -96,35 +106,28 @@ void AchievementsMenu::Preload(const Task &parent) {
     AchievementsLayout::Get().SetRowCount(rows.size());
 
     auto &intro = AchievementsTransitionLayout::Get();
-    intro.title.set(i18n::Text("achv.title"));
+    intro.Title.set(i18n::Text("achv.title"));
     intro.rowLabel.set(i18n::Text("achv.entry"));
 
     RegisterVFS();
 
-    intro_ = D2AnimeTask::Load(
-        parent, (std::string(kDiaryDir) + "s_dia_top_ach.csv").c_str(),
-        D2AnimeTask::Reveal::Held);
-    if (!intro_) {
-      REXBD_WARN("achv transition load failed, the screen will pop in");
-    } else {
-      intro.SyncVars(intro_.AnimeData());
+    Load(parent, {}, {{kListScreen, AchievementsLayout::Get().AchvList.name}});
+    const std::string csv = std::string(kDiaryDir) + "s_dia_top_ach.csv";
+    if (AddLayout(parent, csv.c_str(), Need::Optional)) {
+      intro.SyncVars(Intro().AnimeData());
       // The list screen waits for the next call: eleven child anime arrived
       // on this frame already.
       return;
     }
+    REXBD_WARN("achv transition load failed, the screen will pop in");
   }
 
-  task_ = D2AnimeTask::Load(
-      parent, (std::string(kDiaryDir) + "l_dia_ach.csv").c_str(),
-      D2AnimeTask::Reveal::Held);
-  if (!task_) {
+  const std::string csv = std::string(kDiaryDir) + "l_dia_ach.csv";
+  if (!AddLayout(parent, csv.c_str())) {
     REXBD_ERROR("achv LoadAsync failed");
-    intro_.Kill();
-    intro_ = D2AnimeTask();
+    HostMainTask::Close();
     return;
   }
-  // A fresh screen needs its menu found and its entries built again.
-  list_menu_ = AnimeMenu();
 
   // Decoded here rather than on the frame the list first draws: the row
   // template names the atlas, so 49 PNG decodes plus a 512x1024 tiling pass
@@ -132,13 +135,17 @@ void AchievementsMenu::Preload(const Task &parent) {
   Achievements::Get().IconAtlas();
 
   REXBD_DEBUG("achv preloaded: list 0x{:08X}, transition 0x{:08X}",
-           task_.Address(), intro_.Address());
+              Layout(kListScreen).Address(), Intro().Address());
+}
+
+D2AnimeTask AchievementsMenu::Intro() const {
+  return Layout(kTransitionScreen);
 }
 
 void AchievementsMenu::ResetViewer() {
-  state_ = State::INTRO;
+  SetState(State::INTRO);
   active_ = false;
-  cursor_.Reset();
+  Cursor().Reset();
   intro_frames_ = 0;
   fade_ = 0.0f;
 }
@@ -150,29 +157,26 @@ void AchievementsMenu::Create(const Task &parent) {
   // would have reached the list on must not leave us without one.
   Preload(parent);
   Preload(parent);
-  if (!task_)
+  if (!Layout(kListScreen))
     return;
 
   // Camp::Diary::MainTask's Exit has just hidden L_dia.csv, which owns the
   // left column, the header, the divider and the record strip, so the
   // transition has to be up the same frame or all four pop out at once. It is
   // already parsed, so this only starts its clock.
-  if (intro_)
-    intro_.SetVisibleAndPlay(true);
+  Intro().SetVisibleAndPlay(true);
 
   active_ = true;
-  REXBD_DEBUG("achv opened, child task at 0x{:08X}", task_.Address());
+  REXBD_DEBUG("achv opened, child task at 0x{:08X}",
+              Layout(kListScreen).Address());
 }
 
 void AchievementsMenu::Close() {
-  // Both are left loaded and list_menu_ with them, so the next visit skips
-  // DiscoverMenu's entry build too. Preload only rebuilds them when the Items
-  // task itself goes away and Abandon drops the handles.
-  intro_.SetVisibleAndPlay(false);
-  task_.SetVisibleAndPlay(false);
-  if (list_menu_)
-    list_menu_.SetVisibleAndPlay(false);
-
+  // Hidden, not closed through HostMainTask::Close. Both are left loaded and
+  // the list menu with them, so the next visit skips DiscoverMenu's entry
+  // build too. Preload only rebuilds them when the Items task itself goes away
+  // and Abandon releases the handles.
+  Hide();
   ResetViewer();
 
   REXBD_DEBUG("achv closed");
@@ -181,9 +185,7 @@ void AchievementsMenu::Close() {
 // Not gated on active_: the handles outlive a closed viewer, and a stale one
 // would block the reload for the whole of the next Encyclopedia visit.
 void AchievementsMenu::Abandon() {
-  intro_ = D2AnimeTask();
-  task_ = D2AnimeTask();
-  list_menu_ = AnimeMenu();
+  HostMainTask::Reset();
   ResetViewer();
 
   REXBD_DEBUG("achv abandoned with the host task");
@@ -194,12 +196,12 @@ void AchievementsMenu::Abandon() {
 // anime frame counter tracks the animation instead, and it counts drawn
 // frames, so it holds at any refresh rate.
 bool AchievementsMenu::IntroFinished() {
-  if (!intro_)
+  if (!Intro())
     return true;
-  if (intro_.AnimTime() >=
+  if (Intro().AnimTime() >=
       static_cast<float>(AchievementsTransitionLayout::kEndFrame))
     return true;
-  if (intro_.IsAnimFinished())
+  if (Intro().IsAnimFinished())
     return true;
   return ++intro_frames_ >= kIntroFrameBudget;
 }
@@ -209,49 +211,45 @@ bool AchievementsMenu::IntroFinished() {
 // negative (0x822FA3A8 and friends). Frame 1 is the top screen's own picture,
 // so handing back to the engine there matches exactly what Enter(1) draws.
 void AchievementsMenu::StartOutro() {
-  state_ = State::OUTRO;
+  SetState(State::OUTRO);
   intro_frames_ = 0;
   fade_ = 0.0f;
 
-  list_menu_.SetVisibleAndPlay(false);
-  task_.SetVisibleAndPlay(false);
+  Menu(kListMenu).SetVisibleAndPlay(false);
+  Layout(kListScreen).SetVisibleAndPlay(false);
 
-  if (!intro_) {
-    state_ = State::CLOSING;
+  if (!Intro()) {
+    SetState(State::CLOSING);
     return;
   }
 
-  intro_speed_ = intro_.AnimSpeed();
+  intro_speed_ = Intro().AnimSpeed();
   // SetVisibleAndPlay rewinds to frame 1 and resets the chains, so the seek has
   // to follow it, not precede it.
-  intro_.SetVisibleAndPlay(true);
-  intro_.SetAnimTime(
+  Intro().SetVisibleAndPlay(true);
+  Intro().SetAnimTime(
       static_cast<float>(AchievementsTransitionLayout::kEndFrame));
-  intro_.SetAnimSpeed(-intro_speed_);
+  Intro().SetAnimSpeed(-intro_speed_);
 
   REXBD_DEBUG("achv outro from anime frame {} at speed {}",
-           intro_.AnimTime(), intro_.AnimSpeed());
+           Intro().AnimTime(), Intro().AnimSpeed());
 }
 
 // Stopped here rather than by the engine: AnimeData__AdvanceFrame only clamps a
 // reversed timeline at frame 1 when the anime has a length, and ours is
 // endless, so it would keep counting down into negative frames.
 bool AchievementsMenu::OutroFinished() {
-  if (!intro_)
+  if (!Intro())
     return true;
-  if (intro_.AnimTime() <= 1.0f)
+  if (Intro().AnimTime() <= 1.0f)
     return true;
   return ++intro_frames_ >= kIntroFrameBudget;
 }
 
 bool AchievementsMenu::DiscoverMenu() {
-  if (list_menu_)
+  if (IsReady())
     return true;
-  if (!task_ || !task_.IsReady())
-    return false;
-
-  list_menu_ = task_.FindMenu("AchvList");
-  if (!list_menu_)
+  if (Init() != InitStatus::Ready)
     return false;
 
   // Seeded a row at a time rather than through SeedEntries, because the
@@ -259,46 +257,45 @@ bool AchievementsMenu::DiscoverMenu() {
   // RebuildVisibleItems and UpdateTemplateVisuals both run later in the same
   // engine pass, so a row scrolled into view would draw one frame in
   // EnableColor first.
+  AnimeMenu list = Menu(kListMenu);
   const auto &rows = Achievements::Get().Rows();
   for (size_t i = 0; i < rows.size(); ++i)
-    list_menu_.AddEntryData(static_cast<int>(i), rows[i].unlocked);
+    list.AddEntryData(static_cast<int>(i), rows[i].unlocked);
 
-  REXBD_DEBUG("achv discovered list at 0x{:08X}", list_menu_.Address());
+  REXBD_DEBUG("achv discovered list at 0x{:08X}", list.Address());
   return true;
 }
 
 void AchievementsMenu::Transition(State next) {
-  state_ = next;
-  cursor_.Reset();
+  SetState(next);
+  Cursor().Reset();
 
   auto &layout = AchievementsLayout::Get();
-  layout.title.set(i18n::Text("achv.title"));
+  layout.Title.set(i18n::Text("achv.title"));
   // The redrawn record strip names our own row from the same key the top
   // screen's sixth row uses.
   layout.rowLabel.set(i18n::Text("achv.entry"));
 
-  layout.summary.set(Achievements::Get().SummaryLine());
+  layout.Summary.set(Achievements::Get().SummaryLine());
 
-  if (state_ == State::FADE_IN) {
+  if (next == State::FADE_IN) {
     // Shown here for the first time: Create hides it so it can parse behind
     // the transition, and this restarts its anime clock at frame 1.
-    task_.SetVisibleAndPlay(true);
-    list_menu_.SetVisibleAndPlay(true);
-    list_menu_.SetActive(true);
-    list_menu_.AttachCursor();
+    Layout(kListScreen).SetVisibleAndPlay(true);
+    Focus(kListMenu);
     REXBD_DEBUG("achv state -> FADE_IN");
   }
 }
 
 void AchievementsMenu::PopulateNames() {
-  AchievementRowTemplate::PopulateNames(list_menu_);
+  AchievementRowTemplate::PopulateNames(Menu(kListMenu));
 }
 
 void AchievementsMenu::RefreshVisuals() {
   auto &layout = AchievementsLayout::Get();
-  layout.listAlpha.set(255.0 * fade_);
-  layout.descAlpha.set(200.0 * fade_);
-  AchievementRowTemplate::RefreshVisuals(list_menu_, fade_);
+  layout.ListAlpha.set(255.0 * fade_);
+  layout.DescAlpha.set(200.0 * fade_);
+  AchievementRowTemplate::RefreshVisuals(Menu(kListMenu), fade_);
 }
 
 void AchievementsMenu::UpdateRowDesc(int cursor) {
@@ -309,8 +306,8 @@ void AchievementsMenu::UpdateRowDesc(int cursor) {
       cursor >= 0 && cursor < static_cast<int>(rows.size()) ? rows[cursor].desc
                                                             : std::string(),
       kDescFontW, f32(AchievementRowTemplate::kScreenRowW), 2);
-  layout.rowDesc0.set(lines.empty() ? std::string() : lines[0]);
-  layout.rowDesc1.set(lines.size() > 1 ? lines[1] : std::string());
+  layout.RowDesc0.set(lines.empty() ? std::string() : lines[0]);
+  layout.RowDesc1.set(lines.size() > 1 ? lines[1] : std::string());
 }
 
 // The list is read-only, so B is the only input it takes. Cue and transition
@@ -327,12 +324,14 @@ void AchievementsMenu::HandleList() {
 // AnimeMenu_Update the same frame. The cursor then reads one frame stale,
 // invisible on a read-only list, and this class stays off the title task that
 // ConfigMenu::Update is welded to.
-void AchievementsMenu::Update() {
-  if (state_ == State::INTRO) {
+void AchievementsMenu::Update() { HostMainTask::Update(); }
+
+void AchievementsMenu::Step() {
+  if (Current() == State::INTRO) {
     // Re-applied every frame for the same reason the list's template vars are:
     // engine async init clears them.
-    if (intro_)
-      AchievementsTransitionLayout::Get().SyncVars(intro_.AnimeData());
+    if (Intro())
+      AchievementsTransitionLayout::Get().SyncVars(Intro().AnimeData());
     // Found while the strip is still walking, so the handover costs no frame of
     // its own. The screen has been parsed since Preload.
     DiscoverMenu();
@@ -342,56 +341,57 @@ void AchievementsMenu::Update() {
     // so swapping them in one frame shows nothing. Hidden rather than killed:
     // leaving is the same screen played backwards.
     REXBD_DEBUG("achv transition ran {} frames (anime frame {}, length {})",
-             intro_frames_, intro_.AnimTime(), intro_.AnimLength());
-    intro_.SetVisibleAndPlay(false);
-    state_ = State::INIT;
+             intro_frames_, Intro().AnimTime(), Intro().AnimLength());
+    Intro().SetVisibleAndPlay(false);
+    SetState(State::INIT);
   }
 
-  if (state_ == State::INIT) {
+  if (Current() == State::INIT) {
     if (!DiscoverMenu())
       return;
     Transition(State::FADE_IN);
   }
 
-  if (state_ == State::OUTRO) {
-    if (intro_)
-      AchievementsTransitionLayout::Get().SyncVars(intro_.AnimeData());
+  if (Current() == State::OUTRO) {
+    if (Intro())
+      AchievementsTransitionLayout::Get().SyncVars(Intro().AnimeData());
     if (!OutroFinished())
       return;
     REXBD_DEBUG("achv outro ran {} frames (anime frame {})", intro_frames_,
-             intro_.AnimTime());
-    intro_.SetAnimSpeed(intro_speed_);
-    intro_.SetVisibleAndPlay(false);
-    state_ = State::CLOSING;
+             Intro().AnimTime());
+    Intro().SetAnimSpeed(intro_speed_);
+    Intro().SetVisibleAndPlay(false);
+    SetState(State::CLOSING);
     return;
   }
 
-  if (state_ == State::CLOSING)
+  if (Current() == State::CLOSING)
     return;
 
   // FADE_IN and LIST keep the same screen up. Only the alpha ramp and whether
   // input is read differ. There is no ramp the other way: the stock record
   // screens are hidden outright on the frame their reverse transition starts.
-  if (state_ == State::FADE_IN) {
+  if (Current() == State::FADE_IN) {
     fade_ += 1.0f / kFadeFrames;
     if (fade_ >= 1.0f) {
       fade_ = 1.0f;
-      state_ = State::LIST;
+      SetState(State::LIST);
       REXBD_DEBUG("achv state -> LIST");
     }
   }
 
   // Engine async init resets template vars and active flags, so both are
   // re-applied every frame.
-  list_menu_.SetActive(true);
+  AnimeMenu list = Menu(kListMenu);
+  list.SetActive(true);
   PopulateNames();
   RefreshVisuals();
 
-  cursor_.Poll(list_menu_, [&](int c) { UpdateRowDesc(c); });
+  Cursor().Poll(list, [&](int c) { UpdateRowDesc(c); });
 
-  AchievementsLayout::Get().SyncVars(task_.AnimeData());
+  AchievementsLayout::Get().SyncVars(Layout(kListScreen).AnimeData());
 
-  if (state_ == State::LIST)
+  if (Current() == State::LIST)
     HandleList();
 }
 

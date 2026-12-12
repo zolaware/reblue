@@ -350,7 +350,7 @@ bool InstallModFromZip(const std::filesystem::path &zip_path,
 } // namespace
 
 bool InstallMod() {
-  auto selected = REX_INTERFACE(rex::ui::IUISystem)->ShowFileDialog(
+  auto selected = REX_UI()->ShowFileDialog(
       {.title = i18n::Text("installer.dialog.select_mod"),
        .filters = {{i18n::Text("installer.filter.mod"), "zip;toml"}}});
   if (!selected || selected->empty()) {
@@ -374,7 +374,7 @@ bool InstallMod() {
 }
 
 bool InstallDLC() {
-  auto selected = REX_INTERFACE(rex::ui::IUISystem)->ShowFileDialog(
+  auto selected = REX_UI()->ShowFileDialog(
       {.title = i18n::Text("installer.dialog.select_dlc"),
        .filters = {{i18n::Text("installer.filter.dlc"), "*"}}});
   if (!selected || selected->empty()) {

@@ -10,19 +10,19 @@
  */
 #pragma once
 
-#include <atomic>
-#include <memory>
+#include <chrono>
+#include <string>
 
 #include <rex/types.h>
-#include <rex/utility.h>
 
+#include "engine/d2anime/host_main_task.h"
 #include "engine/task.h"
 
 namespace bd::engine {
 
 // Engine thread only: the windows it puts the answers in are engine tasks, and
 // the engine polls them for input as it does its own screens.
-class UpdatePrompt : public rex::NonCopyable {
+class UpdatePrompt final : public HostMainTask {
 public:
   static UpdatePrompt &Get();
 
@@ -30,6 +30,7 @@ public:
   bool Hold(const Task &parent);
 
   // The host's own readout and prompt stand down while this owns the answer.
+  // Safe from any thread.
   bool Active() const;
 
   // After the title unloaded. Releases the windows without killing them.
@@ -52,14 +53,18 @@ private:
     kDone,
   };
 
-  bool Release();
-  bool EnterOffers();
-  bool EnterContentOffer();
+  Phase Current() const { return static_cast<Phase>(CurrentState()); }
+
+  void Open(const Task &parent);
+  void Step() override;
+  void Release();
+  void EnterOffers();
+  void EnterContentOffer();
   void ShowCheckLine();
 
-  struct State;
-  std::unique_ptr<State> state_;
-  std::atomic<Phase> phase_{Phase::kIdle};
+  std::string appVersion_;
+  u64 appBytes_ = 0;
+  std::chrono::steady_clock::time_point deadline_{};
 };
 
 } // namespace bd::engine

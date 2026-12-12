@@ -10,8 +10,8 @@
 #include "installer/installer_wizard.h"
 
 #include <imgui.h>
-#include <rex/module.h>
 #include <rex/ui/style.h>
+#include <rex/ui/ui_system.h>
 
 #include "core/i18n.h"
 
@@ -24,7 +24,7 @@ void DrawSpinner() {
   const float t = static_cast<float>(ImGui::GetTime());
   auto *draw_list = ImGui::GetWindowDrawList();
   draw_list->PathArcTo(center, kRadius, t * 6.0f, t * 6.0f + 4.0f, 20);
-  const rex::ui::Style &style = REX_INTERFACE(rex::ui::IUISystem)->GetStyle();
+  const rex::ui::Style &style = REX_UI()->GetStyle();
   draw_list->PathStroke(rex::ui::ToImU32(style.palette.highlight), 0, 3.0f);
   ImGui::Dummy(ImVec2(kRadius * 2.0f, kRadius * 2.0f));
 }
@@ -51,7 +51,7 @@ void InstallerWizard::DrawInstalling() {
     ImGui::Text("%s", i18n::Fmt("installer.progress.current", current).c_str());
 
   ImGui::Spacing();
-  const rex::ui::Style &style = REX_INTERFACE(rex::ui::IUISystem)->GetStyle();
+  const rex::ui::Style &style = REX_UI()->GetStyle();
   if (ImGui::Button(i18n::Text("installer.button.cancel").c_str(),
                     ImVec2(style.metrics.button_width, 0))) {
     progress_.canceled.store(true);
@@ -96,7 +96,7 @@ void InstallerWizard::DrawDone() {
   ImGui::Spacing();
   ImGui::TextWrapped("%s", done_message_.c_str());
   ImGui::Spacing();
-  const rex::ui::Style &style = REX_INTERFACE(rex::ui::IUISystem)->GetStyle();
+  const rex::ui::Style &style = REX_UI()->GetStyle();
   if (done_success_) {
     if (ImGui::Button(i18n::Text("installer.button.continue").c_str(),
                       ImVec2(style.metrics.button_width, 0)))
