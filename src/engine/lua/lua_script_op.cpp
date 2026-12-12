@@ -29,6 +29,7 @@
 #include "engine/lua/lua_runner.h"
 #include "engine/scene_file.h"
 #include "engine/script.h"
+#include "engine/script_man_task.h"
 #include "engine/script_opcodes.h"
 
 namespace bd::engine {

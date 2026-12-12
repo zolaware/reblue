@@ -25,6 +25,7 @@
 #include "engine/d2anime/anime_mouse.h"
 #include "engine/ene_pty_task.h"
 #include "engine/events.h"
+#include "engine/field_player_entity.h"
 #include "engine/game.h"
 #include "engine/game_tables.h"
 #include "engine/lua/lua_events.h"

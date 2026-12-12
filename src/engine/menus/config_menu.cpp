@@ -689,10 +689,10 @@ void ConfigMenu::Transition(State next) {
             (OpensFromExtras(state_) && next == State::Extras) ||
             (state_ == State::KeybindCapture && next == State::Keybinds) ||
             (state_ == State::Reorder && next == State::ModList)) {
-            sfx::Play(sfx::kCancel);
+            SoundEffect::Play(SoundEffect::kCancel);
         }
         else if (state_ == State::Section && next != State::Section && next != State::Closing) {
-            sfx::Play(sfx::kOpen);
+            SoundEffect::Play(SoundEffect::kOpen);
         }
         else if (next == State::Keybinds ||
             next == State::KeybindCapture || next == State::Reorder ||
@@ -701,7 +701,7 @@ void ConfigMenu::Transition(State next) {
             next == State::ConfirmDisplay || next == State::LangAdd ||
             next == State::LangPick ||
             (state_ == State::Extras && OpensFromExtras(next))) {
-            sfx::Play(sfx::kOpen);
+            SoundEffect::Play(SoundEffect::kOpen);
         }
     }
   

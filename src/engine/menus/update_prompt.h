@@ -11,13 +11,11 @@
 #pragma once
 
 #include <atomic>
-#include <chrono>
-#include <string>
+#include <memory>
 
 #include <rex/types.h>
 #include <rex/utility.h>
 
-#include "engine/d2anime/d2anime.h"
 #include "engine/task.h"
 
 namespace bd::engine {
@@ -38,7 +36,8 @@ public:
   void Reset();
 
 private:
-  UpdatePrompt() = default;
+  UpdatePrompt();
+  ~UpdatePrompt();
 
   enum class Phase {
     kIdle,
@@ -58,12 +57,8 @@ private:
   bool EnterContentOffer();
   void ShowCheckLine();
 
-  std::string app_version_;
-  u64 app_bytes_ = 0;
-  std::chrono::steady_clock::time_point deadline_{};
-  D2AnimeTask host_;
-  SysMesNotice notice_;
-  SysMesConfirm confirm_;
+  struct State;
+  std::unique_ptr<State> state_;
   std::atomic<Phase> phase_{Phase::kIdle};
 };
 

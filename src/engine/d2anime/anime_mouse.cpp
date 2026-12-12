@@ -17,6 +17,7 @@
 #include <rex/module.h>
 #include <rex/hid/input_system.h>
 
+#include "engine/battle_camera_task.h"
 #include "engine/d2anime/anime_input.h"
 #include "engine/d2anime/anime_menu.h"
 #include "engine/d2anime/command_select_task.h"
@@ -230,7 +231,7 @@ bool MenuMouse::Claim(InputOwner owner, bool padMoved) {
 
 void MenuMouse::PlayCursorMove() const {
   if (bd::cvars::Get().mouse_cursor_sfx.Get())
-    sfx::Play(sfx::kCursor);
+    SoundEffect::Play(SoundEffect::kCursor);
 }
 
 bool MenuMouse::CursorInMenuSpace(f32 &x, f32 &y) {

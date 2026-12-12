@@ -21,7 +21,6 @@
 #include <rex/types.h>
 #include <rex/utility.h>
 
-#include "engine/chara.h"
 #include "engine/events.h"
 #include "engine/task.h"
 

@@ -199,7 +199,7 @@ bool CampSettings::Update(PPCContext &ctx, u32 taskAddr) {
   HidePrompts();
 
   if (menu_.IsClosing()) {
-    sfx::Play(sfx::kCancel);
+    SoundEffect::Play(SoundEffect::kCancel);
     Close();
     // The screen's own outro - seek the transition page to its end and play it
     // at a negative rate - hangs off the exit request, but only when the task

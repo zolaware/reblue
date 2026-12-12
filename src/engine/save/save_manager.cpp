@@ -14,6 +14,7 @@
 #include "core/memory_helpers.h"
 #include "core/toml_file.h"
 #include "engine/game.h"
+#include "engine/game_task.h"
 #include "engine/save/save_types.h"
 #include "engine/script.h"
 

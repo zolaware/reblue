@@ -16,6 +16,7 @@
 #include "core/memory_helpers.h"
 #include "engine/d2anime/anime_mouse.h"
 #include "engine/d2anime/anime_var.h"
+#include "engine/field_player_entity.h"
 #include "engine/game.h"
 #include "engine/game_tables.h"
 #include "engine/input/action_state.h"

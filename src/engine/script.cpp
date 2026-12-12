@@ -37,6 +37,7 @@
 #include "engine/lua/lua_runner.h"
 #include "engine/lua/lua_script_op.h"
 #include "engine/lua/lua_map.h"
+#include "engine/map_task.h"
 #include "engine/script_man_task.h"
 #include "engine/state_layout.h"
 

@@ -16,20 +16,22 @@
 
 #include <rex/utility.h>
 
-#include "engine/battle_camera_task.h"
-#include "engine/battle_task.h"
-#include "engine/field_player_entity.h"
-#include "engine/game_task.h"
-#include "engine/iss_event.h"
-#include "engine/item_save_data.h"
 #include "engine/language.h"
-#include "engine/loader.h"
-#include "engine/play_record.h"
-#include "engine/script_man_task.h"
-#include "engine/sequence_control.h"
-#include "engine/sofdec_player.h"
+#include "engine/mirror.h"
 
 namespace bd::engine {
+
+class BattleCameraTask;
+class BattleTask;
+class FieldPlayerEntity;
+class GameTask;
+class IssEvent;
+class ItemSaveData;
+class Loader;
+class PlayRecord;
+class ScriptManTask;
+class SequenceControl;
+class SofdecPlayer;
 
 // Blue Dragon has no single mode integer. This is derived from which task
 // singletons are live.

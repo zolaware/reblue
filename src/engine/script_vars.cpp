@@ -13,6 +13,7 @@
 #include "core/memory_helpers.h"
 #include "engine/events.h"
 #include "engine/game.h"
+#include "engine/script_man_task.h"
 
 namespace bd::engine {
 

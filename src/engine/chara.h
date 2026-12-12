@@ -28,10 +28,6 @@
 
 namespace bd::engine {
 
-// World units for a position, radians for a YXZ euler rotation with yaw in the
-// middle slot.
-using Vec3 = std::array<f32, 3>;
-
 enum class SceneMoveMode : u32;
 enum class SceneMoveArea : u32;
 

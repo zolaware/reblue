@@ -26,6 +26,7 @@
 #include "engine/lua/lua_state.h"
 #include "engine/map_task.h"
 #include "engine/script.h"
+#include "engine/script_man_task.h"
 
 namespace bd::engine {
 

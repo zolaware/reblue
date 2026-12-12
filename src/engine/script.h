@@ -19,11 +19,18 @@
 
 #include <rex/types.h>
 
-#include "engine/map_task.h"
-#include "engine/scene_file.h"
 #include "engine/task.h"
 
 namespace bd::engine {
+
+class MapTask;
+class SceneEntry;
+class SceneFile;
+class SearchPoint;
+struct DefinedEntry;
+struct SceneMovement;
+struct SceneTeam;
+enum class SceneEntryType : u32;
 
 // Script area category, named for the stage-name prefix each one selects.
 enum class AreaCategory : u32 {

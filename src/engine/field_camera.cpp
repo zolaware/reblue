@@ -21,6 +21,7 @@
 #include "core/cvar_table.h"
 #include "engine/d2anime/anime_mouse.h"
 #include "engine/field_camera.h"
+#include "engine/field_player_entity.h"
 #include "engine/frame_clock.h"
 #include "engine/frame_interp.h"
 #include "engine/game.h"

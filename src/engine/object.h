@@ -9,11 +9,17 @@
  */
 #pragma once
 
+#include <array>
+
 #include <rex/types.h>
 
 #include "core/memory_helpers.h"
 
 namespace bd::engine {
+
+// World units for a position, radians for a YXZ euler rotation with yaw in the
+// middle slot.
+using Vec3 = std::array<f32, 3>;
 
 // A value over an address, holding no engine data. Every read goes through
 // Address(), which is zero once the object is gone, so a stale handle reads

@@ -33,6 +33,7 @@
 #include "engine/battle_task.h"
 #include "engine/chara.h"
 #include "engine/ene_task.h"
+#include "engine/field_player_entity.h"
 #include "engine/game.h"
 #include "engine/game_tables.h"
 #include "engine/lua/lua_events.h"
@@ -43,6 +44,7 @@
 #include "engine/lua/lua_mods.h"
 #include "engine/lua/lua_runner.h"
 #include "engine/lua/lua_script_op.h"
+#include "engine/play_record.h"
 #include "engine/ply_task.h"
 #include "engine/save/save.h"
 #include "engine/script_man_task.h"
@@ -1288,26 +1290,26 @@ void BindBattle(sol::state_view state) {
 }
 
 bool SoundPlay(sol::this_state ts, std::string name) {
-  const u32 id = sfx::CueId(name);
-  if (id == sfx::kNoCue)
+  const u32 id = SoundEffect::CueId(name);
+  if (id == SoundEffect::kNoCue)
     Raise(ts.L, LuaField::Is("sound.Play", "cue",
                              std::format("a cue of the sound list, and '{}' "
                                          "is not one",
                                          name)));
-  if (sfx::PlayCueId(id))
+  if (SoundEffect::PlayCueId(id))
     return true;
-  const std::string bank = sfx::CueBank(id);
+  const std::string bank = SoundEffect::CueBank(id);
   if (bank.empty())
     return Refuse(ts.L,
                   std::format("plays a cue that did not start in the last {} "
                               "milliseconds",
-                              sfx::RepeatWindow()),
+                              SoundEffect::RepeatWindow()),
                   false);
   return Refuse(ts.L,
                 std::format("plays a cue whose bank is loaded and that did "
                             "not start in the last {} milliseconds, and '{}' "
                             "is in bank '{}'",
-                            sfx::RepeatWindow(), name, bank),
+                            SoundEffect::RepeatWindow(), name, bank),
                 false);
 }
 

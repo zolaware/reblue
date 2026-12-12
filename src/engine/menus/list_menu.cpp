@@ -484,7 +484,7 @@ void ListMenu::Run() {
   WriteRows();
 
   if (CheckAction(Action::Cancel)) {
-    sfx::Play(sfx::kCancel);
+    SoundEffect::Play(SoundEffect::kCancel);
     Finish(State::Cancelled);
     return;
   }
@@ -500,10 +500,10 @@ void ListMenu::Run() {
   if (index < 0 || index >= count)
     return;
   if (!spec_.rows[index].enabled) {
-    sfx::Play(sfx::kDisabled);
+    SoundEffect::Play(SoundEffect::kDisabled);
     return;
   }
-  sfx::Play(sfx::kOpen);
+  SoundEffect::Play(SoundEffect::kOpen);
   picked_ = index;
   Finish(State::Picked);
 }

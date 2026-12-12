@@ -11,10 +11,11 @@
 
 #include <rex/types.h>
 
-#include "engine/d2anime/d2anime_task.h"
 #include "engine/task.h"
 
 namespace bd::engine {
+
+class D2AnimeTask;
 
 class Loader : public Task {
 public:

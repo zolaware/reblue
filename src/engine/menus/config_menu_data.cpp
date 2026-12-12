@@ -180,7 +180,7 @@ void FlipMod(int index) {
   auto i = static_cast<size_t>(index);
   mods.SetEnabled(i, !mods.IsEnabled(i));
   s_mods_changed = true;
-  sfx::Play(sfx::kToggle);
+  SoundEffect::Play(SoundEffect::kToggle);
 }
 
 void ReorderMod(int a, int b) {
@@ -422,7 +422,7 @@ void ToggleDLC(int index) {
   if (dlc.SetEnabled(static_cast<size_t>(index),
                      !dlc.IsEnabled(static_cast<size_t>(index)))) {
     s_dlc_changed = true;
-    sfx::Play(sfx::kToggle);
+    SoundEffect::Play(SoundEffect::kToggle);
   }
 }
 

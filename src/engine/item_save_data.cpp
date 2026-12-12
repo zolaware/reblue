@@ -31,6 +31,7 @@
 #include "engine/lua/lua_mods.h"
 #include "engine/react_gim.h"
 #include "engine/scene_file.h"
+#include "engine/script_man_task.h"
 #include "engine/script_vars.h"
 
 namespace bd::engine {

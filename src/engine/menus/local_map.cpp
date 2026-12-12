@@ -25,6 +25,7 @@
 #include "core/memory_helpers.h"
 #include "engine/d2anime/anime_mouse.h"
 #include "engine/d2anime/d2anime.h"
+#include "engine/field_player_entity.h"
 #include "engine/game.h"
 #include "engine/gimmicks.h"
 #include "engine/glyph_set.h"
@@ -35,6 +36,7 @@
 #include "engine/mini_map_task.h"
 #include "engine/script.h"
 #include "core/cvar_table.h"
+#include "engine/script_man_task.h"
 #include "engine/settings.h"
 #include "engine/sfx.h"
 #include "engine/task.h"
@@ -299,7 +301,7 @@ bool AreaMap::StepFloor(int delta) {
   const int count = static_cast<int>(floors_.size());
   floor_ = (SelectedIndex() + delta + count) % count;
   panU_ = panV_ = 0.5f;
-  sfx::Play(sfx::kToggle);
+  SoundEffect::Play(SoundEffect::kToggle);
   return true;
 }
 
@@ -399,7 +401,7 @@ void AreaMap::Enter() {
   legend_ = bd::cvars::Get().map_gimmick_markers.Get() ? BuildLegend(markers_)
                                                 : std::vector<LegendRow>();
 
-  sfx::Play(sfx::kOpen);
+  SoundEffect::Play(SoundEffect::kOpen);
   ApplyScreenVars(true);
   HideVanillaAnime();
 }
@@ -529,7 +531,7 @@ bool AreaMap::Update(const MechattMapMainTask &screen) {
   if (!available || CheckAction(Action::AreaMap)) {
     Leave();
     if (available)
-      sfx::Play(sfx::kCancel);
+      SoundEffect::Play(SoundEffect::kCancel);
     SyncPrompts(available);
     return true;
   }
@@ -549,7 +551,7 @@ bool AreaMap::Update(const MechattMapMainTask &screen) {
   const int zoomed = std::clamp(zoom_ + zoomStep, 0, kZoomCount - 1);
   if (zoomed != zoom_) {
     zoom_ = zoomed;
-    sfx::Play(sfx::kToggle);
+    SoundEffect::Play(SoundEffect::kToggle);
   }
 
   if (CheckButton(Button::Up))

@@ -18,6 +18,7 @@
 #include "core/logging.h"
 #include "engine/game.h"
 #include "engine/gimmicks.h"
+#include "engine/script_man_task.h"
 
 namespace {
 

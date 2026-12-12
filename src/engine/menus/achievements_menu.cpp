@@ -319,7 +319,7 @@ void AchievementsMenu::UpdateRowDesc(int cursor) {
 void AchievementsMenu::HandleList() {
   if (!CheckAction(Action::Cancel))
     return;
-  sfx::Play(sfx::kCancel);
+  SoundEffect::Play(SoundEffect::kCancel);
   StartOutro();
 }
 

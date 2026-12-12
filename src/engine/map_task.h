@@ -15,7 +15,6 @@
 
 #include <rex/types.h>
 
-#include "engine/chara.h"
 #include "engine/task.h"
 
 namespace bd::engine {

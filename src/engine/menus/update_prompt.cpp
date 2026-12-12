@@ -8,11 +8,13 @@
 #include "core/cvar_table.h"
 #include "engine/menus/update_prompt.h"
 
+#include <chrono>
 #include <string>
 
 #include "core/i18n.h"
 #include "core/logging.h"
 #include "core/settings.h"
+#include "engine/d2anime/d2anime.h"
 #include "platform/platform.h"
 
 namespace bd::engine {
@@ -46,6 +48,19 @@ PromptLayout s_layout;
 
 } // namespace
 
+struct UpdatePrompt::State {
+  std::string appVersion;
+  u64 appBytes = 0;
+  std::chrono::steady_clock::time_point deadline{};
+  D2AnimeTask host;
+  SysMesNotice notice;
+  SysMesConfirm confirm;
+};
+
+UpdatePrompt::UpdatePrompt() : state_(std::make_unique<State>()) {}
+
+UpdatePrompt::~UpdatePrompt() = default;
+
 UpdatePrompt &UpdatePrompt::Get() {
   static UpdatePrompt s;
   return s;
@@ -58,35 +73,35 @@ bool UpdatePrompt::Active() const {
 
 // Dropped, not killed: the engine frees them with the host task they hang off.
 bool UpdatePrompt::Release() {
-  notice_.Drop();
-  confirm_.Drop();
-  if (host_)
-    host_.Kill();
-  host_ = D2AnimeTask();
+  state_->notice.Drop();
+  state_->confirm.Drop();
+  if (state_->host)
+    state_->host.Kill();
+  state_->host = D2AnimeTask();
   LayoutMount::Remove(kMount);
   phase_.store(Phase::kDone);
   return false;
 }
 
 void UpdatePrompt::ShowCheckLine() {
-  notice_.Show(host_, Updates::StatusLine());
+  state_->notice.Show(state_->host, Updates::StatusLine());
 }
 
 bool UpdatePrompt::EnterOffers() {
   auto &updates = Updates::Get();
   if (updates.CanApply() && updates.HasNewer()) {
     if (const auto newer = updates.Newer()) {
-      app_version_ = newer->version;
-      app_bytes_ = 0;
+      state_->appVersion = newer->version;
+      state_->appBytes = 0;
       if (const auto manifest = updates.Current())
         if (const auto *artifact = manifest->ArtifactForThisPlatform())
-          app_bytes_ = artifact->size;
+          state_->appBytes = artifact->size;
 
-      REXBD_INFO("update offering v{} at the title", app_version_);
-      notice_.Kill();
-      if (confirm_.Create(host_,
-                          i18n::Fmt("update.prompt.app", app_version_,
-                                    i18n::Bytes(app_bytes_))
+      REXBD_INFO("update offering v{} at the title", state_->appVersion);
+      state_->notice.Kill();
+      if (state_->confirm.Create(state_->host,
+                          i18n::Fmt("update.prompt.app", state_->appVersion,
+                                    i18n::Bytes(state_->appBytes))
                               .c_str(),
                           i18n::Text("update.prompt.app_ask").c_str())) {
         phase_.store(Phase::kAppOffer);
@@ -106,8 +121,8 @@ bool UpdatePrompt::EnterContentOffer() {
   }
 
   REXBD_INFO("update offering {} content pack(s)", sync.PendingCount());
-  notice_.Kill();
-  if (!confirm_.Create(host_,
+  state_->notice.Kill();
+  if (!state_->confirm.Create(state_->host,
                        i18n::Fmt("update.prompt.content", sync.PendingCount(),
                                  i18n::Bytes(sync.PendingBytes()))
                            .c_str(),
@@ -121,9 +136,9 @@ bool UpdatePrompt::EnterContentOffer() {
 }
 
 void UpdatePrompt::Reset() {
-  host_ = D2AnimeTask();
-  notice_.Drop();
-  confirm_.Drop();
+  state_->host = D2AnimeTask();
+  state_->notice.Drop();
+  state_->confirm.Drop();
   // The check runs once per process, so the next launch is not held for it.
   if (phase_.load() != Phase::kIdle)
     phase_.store(Phase::kDone);
@@ -152,30 +167,30 @@ bool UpdatePrompt::Hold(const Task &parent) {
     // object has nothing to keep.
     LayoutMount(kCsvDir).Add(kCsvName, &s_layout).Publish(kMount);
     const std::string csv = std::string(kCsvDir) + kCsvName;
-    host_ = D2AnimeTask::Load(parent, csv.c_str(), D2AnimeTask::Reveal::Held);
-    if (!host_) {
+    state_->host = D2AnimeTask::Load(parent, csv.c_str(), D2AnimeTask::Reveal::Held);
+    if (!state_->host) {
       REXBD_WARN("update the prompt's own screen would not load, skipping it");
       return Release();
     }
     REXBD_INFO("update holding the title for the check");
-    deadline_ = now + kLoadTimeout;
+    state_->deadline = now + kLoadTimeout;
     phase_.store(Phase::kLoading);
     return true;
   }
 
   case Phase::kLoading:
-    if (!host_)
+    if (!state_->host)
       return Release();
-    if (!host_.IsReady()) {
-      if (now < deadline_)
+    if (!state_->host.IsReady()) {
+      if (now < state_->deadline)
         return true;
       REXBD_WARN("update the prompt's own screen did not parse, skipping it");
       return Release();
     }
     // Draws nothing itself, but a hidden parent takes its windows with it.
-    host_.SetVisibleAndPlay(true);
+    state_->host.SetVisibleAndPlay(true);
     ShowCheckLine();
-    deadline_ = now + kCheckTimeout;
+    state_->deadline = now + kCheckTimeout;
     phase_.store(Phase::kChecking);
     return true;
 
@@ -185,20 +200,20 @@ bool UpdatePrompt::Hold(const Task &parent) {
     if (!waiting)
       return EnterOffers();
     ShowCheckLine();
-    if (now < deadline_)
+    if (now < state_->deadline)
       return true;
     REXBD_WARN("update the startup check did not answer in time, carrying on");
     return Release();
   }
 
   case Phase::kAppOffer:
-    if (!confirm_.Poll())
+    if (!state_->confirm.Poll())
       return true;
-    if (!confirm_.Confirmed()) {
-      confirm_.Kill();
+    if (!state_->confirm.Confirmed()) {
+      state_->confirm.Kill();
       return EnterContentOffer();
     }
-    confirm_.Kill();
+    state_->confirm.Kill();
     updates.BeginApply();
     phase_.store(Phase::kAppWorking);
     return true;
@@ -208,12 +223,12 @@ bool UpdatePrompt::Hold(const Task &parent) {
       const u64 total = updates.ApplyBytesTotal();
       const u64 done = updates.ApplyBytesDone();
       const u64 percent = total == 0 ? 0 : done * 100 / total;
-      notice_.Show(host_, i18n::Fmt("update.prompt.downloading", app_version_,
+      state_->notice.Show(state_->host, i18n::Fmt("update.prompt.downloading", state_->appVersion,
                                     percent));
       return true;
     }
     if (updates.Applied() == Updates::ApplyResult::kStaged) {
-      notice_.Show(host_, i18n::Text("update.prompt.staged"));
+      state_->notice.Show(state_->host, i18n::Text("update.prompt.staged"));
       phase_.store(Phase::kAppStaged);
       // The swap runs at startup, so the restart is what applies it.
       bd::platform::WarmReboot::Get().Request();
@@ -222,32 +237,32 @@ bool UpdatePrompt::Hold(const Task &parent) {
     const auto lines = AnimeData::WrapText(
         i18n::Text(Updates::ErrorKey(updates.Applied())),
         SysMesVars::kNoticeFontW, SysMesVars::kNoticeTextW, 2);
-    notice_.Show(host_, lines.empty() ? std::string() : lines[0],
+    state_->notice.Show(state_->host, lines.empty() ? std::string() : lines[0],
                  lines.size() > 1 ? lines[1] : std::string());
-    deadline_ = now + kErrorHold;
+    state_->deadline = now + kErrorHold;
     phase_.store(Phase::kAppFailed);
     return true;
   }
 
   case Phase::kAppFailed:
-    if (now < deadline_ && !CheckAction(Action::Confirm) &&
+    if (now < state_->deadline && !CheckAction(Action::Confirm) &&
         !CheckAction(Action::Cancel))
       return true;
-    notice_.Kill();
+    state_->notice.Kill();
     return EnterContentOffer();
 
   case Phase::kAppStaged:
     return true;
 
   case Phase::kContentOffer:
-    if (!confirm_.Poll())
+    if (!state_->confirm.Poll())
       return true;
-    if (!confirm_.Confirmed()) {
-      confirm_.Kill();
+    if (!state_->confirm.Confirmed()) {
+      state_->confirm.Kill();
       sync.Decline();
       return Release();
     }
-    confirm_.Kill();
+    state_->confirm.Kill();
     sync.BeginFetch();
     phase_.store(Phase::kContentWorking);
     return true;
@@ -255,7 +270,7 @@ bool UpdatePrompt::Hold(const Task &parent) {
   case Phase::kContentWorking: {
     if (sync.State() == Sync::Stage::kDone)
       return Release();
-    notice_.Show(host_, Updates::StatusLine());
+    state_->notice.Show(state_->host, Updates::StatusLine());
     return true;
   }
 

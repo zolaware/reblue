@@ -176,7 +176,7 @@ bool ConfigMenu::SetRowFromPointer(int row, f32 x, bool dragging) {
 
     if (SettingsDisabled(page, row)) {
         if (!dragging)
-            sfx::Play(sfx::kDisabled);
+            SoundEffect::Play(SoundEffect::kDisabled);
         return false;
     }
 
@@ -233,7 +233,7 @@ bool ConfigMenu::SetRowFromPointer(int row, f32 x, bool dragging) {
     }
 
     if (changed && playSound)
-        sfx::Play(sfx::kCursor);
+        SoundEffect::Play(SoundEffect::kCursor);
     return true;
 }
 
@@ -242,22 +242,22 @@ bool ConfigMenu::HandlePageCommands() {
   if (!SettingsPageEditable(page))
     return false;
   if (CheckAction(Action::SaveSettings)) {
-    sfx::Play(sfx::kOpen);
+    SoundEffect::Play(SoundEffect::kOpen);
     CommitSettings(true, State::Settings);
     return true;
   }
   if (CheckAction(Action::ApplySettings)) {
     if (SettingsPendingCount(page) == 0) {
-      sfx::Play(sfx::kDisabled);
+      SoundEffect::Play(SoundEffect::kDisabled);
       return true;
     }
-    sfx::Play(sfx::kOpen);
+    SoundEffect::Play(SoundEffect::kOpen);
     CommitSettings(false, State::Settings);
     return true;
   }
   if (CheckAction(Action::ResetPage)) {
     SettingsResetPage(page);
-    sfx::Play(sfx::kCursor);
+    SoundEffect::Play(SoundEffect::kCursor);
     return true;
   }
   return false;
@@ -339,10 +339,10 @@ void ConfigMenu::HandleSettings() {
 
   if (dir != 0) {
     if (SettingsDisabled(page, cursor) && repeat == 0)
-      sfx::Play(sfx::kDisabled);
+      SoundEffect::Play(SoundEffect::kDisabled);
 
     if (CycleSetting(page, cursor, dir))
-      sfx::Play(sfx::kCursor);
+      SoundEffect::Play(SoundEffect::kCursor);
     return;
   }
 
@@ -376,7 +376,7 @@ void ConfigMenu::HandleSettings() {
 
     if (SettingsRowUi(page, row) == RowUi::Action) {
       if (SettingsDisabled(page, row)) {
-          sfx::Play(sfx::kDisabled);
+          SoundEffect::Play(SoundEffect::kDisabled);
           return;
       }
       switch (SettingsRowAction(page, row)) {
@@ -411,12 +411,12 @@ void ConfigMenu::HandleSettings() {
     }
 
     if (SettingsDisabled(page, row)) {
-        sfx::Play(sfx::kDisabled);
+        SoundEffect::Play(SoundEffect::kDisabled);
         return;
     }
 
     if (CycleSetting(page, row, 1))
-      sfx::Play(sfx::kOpen);
+      SoundEffect::Play(SoundEffect::kOpen);
     return;
   }
 
@@ -446,7 +446,7 @@ void ConfigMenu::JumpToBindGroup(int group) {
   bind_menu_.SetScrollOffset(static_cast<u16>(std::min(header, lastTop)));
   bind_menu_.SetCursorIndex(row);
   last_bind_slot_ = row;
-  sfx::Play(sfx::kCursor);
+  SoundEffect::Play(SoundEffect::kCursor);
 }
 
 // The page keys and the first and last item keys all step through the groups.
@@ -516,7 +516,7 @@ void ConfigMenu::HandleKeybinds() {
         step != 0 ? SelectableChip(at, bind_chip_ + step, step) : -1;
     if (next >= 0) {
       bind_chip_ = next;
-      sfx::Play(sfx::kCursor);
+      SoundEffect::Play(SoundEffect::kCursor);
     }
   }
 
@@ -543,7 +543,7 @@ void ConfigMenu::HandleKeybinds() {
     if (!entry.Bindable())
       return;
     if (entry.ChipFixed(chip)) {
-      sfx::Play(sfx::kDisabled);
+      SoundEffect::Play(SoundEffect::kDisabled);
       return;
     }
     capture_slot_ = slot;
@@ -806,7 +806,7 @@ void ConfigMenu::HandleKeybindCapture() {
     const BindEntry entry = BindAt(capture_slot_);
     std::string conflict;
     if (!BindEntry::ChipAccepts(capture_chip_, token)) {
-      sfx::Play(sfx::kDisabled);
+      SoundEffect::Play(SoundEffect::kDisabled);
     } else if (entry.SetChip(capture_chip_, token, &conflict)) {
       conflict_shown_ = !conflict.empty();
       conflict_label_ = std::move(conflict);

@@ -23,14 +23,9 @@
 #include <rex/types.h>
 #include <rex/ui/ui_system.h>
 
-struct ImGuiIO;
+#include "engine/engine.h"
 
-namespace bd::engine {
-struct BrowseSnapshot;
-struct PanelSnapshot;
-class HostKeyboardClaim;
-class HostPointerClaim;
-} // namespace bd::engine
+struct ImGuiIO;
 
 namespace bd::ui {
 

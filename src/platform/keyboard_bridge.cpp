@@ -16,7 +16,6 @@
 #include <rex/input_keys.h>
 
 #include "core/memory_helpers.h"
-#include "engine/config.h"
 #include "engine/engine.h"
 
 namespace bd::platform {

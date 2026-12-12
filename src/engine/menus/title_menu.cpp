@@ -23,6 +23,7 @@
 #include "engine/menus/config_menu.h"
 #include "engine/menus/title_task.h"
 #include "engine/menus/update_prompt.h"
+#include "engine/sequence_control.h"
 #include "engine/settings.h"
 #include "engine/sfx.h"
 #include "engine/visual_render.h"
@@ -48,6 +49,7 @@ using bd::engine::Action;
 using bd::engine::ActionButton;
 using bd::engine::Button;
 using bd::engine::CheckButton;
+using bd::engine::SoundEffect;
 using bd::engine::TitleTaskState;
 
 REX_IMPORT(__imp__bdColor4fToARGB, Color4fToARGB, u32(u32));
@@ -153,7 +155,7 @@ void NavigateNoSaveMenu(bd::engine::TitleTask title) {
 
   if (next != cursor) {
     title.SetCursor(next);
-    sfx::Play(sfx::kCursor);
+    SoundEffect::Play(SoundEffect::kCursor);
   }
 }
 

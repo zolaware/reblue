@@ -11,6 +11,7 @@
 #include <rex/ppc/context.h>
 #include <rex/ppc/midasm.h>
 
+#include "engine/d2anime/d2anime_task.h"
 #include "engine/sofdec_player.h"
 
 namespace bd::engine {

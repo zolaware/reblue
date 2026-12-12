@@ -21,11 +21,20 @@
 
 #include "core/logging.h"
 #include "core/parse.h"
+#include "engine/battle_camera_task.h"
+#include "engine/battle_task.h"
 #include "engine/effect_names.h"
+#include "engine/field_player_entity.h"
 #include "engine/game.h"
 #include "engine/game_options.h"
 #include "engine/game_tables.h"
+#include "engine/game_task.h"
+#include "engine/iss_event.h"
+#include "engine/item_save_data.h"
+#include "engine/play_record.h"
 #include "engine/script_man_task.h"
+#include "engine/sequence_control.h"
+#include "engine/sofdec_player.h"
 #include "engine/stat_breakdown.h"
 
 using bd::engine::Game;
