@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Downloads one platform slice of a rexglue-sdk release into ./sdk/$SDK_SLICE.
-# Uses the plain API rather than gh, which the ubuntu:22.04 container lacks.
+# Uses the plain API rather than gh, which the ubuntu:24.04 container lacks.
 #
 # In: SDK_REPO, SDK_TAG, SDK_SLICE (win-amd64 | linux-amd64 | linux-arm64 |
 #     mac-arm64 | mac-amd64), GH_TOKEN, ASSETS_REPO, ASSETS_TOKEN

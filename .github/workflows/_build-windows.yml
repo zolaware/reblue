@@ -38,6 +38,8 @@ env:
   SDK_TAG: ${{ inputs.sdk_tag }}
   ASSETS_REPO: zolaware/reblue-assets
   PRESET: win-amd64-release
+  SDK_SLICE: win-amd64
+  COMPILER_LAUNCHER: sccache
   REBLUE_UPDATE_BASE: ${{ vars.UPDATE_BASE_URL }}
   REBLUE_UPDATE_CHANNEL: ${{ inputs.update_channel }}
   REBLUE_VERSION_SUFFIX: ${{ inputs.version_suffix }}
@@ -83,26 +85,19 @@ jobs:
           key: win-amd64
 
       - name: Fetch ReXGlue SDK (${{ inputs.sdk_tag }})
-        shell: pwsh
+        shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           ASSETS_TOKEN: ${{ secrets.ASSETS_TOKEN }}
-        run: ./.github/scripts/fetch-deps.ps1
+        run: bash .github/scripts/fetch-deps.sh
 
       - name: Enter the Visual Studio environment
         shell: pwsh
         run: ./.github/scripts/vsdevshell.ps1
 
       - name: Configure
-        shell: pwsh
-        run: ./.github/scripts/configure.ps1
-
-      - name: Codegen
-        run: cmake --build --preset $env:PRESET --target reblue_codegen
-
-      - name: Reconfigure (pick up generated/sources.cmake)
-        shell: pwsh
-        run: ./.github/scripts/configure.ps1
+        shell: bash
+        run: bash .github/scripts/configure.sh
 
       - name: Build
         run: cmake --build --preset $env:PRESET -j

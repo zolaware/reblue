@@ -1,5 +1,5 @@
-# Configures the Windows preset against the downloaded SDK. Run once before
-# codegen and again after, so the generated sources.cmake is picked up.
+# Configures the Windows preset against the downloaded SDK. The build runs
+# codegen and configures again when codegen changes the source list.
 #
 # REBLUE_PCH=OFF: sccache does not cache a precompiled-header compilation, so
 # the PCH would cost every run a full rebuild. It also hides a TU that stopped

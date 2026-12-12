@@ -13,21 +13,12 @@ set -euo pipefail
 dev_sha=$(git rev-parse HEAD)
 dev_short="${dev_sha:0:8}"
 
-version=$(sed -nE 's/^project\(reblue VERSION ([0-9]+\.[0-9]+\.[0-9]+).*/\1/p' CMakeLists.txt | head -n1)
-if [ -z "${version}" ]; then
-  echo "::error::could not parse project version from CMakeLists.txt"
-  exit 1
-fi
-
-sdk_tag=$(gh release list --repo "${SDK_REPO}" --limit 100 \
-  --json tagName,isPrerelease,createdAt \
-  | jq -r --arg prefix "${SDK_NIGHTLY_PREFIX}" \
-      '[.[] | select(.isPrerelease) | select(.tagName | startswith($prefix))]
-       | sort_by(.createdAt) | last | .tagName // ""')
-if [ -z "${sdk_tag}" ]; then
-  echo "::error::no nightly release found under ${SDK_REPO}"
-  exit 1
-fi
+resolved=$(mktemp)
+SDK_REF=latest-nightly ASSET_TAG="" GITHUB_OUTPUT="${resolved}" \
+  bash "$(dirname "$0")/resolve.sh"
+version=$(sed -n 's/^version=//p' "${resolved}")
+sdk_tag=$(sed -n 's/^sdk_tag=//p' "${resolved}")
+rm -f "${resolved}"
 
 sdk_short=$(printf '%s' "${sdk_tag}" | sed -nE 's/^nightly-[0-9]{8}-([0-9a-f]+)$/\1/p')
 sdk_short="${sdk_short:0:8}"

@@ -140,12 +140,6 @@ jobs:
       - name: Configure
         run: bash .github/scripts/configure.sh
 
-      - name: Codegen
-        run: cmake --build --preset "${PRESET}" --target reblue_codegen
-
-      - name: Reconfigure (pick up generated/sources.cmake)
-        run: bash .github/scripts/configure.sh
-
       - name: Build
         run: cmake --build --preset "${PRESET}" -j
 

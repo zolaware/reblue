@@ -3,7 +3,8 @@
 # what the artifacts are called. Writes them to $GITHUB_OUTPUT.
 #
 # In:  SDK_REPO, SDK_REF ('latest-nightly' | 'latest-stable' | a tag),
-#      ASSET_TAG, GH_TOKEN, GITHUB_OUTPUT
+#      SDK_NIGHTLY_PREFIX (optional, default 'nightly-'), ASSET_TAG, GH_TOKEN,
+#      GITHUB_OUTPUT
 # Out: version, sdk_tag, sdk_short, asset_base
 set -euo pipefail
 
@@ -17,8 +18,9 @@ case "${SDK_REF}" in
   latest-nightly)
     sdk_tag=$(gh release list --repo "${SDK_REPO}" --limit 100 \
       --json tagName,isPrerelease,createdAt \
-      | jq -r '[.[] | select(.isPrerelease) | select(.tagName | startswith("nightly-"))]
-               | sort_by(.createdAt) | last | .tagName // ""')
+      | jq -r --arg prefix "${SDK_NIGHTLY_PREFIX:-nightly-}" \
+          '[.[] | select(.isPrerelease) | select(.tagName | startswith($prefix))]
+           | sort_by(.createdAt) | last | .tagName // ""')
     ;;
   latest-stable)
     sdk_tag=$(gh release list --repo "${SDK_REPO}" --limit 100 \

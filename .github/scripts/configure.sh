@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Configures a reblue preset against a downloaded SDK slice. Run once before
-# codegen and again after, so the generated sources.cmake is picked up.
+# Configures a reblue preset against a downloaded SDK slice. The build runs
+# codegen and configures again when codegen changes the source list.
 #
 # REBLUE_PCH=OFF: neither sccache nor ccache caches a precompiled-header
 # compilation, so the PCH would cost every run a full rebuild. It also hides a
@@ -11,7 +11,13 @@
 #     REBLUE_VERSION_SUFFIX (optional)
 set -euo pipefail
 
-args=(--preset "${PRESET}" "-DCMAKE_PREFIX_PATH=${PWD}/sdk/${SDK_SLICE}" -DREBLUE_PCH=OFF
+sdk_dir="${PWD}/sdk/${SDK_SLICE}"
+# Git Bash on Windows hands the native cmake a POSIX path otherwise.
+if command -v cygpath >/dev/null; then
+  sdk_dir=$(cygpath -m "${sdk_dir}")
+fi
+
+args=(--preset "${PRESET}" "-DCMAKE_PREFIX_PATH=${sdk_dir}" -DREBLUE_PCH=OFF
       "-DREBLUE_UPDATE_BASE=${REBLUE_UPDATE_BASE:-}"
       "-DREBLUE_UPDATE_CHANNEL=${REBLUE_UPDATE_CHANNEL:-stable}"
       "-DREBLUE_VERSION_SUFFIX=${REBLUE_VERSION_SUFFIX:-}"
