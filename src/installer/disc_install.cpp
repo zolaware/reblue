@@ -10,17 +10,14 @@
 #include <rex/filesystem/file_system.h>
 #include <rex/filesystem/file_system_factory.h>
 #include <rex/filesystem/stfs.h>
-#include <rex/filesystem/xex.h>
 #include <rex/module.h>
 #include <rex/platform/file.h>
 #include <rex/kernel/module.h>
 #include <rex/kernel/types/content.h>
-#include <rex/kernel/types/xex.h>
 #include <rex/string/text.h>
 
 #include <algorithm>
 #include <array>
-#include <cstring>
 #include <exception>
 #include <format>
 #include <map>
@@ -54,43 +51,38 @@ bool ValidateDisc(const rex::filesystem::IContainerImage &container,
 
 constexpr std::string_view kDefaultXEX = "default.xex";
 
-bool ReadExact(const rex::filesystem::IContainerImage &container,
-               const rex::filesystem::ContainerNode &node, std::span<u8> out) {
-  const auto read = container.Read(node, 0, out);
-  return read && *read == out.size();
-}
+constexpr std::string_view kDigestMount = "\\Device\\Install";
 
 std::optional<SectionDigest>
 ReadSectionDigest(const rex::filesystem::IContainerImage &container,
                   const rex::filesystem::ContainerNode &root) {
-  const auto *node = FindEntry(container, root, kDefaultXEX);
-  if (!node || IsDirectory(*node))
+  auto *factory = rex::AppInterfaces::Get<rex::filesystem::IFileSystemFactory>();
+  if (!factory)
     return std::nullopt;
-
-  std::array<u8, sizeof(rex::kernel::XEXHeader)> fixed{};
-  if (!ReadExact(container, *node, fixed))
+  const auto files = factory->Create();
+  const auto mounted = files->Mount(
+      {.path = std::string(kDigestMount),
+       .type = container.GetType() == rex::filesystem::ContainerType::kGDFX
+                   ? rex::filesystem::ProviderType::kDiscImage
+                   : rex::filesystem::ProviderType::kSTFS,
+       .source = container.GetPath()});
+  if (!mounted) {
+    REXBD_ERROR("installer cannot mount the disc: {}",
+                mounted.error().GetDescription());
     return std::nullopt;
-  const u32 header_size =
-      reinterpret_cast<const rex::kernel::XEXHeader *>(fixed.data())->header_size;
-  if (header_size > node->info.size)
+  }
+  std::string path(kDigestMount);
+  if (const std::string folder = container.GetNodePath(root); !folder.empty())
+    path += "\\" + folder;
+  path += "\\";
+  path += kDefaultXEX;
+  const auto digest = factory->ReadImageDigest(*files, path);
+  if (!digest) {
+    REXBD_ERROR("installer cannot read the digest of {}: {}", path,
+                digest.error().GetDescription());
     return std::nullopt;
-  std::vector<u8> header(header_size);
-  if (!ReadExact(container, *node, header))
-    return std::nullopt;
-
-  auto *files = rex::AppInterfaces::Get<rex::filesystem::IFileSystemFactory>();
-  if (!files)
-    return std::nullopt;
-  const auto image = files->ParseXEX(header);
-  if (!image || (*image)->GetHeader().magic != rex::kernel::kXEX2Signature)
-    return std::nullopt;
-  const auto *security =
-      reinterpret_cast<const rex::kernel::XEXSecurityInfoHeader *>(
-          (*image)->GetHeaderBytes().data() +
-          (*image)->GetHeader().security_offset);
-  SectionDigest digest;
-  std::memcpy(digest.data(), security->section_digest, digest.size());
-  return digest;
+  }
+  return *digest;
 }
 
 std::string HexDigest(const SectionDigest &digest) {
