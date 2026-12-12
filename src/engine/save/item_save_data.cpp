@@ -605,7 +605,7 @@ REX_MIDASM_HOOK(bdShopOpenHook, (u32 record, u32 kind)) {
 }
 REX_MIDASM_AT(bdShopOpenHook, kbdShopOpenHook, before, r29, r30);
 
-// Shop__MainTask__BuyItem pays the cart at 0x821CAD24, then adds each entry.
+// Shop__MainTask__BuyItem pays the cart here, then adds each entry.
 REX_MIDASM_HOOK(bdShopPayHook, (u32 shop, PPCRegister &price)) {
   const i32 stopped = bd::engine::OfferShopCart(shop);
   if (stopped <= 0)

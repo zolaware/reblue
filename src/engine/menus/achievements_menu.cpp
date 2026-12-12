@@ -310,7 +310,7 @@ void AchievementsMenu::HandleList() {
   StartOutro();
 }
 
-// Runs from the Diary task's own update (0x822F7670), off the title task that
+// Runs from the Diary task's own update, off the title task that
 // ConfigMenu::Update is welded to. The walk (0x8212A380) updates a task before
 // its children and a parent's children in creation order. A list preloaded
 // under the Items task updates before the Diary task, and one loaded under

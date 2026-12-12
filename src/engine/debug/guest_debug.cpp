@@ -21,6 +21,7 @@
 #include "engine/settings/game_options.h"
 #include "engine/settings/settings.h"
 #include "platform/platform.h"
+#include "reblue_addresses.h"
 
 #include <cstddef>
 #include <optional>
@@ -31,6 +32,7 @@
 #include <rex/kernel/thread_state.h>
 #include <rex/kernel/title_debug_output.h>
 #include <rex/ppc/hook.h>
+#include <rex/ppc/image.h>
 #include <rex/logging/log_category.h>
 #include <rex/ppc/midasm.h>
 #include <rex/types.h>
@@ -61,8 +63,9 @@ REX_GUEST_GLOBAL(SoundDebugGlobals_t, kSoundDebugGlobals, 0x82DC9820);
 
 // Return addresses of callers that use the compiled-out printf as a plain
 // return-1 function, the last being the error task's own call.
-constexpr u32 kPlainReturnCallers[] = {
-    0x82497C68, 0x82497C70, 0x824D5C68, 0x824D5C70, 0x826726E0, 0x8216FD00,
+constexpr const rex::ppc::NamedAddress *kPlainReturnCallers[] = {
+    &kPlainReturnCaller_1, &kPlainReturnCaller_2, &kPlainReturnCaller_3,
+    &kPlainReturnCaller_4, &kPlainReturnCaller_5, &kPlainReturnCaller_6,
 };
 
 constexpr u32 kSoundBankReadFormats[] = {
@@ -122,8 +125,8 @@ constexpr i32 kStdout = 1;
 constexpr i32 kStderr = 2;
 
 bool IsPlainReturnCaller(u64 lr) {
-  for (const u32 caller : addr::kPlainReturnCallers) {
-    if (lr == caller)
+  for (const rex::ppc::NamedAddress *caller : addr::kPlainReturnCallers) {
+    if (lr == rex::ppc::AddressOf(*caller))
       return true;
   }
   return false;

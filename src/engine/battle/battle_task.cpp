@@ -752,7 +752,8 @@ REX_MIDASM_AT(bdItemEffectEndHook, kbdItemEffectEndHook_1, before);
 REX_MIDASM_AT(bdItemEffectEndHook, kbdItemEffectEndHook_2, before);
 
 // The shared apply target of bdSkillEffectApply, after the chance roll and the
-// mode stage, with the duration in the frame. 0x8237DD7C is its epilogue.
+// mode stage, with the duration in the frame. The branch target is its
+// epilogue.
 REX_MIDASM_BRANCH(bdLuaEffectApplyHook,
                   (u32 type, u32 row, u32 target, u32 source, u32 value,
                    PPCRegister &r3, PPCContext &ctx)) {

@@ -21,6 +21,7 @@
 #include <rex/ppc/call.h>
 #include <rex/ppc/context.h>
 #include <rex/ppc/hook.h>
+#include <rex/ppc/image.h>
 #include <rex/ppc/midasm.h>
 #include <rex/types.h>
 
@@ -29,17 +30,13 @@
 #include "engine/game/game.h"
 #include "engine/graphics/frame_clock.h"
 #include "engine/graphics/interp_track.h"
+#include "reblue_addresses.h"
 
 namespace bd::engine {
 
 namespace addr {
 REX_GUEST_GLOBAL((be_f32[3]), kCamPosGlobal, 0x82DDA8D4);
 REX_GUEST_GLOBAL((be_f32[3]), kCamDirGlobal, 0x82DDA8E0);
-inline constexpr u32 kIssCameraUpdate = 0x824046C0;
-inline constexpr u32 kIssObjectUpdate = 0x82406688;
-inline constexpr u32 kIssMapUpdate = 0x823F4F40;
-inline constexpr u32 kIssSpriteUpdate = 0x82412688;
-inline constexpr u32 kIssActorApplySpecialModelFlags = 0x82410A18;
 } // namespace addr
 
 namespace {
@@ -57,11 +54,11 @@ constexpr u32 kPrefixByteMask = 0xFF;
 constexpr int kMaxEventChildren = 256;
 constexpr f32 kWindowClosingMargin = 1.5f;
 
-constexpr u32 kEvtMovementUpdates[] = {
-    addr::kIssObjectUpdate,
-    addr::kIssCameraUpdate,
-    addr::kIssMapUpdate,
-    addr::kIssSpriteUpdate,
+constexpr const rex::ppc::NamedAddress *kEvtMovementUpdates[] = {
+    &kIssObjectUpdate,
+    &kIssCameraUpdate,
+    &kIssMapUpdate,
+    &kIssSpriteUpdate,
 };
 
 struct EvtDriveState {
@@ -199,8 +196,8 @@ void PublishEnded() {
 }
 
 bool IsMovementUpdate(u32 fn) {
-  for (const u32 v : kEvtMovementUpdates)
-    if (v == fn)
+  for (const rex::ppc::NamedAddress *v : kEvtMovementUpdates)
+    if (rex::ppc::AddressOf(*v) == fn)
       return true;
   return false;
 }
@@ -360,7 +357,7 @@ f32 IssEvent::AdvanceChildren(f32 frac) {
     const u32 fn = vtableEA ? u32(mem::at<TaskVtbl_t>(vtableEA)->update) : 0;
     if (!IsMovementUpdate(fn))
       return;
-    if (fn == addr::kIssCameraUpdate)
+    if (fn == rex::ppc::AddressOf(kIssCameraUpdate))
       g_host->cameras.insert(childEA);
     else if (auto *host = title ? title->FindFunction(fn).value_or(nullptr)
                                 : nullptr)
@@ -431,10 +428,11 @@ void IssEvent::FlushHidePending() {
       obj->visible = 0u;
   }
   rex::kernel::TitleRuntime *title = REX_RUNTIME();
-  PPCFunc *apply =
-      title ? title->FindFunction(addr::kIssActorApplySpecialModelFlags)
-                  .value_or(nullptr)
-            : nullptr;
+  PPCFunc *apply = nullptr;
+  if (title) {
+    const u32 applyEA = rex::ppc::AddressOf(kIssActorApplySpecialModelFlags);
+    apply = title->FindFunction(applyEA).value_or(nullptr);
+  }
   for (const u32 ea : g_host->actorHides) {
     auto *actor = live.count(ea) ? mem::try_at<IssActor_t>(ea) : nullptr;
     if (apply && actor && u32(actor->hidePending) != 0)

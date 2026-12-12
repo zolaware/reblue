@@ -13,8 +13,10 @@
 #include <optional>
 
 #include <rex/ppc/hook.h>
+#include <rex/ppc/image.h>
 
 #include "core/mem.h"
+#include "reblue_addresses.h"
 
 // Both take the gimmick instance, three floats and a part index, where an
 // index below zero means every part.
@@ -31,8 +33,6 @@ namespace bd::engine {
 namespace {
 
 constexpr u32 kAllParts = 0xFFFFFFFF;
-
-constexpr u32 kBaseSetVisibility = 0x823089D0;
 
 u32 InstanceOf(const GimmickTask_t *task) {
   return task ? static_cast<u32>(task->instance) : 0;
@@ -91,7 +91,8 @@ bool GimmickTask::SetVisible(u32 visible) {
     return false;
   const auto *vtable =
       mem::try_at<const GimmickVtbl_t>(static_cast<u32>(instance->vtable));
-  if (!vtable || static_cast<u32>(vtable->setVisibility) != kBaseSetVisibility)
+  if (!vtable || static_cast<u32>(vtable->setVisibility) !=
+                     rex::ppc::AddressOf(kGimmickBaseSetVisibility))
     return false;
   GmkSetVisibility(address, visible, kAllParts);
   return true;
