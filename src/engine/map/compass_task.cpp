@@ -9,6 +9,8 @@
  */
 #include "engine/map/compass_task.h"
 
+#include <optional>
+
 #include <rex/ppc/context.h>
 #include <rex/ppc/midasm.h>
 
@@ -22,23 +24,23 @@ struct CompassTask::HostState {
 
 namespace {
 
-CompassTask::HostState g_host;
+std::optional<CompassTask::HostState> g_host{std::in_place};
 
 } // namespace
 
 bool CompassTask::HoldBlink(bool blinking) {
   if (blinking) {
-    g_host.blinkActive = true;
+    g_host->blinkActive = true;
     return false;
   }
   if (TickDue()) {
-    g_host.blinkActive = false;
+    g_host->blinkActive = false;
     return false;
   }
-  return g_host.blinkActive;
+  return g_host->blinkActive;
 }
 
-void CompassTask::ResetHostState() { g_host = HostState{}; }
+void CompassTask::ResetHostState() { g_host.emplace(); }
 
 } // namespace bd::engine
 

@@ -7,6 +7,7 @@
 #include "engine/chara/npc_task.h"
 
 #include <cstddef>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -134,7 +135,7 @@ struct HostState {
   }
 };
 
-HostState g_host;
+std::optional<HostState> g_host{std::in_place};
 
 } // namespace
 
@@ -313,10 +314,10 @@ bool NpcTask::SetYaw(f32 radians) {
 NpcTask NpcTask::Create(u32 entry, u32 entryId, u32 model) {
   const u32 manager = mem::global_load(addr::kNpcManTask);
   auto *list = mem::try_at<NpcManTask_t>(manager);
-  if (!g_host.npcSource)
-    g_host.npcSource = mem::SystemAlloc(
+  if (!g_host->npcSource)
+    g_host->npcSource = mem::SystemAlloc(
         static_cast<u32>(sizeof(NpcTaskSource_t)), kNpcSourceAlignment);
-  auto *words = mem::try_at<NpcTaskSource_t>(g_host.npcSource);
+  auto *words = mem::try_at<NpcTaskSource_t>(g_host->npcSource);
   if (!list || !words)
     return NpcTask();
   const u32 task = mem::TitleAlloc(static_cast<u32>(sizeof(NpcTask_t)));
@@ -330,8 +331,8 @@ NpcTask NpcTask::Create(u32 entry, u32 entryId, u32 model) {
   words->model = model;
   ConstructNpcTask(
       task, manager,
-      g_host.npcSource + static_cast<u32>(offsetof(NpcTaskSource_t, entry)),
-      g_host.npcSource + static_cast<u32>(offsetof(NpcTaskSource_t, kind)));
+      g_host->npcSource + static_cast<u32>(offsetof(NpcTaskSource_t, entry)),
+      g_host->npcSource + static_cast<u32>(offsetof(NpcTaskSource_t, kind)));
 
   // As the load step does: the head of the manager's NPC list, which
   // bdScriptEntityCleanup walks to kill the task, and the update held until
@@ -348,9 +349,9 @@ bool NpcTask::Initialized() const {
   return Address() && (Flags() & kTaskFlagInitialized) != 0;
 }
 
-void NpcTask::ClearLabels(const Script &script) { g_host.FreeLabels(script); }
+void NpcTask::ClearLabels(const Script &script) { g_host->FreeLabels(script); }
 
-void NpcTask::ResetHostState() { g_host = HostState{}; }
+void NpcTask::ResetHostState() { g_host.emplace(); }
 
 } // namespace bd::engine
 
@@ -360,7 +361,7 @@ REX_MIDASM_HOOK(bdNpcHeadNameHook, (PPCRegister &name, u32 npc)) {
   const bd::engine::Script script =
       bd::engine::Game::Get().ScriptManTask().Script();
   const u32 entry = bd::engine::NpcTask(npc).Entry();
-  if (const u32 label = bd::engine::g_host.EntryLabel(script, entry))
+  if (const u32 label = bd::engine::g_host->EntryLabel(script, entry))
     name.u64 = label;
 }
 REX_MIDASM_AT(bdNpcHeadNameHook, 0x82220324, after, r6, r31);

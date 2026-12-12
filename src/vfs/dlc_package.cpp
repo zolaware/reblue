@@ -33,12 +33,8 @@ namespace {
 
 rex::Result<rex::filesystem::XContentPackageHeader>
 ReadSTFSHeader(const std::filesystem::path &package) {
-  auto *files = REX_INTERFACE(rex::filesystem::IFileSystemFactory);
-  if (!files) {
-    return rex::Err<rex::filesystem::XContentPackageHeader>(
-        rex::ErrorCategory::kModule, "the file system module is not running");
-  }
-  return files->ReadPackageHeader(package);
+  return REX_INTERFACE(rex::filesystem::IFileSystemFactory)
+      ->ReadPackageHeader(package);
 }
 
 using ContentId = std::array<u8, 0x14>;
@@ -171,13 +167,8 @@ bool DLCCatalog::Install(const std::filesystem::path &package) {
 
   REXBD_INFO("dlc installing '{}' from {}", display_name, package.string());
 
-  auto *files = REX_INTERFACE(rex::filesystem::IFileSystemFactory);
-  if (!files) {
-    REXBD_ERROR("dlc cannot open {}: the file system module is not running",
-                 package.string());
-    return false;
-  }
-  auto container = files->OpenContainer(package);
+  auto container = REX_INTERFACE(rex::filesystem::IFileSystemFactory)
+                       ->OpenContainer(package);
   if (!container) {
     REXBD_ERROR("dlc failed to open STFS package: {}: {}", package.string(),
              container.error().message);

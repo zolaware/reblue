@@ -25,8 +25,7 @@ void ApplyPointerMode() {
     mode = rex::PointerMode::kLocked;
   else if (g_game_cursor.load(std::memory_order_relaxed))
     mode = rex::PointerMode::kHidden;
-  if (auto *hid = REX_INTERFACE(rex::hid::IInputSystem))
-    hid->SetPointerMode(mode);
+  REX_INTERFACE(rex::hid::IInputSystem)->SetPointerMode(mode);
 }
 
 } // namespace

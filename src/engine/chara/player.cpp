@@ -12,6 +12,7 @@
 #include <format>
 #include <limits>
 #include <map>
+#include <optional>
 #include <set>
 #include <string>
 
@@ -142,8 +143,13 @@ struct AddedAbility {
   void Restore() const;
 };
 
-std::vector<AddedAbility> g_addedAbilities;
-std::map<std::string, u32> g_abilityText;
+struct HostState {
+  std::vector<AddedAbility> addedAbilities;
+  std::map<std::string, u32> abilityText;
+  std::map<u32, std::vector<Player::SkillGrant>> skillGrants; // by slot id
+};
+
+std::optional<HostState> g_host{std::in_place};
 
 // The entry of a class id, zero when the table is not built or lacks it.
 u32 ClassEntryAddress(u32 classId) {
@@ -165,8 +171,8 @@ u32 ClassEntryAddress(u32 classId) {
 u32 AbilityText(const std::string &text) {
   const std::u16string wide = rex::string::ToUTF16(text);
   const u32 units = static_cast<u32>(wide.size()) + 1;
-  const auto kept = g_abilityText.find(text);
-  if (kept != g_abilityText.end() &&
+  const auto kept = g_host->abilityText.find(text);
+  if (kept != g_host->abilityText.end() &&
       MirrorCollection::WideText(kept->second, units) ==
           rex::string::ToUTF8(wide))
     return kept->second;
@@ -179,7 +185,7 @@ u32 AbilityText(const std::string &text) {
   if (!dest)
     return 0;
   rex::string::CopyAndSwapTruncating(dest, wide, units);
-  g_abilityText[text] = fresh;
+  g_host->abilityText[text] = fresh;
   return fresh;
 }
 
@@ -265,12 +271,10 @@ void AddedAbility::Restore() const {
     *def = stock;
 }
 
-std::map<u32, std::vector<Player::SkillGrant>> g_skillGrants; // by slot id
-
 void ApplySkillGrants(u32 chara, u32 paramsAddress) {
   const Chara who(chara);
-  const auto it = g_skillGrants.find(who.SlotId());
-  if (it == g_skillGrants.end() || it->second.empty() || who.IsEnemy())
+  const auto it = g_host->skillGrants.find(who.SlotId());
+  if (it == g_host->skillGrants.end() || it->second.empty() || who.IsEnemy())
     return;
   const auto *params = mem::try_at<const CharaBattleParams_t>(paramsAddress);
   if (!params)
@@ -405,10 +409,10 @@ Player::AddAbility(std::string_view owner,
   const auto same = [&](const AddedAbility &added) {
     return added.owner == owner && added.definition.row == d.row;
   };
-  for (const AddedAbility &added : g_addedAbilities)
+  for (const AddedAbility &added : g_host->addedAbilities)
     if (same(added))
       added.Restore();
-  std::erase_if(g_addedAbilities, same);
+  std::erase_if(g_host->addedAbilities, same);
 
   std::string_view className = "?";
   for (const EnumEntry &entry : kClassEntries)
@@ -416,7 +420,7 @@ Player::AddAbility(std::string_view owner,
       className = entry.name;
   constexpr size_t kLast = std::numeric_limits<size_t>::max();
   bool displaced = false;
-  for (const AddedAbility &added : g_addedAbilities) {
+  for (const AddedAbility &added : g_host->addedAbilities) {
     const AbilityDefinition &other = added.definition;
     if (other.classId != d.classId)
       continue;
@@ -445,7 +449,7 @@ Player::AddAbility(std::string_view owner,
       return added.definition.classId == d.classId &&
              added.definition.rank == d.rank;
     };
-    for (const AddedAbility &added : g_addedAbilities)
+    for (const AddedAbility &added : g_host->addedAbilities)
       if (held(added)) {
         added.Restore();
         REXBD_WARN("lua [{}] ability {} takes {} rank {} from {}, '{}' is "
@@ -453,13 +457,13 @@ Player::AddAbility(std::string_view owner,
                    owner, d.row.Text(), className, d.rank,
                    added.definition.row.Text(), owner);
       }
-    std::erase_if(g_addedAbilities, held);
+    std::erase_if(g_host->addedAbilities, held);
   }
 
   AddedAbility added{std::string(owner), d};
   if (std::optional<std::string> refused = added.Write())
     return refuse(std::move(*refused));
-  g_addedAbilities.push_back(std::move(added));
+  g_host->addedAbilities.push_back(std::move(added));
   return std::nullopt;
 }
 
@@ -468,24 +472,24 @@ void Player::RemoveAbilitiesGranting(std::string_view owner, u32 skill) {
     return added.owner == owner && added.definition.code == kAbilityAddSkill &&
            added.definition.param == skill;
   };
-  for (const AddedAbility &added : g_addedAbilities)
+  for (const AddedAbility &added : g_host->addedAbilities)
     if (granting(added)) {
       REXBD_ERROR("lua [{}] ability '{}' removed, it grants skill {} which "
                   "was refused",
                   owner, added.definition.name, skill);
       added.Restore();
     }
-  std::erase_if(g_addedAbilities, granting);
+  std::erase_if(g_host->addedAbilities, granting);
 }
 
 void Player::RemoveAbilitiesOf(std::string_view owner) {
   const auto owned = [owner](const AddedAbility &added) {
     return added.owner == owner;
   };
-  for (const AddedAbility &added : g_addedAbilities)
+  for (const AddedAbility &added : g_host->addedAbilities)
     if (owned(added))
       added.Restore();
-  std::erase_if(g_addedAbilities, owned);
+  std::erase_if(g_host->addedAbilities, owned);
 }
 
 MirrorRecord Player::Ability(u32 classId, u32 rank) {
@@ -513,7 +517,7 @@ MirrorRecord Player::Ability(const ModRowKey &row) {
 }
 
 const ModRowKey *Player::AddedAbilityAt(u32 classId, u32 rank) {
-  for (const AddedAbility &added : g_addedAbilities)
+  for (const AddedAbility &added : g_host->addedAbilities)
     if (added.definition.classId == classId && added.definition.rank == rank)
       return &added.definition.row;
   return nullptr;
@@ -521,7 +525,7 @@ const ModRowKey *Player::AddedAbilityAt(u32 classId, u32 rank) {
 
 std::optional<std::pair<u32, u32>>
 Player::AddedAbilityPlace(const ModRowKey &row) {
-  for (const AddedAbility &added : g_addedAbilities)
+  for (const AddedAbility &added : g_host->addedAbilities)
     if (added.definition.row == row)
       return std::pair{added.definition.classId, added.definition.rank};
   return std::nullopt;
@@ -544,7 +548,7 @@ const ModRowKey *Player::AbilityRow(const MirrorRecord &record) {
   const u32 address = record.Address();
   if (!address)
     return nullptr;
-  for (const AddedAbility &added : g_addedAbilities)
+  for (const AddedAbility &added : g_host->addedAbilities)
     if (added.row == address)
       return &added.definition.row;
   return nullptr;
@@ -567,7 +571,7 @@ u32 Player::FreeParam(std::string_view owner, u32 classId, u32 rank, u32 code) {
     for (const CharaSkillDef_t &def : entry->innate)
       note(def);
   }
-  for (const AddedAbility &added : g_addedAbilities) {
+  for (const AddedAbility &added : g_host->addedAbilities) {
     const AbilityDefinition &other = added.definition;
     if (other.classId == classId && other.code == code &&
         !(added.owner == owner && other.rank == rank))
@@ -580,7 +584,7 @@ u32 Player::FreeParam(std::string_view owner, u32 classId, u32 rank, u32 code) {
 }
 
 void Player::WriteAddedAbilities() {
-  std::erase_if(g_addedAbilities, [](AddedAbility &added) {
+  std::erase_if(g_host->addedAbilities, [](AddedAbility &added) {
     const std::optional<std::string> refused = added.Write();
     if (refused)
       REXBD_WARN("lua [{}] ability '{}' was dropped: {}", added.owner,
@@ -749,7 +753,7 @@ SkillGrantResult Player::AddSkill(u32 skill, std::string_view owner) {
     return SkillGrantResult::kUndefined;
   if (tables.TableBuilt() && tables.SkillRecord(skill) == 0)
     return SkillGrantResult::kNotInTable;
-  std::vector<SkillGrant> &grants = g_skillGrants[SlotId()];
+  std::vector<SkillGrant> &grants = g_host->skillGrants[SlotId()];
   const bool granted =
       std::any_of(grants.begin(), grants.end(),
                   [skill](const SkillGrant &g) { return g.skill == skill; });
@@ -760,8 +764,8 @@ SkillGrantResult Player::AddSkill(u32 skill, std::string_view owner) {
 }
 
 bool Player::RemoveSkill(u32 skill) {
-  const auto it = g_skillGrants.find(SlotId());
-  if (!Self<PlayerChara_t>() || it == g_skillGrants.end())
+  const auto it = g_host->skillGrants.find(SlotId());
+  if (!Self<PlayerChara_t>() || it == g_host->skillGrants.end())
     return false;
   if (std::erase_if(it->second, [skill](const SkillGrant &g) {
         return g.skill == skill;
@@ -783,23 +787,19 @@ void Player::Init() {
   });
 }
 
-void Player::ResetHostState() {
-  g_addedAbilities.clear();
-  g_abilityText.clear();
-  g_skillGrants.clear();
-}
+void Player::ResetHostState() { g_host.emplace(); }
 
 std::map<u32, std::vector<Player::SkillGrant>> Player::SkillGrants() {
-  return g_skillGrants;
+  return g_host->skillGrants;
 }
 
 void Player::SetSkillGrants(
     std::map<u32, std::vector<Player::SkillGrant>> grants) {
-  g_skillGrants = std::move(grants);
+  g_host->skillGrants = std::move(grants);
 }
 
 void Player::RemoveSkillsOf(std::string_view owner) {
-  for (auto &[slot, grants] : g_skillGrants)
+  for (auto &[slot, grants] : g_host->skillGrants)
     std::erase_if(grants,
                   [owner](const SkillGrant &g) { return g.owner == owner; });
 }

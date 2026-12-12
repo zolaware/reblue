@@ -88,8 +88,7 @@ bool SingleDisplay() {
 // A write of the value a setting already holds notifies nobody, so the window
 // is sized from the display settings again after the display rows change.
 void ApplyWindowSize() {
-  if (auto *ui = REX_INTERFACE(rex::ui::IUISystem))
-    ui->ApplyWindowSize();
+  REX_INTERFACE(rex::ui::IUISystem)->ApplyWindowSize();
 }
 
 const SettingRow *MonitorRow() {
@@ -522,11 +521,10 @@ struct SettingsModel::State {
 
   // Two sizes can share a width, so the height decides between them.
   int WindowSizeIndex(const SettingRow &s) {
-    auto *ui = REX_INTERFACE(rex::ui::IUISystem);
-    if (!ui)
-      return 0;
-    const double w = ui->GetSettings().window_width.Get();
-    const double h = ui->GetSettings().window_height.Get();
+    const rex::ui::UISettings &settings =
+        REX_INTERFACE(rex::ui::IUISystem)->GetSettings();
+    const double w = settings.window_width.Get();
+    const double h = settings.window_height.Get();
     const RowOpts o = OptsOf(s);
     for (int i = 0; i < o.count; ++i)
       if (o.opts[i].num == w && o.opts[i].num2 == h)

@@ -60,10 +60,30 @@ static_assert(offsetof(ItemSaveData_t, gold) == 0x1000);
 static_assert(offsetof(ItemSaveData_t, medals) == 0x1004);
 REX_STATIC_ASSERT_SIZE(ItemSaveData_t, 0x100C);
 
-std::optional<ItemSource> g_itemSource;
-std::optional<ItemLocationKey> g_itemLocation;
-std::optional<u32> g_shopTable;
-bool g_addStopped = false;
+struct CartReplacement {
+  u32 entry = 0;
+  ItemSaveData::Item added;
+};
+
+struct HeldPoint {
+  u32 gimmick = 0;
+  u32 kind = 0;
+  u32 item = 0;
+  i32 count = 0;
+};
+
+struct HostState {
+  std::optional<ItemSource> itemSource;
+  std::optional<ItemLocationKey> itemLocation;
+  std::optional<u32> shopTable;
+  bool addStopped = false;
+  std::vector<CartReplacement> cartReplacements;
+  std::optional<HeldPoint> heldPoint;
+  u32 itemDrop = 0;
+  std::optional<u32> addReplacement;
+};
+
+std::optional<HostState> g_host{std::in_place};
 
 constexpr u32 kShopKindTableLimit = 3;
 
@@ -101,26 +121,19 @@ static_assert(offsetof(ShopCartEntry_t, price) == 0x20);
 REX_STATIC_ASSERT_SIZE(ShopCartEntry_t, 0x30);
 
 std::optional<ItemLocationKey> ShopLocation(u32 item) {
-  if (!g_shopTable)
+  if (!g_host->shopTable)
     return std::nullopt;
   ItemLocationKey out;
-  out.key = std::format("shop/{}/{}", *g_shopTable, item);
+  out.key = std::format("shop/{}/{}", *g_host->shopTable, item);
   out.source = ItemSource::kShop;
   out.map = Game::Get().ScriptManTask().Script().Name();
-  out.shop = g_shopTable;
+  out.shop = g_host->shopTable;
   out.item = item;
   return out;
 }
 
-struct CartReplacement {
-  u32 entry = 0;
-  ItemSaveData::Item added;
-};
-
-std::vector<CartReplacement> g_cartReplacements;
-
 i32 OfferShopCart(u32 shop) {
-  g_cartReplacements.clear();
+  g_host->cartReplacements.clear();
   if (!LuaMods::Get().HasHandlers(kLuaPreItemAddedEvent))
     return 0;
   const auto *task = mem::try_at<const ShopTask_t>(shop);
@@ -150,19 +163,19 @@ i32 OfferShopCart(u32 shop) {
       entry->count = 0;
     } else if (added->id != static_cast<u32>(item) ||
                added->count != static_cast<u32>(count)) {
-      g_cartReplacements.push_back({at, *added});
+      g_host->cartReplacements.push_back({at, *added});
     }
   }
   return stopped;
 }
 
 std::optional<ItemSaveData::Item> ExtractCartReplacement(u32 entry) {
-  for (auto it = g_cartReplacements.begin(); it != g_cartReplacements.end();
-       ++it) {
+  std::vector<CartReplacement> &replacements = g_host->cartReplacements;
+  for (auto it = replacements.begin(); it != replacements.end(); ++it) {
     if (it->entry != entry)
       continue;
     const ItemSaveData::Item added = it->added;
-    g_cartReplacements.erase(it);
+    replacements.erase(it);
     return added;
   }
   return std::nullopt;
@@ -170,15 +183,6 @@ std::optional<ItemSaveData::Item> ExtractCartReplacement(u32 entry) {
 
 // The flag value at which a search point shows its lock message.
 constexpr u32 kFlagLocked = 2;
-
-struct HeldPoint {
-  u32 gimmick = 0;
-  u32 kind = 0;
-  u32 item = 0;
-  i32 count = 0;
-};
-
-std::optional<HeldPoint> g_heldPoint;
 
 struct GmkItemDrop_t {
   /* 0x000 */ u8 _pad000[0x7A4];
@@ -195,8 +199,6 @@ static_assert(offsetof(GmkItemDrop_t, item) == 0x7AC);
 static_assert(offsetof(GmkItemDrop_t, count) == 0x7B0);
 static_assert(offsetof(GmkItemDrop_t, window) == 0x8D4);
 
-u32 g_itemDrop = 0;
-std::optional<u32> g_addReplacement;
 
 void SetDropItem(u32 drop, const ItemSaveData::Item &added) {
   auto *self = mem::try_at<GmkItemDrop_t>(drop);
@@ -211,9 +213,10 @@ void SetDropItem(u32 drop, const ItemSaveData::Item &added) {
 }
 
 std::optional<ItemOrigin> SearchPointOrigin() {
-  if (g_itemSource != ItemSource::kSearchPoint)
+  if (g_host->itemSource != ItemSource::kSearchPoint)
     return std::nullopt;
-  return ItemOrigin{.source = *g_itemSource, .location = g_itemLocation};
+  return ItemOrigin{.source = *g_host->itemSource,
+                    .location = g_host->itemLocation};
 }
 
 i32 DropCount(u32 drop) {
@@ -243,7 +246,7 @@ std::optional<ItemLocationKey> SearchPointLocation(u32 gimmick) {
 
 void RestorePoint(u32 gimmick) {
   const std::optional<HeldPoint> held =
-      std::exchange(g_heldPoint, std::nullopt);
+      std::exchange(g_host->heldPoint, std::nullopt);
   if (!held || held->gimmick != gimmick)
     return;
   if (auto *self = mem::try_at<ReactGim_t>(gimmick)) {
@@ -266,7 +269,7 @@ void OfferSearchPoint(u32 gimmick, u32 flagValue) {
   auto *self = fill ? mem::try_at<ReactGim_t>(gimmick) : nullptr;
   if (!self)
     return;
-  g_heldPoint = HeldPoint{.gimmick = gimmick,
+  g_host->heldPoint = HeldPoint{.gimmick = gimmick,
                           .kind = static_cast<u32>(self->point.kind),
                           .item = static_cast<u32>(self->point.param),
                           .count = static_cast<i32>(self->point.paramNum)};
@@ -289,8 +292,8 @@ std::optional<ItemLocationKey> StealLocation(u32 enemy) {
 }
 
 void SetItemSource(ItemSource source) {
-  if (!g_itemSource)
-    g_itemSource = source;
+  if (!g_host->itemSource)
+    g_host->itemSource = source;
 }
 
 bool OffersPreItemAdded(ItemSource source) {
@@ -381,18 +384,18 @@ u32 ItemSaveData::Count(u32 itemId) const {
 }
 
 void ItemSaveData::SetOrigin(const ItemOrigin &origin) {
-  g_itemSource = origin.source;
-  g_itemLocation = origin.location;
+  g_host->itemSource = origin.source;
+  g_host->itemLocation = origin.location;
 }
 
 void ItemSaveData::ClearOrigin() {
-  g_itemSource.reset();
-  g_itemLocation.reset();
-  g_itemDrop = 0;
+  g_host->itemSource.reset();
+  g_host->itemLocation.reset();
+  g_host->itemDrop = 0;
 }
 
 void ItemSaveData::SetShopTable(std::optional<u32> table) {
-  g_shopTable = table;
+  g_host->shopTable = table;
 }
 
 void ItemSaveData::PublishChange(u32 itemId, u32 before, u32 after,
@@ -411,14 +414,7 @@ void ItemSaveData::PublishChange(u32 itemId, u32 before, u32 after,
 }
 
 void ItemSaveData::ResetHostState() {
-  g_itemSource.reset();
-  g_itemLocation.reset();
-  g_shopTable.reset();
-  g_addStopped = false;
-  g_cartReplacements.clear();
-  g_heldPoint.reset();
-  g_itemDrop = 0;
-  g_addReplacement.reset();
+  g_host.emplace();
 }
 
 size_t ItemSaveData::UsedCount() const {
@@ -445,12 +441,12 @@ REX_DETOUR(bdScriptOpGiveGold, u32, (u32 script, u32 operands)) {
 
 REX_DETOUR(bdInventoryAddItem, i32, (u32 data, i32 itemId, i32 count)) {
   const std::optional<bd::engine::ItemSource> source =
-      std::exchange(bd::engine::g_itemSource, std::nullopt);
+      std::exchange(bd::engine::g_host->itemSource, std::nullopt);
   std::optional<bd::engine::ItemLocationKey> location =
-      std::exchange(bd::engine::g_itemLocation, std::nullopt);
-  const u32 drop = std::exchange(bd::engine::g_itemDrop, 0);
-  bd::engine::g_addStopped = false;
-  bd::engine::g_addReplacement.reset();
+      std::exchange(bd::engine::g_host->itemLocation, std::nullopt);
+  const u32 drop = std::exchange(bd::engine::g_host->itemDrop, 0);
+  bd::engine::g_host->addStopped = false;
+  bd::engine::g_host->addReplacement.reset();
   if (itemId <= 0)
     return original(data, itemId, count);
   const bd::engine::ItemSaveData items(data);
@@ -462,13 +458,13 @@ REX_DETOUR(bdInventoryAddItem, i32, (u32 data, i32 itemId, i32 count)) {
             .count = static_cast<u32>(count),
             .origin = {.source = *source, .location = location}});
     if (!added) {
-      bd::engine::g_addStopped = true;
+      bd::engine::g_host->addStopped = true;
       return static_cast<i32>(items.Count(id));
     }
     if (added->id != id || added->count != static_cast<u32>(count)) {
       id = added->id;
       count = static_cast<i32>(added->count);
-      bd::engine::g_addReplacement = id;
+      bd::engine::g_host->addReplacement = id;
       bd::engine::SetDropItem(drop, *added);
     }
   }
@@ -483,8 +479,8 @@ REX_DETOUR(bdInventoryAddItem, i32, (u32 data, i32 itemId, i32 count)) {
 
 REX_DETOUR(bdInventoryRemoveItem, i32, (u32 data, i32 itemId, i32 count)) {
   const std::optional<bd::engine::ItemSource> source =
-      std::exchange(bd::engine::g_itemSource, std::nullopt);
-  bd::engine::g_itemLocation.reset();
+      std::exchange(bd::engine::g_host->itemSource, std::nullopt);
+  bd::engine::g_host->itemLocation.reset();
   if (itemId <= 0 || !bd::engine::CountsWatched())
     return original(data, itemId, count);
   const bd::engine::ItemSaveData items(data);
@@ -508,12 +504,12 @@ REX_MIDASM_AT(bdItemSourceScriptHook, 0x821BD3E4, before);
 
 // Gmk__ReactGim__Update
 REX_MIDASM_HOOK(bdItemSourceSearchPointHook, (u32 gimmick, u32 drop)) {
-  if (bd::engine::g_itemSource)
+  if (bd::engine::g_host->itemSource)
     return;
-  bd::engine::g_itemSource = bd::engine::ItemSource::kSearchPoint;
+  bd::engine::g_host->itemSource = bd::engine::ItemSource::kSearchPoint;
   if (bd::engine::LocationWatched(bd::engine::ItemSource::kSearchPoint))
-    bd::engine::g_itemLocation = bd::engine::SearchPointLocation(gimmick);
-  bd::engine::g_itemDrop = drop;
+    bd::engine::g_host->itemLocation = bd::engine::SearchPointLocation(gimmick);
+  bd::engine::g_host->itemDrop = drop;
 }
 REX_MIDASM_AT(bdItemSourceSearchPointHook, 0x8230078C, before, r31, r3);
 
@@ -531,10 +527,10 @@ REX_MIDASM_AT(bdSearchPointExaminedEndHook, 0x82300870, before, r31);
 
 // Gmk__ItemDrop__Update
 REX_MIDASM_HOOK(bdItemSourceVictoryDropHook, (u32 drop)) {
-  if (bd::engine::g_itemSource)
+  if (bd::engine::g_host->itemSource)
     return;
-  bd::engine::g_itemSource = bd::engine::ItemSource::kVictoryDrop;
-  bd::engine::g_itemDrop = drop;
+  bd::engine::g_host->itemSource = bd::engine::ItemSource::kVictoryDrop;
+  bd::engine::g_host->itemDrop = drop;
 }
 REX_MIDASM_AT(bdItemSourceVictoryDropHook, 0x822FBF0C, before, r31);
 REX_MIDASM_AT(bdItemSourceVictoryDropHook, 0x822FC7C0, before, r31);
@@ -615,10 +611,10 @@ REX_MIDASM_AT(bdShopPayHook, 0x821CAD24, before, r3, r4);
 // Shop__MainTask__BuyItem adds entry r9 after its +0x2C purchase variable.
 REX_MIDASM_HOOK(bdItemSourceShopBuyHook,
                 (u32 entry, PPCRegister &item, PPCRegister &count)) {
-  if (!bd::engine::g_itemSource) {
-    bd::engine::g_itemSource = bd::engine::ItemSource::kShop;
+  if (!bd::engine::g_host->itemSource) {
+    bd::engine::g_host->itemSource = bd::engine::ItemSource::kShop;
     if (bd::engine::LocationWatched(bd::engine::ItemSource::kShop))
-      bd::engine::g_itemLocation = bd::engine::ShopLocation(item.u32);
+      bd::engine::g_host->itemLocation = bd::engine::ShopLocation(item.u32);
   }
   if (const std::optional<bd::engine::ItemSaveData::Item> added =
           bd::engine::ExtractCartReplacement(entry)) {
@@ -636,11 +632,11 @@ REX_MIDASM_AT(bdItemSourceShopHook, 0x821CB074, before);
 
 // BattleCharaTask__ApplyActionToTarget
 REX_MIDASM_HOOK(bdItemSourceStealHook, (u32 enemy)) {
-  if (bd::engine::g_itemSource)
+  if (bd::engine::g_host->itemSource)
     return;
-  bd::engine::g_itemSource = bd::engine::ItemSource::kSteal;
+  bd::engine::g_host->itemSource = bd::engine::ItemSource::kSteal;
   if (bd::engine::LocationWatched(bd::engine::ItemSource::kSteal))
-    bd::engine::g_itemLocation = bd::engine::StealLocation(enemy);
+    bd::engine::g_host->itemLocation = bd::engine::StealLocation(enemy);
 }
 REX_MIDASM_AT(bdItemSourceStealHook, 0x822CB0E4, before, r31);
 REX_MIDASM_AT(bdItemSourceStealHook, 0x822CB46C, before, r26);
@@ -650,9 +646,9 @@ REX_MIDASM_AT(bdItemSourceStealHook, 0x822CB7E4, before, r26);
 // BattleCharaTask__ApplyActionResult shows the steal message for the item at
 // +0x558 above zero.
 REX_MIDASM_HOOK(bdStealMessageHook, (u32 thief)) {
-  const bool stopped = std::exchange(bd::engine::g_addStopped, false);
+  const bool stopped = std::exchange(bd::engine::g_host->addStopped, false);
   const std::optional<u32> replacement =
-      std::exchange(bd::engine::g_addReplacement, std::nullopt);
+      std::exchange(bd::engine::g_host->addReplacement, std::nullopt);
   if (!stopped && !replacement)
     return;
   if (auto *task = bd::mem::try_at<bd::engine::BattleCharaTask_t>(thief))

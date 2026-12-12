@@ -31,6 +31,7 @@
 #include <rex/logging/logger.h>
 #include <rex/result.h>
 #include <rex/settings_registry.h>
+#include <rex/string/text.h>
 #include <rex/platform/file.h>
 #include <rex/platform/process.h>
 #include <rex/input_keys.h>
@@ -260,6 +261,11 @@ rex::Result<void> ReblueApp::OnConfigure(rex::SettingsRegistry &settings) {
 #if REX_PLATFORM_MAC
   title("hid.sdl.mappings_file",
         (rex::platform::GetExecutableFolder() / "gamecontrollerdb.txt").string());
+#else
+  // Pinned before app.root moves to the install root, so the file stays where
+  // the SDK default put it.
+  title("hid.sdl.mappings_file",
+        rex::string::PathToUTF8(root.Get() / "gamecontrollerdb.txt"));
 #endif
   title("ui.min_width", "640");
   title("ui.min_height", "360");
@@ -333,12 +339,10 @@ rex::Result<void> ReblueApp::OnConfigure(rex::SettingsRegistry &settings) {
     requested = std::string(*legacy);
   active_profile_ = rex::platform::SanitizeFolderName(requested);
 
-  title("app.log_root", (bd::AppRootFolder() / "logs").string());
-
   // Before an install exists the config lives in the app root, which is writable
   // user storage for a package. A completed install replaces this with the
   // selected profile path.
-  const std::filesystem::path config_file = bd::AppRootFolder() / bd::kConfigFileName;
+  const std::filesystem::path config_file = root.Get() / bd::kConfigFileName;
   title("app.config_file", config_file.string());
   // A tool run reads the user's config file and never writes it.
   if (FindToolAction())
@@ -352,8 +356,7 @@ rex::Result<void> ReblueApp::OnConfigure(rex::SettingsRegistry &settings) {
     return rex::Ok(); // fresh install: the installer restarts into the profile
 
   install_root_ = install->root;
-  bd::SetAppRoot(install_root_);
-  title("app.log_root", (bd::AppRootFolder() / "logs").string());
+  title("app.root", rex::string::PathToUTF8(install_root_));
   profile_root_ = bd::ProfileRootFor(install_root_, active_profile_);
   std::error_code ec;
   std::filesystem::create_directories(profile_root_, ec);

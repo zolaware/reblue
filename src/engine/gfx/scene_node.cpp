@@ -11,6 +11,7 @@
 
 #include <cmath>
 #include <cstddef>
+#include <optional>
 #include <unordered_map>
 #include <vector>
 
@@ -132,7 +133,7 @@ struct SceneNode::HostState {
 
 namespace {
 
-SceneNode::HostState g_host;
+std::optional<SceneNode::HostState> g_host{std::in_place};
 
 u64 NodeIdentity(u32 nodeIdx) {
   const u32 vo = mem::global_load(addr::kCameraRenderVO);
@@ -144,21 +145,21 @@ u64 NodeIdentity(u32 nodeIdx) {
 // else the matrix address.
 u64 WorldMatrixKey(u32 va) {
   u64 key = 0;
-  if (g_host.worldKey) {
-    key = (1ull << 63) | g_host.worldKey;
-  } else if (auto it = g_host.recordKeys.find(va - kRecMatrix);
-             it != g_host.recordKeys.end()) {
+  if (g_host->worldKey) {
+    key = (1ull << 63) | g_host->worldKey;
+  } else if (auto it = g_host->recordKeys.find(va - kRecMatrix);
+             it != g_host->recordKeys.end()) {
     key = (1ull << 63) | it->second;
   } else if (auto *rec = t_inRecordReplay
                              ? mem::try_at<const DrawRecord_t>(va - kRecMatrix)
                              : nullptr) {
     key = rec->Key();
-  } else if (g_host.listObject) {
-    key = (1ull << 62) | (u64(g_host.listSeq++) << 32) | g_host.listObject;
+  } else if (g_host->listObject) {
+    key = (1ull << 62) | (u64(g_host->listSeq++) << 32) | g_host->listObject;
   } else {
     key = u64(va);
   }
-  g_host.worldKey = 0;
+  g_host->worldKey = 0;
   return key;
 }
 
@@ -166,13 +167,13 @@ struct NodeDrawScope {
   explicit NodeDrawScope(u32 nodeIdx) {
     FrameInterp::Get().CountNodeDraw();
     if (InterpolationActive()) {
-      g_host.worldKey = g_host.nodeScope = NodeIdentity(nodeIdx);
-      g_host.recordSeq = 0;
+      g_host->worldKey = g_host->nodeScope = NodeIdentity(nodeIdx);
+      g_host->recordSeq = 0;
     }
   }
   ~NodeDrawScope() {
-    g_host.worldKey = 0;
-    g_host.nodeScope = 0;
+    g_host->worldKey = 0;
+    g_host->nodeScope = 0;
   }
 };
 
@@ -188,7 +189,7 @@ void SceneNode::ServeWorldMatrix(u32 &world) {
   auto *src = mem::try_at<be_f32>(va);
   if (!src)
     return;
-  FloatSnapshot &e = g_host.objSnapshots[key];
+  FloatSnapshot &e = g_host->objSnapshots[key];
   e.lastSeen = FrameInterp::Get().Frame(lock);
   switch (e.Advance(src, kWorldFloats)) {
   case Snapshot::Rolled: {
@@ -207,7 +208,7 @@ void SceneNode::ServeWorldMatrix(u32 &world) {
     if (!e.cut && !FrameInterp::Get().CutThisTick() &&
         (!CameraViewParams::InShadowDepthPass() ||
          e.streak >= kTrustedStreak)) {
-      if (const u32 scratch = e.LerpTo(g_host.worldScratch,
+      if (const u32 scratch = e.LerpTo(g_host->worldScratch,
                                        EntityAlpha(e.lastChange), kWorldFloats))
         world = scratch;
     }
@@ -222,14 +223,14 @@ void SceneNode::ServeWorldMatrix(u32 &world) {
 }
 
 void SceneNode::Prune(const FrameInterp::Lock &lock) {
-  REX_PROFILE_PLOT("obj snapshots", g_host.objSnapshots.size());
-  PruneStale(g_host.objSnapshots, FrameInterp::Get().Frame(lock));
-  g_host.recordKeys.clear();
+  REX_PROFILE_PLOT("obj snapshots", g_host->objSnapshots.size());
+  PruneStale(g_host->objSnapshots, FrameInterp::Get().Frame(lock));
+  g_host->recordKeys.clear();
 }
 
 void SceneNode::ResetHostState() {
   FrameInterp::Lock lock;
-  g_host = HostState{};
+  g_host.emplace();
 }
 
 } // namespace bd::engine
@@ -265,7 +266,7 @@ REX_MIDASM_AT(bdUVAnimOffsetVLerpHook, 0x82281830, after, f0, r11);
 // r3 is the block bdHeapBumpAlloc returns. A block allocated while a node
 // draws keys the matrices later read from it to that node.
 REX_MIDASM_HOOK(bdAlphaPrimCaptureHook, (u32 prim)) {
-  auto &host = bd::engine::g_host;
+  auto &host = *bd::engine::g_host;
   if (host.nodeScope == 0 || prim == 0)
     return;
   bd::engine::FrameInterp::Lock lock;
@@ -274,12 +275,12 @@ REX_MIDASM_HOOK(bdAlphaPrimCaptureHook, (u32 prim)) {
 REX_MIDASM_AT(bdAlphaPrimCaptureHook, 0x8227DBB8, before, r3);
 
 REX_MIDASM_HOOK(bdListObjectBeginHook, (u32 object)) {
-  bd::engine::g_host.listObject = object;
-  bd::engine::g_host.listSeq = 0;
+  bd::engine::g_host->listObject = object;
+  bd::engine::g_host->listSeq = 0;
 }
 REX_MIDASM_AT(bdListObjectBeginHook, 0x821843E4, before, r3);
 
-REX_MIDASM_HOOK(bdListObjectEndHook, ()) { bd::engine::g_host.listObject = 0; }
+REX_MIDASM_HOOK(bdListObjectEndHook, ()) { bd::engine::g_host->listObject = 0; }
 REX_MIDASM_AT(bdListObjectEndHook, 0x821843E8, before);
 
 REX_DETOUR(bdDrawRecordListReplay, void, ()) {

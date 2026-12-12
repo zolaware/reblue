@@ -220,24 +220,29 @@ rex::ScopeGuard g_devmodeWatch;
 
 } // namespace bd::engine
 
-void bd::commands::PadLogRecord(std::string_view) {
+rex::Result<void> bd::commands::PadLogRecord(std::string_view) {
   bd::engine::RequestPadLog(bd::engine::kPadLogRecordKey);
+  return rex::Ok();
 }
 
-void bd::commands::PadLogStop(std::string_view) {
+rex::Result<void> bd::commands::PadLogStop(std::string_view) {
   bd::engine::RequestPadLog(bd::engine::kPadLogStopKey);
+  return rex::Ok();
 }
 
-void bd::commands::PadLogSave(std::string_view args) {
+rex::Result<void> bd::commands::PadLogSave(std::string_view args) {
   bd::engine::RequestPadLog(bd::engine::kPadLogSaveKey, args);
+  return rex::Ok();
 }
 
-void bd::commands::PadLogLoad(std::string_view args) {
+rex::Result<void> bd::commands::PadLogLoad(std::string_view args) {
   bd::engine::RequestPadLog(bd::engine::kPadLogLoadKey, args);
+  return rex::Ok();
 }
 
-void bd::commands::PadLogPlay(std::string_view) {
+rex::Result<void> bd::commands::PadLogPlay(std::string_view) {
   bd::engine::RequestPadLog(bd::engine::kPadLogPlayKey);
+  return rex::Ok();
 }
 
 REX_DETOUR(crt_write, i32, (i32 fd, u32 buffer, u32 count)) {

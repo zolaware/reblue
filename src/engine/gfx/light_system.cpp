@@ -10,6 +10,7 @@
 #include "engine/gfx/light_system.h"
 
 #include <algorithm>
+#include <optional>
 #include <unordered_map>
 #include <vector>
 
@@ -139,7 +140,7 @@ struct LightSystem::HostState {
 
 namespace {
 
-LightSystem::HostState g_host;
+std::optional<LightSystem::HostState> g_host{std::in_place};
 
 } // namespace
 
@@ -166,8 +167,7 @@ void LightSystem::ClearChangedList() {
 }
 
 void LightSystem::ResetHostState() {
-  g_host.effLights.clear();
-  g_host.prunedTick = 0;
+  g_host.emplace();
 }
 
 } // namespace bd::engine
@@ -179,7 +179,7 @@ REX_DETOUR(bdEffectLightStep, void, (u32 record, f32 step)) {
   const u32 entry = bd::mem::try_load<u32>(record);
   if (!bd::engine::InLightTable(entry))
     return;
-  bd::engine::g_host.Capture(entry);
+  bd::engine::g_host->Capture(entry);
 }
 
 REX_DETOUR(bdLightListUpdateSnapshot, void, (u32 lightSystem)) {
@@ -190,11 +190,11 @@ REX_DETOUR(bdLightListUpdateSnapshot, void, (u32 lightSystem)) {
     held = 0;
   std::vector<u32> lerped;
   if (interp) {
-    bd::engine::g_host.Lerp(lightSystem, lerped);
-    bd::engine::g_host.Prune(bd::engine::TickCount());
+    bd::engine::g_host->Lerp(lightSystem, lerped);
+    bd::engine::g_host->Prune(bd::engine::TickCount());
   }
   original(lightSystem);
-  bd::engine::g_host.Restore(lerped);
+  bd::engine::g_host->Restore(lerped);
   if (held == 0)
     return;
   bd::engine::SetChangedFlags(held, true);

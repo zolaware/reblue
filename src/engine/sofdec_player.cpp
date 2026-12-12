@@ -9,6 +9,7 @@
 #include <atomic>
 #include <chrono>
 #include <cstddef>
+#include <optional>
 
 #include <rex/ppc/hook.h>
 #include <rex/ppc/context.h>
@@ -47,9 +48,14 @@ constexpr i32 kStatusPreparing = 1;
 constexpr i32 kStatusAdvancing = 2;
 
 constexpr i64 kHoldNs = 250'000'000;
-std::atomic<i64> g_untilNs{0};
-std::atomic<u32> g_player{0};
-std::atomic<u32> g_held{0};
+
+struct HostState {
+  std::atomic<i64> untilNs{0};
+  std::atomic<u32> player{0};
+  std::atomic<u32> held{0};
+};
+
+std::optional<HostState> g_host{std::in_place};
 
 u32 PlayTaskPlayer(u32 address) {
   const auto *task = bd::mem::at<PlayTask_t>(address);
@@ -70,21 +76,20 @@ void OnPresent(u32 address) {
   const bool playing =
       (status == kStatusPreparing || status == kStatusAdvancing) &&
       (!player.Paused() ||
-       address == g_held.load(std::memory_order_relaxed));
-  g_player.store(address, std::memory_order_relaxed);
-  g_untilNs.store(playing ? NowNs() + kHoldNs : 0, std::memory_order_relaxed);
+       address == g_host->held.load(std::memory_order_relaxed));
+  g_host->player.store(address, std::memory_order_relaxed);
+  g_host->untilNs.store(playing ? NowNs() + kHoldNs : 0,
+                        std::memory_order_relaxed);
 }
 
 } // namespace
 
 bool SofdecPlayer::Playing() {
-  return NowNs() < g_untilNs.load(std::memory_order_relaxed);
+  return NowNs() < g_host->untilNs.load(std::memory_order_relaxed);
 }
 
 void SofdecPlayer::ResetHostState() {
-  g_untilNs.store(0, std::memory_order_relaxed);
-  g_player.store(0, std::memory_order_relaxed);
-  g_held.store(0, std::memory_order_relaxed);
+  g_host.emplace();
 }
 
 i32 SofdecPlayer::Status() const {
@@ -104,10 +109,10 @@ bool SofdecPlayer::Pause() {
   const auto memory = bd::mem::view();
   if (!memory)
     return false;
-  g_held.store(address, std::memory_order_relaxed);
+  g_host->held.store(address, std::memory_order_relaxed);
   if (MoviePause(address))
     return true;
-  g_held.store(0, std::memory_order_relaxed);
+  g_host->held.store(0, std::memory_order_relaxed);
   return false;
 }
 
@@ -115,19 +120,20 @@ bool SofdecPlayer::Resume() {
   const u32 address = Address();
   bool resumed = false;
   const auto memory = bd::mem::view();
-  if (address && memory && g_held.load(std::memory_order_relaxed) == address &&
-      Playing() &&
-      g_player.load(std::memory_order_relaxed) == address && Paused()) {
+  if (address && memory &&
+      g_host->held.load(std::memory_order_relaxed) == address && Playing() &&
+      g_host->player.load(std::memory_order_relaxed) == address && Paused()) {
     resumed = MovieResume(address) != 0;
   }
-  g_held.store(0, std::memory_order_relaxed);
+  g_host->held.store(0, std::memory_order_relaxed);
   return resumed;
 }
 
 engine::SofdecPlayer Game::SofdecPlayer() const {
   return engine::SofdecPlayer(
-      engine::SofdecPlayer::Playing() ? g_player.load(std::memory_order_relaxed)
-                                      : 0);
+      engine::SofdecPlayer::Playing()
+          ? g_host->player.load(std::memory_order_relaxed)
+          : 0);
 }
 
 } // namespace bd::engine

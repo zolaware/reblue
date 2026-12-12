@@ -11,6 +11,7 @@
 #include <bit>
 #include <cmath>
 #include <cstddef>
+#include <optional>
 #include <unordered_map>
 #include <unordered_set>
 
@@ -148,20 +149,20 @@ struct IssEvent::HostState {
 
 namespace {
 
-IssEvent::HostState g_host;
+std::optional<IssEvent::HostState> g_host{std::in_place};
 
 // One writer: event tasks are created and torn down from BD's logic step, so
 // the scan needs no CAS. The release store on the address publishes the prefix.
 void OnEventSceneCreated(u32 address, i32 eventId, u32 prefix) {
   if (!address)
     return;
-  for (auto &slot : g_host.liveEvents) {
+  for (auto &slot : g_host->liveEvents) {
     if (slot.load(std::memory_order_relaxed))
       continue;
-    g_host.eventPrefix[&slot - g_host.liveEvents].store(
+    g_host->eventPrefix[&slot - g_host->liveEvents].store(
         prefix, std::memory_order_relaxed);
     slot.store(address, std::memory_order_release);
-    g_host.pendingStarted.store(eventId, std::memory_order_relaxed);
+    g_host->pendingStarted.store(eventId, std::memory_order_relaxed);
     return;
   }
 }
@@ -169,13 +170,13 @@ void OnEventSceneCreated(u32 address, i32 eventId, u32 prefix) {
 void OnEventSceneDestroyed(u32 address) {
   if (!address)
     return;
-  for (auto &slot : g_host.liveEvents) {
+  for (auto &slot : g_host->liveEvents) {
     if (slot.load(std::memory_order_relaxed) != address)
       continue;
     // The task is inside its destructor, so the id is read off the layout
     // rather than through a handle the DEAD flag would refuse.
     const auto *event = mem::try_at<const IssEvent_t>(address);
-    g_host.pendingEnded.store(
+    g_host->pendingEnded.store(
         event ? static_cast<i32>(event->eventId) : kNoEvent,
         std::memory_order_relaxed);
     slot.store(0u, std::memory_order_release);
@@ -185,14 +186,14 @@ void OnEventSceneDestroyed(u32 address) {
 
 void PublishStarted() {
   const i32 eventId =
-      g_host.pendingStarted.exchange(kNoEvent, std::memory_order_relaxed);
+      g_host->pendingStarted.exchange(kNoEvent, std::memory_order_relaxed);
   if (eventId != kNoEvent)
     Events::Publish(EventStarted{eventId});
 }
 
 void PublishEnded() {
   const i32 eventId =
-      g_host.pendingEnded.exchange(kNoEvent, std::memory_order_relaxed);
+      g_host->pendingEnded.exchange(kNoEvent, std::memory_order_relaxed);
   if (eventId != kNoEvent)
     Events::Publish(EventEnded{eventId});
 }
@@ -208,9 +209,9 @@ IssEvent_t *DrivenEvent(u32 childEA) {
   auto *child = mem::at<IssCommonTask_t>(childEA);
   if (!child)
     return nullptr;
-  if (!g_host.hostDrive &&
-      g_host.tickAdvanced.find(child->event.GetAddress()) ==
-          g_host.tickAdvanced.end())
+  if (!g_host->hostDrive &&
+      g_host->tickAdvanced.find(child->event.GetAddress()) ==
+          g_host->tickAdvanced.end())
     return nullptr;
   return child->event.GetHost();
 }
@@ -222,7 +223,7 @@ bool MotionWindowClosing(f32 cursor, f32 end, f32 speed) {
 
 bool EvtClipRestarted(u32 childEA) {
   auto *object = mem::at<IssObject_t>(childEA);
-  return object && g_host.restartedVO.count(u32(object->visualObject)) != 0;
+  return object && g_host->restartedVO.count(u32(object->visualObject)) != 0;
 }
 
 size_t LiveEventAddresses(u32 *out) {
@@ -243,18 +244,18 @@ struct EvtSpeedRemainder {
   f32 speed = 0.0f;
 
   explicit EvtSpeedRemainder(u32 childEA) {
-    if (g_host.tickAdvanced.empty() || g_host.hostDrive)
+    if (g_host->tickAdvanced.empty() || g_host->hostDrive)
       return;
     auto *child = mem::at<IssCommonTask_t>(childEA);
     if (!child)
       return;
-    const auto it = g_host.tickAdvanced.find(child->event.GetAddress());
-    if (it == g_host.tickAdvanced.end() || EvtClipRestarted(childEA))
+    const auto it = g_host->tickAdvanced.find(child->event.GetAddress());
+    if (it == g_host->tickAdvanced.end() || EvtClipRestarted(childEA))
       return;
     evt = child->event.GetHost();
     if (!evt)
       return;
-    if (!g_host.tickScaled.insert(childEA).second) {
+    if (!g_host->tickScaled.insert(childEA).second) {
       evt = nullptr;
       return;
     }
@@ -282,14 +283,14 @@ bool IssCamera_t::OutputFinite() const {
 
 size_t IssEvent::LiveCount() {
   size_t n = 0;
-  for (const auto &slot : g_host.liveEvents)
+  for (const auto &slot : g_host->liveEvents)
     if (slot.load(std::memory_order_acquire))
       ++n;
   return n;
 }
 
 IssEvent IssEvent::LiveAt(size_t i) {
-  for (const auto &slot : g_host.liveEvents) {
+  for (const auto &slot : g_host->liveEvents) {
     const u32 address = slot.load(std::memory_order_acquire);
     if (!address)
       continue;
@@ -306,43 +307,24 @@ bool IssEvent::AnyPlaying() {
   return false;
 }
 
-void IssEvent::ResetHostState() {
-  for (size_t i = 0; i < kMaxLiveEvents; ++i) {
-    g_host.liveEvents[i].store(0, std::memory_order_release);
-    g_host.eventPrefix[i].store(0, std::memory_order_release);
-  }
-  g_host.pendingStarted.store(kNoEvent);
-  g_host.pendingEnded.store(kNoEvent);
-  g_host.drive.clear();
-  g_host.tickAdvanced.clear();
-  g_host.tickScaled.clear();
-  g_host.restartedVO.clear();
-  g_host.engagedUntil.store(0.0, std::memory_order_relaxed);
-  g_host.engaged.store(false, std::memory_order_relaxed);
-  g_host.hostDrive = false;
-  g_host.windowClosing = false;
-  g_host.camSaves.clear();
-  g_host.cameras.clear();
-  g_host.objectHides.clear();
-  g_host.actorHides.clear();
-}
+void IssEvent::ResetHostState() { g_host.emplace(); }
 
 void IssEvent::UpdateEngagement() {
-  g_host.engaged.store(
+  g_host->engaged.store(
       LiveCount() > 0 &&
-          FrameTime() < g_host.engagedUntil.load(std::memory_order_relaxed) &&
+          FrameTime() < g_host->engagedUntil.load(std::memory_order_relaxed) &&
           !Game::Get().BattleCameraTask(),
       std::memory_order_relaxed);
 }
 
 bool IssEvent::SceneEngaged() {
-  return g_host.engaged.load(std::memory_order_relaxed);
+  return g_host->engaged.load(std::memory_order_relaxed);
 }
 
-bool IssEvent::WindowClosing() { return g_host.windowClosing; }
+bool IssEvent::WindowClosing() { return g_host->windowClosing; }
 
 void IssEvent::MarkClipRestarted(u32 visualObject) {
-  g_host.restartedVO.insert(visualObject);
+  g_host->restartedVO.insert(visualObject);
 }
 
 template <typename F> void IssEvent::ForEachChild(F &&visit) const {
@@ -364,38 +346,38 @@ f32 IssEvent::AdvanceChildren(f32 frac) {
   if (speed == 0.0f)
     return 0.0f;
   evt->speed = speed * frac;
-  g_host.hostDrive = true;
-  g_host.windowClosing = false;
+  g_host->hostDrive = true;
+  g_host->windowClosing = false;
   ForEachChild([&](u32 childEA, const IssCommonTask_t &child) {
     const u32 vtableEA = child.base.vtable;
     const u32 fn = vtableEA ? u32(mem::at<TaskVtbl_t>(vtableEA)->update) : 0;
     if (!IsMovementUpdate(fn))
       return;
     if (fn == addr::kIssCameraUpdate)
-      g_host.cameras.insert(childEA);
+      g_host->cameras.insert(childEA);
     else if (auto *host = platform::FindTitleFunction(fn))
       rex::ppc::HostToGuestCall<void>(host, childEA);
   });
-  g_host.hostDrive = false;
+  g_host->hostDrive = false;
   evt->speed = speed;
   return speed * frac;
 }
 
 void IssEvent::StepScenes() {
-  g_host.tickAdvanced.clear();
-  g_host.restartedVO.clear();
+  g_host->tickAdvanced.clear();
+  g_host->restartedVO.clear();
   const bool tick = TickDue();
   if (tick)
-    g_host.tickScaled.clear();
+    g_host->tickScaled.clear();
   if (!InterpolationActive() || LiveCount() == 0) {
-    g_host.drive.clear();
-    g_host.camSaves.clear();
-    g_host.cameras.clear();
+    g_host->drive.clear();
+    g_host->camSaves.clear();
+    g_host->cameras.clear();
     return;
   }
   u32 live[kMaxLiveEvents];
   const size_t n = LiveEventAddresses(live);
-  std::erase_if(g_host.drive, [&](const auto &kv) {
+  std::erase_if(g_host->drive, [&](const auto &kv) {
     return std::find(live, live + n, kv.first) == live + n;
   });
   for (size_t i = 0; i < n; ++i) {
@@ -403,14 +385,14 @@ void IssEvent::StepScenes() {
     auto *evt = mem::at<IssEvent_t>(evtEA);
     if (!evt || evt->state != IssEventState::Playing)
       continue;
-    EvtDriveState &st = g_host.drive[evtEA];
+    EvtDriveState &st = g_host->drive[evtEA];
     if (tick) {
       const u32 bits = std::bit_cast<u32>(evt->base.frame.value);
       st.advancing = st.framesSeen && bits != st.frameBits;
       st.frameBits = bits;
       st.framesSeen = true;
       if (st.drove)
-        g_host.tickAdvanced[evtEA] = st.driven;
+        g_host->tickAdvanced[evtEA] = st.driven;
       st.lastAlpha = 0.0f;
       st.driven = 0.0f;
       st.drove = false;
@@ -426,7 +408,7 @@ void IssEvent::StepScenes() {
 }
 
 void IssEvent::FlushHidePending() {
-  if (g_host.objectHides.empty() && g_host.actorHides.empty())
+  if (g_host->objectHides.empty() && g_host->actorHides.empty())
     return;
   std::unordered_set<u32> live;
   u32 evts[kMaxLiveEvents];
@@ -435,20 +417,20 @@ void IssEvent::FlushHidePending() {
     if (mem::at<IssEvent_t>(evts[i]))
       IssEvent(evts[i]).ForEachChild(
           [&](u32 childEA, const IssCommonTask_t &) { live.insert(childEA); });
-  for (const u32 ea : g_host.objectHides) {
+  for (const u32 ea : g_host->objectHides) {
     auto *obj = live.count(ea) ? mem::try_at<IssObject_t>(ea) : nullptr;
     if (obj && u32(obj->hidePending) != 0)
       obj->visible = 0u;
   }
   auto *apply =
       platform::FindTitleFunction(addr::kIssActorApplySpecialModelFlags);
-  for (const u32 ea : g_host.actorHides) {
+  for (const u32 ea : g_host->actorHides) {
     auto *actor = live.count(ea) ? mem::try_at<IssActor_t>(ea) : nullptr;
     if (apply && actor && u32(actor->hidePending) != 0)
       rex::ppc::HostToGuestCall<void>(apply, ea);
   }
-  g_host.objectHides.clear();
-  g_host.actorHides.clear();
+  g_host->objectHides.clear();
+  g_host->actorHides.clear();
 }
 
 i32 IssEvent::EventId() const {
@@ -476,9 +458,9 @@ std::string IssEvent::Prefix() const {
   if (!address)
     return {};
   for (size_t i = 0; i < kMaxLiveEvents; ++i) {
-    if (g_host.liveEvents[i].load(std::memory_order_acquire) != address)
+    if (g_host->liveEvents[i].load(std::memory_order_acquire) != address)
       continue;
-    const u32 p = g_host.eventPrefix[i].load(std::memory_order_relaxed);
+    const u32 p = g_host->eventPrefix[i].load(std::memory_order_relaxed);
     const char chars[3] = {
         static_cast<char>((p >> kPrefixHighShift) & kPrefixByteMask),
         static_cast<char>(p & kPrefixByteMask), '\0'};
@@ -533,7 +515,7 @@ REX_DETOUR(StaffRoll__ctor, u32, (u32 roll, u32 parent)) {
 REX_MIDASM_BRANCH(bdEvtObjectHideDeferHook, (u32 object)) {
   if (!bd::engine::InterpolationActive())
     return false;
-  bd::engine::g_host.objectHides.insert(object);
+  bd::engine::g_host->objectHides.insert(object);
   return true;
 }
 REX_MIDASM_AT(bdEvtObjectHideDeferHook, 0x82406EEC, before, 0x82406EF4, r31);
@@ -541,13 +523,13 @@ REX_MIDASM_AT(bdEvtObjectHideDeferHook, 0x82406EEC, before, 0x82406EF4, r31);
 REX_MIDASM_BRANCH(bdEvtActorHideDeferHook, (u32 actor)) {
   if (!bd::engine::InterpolationActive())
     return false;
-  bd::engine::g_host.actorHides.insert(actor);
+  bd::engine::g_host->actorHides.insert(actor);
   return true;
 }
 REX_MIDASM_AT(bdEvtActorHideDeferHook, 0x824107D4, before, 0x824107DC, r31);
 
 REX_MIDASM_BRANCH(bdEvtMapHideDeferHook, ()) {
-  return bd::engine::g_host.hostDrive;
+  return bd::engine::g_host->hostDrive;
 }
 REX_MIDASM_AT(bdEvtMapHideDeferHook, 0x823F4FEC, before, 0x823F5050);
 
@@ -560,7 +542,7 @@ REX_MIDASM_AT(bdEvtCameraPathEndHook, 0x8241AF90, before, 0x8241B014, r31);
 REX_DETOUR(issEvent__Update, void, (bd::engine::IssEvent_t * event)) {
   original(event);
   if (event && event->state == bd::engine::IssEventState::Playing) {
-    bd::engine::g_host.engagedUntil.store(
+    bd::engine::g_host->engagedUntil.store(
         bd::engine::FrameTime() + bd::engine::kTickSeconds * 2.0,
         std::memory_order_relaxed);
   }
@@ -572,11 +554,11 @@ REX_DETOUR(issObject__Update, void,
   auto *evt = bd::engine::DrivenEvent(object.GetGuestAddress());
   bd::engine::IssObject_t *obj = evt ? object.GetHostPtr() : nullptr;
   if (obj) {
-    bd::engine::g_host.windowClosing = bd::engine::MotionWindowClosing(
+    bd::engine::g_host->windowClosing = bd::engine::MotionWindowClosing(
         obj->motionCursor, obj->motionEnd, evt->speed);
   }
   original(object);
-  bd::engine::g_host.windowClosing = false;
+  bd::engine::g_host->windowClosing = false;
 }
 
 REX_DETOUR(issCamera__Update, void,
@@ -610,11 +592,11 @@ REX_DETOUR(issActor__Update, void,
   auto *evt = bd::engine::DrivenEvent(actor.GetGuestAddress());
   bd::engine::IssActor_t *act = evt ? actor.GetHostPtr() : nullptr;
   if (act) {
-    bd::engine::g_host.windowClosing =
+    bd::engine::g_host->windowClosing =
         u32(act->guided) == 0 &&
         bd::engine::MotionWindowClosing(act->motionCursor, act->motionEnd,
                                         evt->speed);
   }
   original(actor);
-  bd::engine::g_host.windowClosing = false;
+  bd::engine::g_host->windowClosing = false;
 }

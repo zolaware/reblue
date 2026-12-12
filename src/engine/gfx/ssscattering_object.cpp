@@ -10,6 +10,7 @@
 #include "engine/gfx/ssscattering_object.h"
 
 #include <iterator>
+#include <optional>
 
 #include <rex/ppc/context.h>
 #include <rex/ppc/hook.h>
@@ -62,7 +63,11 @@ constexpr u32 kSsScatterSampler = 12;
 constexpr u64 kSsScatterSamplerMask = 0x80000000ull;
 
 // Render thread only.
-u32 g_ssScatterConstants = 0;
+struct HostState {
+  u32 ssScatterConstants = 0;
+};
+
+std::optional<HostState> g_host{std::in_place};
 
 bool SsScatterPass() {
   const auto mode =
@@ -91,10 +96,10 @@ bool DrawsWithSsScatter(u32 visualObject) {
 } // namespace
 
 void SsScatteringObject::Bind() {
-  if (!g_ssScatterConstants)
-    g_ssScatterConstants = gpu::HostHeap::Get().AllocGuest(
+  if (!g_host->ssScatterConstants)
+    g_host->ssScatterConstants = gpu::HostHeap::Get().AllocGuest(
         kSsScatterConstantCount * 4 * sizeof(f32), 16);
-  auto *constants = mem::try_at<be_f32>(g_ssScatterConstants);
+  auto *constants = mem::try_at<be_f32>(g_host->ssScatterConstants);
   const u32 device = mem::global_load(addr::kD3DDevice);
   if (!constants || !device)
     return;
@@ -116,7 +121,8 @@ void SsScatteringObject::Bind() {
   for (u32 i = 0; i < std::size(values); ++i)
     constants[i] = static_cast<f32>(values[i]);
   DeviceSetPixelShaderConstantFN(device, kSsScatterConstantReg,
-                                 g_ssScatterConstants, kSsScatterConstantCount,
+                                 g_host->ssScatterConstants,
+                                 kSsScatterConstantCount,
                                  kSsScatterConstantMask);
   const auto *info =
       mem::try_at<const ShadowMapInfo_t>(addr::kProjectorMapInfos);
@@ -124,7 +130,7 @@ void SsScatteringObject::Bind() {
                    kSsScatterSamplerMask);
 }
 
-void SsScatteringObject::ResetHostState() { g_ssScatterConstants = 0; }
+void SsScatteringObject::ResetHostState() { g_host.emplace(); }
 
 } // namespace bd::engine
 

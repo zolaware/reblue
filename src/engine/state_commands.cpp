@@ -72,11 +72,11 @@ std::string StatusNames(u32 flags) {
 
 } // namespace
 
-void bd::commands::GameMode(std::string_view) {
+rex::Result<void> bd::commands::GameMode(std::string_view) {
   const auto &g = Game::Get();
   if (!g.IsReady()) {
     REXBD_WARN("game engine memory unavailable");
-    return;
+    return rex::Ok();
   }
   // SceneState() is kSceneStateNone off-field. Printing the raw u32 there
   // reads as 4294967295, so name the absence instead.
@@ -96,22 +96,24 @@ void bd::commands::GameMode(std::string_view) {
   REXBD_INFO("game eventScene={} sofdecMovie={}",
           bd::engine::IssEvent::LiveCount() > 0,
           bd::engine::SofdecPlayer::Playing());
+  return rex::Ok();
 }
 
 
-void bd::commands::GameStage(std::string_view) {
+rex::Result<void> bd::commands::GameStage(std::string_view) {
   const auto script = Game::Get().ScriptManTask().Script();
   if (!script) {
     REXBD_WARN("game no stage (not in field)");
-    return;
+    return rex::Ok();
   }
   REXBD_INFO("game stage {} category={} combinedNum={} area={} sub={}",
           script.Name(), script.Category(), script.CombinedNum(),
           script.Area(), script.Sub());
+  return rex::Ok();
 }
 
 
-void bd::commands::GameCutscene(std::string_view) {
+rex::Result<void> bd::commands::GameCutscene(std::string_view) {
   const auto event = Game::Get().IssEvent();
   const auto movie = Game::Get().SofdecPlayer();
   if (event) {
@@ -126,14 +128,15 @@ void bd::commands::GameCutscene(std::string_view) {
   }
   REXBD_INFO("game sofdec movie: {} (status {})",
           movie ? "playing" : "none", movie.Status());
+  return rex::Ok();
 }
 
 
-void bd::commands::GameLanguage(std::string_view) {
+rex::Result<void> bd::commands::GameLanguage(std::string_view) {
   const auto lang = Game::Get().Language();
   if (!lang) {
     REXBD_WARN("game bd_boot.ini languages not parsed yet");
-    return;
+    return rex::Ok();
   }
   std::string available;
   for (u32 i = 0; i < bd::engine::kLocaleCount; ++i) {
@@ -148,15 +151,16 @@ void bd::commands::GameLanguage(std::string_view) {
   REXBD_INFO("game default={} ({}) current={} ({})", lang.Default().Code(),
           lang.Default().Name(), lang.Current().Code(),
           lang.Current().Name());
+  return rex::Ok();
 }
 
 
-void bd::commands::GameParty(std::string_view) {
+rex::Result<void> bd::commands::GameParty(std::string_view) {
   const auto entity = Game::Get().FieldPlayerEntity();
   const auto party = entity.Party();
   if (!party) {
     REXBD_WARN("game no party (no field player entity)");
-    return;
+    return rex::Ok();
   }
   REXBD_INFO(
       "game active party: {} member(s), {} participating, leader slot {}",
@@ -168,14 +172,15 @@ void bd::commands::GameParty(std::string_view) {
             c.Level(), c.Exp(), c.HP(), c.MaxHP(), c.MP(), c.MaxMP(),
             c.IsAlive() ? "" : " [KO]");
   }
+  return rex::Ok();
 }
 
 
-void bd::commands::GameRoster(std::string_view) {
+rex::Result<void> bd::commands::GameRoster(std::string_view) {
   const auto roster = Game::Get().FieldPlayerEntity().Roster();
   if (!roster) {
     REXBD_WARN("game no roster");
-    return;
+    return rex::Ok();
   }
   REXBD_INFO("game roster: {} member(s), unlockedSlots=0x{:X}",
           roster.Size(), Game::Get().GameTask().UnlockedSlots());
@@ -184,24 +189,25 @@ void bd::commands::GameRoster(std::string_view) {
     REXBD_INFO("game  slot {} flags=0x{:X}{}", c.SlotId(), c.StatusFlags(),
             StatusNames(c.StatusFlags()));
   }
+  return rex::Ok();
 }
 
 
-void bd::commands::GameEffects(std::string_view args) {
+rex::Result<void> bd::commands::GameEffects(std::string_view args) {
   const auto party = Game::Get().FieldPlayerEntity().Party();
   if (!party) {
     REXBD_WARN("effects no party (no field player entity)");
-    return;
+    return rex::Ok();
   }
   const auto idx = ParseInts(args);
   if (!idx) {
     REXBD_WARN("effects usage: game_effects [activeIndex]");
-    return;
+    return rex::Ok();
   }
   const size_t want = idx->empty() ? 0 : static_cast<size_t>((*idx)[0]);
   if (want >= party.Size()) {
     REXBD_WARN("effects no party member at index {}", want);
-    return;
+    return rex::Ok();
   }
   const auto c = party.At(want).Chara();
   const u32 flags = c.StatusFlags();
@@ -218,14 +224,15 @@ void bd::commands::GameEffects(std::string_view args) {
   for (const auto &e : timed)
     REXBD_INFO("effects   type={} value={} extra={}", e.type, e.value,
             e.extra);
+  return rex::Ok();
 }
 
 
-void bd::commands::GameTableName(std::string_view args) {
+rex::Result<void> bd::commands::GameTableName(std::string_view args) {
   const auto idx = ParseInts(args);
   if (!idx || idx->empty()) {
     REXBD_WARN("tables usage: game_tablename <id>");
-    return;
+    return rex::Ok();
   }
   const u32 id = static_cast<u32>((*idx)[0]);
   const auto &t = bd::engine::GameTables::Get();
@@ -234,30 +241,31 @@ void bd::commands::GameTableName(std::string_view args) {
           t.ItemName(id));
   REXBD_INFO("tables id {} skill   rec=0x{:X} name=\"{}\"", id,
           t.SkillRecord(id), t.SkillName(id));
+  return rex::Ok();
 }
 
 
-void bd::commands::GameStats(std::string_view args) {
+rex::Result<void> bd::commands::GameStats(std::string_view args) {
   const auto party = Game::Get().FieldPlayerEntity().Party();
   if (!party) {
     REXBD_WARN("stats no party (no field player entity)");
-    return;
+    return rex::Ok();
   }
   const auto idx = ParseInts(args);
   if (!idx) {
     REXBD_WARN("stats usage: game_stats [activeIndex]");
-    return;
+    return rex::Ok();
   }
   const size_t want = idx->empty() ? 0 : static_cast<size_t>((*idx)[0]);
   if (want >= party.Size()) {
     REXBD_WARN("stats no party member at index {}", want);
-    return;
+    return rex::Ok();
   }
   const auto c = party.At(want).Chara();
   const auto b = bd::engine::StatBreakdown::For(c);
   if (!b) {
     REXBD_WARN("stats breakdown unavailable for slot {}", c.SlotId());
-    return;
+    return rex::Ok();
   }
   REXBD_INFO("stats slot {} lv {} newTables={} classGate={} slots={}",
           c.SlotId(), c.Level(), b.UsesNewTables(), b.ClassBonusActive(),
@@ -285,27 +293,28 @@ void bd::commands::GameStats(std::string_view args) {
             s.rank, s.name, s.effectType, label ? label : "unnamed",
             s.value);
   }
+  return rex::Ok();
 }
 
 
-void bd::commands::GameCharacter(std::string_view args) {
+rex::Result<void> bd::commands::GameCharacter(std::string_view args) {
   const auto parsed = ParseInts(args);
   if (!parsed || parsed->empty()) {
     REXBD_WARN("game usage: game_character <activeIndex>");
-    return;
+    return rex::Ok();
   }
   const auto &ints = *parsed;
   // Clamping a negative index to 0 would answer with the leader under the
   // wrong label, so reject it the way the index walk used to.
   if (ints[0] < 0) {
     REXBD_WARN("game no active character at index {}", ints[0]);
-    return;
+    return rex::Ok();
   }
   const size_t idx = static_cast<size_t>(ints[0]);
   const auto c = Game::Get().FieldPlayerEntity().Party().At(idx).Chara();
   if (!c) {
     REXBD_WARN("game no active character at index {}", idx);
-    return;
+    return rex::Ok();
   }
   const auto s = c.Stats();
   const auto active = c.ActiveClass();
@@ -324,24 +333,26 @@ void bd::commands::GameCharacter(std::string_view args) {
     REXBD_INFO("game  {} rank {} sp {}", bd::engine::ToString(job),
             c.ClassRank(job), c.ClassSP(job));
   }
+  return rex::Ok();
 }
 
 
-void bd::commands::GameGold(std::string_view) {
+rex::Result<void> bd::commands::GameGold(std::string_view) {
   const auto items = Game::Get().ItemSaveData();
   if (!items) {
     REXBD_WARN("game no item save data");
-    return;
+    return rex::Ok();
   }
   REXBD_INFO("game gold: {}", items.Gold());
+  return rex::Ok();
 }
 
 
-void bd::commands::GameInventory(std::string_view) {
+rex::Result<void> bd::commands::GameInventory(std::string_view) {
   const auto items = Game::Get().ItemSaveData();
   if (!items) {
     REXBD_WARN("game no item save data");
-    return;
+    return rex::Ok();
   }
   REXBD_INFO("game inventory: {} non-empty slot(s), gold {}",
           items.UsedCount(), items.Gold());
@@ -351,10 +362,11 @@ void bd::commands::GameInventory(std::string_view) {
       continue;
     REXBD_INFO("game  slot {} item {} x{}", i, it.id, it.count);
   }
+  return rex::Ok();
 }
 
 
-void bd::commands::GameBattle(std::string_view) {
+rex::Result<void> bd::commands::GameBattle(std::string_view) {
   const auto &g = Game::Get();
   const auto battle = g.BattleTask();
   REXBD_INFO("game inBattle={} party={} enemies={}",
@@ -370,7 +382,7 @@ void bd::commands::GameBattle(std::string_view) {
     REXBD_WARN("game battle stats unavailable");
   if (!battle) {
     REXBD_INFO("game phase/enemies require battle-manager root capture");
-    return;
+    return rex::Ok();
   }
   REXBD_INFO(
       "game phase={} sub={} step={} loaded={} combined={} actor=0x{:08X}",
@@ -383,16 +395,17 @@ void bd::commands::GameBattle(std::string_view) {
     REXBD_INFO("game  enemy type {} HP {}/{}{}", task.TypeId(), e.HP(),
             e.MaxHP(), e.IsAlive() ? "" : " [dead]");
   }
+  return rex::Ok();
 }
 
 
 // ---- setters (verified-safe writes) ----
 
-void bd::commands::GameSetHP(std::string_view args) {
+rex::Result<void> bd::commands::GameSetHP(std::string_view args) {
   const auto parsed = ParseInts(args);
   if (!parsed || parsed->size() < 2 || (*parsed)[0] < 0 || (*parsed)[1] < 0) {
     REXBD_WARN("game usage: game_set_hp <activeIndex> <value>");
-    return;
+    return rex::Ok();
   }
   const long index = (*parsed)[0];
   const u32 value = static_cast<u32>((*parsed)[1]);
@@ -413,14 +426,15 @@ void bd::commands::GameSetHP(std::string_view args) {
                    c.HP(), c.MaxHP());
       },
       StepPhase::Before);
+  return rex::Ok();
 }
 
 
-void bd::commands::GameSetMP(std::string_view args) {
+rex::Result<void> bd::commands::GameSetMP(std::string_view args) {
   const auto parsed = ParseInts(args);
   if (!parsed || parsed->size() < 2 || (*parsed)[0] < 0 || (*parsed)[1] < 0) {
     REXBD_WARN("game usage: game_set_mp <activeIndex> <value>");
-    return;
+    return rex::Ok();
   }
   const long index = (*parsed)[0];
   const u32 value = static_cast<u32>((*parsed)[1]);
@@ -441,14 +455,15 @@ void bd::commands::GameSetMP(std::string_view args) {
                    c.MP(), c.MaxMP());
       },
       StepPhase::Before);
+  return rex::Ok();
 }
 
 
-void bd::commands::GameSetGold(std::string_view args) {
+rex::Result<void> bd::commands::GameSetGold(std::string_view args) {
   const auto parsed = ParseInts(args);
   if (!parsed || parsed->empty() || (*parsed)[0] < 0) {
     REXBD_WARN("game usage: game_set_gold <value>");
-    return;
+    return rex::Ok();
   }
   const u32 value = static_cast<u32>((*parsed)[0]);
   Game::Get().PostTask(
@@ -462,15 +477,16 @@ void bd::commands::GameSetGold(std::string_view args) {
         REXBD_INFO("game gold {} -> {}", before, items.Gold());
       },
       StepPhase::Before);
+  return rex::Ok();
 }
 
 
-void bd::commands::GameSetItem(std::string_view args) {
+rex::Result<void> bd::commands::GameSetItem(std::string_view args) {
   const auto parsed = ParseInts(args);
   if (!parsed || parsed->size() < 3 || (*parsed)[0] < 0 || (*parsed)[1] < 0 ||
       (*parsed)[2] < 0) {
     REXBD_WARN("game usage: game_set_item <slot> <itemId> <qty>");
-    return;
+    return rex::Ok();
   }
   const long slot = (*parsed)[0];
   const u32 itemId = static_cast<u32>((*parsed)[1]);
@@ -485,14 +501,15 @@ void bd::commands::GameSetItem(std::string_view args) {
         REXBD_INFO("game slot {} = item {} x{}", slot, itemId, qty);
       },
       StepPhase::Before);
+  return rex::Ok();
 }
 
 
-void bd::commands::GameOptionsDump(std::string_view) {
+rex::Result<void> bd::commands::GameOptionsDump(std::string_view) {
   const rex::kernel::TitleRuntime *title = REX_RUNTIME();
   if (!title || !title->IsRunning()) {
     REXBD_WARN("game config globals unavailable");
-    return;
+    return rex::Ok();
   }
   using bd::engine::Option;
   const auto &o = bd::engine::GameOptions::Get();
@@ -511,20 +528,22 @@ void bd::commands::GameOptionsDump(std::string_view) {
           o.Value<Option::MusicVolume>(), o.Value<Option::SeVolume>(),
           o.Value<Option::Brightness>(), o.Value<Option::ScreenPosX>(),
           o.Value<Option::ScreenPosY>());
+  return rex::Ok();
 }
 
-void bd::commands::TablesReload(std::string_view) {
+rex::Result<void> bd::commands::TablesReload(std::string_view) {
   if (!bd::cvars::Get().devmode.Get()) {
     REXBD_WARN("tables_reload needs devmode");
-    return;
+    return rex::Ok();
   }
   bd::engine::ImpItemSkill::ReloadTables();
+  return rex::Ok();
 }
 
-void bd::commands::StageWarp(std::string_view args) {
+rex::Result<void> bd::commands::StageWarp(std::string_view args) {
   if (!bd::cvars::Get().devmode.Get()) {
     REXBD_WARN("stage_warp needs devmode");
-    return;
+    return rex::Ok();
   }
 
   constexpr const char *kUsage =
@@ -535,7 +554,7 @@ void bd::commands::StageWarp(std::string_view args) {
   const size_t split = args.find_first_of(" \t");
   if (split == std::string_view::npos) {
     REXBD_WARN("{}", kUsage);
-    return;
+    return rex::Ok();
   }
   const std::string_view stem = args.substr(0, split);
   const std::string_view spawnText = rex::string::Trim(args.substr(split));
@@ -545,8 +564,9 @@ void bd::commands::StageWarp(std::string_view args) {
       spawnText.data(), spawnText.data() + spawnText.size(), spawn);
   if (ec != std::errc() || end != spawnText.data() + spawnText.size()) {
     REXBD_WARN("{}", kUsage);
-    return;
+    return rex::Ok();
   }
 
   bd::engine::ScriptManTask::RequestWarp(stem, spawn);
+  return rex::Ok();
 }

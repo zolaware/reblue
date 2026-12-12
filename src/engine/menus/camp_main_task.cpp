@@ -7,6 +7,7 @@
 #include "engine/menus/camp_main_task.h"
 
 #include <cstddef>
+#include <optional>
 
 #include <rex/ppc/hook.h>
 #include <rex/ppc/midasm.h>
@@ -158,10 +159,13 @@ struct LeaderClick {
 // The press arrives on the poll after the click.
 constexpr int kLeaderClickTicks = 2;
 
-LeaderClick g_leaderClick;
+struct HostState {
+  LeaderClick leaderClick;
+  // On the top menu only. The camp Config page draws its own.
+  VersionFootnote footnote;
+};
 
-// On the top menu only. The camp Config page draws its own.
-VersionFootnote g_footnote;
+std::optional<HostState> g_host{std::in_place};
 
 void ClickPartyMember(const CampMainTask &camp) {
   MenuMouse &mouse = MenuMouse::Get();
@@ -182,19 +186,20 @@ void ClickPartyMember(const CampMainTask &camp) {
       !member.Chara().CanLead())
     return;
   InputActions::Get().Force(Action::NextLeader);
-  g_leaderClick = LeaderClick{member.Chara().SlotId(), kLeaderClickTicks};
+  g_host->leaderClick =
+      LeaderClick{member.Chara().SlotId(), kLeaderClickTicks};
 }
 
 void ExpireLeaderClick() {
-  if (g_leaderClick.ticks > 0 && --g_leaderClick.ticks == 0)
-    g_leaderClick = LeaderClick{};
+  if (g_host->leaderClick.ticks > 0 && --g_host->leaderClick.ticks == 0)
+    g_host->leaderClick = LeaderClick{};
 }
 
 // Zero when nothing is waiting, or when the member left the marching party,
 // which would leave the rotation looking for them forever.
 u32 TakeLeaderClick() {
-  const u32 slotId = g_leaderClick.slotId;
-  g_leaderClick = LeaderClick{};
+  const u32 slotId = g_host->leaderClick.slotId;
+  g_host->leaderClick = LeaderClick{};
   if (!slotId)
     return 0;
   const Player chara = Game::Get().FieldPlayerEntity().PartyMember(slotId);
@@ -203,10 +208,7 @@ u32 TakeLeaderClick() {
 
 } // namespace
 
-void CampMainTask::ResetHostState() {
-  g_leaderClick = LeaderClick{};
-  g_footnote.Reset();
-}
+void CampMainTask::ResetHostState() { g_host.emplace(); }
 
 D2AnimeTask CampFtrTask::Layout() const {
   const auto *self = Self<CampFtrTask_t>();
@@ -331,7 +333,7 @@ REX_HOOK(bdPlayRecordBestiaryComplete, bdPlayRecordBestiaryComplete_hook);
 
 REX_DETOUR(bdCampMainTaskConstruct, u32, (u32 taskVA, u32 parent)) {
   const u32 result = original(taskVA, parent);
-  bd::engine::g_footnote.Load(bd::engine::CampMainTask(taskVA));
+  bd::engine::g_host->footnote.Load(bd::engine::CampMainTask(taskVA));
   return result;
 }
 
@@ -340,8 +342,8 @@ REX_DETOUR(Camp__MainTask__Update, void, (u32 taskVA)) {
   bd::engine::ClickPartyMember(camp);
   original(taskVA);
   bd::engine::ExpireLeaderClick();
-  bd::engine::g_footnote.Show(camp.State() ==
-                              bd::engine::CampMainState::TopMenu);
+  bd::engine::g_host->footnote.Show(camp.State() ==
+                                    bd::engine::CampMainState::TopMenu);
 }
 
 // The cycle's pick, in r31, before it is compared with the current leader's

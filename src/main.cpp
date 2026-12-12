@@ -21,7 +21,7 @@ rex::i32 ReblueMain(ReblueApp &app, const rex::CLIArgList &args) {
         app.PresentSetupFrame();
       }
     }
-    if (!rex::app::IsShutdownRequested() && app.LaunchTitle()) {
+    if (app.LaunchTitle()) {
       app.Run();
     }
   }

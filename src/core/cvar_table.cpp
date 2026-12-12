@@ -79,15 +79,17 @@ void Table::Flush() {
 
 } // namespace cvars
 
-void commands::SsScatterReset(std::string_view) {
+rex::Result<void> commands::SsScatterReset(std::string_view) {
   for (rex::SettingBase *setting :
        cvars::SsScatterTable::Get().GetOwnedSettings())
     CvarReset(setting->GetName());
+  return rex::Ok();
 }
 
-void commands::AOReset(std::string_view) {
+rex::Result<void> commands::AOReset(std::string_view) {
   for (rex::SettingBase *setting : cvars::AOTable::Get().GetOwnedSettings())
     CvarReset(setting->GetName());
+  return rex::Ok();
 }
 
 const char *ToString(UpdateChannel channel) {

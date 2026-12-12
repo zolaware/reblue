@@ -10,6 +10,7 @@
 #include "engine/gmk/item_drop.h"
 
 #include <algorithm>
+#include <optional>
 
 #include <rex/ppc/context.h>
 #include <rex/ppc/hook.h>
@@ -123,11 +124,11 @@ struct ItemDrop::HostState {
 
 namespace {
 
-ItemDrop::HostState g_host;
+std::optional<ItemDrop::HostState> g_host{std::in_place};
 
 } // namespace
 
-void ItemDrop::ResetHostState() { g_host = HostState{}; }
+void ItemDrop::ResetHostState() { g_host.emplace(); }
 
 } // namespace bd::engine
 
@@ -136,7 +137,7 @@ REX_MIDASM_BRANCH(bdItemDropTextCaptureHook,
                    u32 mode)) {
   if (!bd::engine::InterpolationActive())
     return false;
-  return bd::engine::g_host.text.Capture(x, y, z, w, h, text, color, mode);
+  return bd::engine::g_host->text.Capture(x, y, z, w, h, text, color, mode);
 }
 REX_MIDASM_AT(bdItemDropTextCaptureHook, 0x822FC280, before, 0x822FC284, f1, f2, f3, f4, f5, r8, r9, r10);
 REX_MIDASM_AT(bdItemDropTextCaptureHook, 0x822FC2AC, before, 0x822FC2B0, f1, f2, f3, f4, f5, r8, r9, r10);
@@ -144,6 +145,6 @@ REX_MIDASM_AT(bdItemDropTextCaptureHook, 0x822FC2AC, before, 0x822FC2B0, f1, f2,
 REX_MIDASM_HOOK(bdItemDropTextReplayHook, ()) {
   if (!bd::engine::InterpolationActive())
     return;
-  bd::engine::g_host.text.Replay();
+  bd::engine::g_host->text.Replay();
 }
 REX_MIDASM_AT(bdItemDropTextReplayHook, 0x82134144, before);

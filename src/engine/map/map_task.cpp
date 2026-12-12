@@ -8,6 +8,7 @@
 
 #include <cstddef>
 #include <cstring>
+#include <optional>
 #include <string_view>
 
 #include <rex/ppc/hook.h>
@@ -121,18 +122,22 @@ u32 NextOf(u32 part) {
   return node ? static_cast<u32>(node->next) : 0;
 }
 
-u32 g_matrixScratch = 0;
+struct HostState {
+  u32 matrixScratch = 0;
+};
+
+std::optional<HostState> g_host{std::in_place};
 
 u32 MatrixScratch() {
-  if (!g_matrixScratch)
-    g_matrixScratch =
+  if (!g_host->matrixScratch)
+    g_host->matrixScratch =
         mem::SystemAlloc(kMatrixScratchBytes, kMatrixScratchAlign);
-  return g_matrixScratch;
+  return g_host->matrixScratch;
 }
 
 } // namespace
 
-void PartsLocate::ResetHostState() { g_matrixScratch = 0; }
+void PartsLocate::ResetHostState() { g_host.emplace(); }
 
 bool PartsLocate::IsReady() const {
   return (Flags() & kTaskFlagInitialized) != 0;

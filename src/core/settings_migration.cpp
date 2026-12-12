@@ -51,10 +51,8 @@ bool ConfigWasLoaded() {
 }
 
 void SplitWindowSize() {
-  auto *ui = REX_INTERFACE(rex::ui::IUISystem);
-  if (!ui)
-    return;
-  rex::ui::UISettings &settings = ui->GetSettings();
+  rex::ui::UISettings &settings =
+      REX_INTERFACE(rex::ui::IUISystem)->GetSettings();
   const auto setByPlayer = [](const rex::SettingBase &setting) {
     return setting.GetLayer() > rex::SettingLayer::kTitle;
   };

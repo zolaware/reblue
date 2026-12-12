@@ -11,6 +11,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <optional>
 #include <unordered_map>
 
 #include <rex/ppc/context.h>
@@ -182,17 +183,17 @@ struct EffSystem::HostState {
 
 namespace {
 
-EffSystem::HostState g_host;
+std::optional<EffSystem::HostState> g_host{std::in_place};
 
 void PruneHistories() {
   const u64 tick = TickCount();
-  if (g_host.prunedTick == tick)
+  if (g_host->prunedTick == tick)
     return;
-  g_host.prunedTick = tick;
-  std::erase_if(g_host.history, [tick](const auto &kv) {
+  g_host->prunedTick = tick;
+  std::erase_if(g_host->history, [tick](const auto &kv) {
     return tick - kv.second.tick > kEffHistoryLinger;
   });
-  std::erase_if(g_host.emitterMotion, [tick](const auto &kv) {
+  std::erase_if(g_host->emitterMotion, [tick](const auto &kv) {
     return tick - kv.second.tick > kEffHistoryLinger;
   });
 }
@@ -297,12 +298,12 @@ void EffParticle_t::SetTrail(u32 emitterFlags,
 }
 
 void EffSystem_t::RestoreParticles() {
-  if (g_host.history.empty())
+  if (g_host->history.empty())
     return;
   ForEachParticle(*this, [](const EffEmitterSetup &em, u32 ea,
                             EffParticle_t &p) {
-    auto it = g_host.history.find(ea);
-    if (it == g_host.history.end() || !it->second.served)
+    auto it = g_host->history.find(ea);
+    if (it == g_host->history.end() || !it->second.served)
       return;
     p.SetPose(em.flags, it->second.curr);
     p.SetTrail(em.flags, it->second.currRing);
@@ -313,7 +314,7 @@ void EffSystem_t::RestoreParticles() {
 void EffSystem_t::CaptureParticles() {
   const u64 tick = TickCount();
   ForEachEmitter(*this, [tick](u32 ea, EffEmitter_t &e) {
-    auto [it, inserted] = g_host.emitterMotion.try_emplace(ea);
+    auto [it, inserted] = g_host->emitterMotion.try_emplace(ea);
     EffEmitterMotion &m = it->second;
     float pos[3];
     ReadFloats(e.worldPos, pos, 3);
@@ -328,7 +329,7 @@ void EffSystem_t::CaptureParticles() {
                                 EffParticle_t &p) {
     if ((u32(p.flags) & kEffParticleSnapshotted) == 0)
       return;
-    auto [it, inserted] = g_host.history.try_emplace(ea);
+    auto [it, inserted] = g_host->history.try_emplace(ea);
     EffParticleHistory &h = it->second;
     const EffParticlePose live = p.Pose();
     if (inserted || h.captured != h.spawned) {
@@ -338,8 +339,8 @@ void EffSystem_t::CaptureParticles() {
       float delta[3];
       for (int k = 0; k < 3; ++k)
         delta[k] = live.drawPos[k] - anchor[k];
-      const auto motion = g_host.emitterMotion.find(em.ea);
-      if (motion != g_host.emitterMotion.end())
+      const auto motion = g_host->emitterMotion.find(em.ea);
+      if (motion != g_host->emitterMotion.end())
         for (int k = 0; k < 3; ++k)
           delta[k] += motion->second.curr[k] - motion->second.prev[k];
       h.prev.Shift(delta);
@@ -368,24 +369,22 @@ void EffSystem_t::BlendParticles() {
   std::vector<float> ring;
   ForEachParticle(*this, [&](const EffEmitterSetup &em, u32 ea,
                              EffParticle_t &p) {
-    auto it = g_host.history.find(ea);
-    if (it == g_host.history.end() || it->second.tick != tick)
+    auto it = g_host->history.find(ea);
+    if (it == g_host->history.end() || it->second.tick != tick)
       return;
     it->second.Blend(p, em, alpha, ring);
   });
 }
 
 void EffSystem::ResetHostState() {
-  g_host.history.clear();
-  g_host.emitterMotion.clear();
-  g_host.prunedTick = 0;
+  g_host.emplace();
 }
 
 } // namespace bd::engine
 
 REX_MIDASM_HOOK(bdParticleSpawnHook, (u32 particle)) {
   if (bd::engine::InterpolationActive())
-    ++bd::engine::g_host.history[particle].spawned;
+    ++bd::engine::g_host->history[particle].spawned;
 }
 REX_MIDASM_AT(bdParticleSpawnHook, 0x82422404, after, r31);
 
@@ -396,8 +395,8 @@ REX_DETOUR(bdParticleSystemSnapshot, void,
     system->RestoreParticles();
   original(system);
   if (!bd::engine::InterpolationActive()) {
-    bd::engine::g_host.history.clear();
-    bd::engine::g_host.emitterMotion.clear();
+    bd::engine::g_host->history.clear();
+    bd::engine::g_host->emitterMotion.clear();
     return;
   }
   if (tick) {

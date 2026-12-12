@@ -7,6 +7,7 @@
 #include "engine/menus/camp_shadow_main_task.h"
 
 #include <cstddef>
+#include <optional>
 
 #include <rex/ppc/hook.h>
 #include <rex/types.h>
@@ -61,11 +62,15 @@ struct CharacterSwitch {
 // portraits' open animation keeps them from taking focus for a few ticks more.
 constexpr int kCharacterSwitchTicks = 30;
 
-CharacterSwitch g_switch;
+struct HostState {
+  CharacterSwitch characterSwitch;
+};
+
+std::optional<HostState> g_host{std::in_place};
 
 void ClickPortrait(const CampShadowMainTask &task) {
   MenuMouse &mouse = MenuMouse::Get();
-  if (!mouse.Clicked() || g_switch.step != SwitchStep::None)
+  if (!mouse.Clicked() || g_host->characterSwitch.step != SwitchStep::None)
     return;
   if (task.State() != CampShadowState::Class || task.SkillEntry())
     return;
@@ -86,45 +91,45 @@ void ClickPortrait(const CampShadowMainTask &task) {
   if (cell.index == portraits.CursorIndex())
     return;
   InputActions::Get().Force(Action::Cancel);
-  g_switch = CharacterSwitch{task, cell.index, SwitchStep::BackOut,
-                             kCharacterSwitchTicks};
+  g_host->characterSwitch = CharacterSwitch{
+      task, cell.index, SwitchStep::BackOut, kCharacterSwitchTicks};
 }
 
 void AdvanceCharacterSwitch(const CampShadowMainTask &task) {
-  if (g_switch.step == SwitchStep::None)
+  if (g_host->characterSwitch.step == SwitchStep::None)
     return;
-  if (!g_switch.task.Is(task.Address())) {
-    g_switch = CharacterSwitch{};
+  if (!g_host->characterSwitch.task.Is(task.Address())) {
+    g_host->characterSwitch = CharacterSwitch{};
     return;
   }
 
   const CampShadowState state = task.State();
   if (state != CampShadowState::Character && state != CampShadowState::Class) {
-    g_switch = CharacterSwitch{};
+    g_host->characterSwitch = CharacterSwitch{};
     return;
   }
 
-  if (g_switch.step == SwitchStep::BackOut &&
+  if (g_host->characterSwitch.step == SwitchStep::BackOut &&
       state == CampShadowState::Character) {
     const AnimeMenu portraits = task.Menu(CampShadowState::Character);
     if (portraits.HasFocus()) {
-      MenuMouse::Get().Select(portraits, g_switch.index);
+      MenuMouse::Get().Select(portraits, g_host->characterSwitch.index);
       InputActions::Get().Force(Action::Confirm);
-      g_switch.step = SwitchStep::Confirm;
+      g_host->characterSwitch.step = SwitchStep::Confirm;
     }
-  } else if (g_switch.step == SwitchStep::Confirm &&
+  } else if (g_host->characterSwitch.step == SwitchStep::Confirm &&
              state == CampShadowState::Class) {
-    g_switch = CharacterSwitch{};
+    g_host->characterSwitch = CharacterSwitch{};
     return;
   }
 
-  if (--g_switch.ticks <= 0)
-    g_switch = CharacterSwitch{};
+  if (--g_host->characterSwitch.ticks <= 0)
+    g_host->characterSwitch = CharacterSwitch{};
 }
 
 } // namespace
 
-void CampShadowMainTask::ResetHostState() { g_switch = CharacterSwitch{}; }
+void CampShadowMainTask::ResetHostState() { g_host.emplace(); }
 
 CampShadowState CampShadowMainTask::State() const {
   const auto *self = Self<CampShadowMainTask_t>();

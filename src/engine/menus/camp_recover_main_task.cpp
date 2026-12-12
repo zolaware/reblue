@@ -7,6 +7,7 @@
 #include "engine/menus/camp_recover_main_task.h"
 
 #include <cstddef>
+#include <optional>
 
 #include <rex/ppc/hook.h>
 #include <rex/types.h>
@@ -70,7 +71,11 @@ struct SideSwitch {
 // through which the list does not take focus.
 constexpr int kSideSwitchTicks = 30;
 
-SideSwitch g_switch;
+struct HostState {
+  SideSwitch sideSwitch;
+};
+
+std::optional<HostState> g_host{std::in_place};
 
 void ClickInactiveSide(const CampRecoverMainTask &task) {
   MenuMouse &mouse = MenuMouse::Get();
@@ -110,35 +115,35 @@ void ClickInactiveSide(const CampRecoverMainTask &task) {
 
   mouse.SpendClick();
   InputActions::Get().Force(press);
-  g_switch = SideSwitch{task, to, onRow ? cell.index : -1, kSideSwitchTicks,
-                        false};
+  g_host->sideSwitch = SideSwitch{task, to, onRow ? cell.index : -1,
+                                  kSideSwitchTicks, false};
 }
 
 void FinishSideSwitch(const CampRecoverMainTask &task) {
-  if (!g_switch.task.Is(task.Address()))
+  if (!g_host->sideSwitch.task.Is(task.Address()))
     return;
-  const bool there = task.State() == g_switch.to;
-  if (g_switch.landed && !there) {
-    g_switch = SideSwitch{};
+  const bool there = task.State() == g_host->sideSwitch.to;
+  if (g_host->sideSwitch.landed && !there) {
+    g_host->sideSwitch = SideSwitch{};
     return;
   }
   if (there) {
-    g_switch.landed = true;
-    const AnimeMenu menu = task.Menu(g_switch.to);
-    if (g_switch.index < 0 || menu.HasFocus()) {
-      if (g_switch.index >= 0)
-        MenuMouse::Get().Select(menu, g_switch.index);
-      g_switch = SideSwitch{};
+    g_host->sideSwitch.landed = true;
+    const AnimeMenu menu = task.Menu(g_host->sideSwitch.to);
+    if (g_host->sideSwitch.index < 0 || menu.HasFocus()) {
+      if (g_host->sideSwitch.index >= 0)
+        MenuMouse::Get().Select(menu, g_host->sideSwitch.index);
+      g_host->sideSwitch = SideSwitch{};
       return;
     }
   }
-  if (--g_switch.ticks <= 0)
-    g_switch = SideSwitch{};
+  if (--g_host->sideSwitch.ticks <= 0)
+    g_host->sideSwitch = SideSwitch{};
 }
 
 } // namespace
 
-void CampRecoverMainTask::ResetHostState() { g_switch = SideSwitch{}; }
+void CampRecoverMainTask::ResetHostState() { g_host.emplace(); }
 
 CampRecoverState CampRecoverMainTask::State() const {
   const auto *self = Self<CampRecoverMainTask_t>();

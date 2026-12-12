@@ -11,6 +11,7 @@
 #include <cstddef>
 #include <format>
 #include <iterator>
+#include <optional>
 #include <string_view>
 #include <vector>
 
@@ -101,6 +102,8 @@ private:
   bool unitOpen_ = false;
   bool stageOpen_ = false;
 };
+
+RenderGroups g_renderGroups;
 
 struct HUDAnchor : Track<3> {
   u32 va = 0;
@@ -216,7 +219,6 @@ static_assert(offsetof(VisualRender_t, fsaa) == 0x1BC8);
 } // namespace
 
 struct VisualRender::HostState {
-  RenderGroups renderGroups;
   HUDAnchorTable hudAnchors;
   MatrixTrack hudView;
   MatrixTrack hudProj;
@@ -226,7 +228,7 @@ struct VisualRender::HostState {
 
 namespace {
 
-VisualRender::HostState g_host;
+std::optional<VisualRender::HostState> g_host{std::in_place};
 
 // Points anchor at the world point blended at the frame's alpha, moved to
 // where the blended camera puts it relative to the live one.
@@ -243,19 +245,19 @@ void ProjectBlended(u32 &anchor, bool radius) {
   ReadFloats(in, live, radius ? 4 : 3);
   FrameInterp::Lock lock;
   const double now = FrameTime();
-  if (now - g_host.hudLastCall > kHudGapSeconds) {
-    g_host.hudView = MatrixTrack{};
-    g_host.hudProj = MatrixTrack{};
+  if (now - g_host->hudLastCall > kHudGapSeconds) {
+    g_host->hudView = MatrixTrack{};
+    g_host->hudProj = MatrixTrack{};
   }
-  g_host.hudLastCall = now;
-  HUDAnchor &a = g_host.hudAnchors.ForCall(anchorVa, live,
-                                           FrameInterp::Get().Frame(lock));
+  g_host->hudLastCall = now;
+  HUDAnchor &a = g_host->hudAnchors.ForCall(anchorVa, live,
+                                            FrameInterp::Get().Frame(lock));
   float view[16];
-  if (g_host.hudView.ServeView(liveView, now, view) || g_host.hudView.cut ||
+  if (g_host->hudView.ServeView(liveView, now, view) || g_host->hudView.cut ||
       FrameInterp::Get().CutThisTick())
     return;
   float proj[16];
-  g_host.hudProj.ServeProj(liveProj, now, proj);
+  g_host->hudProj.ServeProj(liveProj, now, proj);
   const float sx =
       std::fabs(liveProj[0]) > 1e-6f ? proj[0] / liveProj[0] : 1.0f;
   const float sy =
@@ -289,23 +291,19 @@ void ProjectBlended(u32 &anchor, bool radius) {
     out[i] = q[0] * liveView[4 * i] + q[1] * liveView[4 * i + 1] +
              q[2] * liveView[4 * i + 2];
   out[3] = live[3];
-  if (const u32 scratch = g_host.hudScratch.Write(out, 4))
+  if (const u32 scratch = g_host->hudScratch.Write(out, 4))
     anchor = scratch;
 }
 
 } // namespace
 
 void VisualRender::PruneAnchors(const FrameInterp::Lock &lock) {
-  g_host.hudAnchors.BeginFrame(FrameInterp::Get().Frame(lock));
+  g_host->hudAnchors.BeginFrame(FrameInterp::Get().Frame(lock));
 }
 
 void VisualRender::ResetHostState() {
   FrameInterp::Lock lock;
-  g_host.hudAnchors = HUDAnchorTable{};
-  g_host.hudView = MatrixTrack{};
-  g_host.hudProj = MatrixTrack{};
-  g_host.hudLastCall = 0.0;
-  g_host.hudScratch.Reset();
+  g_host.emplace();
 }
 
 VisualRender VisualRender::Get() {
@@ -397,47 +395,47 @@ REX_MIDASM_HOOK(bdSsScatterClearColorHook,
 REX_MIDASM_AT(bdSsScatterClearColorHook, 0x82187EC8, before, f29, f30, f31);
 
 REX_MIDASM_HOOK(Visual__UnitNormal__BeginEventHook, ()) {
-  bd::engine::g_host.renderGroups.BeginUnit("Normal");
+  bd::engine::g_renderGroups.BeginUnit("Normal");
 }
 REX_MIDASM_AT(Visual__UnitNormal__BeginEventHook, 0x82186BA0, before);
 
 REX_MIDASM_HOOK(Visual__UnitShadow__BeginEventHook, ()) {
-  bd::engine::g_host.renderGroups.BeginUnit("Shadow");
+  bd::engine::g_renderGroups.BeginUnit("Shadow");
 }
 REX_MIDASM_AT(Visual__UnitShadow__BeginEventHook, 0x82187168, before);
 
 REX_MIDASM_HOOK(Visual__UnitCubeShadowMap__BeginEventHook, ()) {
-  bd::engine::g_host.renderGroups.BeginUnit("CubeShadowMap");
+  bd::engine::g_renderGroups.BeginUnit("CubeShadowMap");
 }
 REX_MIDASM_AT(Visual__UnitCubeShadowMap__BeginEventHook, 0x821873E0, before);
 
 REX_MIDASM_HOOK(Visual__UnitReflect__BeginEventHook, ()) {
-  bd::engine::g_host.renderGroups.BeginUnit("Reflect");
+  bd::engine::g_renderGroups.BeginUnit("Reflect");
 }
 REX_MIDASM_AT(Visual__UnitReflect__BeginEventHook, 0x821875F8, before);
 
 REX_MIDASM_HOOK(Visual__UnitWaterBottom__BeginEventHook, ()) {
-  bd::engine::g_host.renderGroups.BeginUnit("WaterBottom");
+  bd::engine::g_renderGroups.BeginUnit("WaterBottom");
 }
 REX_MIDASM_AT(Visual__UnitWaterBottom__BeginEventHook, 0x82187878, before);
 
 REX_MIDASM_HOOK(Visual__UnitCubeReflect__BeginEventHook, ()) {
-  bd::engine::g_host.renderGroups.BeginUnit("CubeReflect");
+  bd::engine::g_renderGroups.BeginUnit("CubeReflect");
 }
 REX_MIDASM_AT(Visual__UnitCubeReflect__BeginEventHook, 0x82187AB0, before);
 
 REX_MIDASM_HOOK(Visual__UnitSsScatter__BeginEventHook, ()) {
-  bd::engine::g_host.renderGroups.BeginUnit("SsScatter");
+  bd::engine::g_renderGroups.BeginUnit("SsScatter");
 }
 REX_MIDASM_AT(Visual__UnitSsScatter__BeginEventHook, 0x82187CD0, before);
 
 REX_MIDASM_HOOK(Visual__UnitFresco__BeginEventHook, ()) {
-  bd::engine::g_host.renderGroups.BeginUnit("Fresco");
+  bd::engine::g_renderGroups.BeginUnit("Fresco");
 }
 REX_MIDASM_AT(Visual__UnitFresco__BeginEventHook, 0x82188300, before);
 
 REX_MIDASM_HOOK(Visual__UnitDoor__BeginEventHook, ()) {
-  bd::engine::g_host.renderGroups.BeginUnit("Door");
+  bd::engine::g_renderGroups.BeginUnit("Door");
 }
 REX_MIDASM_AT(Visual__UnitDoor__BeginEventHook, 0x821885A0, before);
 
@@ -449,15 +447,15 @@ REX_MIDASM_AT(Visual__UnitNormal__EndAOHook, 0x821870A4, before, r30);
 
 // Every unit's vf05 runs from here, as the tail call on the flushed unit.
 REX_DETOUR(bdShaderSystemFlush, u32, (u32 unit)) {
-  bd::engine::g_host.renderGroups.EndStage();
+  bd::engine::g_renderGroups.EndStage();
   const u32 result = original(unit);
-  bd::engine::g_host.renderGroups.EndUnit();
+  bd::engine::g_renderGroups.EndUnit();
   return result;
 }
 
 // r4 is the stage id of the render list node.
 REX_MIDASM_HOOK(bdSceneSubmitRenderListStageHook, (u32 stage)) {
-  bd::engine::g_host.renderGroups.BeginStage(stage);
+  bd::engine::g_renderGroups.BeginStage(stage);
 }
 REX_MIDASM_AT(bdSceneSubmitRenderListStageHook, 0x821843F4, before, r4);
 

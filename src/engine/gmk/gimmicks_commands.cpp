@@ -57,22 +57,23 @@ bool Guard(const std::string &stem) {
 
 } // namespace
 
-void bd::commands::GameGimmicks(std::string_view args) {
+rex::Result<void> bd::commands::GameGimmicks(std::string_view args) {
   const std::string stem = Scope(args);
   if (!Guard(stem))
-    return;
+    return rex::Ok();
   const auto &g = Gimmicks::Get();
   REXBD_INFO("gimmicks {}:", stem);
   REXBD_INFO("gimmicks   search points  {}", Describe(g.Points(stem)));
   REXBD_INFO("gimmicks   chests         {}", Describe(g.Chests(stem)));
   REXBD_INFO("gimmicks   barriers       {}", Describe(g.Barriers(stem)));
+  return rex::Ok();
 }
 
 
-void bd::commands::GameGimmicksByType(std::string_view args) {
+rex::Result<void> bd::commands::GameGimmicksByType(std::string_view args) {
   const std::string stem = Scope(args);
   if (!Guard(stem))
-    return;
+    return rex::Ok();
   const auto &g = Gimmicks::Get();
   REXBD_INFO("gimmicks {} by kind:", stem);
   for (u32 i = 0; i < bd::engine::kSearchKindCount; ++i) {
@@ -88,17 +89,18 @@ void bd::commands::GameGimmicksByType(std::string_view args) {
       REXBD_INFO("gimmicks   {:<8} barriers {}", ToString(color),
               Describe(t));
   }
+  return rex::Ok();
 }
 
 
-void bd::commands::GameGimmickPoints(std::string_view args) {
+rex::Result<void> bd::commands::GameGimmickPoints(std::string_view args) {
   const std::string stem = Scope(args);
   if (stem.empty()) {
     REXBD_WARN("gimmicks usage: game_gimmick_points [map stem]");
-    return;
+    return rex::Ok();
   }
   if (!Guard(stem))
-    return;
+    return rex::Ok();
   const auto markers = Gimmicks::Get().Markers(stem);
   REXBD_INFO("gimmicks {}: {} placed", stem, markers.size());
   for (size_t i = 0; i < markers.size(); ++i) {
@@ -111,5 +113,6 @@ void bd::commands::GameGimmickPoints(std::string_view args) {
             m.opensAt ? "var" : "flag", m.flag, m.value,
             m.opensAt ? m.opensAt : 1);
   }
+  return rex::Ok();
 }
 

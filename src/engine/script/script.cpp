@@ -11,6 +11,7 @@
 #include <cstddef>
 #include <cstring>
 #include <iterator>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -360,7 +361,7 @@ struct HostState {
   }
 };
 
-HostState g_host;
+std::optional<HostState> g_host{std::in_place};
 
 bool IssueWalk(Script &script, u32 id, const NpcTask &npc, Walk &walk) {
   const Vec3 from = npc.Position();
@@ -540,7 +541,7 @@ std::optional<bool> Script::EntryVisible(u32 id) const {
   const auto live = Resolve(*this, id);
   if (!live)
     return std::nullopt;
-  if (g_host.Hidden(UID(), id) || g_host.Pending(UID(), id))
+  if (g_host->Hidden(UID(), id) || g_host->Pending(UID(), id))
     return false;
   switch (live->type) {
   case SceneEntryType::Spawn:
@@ -556,7 +557,7 @@ std::optional<Vec3> Script::EntryPosition(u32 id) const {
   const auto live = Resolve(*this, id);
   if (!live)
     return std::nullopt;
-  if (g_host.Pending(UID(), id))
+  if (g_host->Pending(UID(), id))
     return live->entry.Position();
   switch (live->type) {
   case SceneEntryType::Spawn:
@@ -574,7 +575,7 @@ std::optional<f32> Script::EntryFacing(u32 id) const {
   const auto live = Resolve(*this, id);
   if (!live)
     return std::nullopt;
-  if (g_host.Pending(UID(), id))
+  if (g_host->Pending(UID(), id))
     return live->entry.Facing() * kRadiansToDegrees;
   switch (live->type) {
   case SceneEntryType::Spawn:
@@ -613,7 +614,7 @@ std::optional<SceneMovement> Script::EntryMovement(u32 id) const {
     return std::nullopt;
   const NpcTask npc(live->runtime);
   SceneMovement movement;
-  if (g_host.Hidden(UID(), id) || !npc.Visible() ||
+  if (g_host->Hidden(UID(), id) || !npc.Visible() ||
       npc.MoveMode() == SceneMoveMode::Stand)
     return movement;
   if (npc.MoveMode() != SceneMoveMode::Wander ||
@@ -634,28 +635,28 @@ EntryResult Script::HideEntry(u32 id) {
   auto live = Resolve(*this, id);
   if (!live)
     return EntryResult::kGone;
-  if (g_host.Hidden(UID(), id))
+  if (g_host->Hidden(UID(), id))
     return EntryResult::kUnchanged;
   switch (live->type) {
   case SceneEntryType::Spawn:
-    if (g_host.Pending(UID(), id)) {
-      g_host.hidden[UID()].emplace(id, 0);
+    if (g_host->Pending(UID(), id)) {
+      g_host->hidden[UID()].emplace(id, 0);
       return EntryResult::kDone;
     }
     SyncPlacement(NpcTask(live->runtime), live->entry);
-    g_host.hidden[UID()].emplace(id, 0);
+    g_host->hidden[UID()].emplace(id, 0);
     CharApplyEntry(Address(), live->entry.Address());
     return EntryResult::kDone;
   case SceneEntryType::Box:
-    g_host.hidden[UID()].emplace(id, 0);
+    g_host->hidden[UID()].emplace(id, 0);
     SetBoxDisabled(live->runtime, true);
     return EntryResult::kDone;
   case SceneEntryType::Zone:
-    g_host.hidden[UID()].emplace(id, 0);
+    g_host->hidden[UID()].emplace(id, 0);
     return EntryResult::kDone;
   case SceneEntryType::Link: {
     GimmickTask chest(live->runtime);
-    g_host.hidden[UID()].emplace(id, chest.Visible());
+    g_host->hidden[UID()].emplace(id, chest.Visible());
     chest.SetFlag(kTaskFlagHidden, true);
     return EntryResult::kDone;
   }
@@ -668,11 +669,11 @@ EntryResult Script::ShowEntry(u32 id) {
   auto live = Resolve(*this, id);
   if (!live)
     return EntryResult::kGone;
-  const bool hidden = g_host.Hidden(UID(), id);
-  if (live->type == SceneEntryType::Spawn && g_host.Pending(UID(), id)) {
+  const bool hidden = g_host->Hidden(UID(), id);
+  if (live->type == SceneEntryType::Spawn && g_host->Pending(UID(), id)) {
     if (!hidden)
       return EntryResult::kUnchanged;
-    g_host.Unhide(UID(), id);
+    g_host->Unhide(UID(), id);
     return EntryResult::kDone;
   }
   if (live->type == SceneEntryType::Spawn) {
@@ -680,7 +681,7 @@ EntryResult Script::ShowEntry(u32 id) {
     if (!hidden && npc.Visible())
       return EntryResult::kUnchanged;
     if (hidden)
-      g_host.Unhide(UID(), id);
+      g_host->Unhide(UID(), id);
     SyncPlacement(npc, live->entry);
     npc.SetFlag(kTaskFlagHidden, false);
     CharApplyEntry(Address(), live->entry.Address());
@@ -690,16 +691,16 @@ EntryResult Script::ShowEntry(u32 id) {
     return EntryResult::kUnchanged;
   switch (live->type) {
   case SceneEntryType::Box:
-    g_host.Unhide(UID(), id);
+    g_host->Unhide(UID(), id);
     SetBoxDisabled(live->runtime, false);
     return EntryResult::kDone;
   case SceneEntryType::Zone:
-    g_host.Unhide(UID(), id);
+    g_host->Unhide(UID(), id);
     return EntryResult::kDone;
   case SceneEntryType::Link: {
     GimmickTask chest(live->runtime);
-    const u32 restore = g_host.hidden[UID()][id];
-    g_host.Unhide(UID(), id);
+    const u32 restore = g_host->hidden[UID()][id];
+    g_host->Unhide(UID(), id);
     chest.SetFlag(kTaskFlagHidden, false);
     if (chest.Visible() != restore)
       chest.SetVisible(restore);
@@ -716,13 +717,13 @@ EntryResult Script::MoveEntry(u32 id, const Vec3 &position) {
     return EntryResult::kGone;
   switch (live->type) {
   case SceneEntryType::Spawn: {
-    if (g_host.Pending(UID(), id))
+    if (g_host->Pending(UID(), id))
       return Took(live->entry.SetPosition(position));
     NpcTask npc(live->runtime);
     if (npc.Carried())
       return EntryResult::kCarried;
     live->entry.SetPosition(position);
-    return Took(npc.Teleport(position, !g_host.Hidden(UID(), id)));
+    return Took(npc.Teleport(position, !g_host->Hidden(UID(), id)));
   }
   case SceneEntryType::Link: {
     GimmickTask chest(live->runtime);
@@ -747,7 +748,7 @@ EntryResult Script::FaceEntry(u32 id, f32 degrees) {
   const f32 radians = degrees * kDegreesToRadians;
   switch (live->type) {
   case SceneEntryType::Spawn: {
-    if (g_host.Pending(UID(), id))
+    if (g_host->Pending(UID(), id))
       return Took(live->entry.SetFacing(radians));
     NpcTask npc(live->runtime);
     if (npc.Carried())
@@ -773,9 +774,9 @@ EntryResult Script::MovementEntry(u32 id, const SceneMovement &movement) {
     return EntryResult::kGone;
   if (live->type != SceneEntryType::Spawn)
     return EntryResult::kWrongType;
-  if (g_host.Hidden(UID(), id))
+  if (g_host->Hidden(UID(), id))
     return EntryResult::kHidden;
-  if (g_host.Pending(UID(), id))
+  if (g_host->Pending(UID(), id))
     return EntryResult::kSpawning;
   NpcTask npc(live->runtime);
   if (!npc.Steerable())
@@ -783,7 +784,7 @@ EntryResult Script::MovementEntry(u32 id, const SceneMovement &movement) {
   SceneBlock block(EvaluateConditions(Address(), live->entry.Address()));
   if (!block)
     return EntryResult::kGone;
-  g_host.DropWalk(UID(), id, npc, live->entry);
+  g_host->DropWalk(UID(), id, npc, live->entry);
   if (movement.mode != SceneMoveMode::Stand) {
     block.SetRenderFlags(movement.RenderFlags(block.RenderFlags()));
     block.SetInteractionRadius(movement.radius);
@@ -800,14 +801,14 @@ std::optional<bool> Script::EntryWandering(u32 id) const {
   const auto live = Resolve(*this, id);
   if (!live)
     return std::nullopt;
-  if (live->type != SceneEntryType::Spawn || g_host.Hidden(UID(), id))
+  if (live->type != SceneEntryType::Spawn || g_host->Hidden(UID(), id))
     return false;
   return NpcTask(live->runtime).MoveMode() == SceneMoveMode::Wander;
 }
 
 bool Script::MoveCharacter(u32 entryId, const Vec3 &target, f32 yaw) {
   auto *self = Self<Script_t>();
-  const u32 call = g_host.MoveCharacterCall();
+  const u32 call = g_host->MoveCharacterCall();
   auto *words = mem::try_at<MoveCharacterCall_t>(call);
   if (!self || !words)
     return false;
@@ -841,9 +842,9 @@ EntryResult Script::WalkEntry(u32 id, const Vec3 &target,
     return EntryResult::kGone;
   if (live->type != SceneEntryType::Spawn)
     return EntryResult::kWrongType;
-  if (g_host.Hidden(UID(), id))
+  if (g_host->Hidden(UID(), id))
     return EntryResult::kHidden;
-  if (g_host.Pending(UID(), id))
+  if (g_host->Pending(UID(), id))
     return EntryResult::kSpawning;
   const NpcTask npc(live->runtime);
   if (!npc.Steerable())
@@ -854,22 +855,22 @@ EntryResult Script::WalkEntry(u32 id, const Vec3 &target,
     walk.yaw = *facing * kDegreesToRadians;
   if (!Busy() && !IssueWalk(*this, id, npc, walk))
     return EntryResult::kGone;
-  g_host.walks[UID()][id] = walk;
+  g_host->walks[UID()][id] = walk;
   return EntryResult::kDone;
 }
 
 bool Script::EntryWalking(u32 id) const {
-  const auto it = g_host.walks.find(UID());
-  return it != g_host.walks.end() && it->second.contains(id);
+  const auto it = g_host->walks.find(UID());
+  return it != g_host->walks.end() && it->second.contains(id);
 }
 
 void Script::PollWalks() {
-  if (g_host.walks.empty())
+  if (g_host->walks.empty())
     return;
   Script script = Game::Get().ScriptManTask().Script();
-  const auto it = g_host.walks.find(script.UID());
-  if (it == g_host.walks.end()) {
-    g_host.walks.clear();
+  const auto it = g_host->walks.find(script.UID());
+  if (it == g_host->walks.end()) {
+    g_host->walks.clear();
     return;
   }
   const bool busy = script.Busy();
@@ -893,42 +894,42 @@ void Script::PollWalks() {
     walk = done ? it->second.erase(walk) : std::next(walk);
   }
   if (it->second.empty())
-    g_host.walks.erase(it);
+    g_host->walks.erase(it);
 }
 
 void Script::ClearWalks(const Script &script) {
   if (script.UID())
-    g_host.walks.erase(script.UID());
+    g_host->walks.erase(script.UID());
 }
 
-void Script::ResetHostState() { g_host = HostState{}; }
+void Script::ResetHostState() { g_host.emplace(); }
 
 bool Script::HoldEntryForTalk(u32 id) {
   const auto live = Resolve(*this, id);
   if (!live || live->type != SceneEntryType::Spawn)
     return false;
   NpcTask npc(live->runtime);
-  g_host.DropWalk(UID(), id, npc, live->entry);
+  g_host->DropWalk(UID(), id, npc, live->entry);
   return npc.HoldForTalk();
 }
 
 bool Script::EntryHidden(const Script &script, u32 entry) {
-  if (g_host.hidden.empty() && g_host.pending.empty())
+  if (g_host->hidden.empty() && g_host->pending.empty())
     return false;
   const u32 id = mem::try_load<u32>(entry);
-  return g_host.Hidden(script.UID(), id) || g_host.Pending(script.UID(), id);
+  return g_host->Hidden(script.UID(), id) || g_host->Pending(script.UID(), id);
 }
 
 void Script::ClearHidden(const Script &script) {
   if (script.UID())
-    g_host.hidden.erase(script.UID());
+    g_host->hidden.erase(script.UID());
 }
 
 bool Script::AddNPC(const DefinedEntry &e) {
   auto *self = Self<Script_t>();
   const engine::ScriptManTask root = Game::Get().ScriptManTask();
   if (!self || e.definition.kind != EntryKind::Npc || e.id == 0 ||
-      e.definition.model == 0 || !g_host.loaded.contains(UID()) ||
+      e.definition.model == 0 || !g_host->loaded.contains(UID()) ||
       root.Script().UID() != UID() || root.SceneState() != kSceneStateIdle ||
       static_cast<u32>(self->cleanedUp) != 0 || FindEntry(e.id))
     return false;
@@ -964,17 +965,17 @@ bool Script::AddNPC(const DefinedEntry &e) {
   else
     scene.SetFirstEntry(record);
   self->entryCount = static_cast<u32>(self->entryCount) + 1;
-  g_host.added[UID()].push_back(record);
-  g_host.pending[UID()].insert(e.id);
+  g_host->added[UID()].push_back(record);
+  g_host->pending[UID()].insert(e.id);
   return true;
 }
 
 void Script::PollAdded() {
-  if (g_host.pending.empty())
+  if (g_host->pending.empty())
     return;
   const Script script = Game::Get().ScriptManTask().Script();
-  const auto it = g_host.pending.find(script.UID());
-  if (it == g_host.pending.end())
+  const auto it = g_host->pending.find(script.UID());
+  if (it == g_host->pending.end())
     return;
   std::unordered_set<u32> &pending = it->second;
   for (auto id = pending.begin(); id != pending.end();) {
@@ -992,23 +993,23 @@ void Script::PollAdded() {
     CharApplyEntry(script.Address(), entry.Address());
   }
   if (pending.empty())
-    g_host.pending.erase(it);
+    g_host->pending.erase(it);
 }
 
 bool Script::EntryPending(const Script &script, u32 entry) {
-  if (g_host.pending.empty())
+  if (g_host->pending.empty())
     return false;
-  return g_host.Pending(script.UID(), mem::try_load<u32>(entry));
+  return g_host->Pending(script.UID(), mem::try_load<u32>(entry));
 }
 
 void Script::MarkLoaded(const Script &script) {
   if (script.UID())
-    g_host.loaded.insert(script.UID());
+    g_host->loaded.insert(script.UID());
 }
 
 void Script::ReapplyHidden() const {
-  const auto it = g_host.hidden.find(UID());
-  if (it == g_host.hidden.end())
+  const auto it = g_host->hidden.find(UID());
+  if (it == g_host->hidden.end())
     return;
   for (const auto &entry : it->second) {
     const auto live = Resolve(*this, entry.first);
@@ -1157,7 +1158,7 @@ REX_DETOUR(bdScriptResourceFree, u32, (u32 script)) {
   bd::engine::Script::ClearWalks(task);
   bd::engine::NpcTask::ClearLabels(task);
   const u32 result = original(script);
-  bd::engine::g_host.FreeAdded(task);
+  bd::engine::g_host->FreeAdded(task);
   return result;
 }
 

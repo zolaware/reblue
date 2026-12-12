@@ -10,6 +10,7 @@
 
 #include <rex/platform/file.h>
 #include <rex/platform/process.h>
+#include <rex/string/text.h>
 
 #include <rex/platform.h>
 
@@ -51,12 +52,7 @@ std::filesystem::path ProfileRootFor(const std::filesystem::path &root,
 std::filesystem::path AppRootFolder() {
   if (!g_app_root_override.empty())
     return g_app_root_override;
-  if (rex::platform::IsPackagedApp()) {
-    if (auto config = rex::platform::GetUserConfigFolder("reblue");
-        !config.empty())
-      return config;
-  }
-  return rex::platform::GetExecutableFolder();
+  return rex::string::to_path(CvarGet("app.root"));
 }
 
 } // namespace bd

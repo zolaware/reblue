@@ -15,12 +15,11 @@
 
 namespace bd {
 
-// The exe dir for loose builds. AppImage and macOS app bundle runs use a
-// writable per-user location instead of modifying their package contents.
+// The app.root setting, or the root SetAppRoot gave.
 std::filesystem::path AppRootFolder();
 
-// Overrides the above once an install root is known, so cache and logs sit
-// with the game data instead of beside the executable.
+// Overrides the above for the rest of the session once the installer picks an
+// install root, since app.root is frozen by then.
 void SetAppRoot(const std::filesystem::path &root);
 
 // The cache directory for an install rooted at 'root'. Honors the cache path

@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <optional>
 #include <unordered_map>
 #include <vector>
 
@@ -87,7 +88,7 @@ struct D2AnimeTask::HostState {
 
 namespace {
 
-D2AnimeTask::HostState g_host;
+std::optional<D2AnimeTask::HostState> g_host{std::in_place};
 
 } // namespace
 
@@ -107,22 +108,21 @@ D2AnimeTask D2AnimeTask::Load(const Task &parent, const char *csvPath,
   // Hidden until parsed, so a screen never draws its half-loaded widgets.
   SetVisibleAndPlay_Task(taskAddr, 0);
   if (reveal == Reveal::WhenReady)
-    g_host.pendingReveals.push_back(task);
+    g_host->pendingReveals.push_back(task);
 
   REXBD_DEBUG("d2anime D2AnimeTask::Load '{}' at 0x{:08X}", csvPath, taskAddr);
   return task;
 }
 
 void D2AnimeTask::ResetHostState() {
-  g_host.pendingReveals.clear();
   FrameInterp::Lock lock;
-  g_host.animeClocks.clear();
+  g_host.emplace();
 }
 
 f32 D2AnimeTask::LerpedFrame(const engine::AnimeData &data) {
   const f32 live = data.Frame();
   FrameInterp::Lock lock;
-  AnimeClock &c = g_host.animeClocks[address_];
+  AnimeClock &c = g_host->animeClocks[address_];
   c.lastSeen = FrameInterp::Get().Frame(lock);
   const double now = FrameTime();
   if (!c.valid) {
@@ -147,22 +147,22 @@ f32 D2AnimeTask::LerpedFrame(const engine::AnimeData &data) {
 }
 
 void D2AnimeTask::PruneClocks(const FrameInterp::Lock &lock) {
-  PruneStale(g_host.animeClocks, FrameInterp::Get().Frame(lock));
+  PruneStale(g_host->animeClocks, FrameInterp::Get().Frame(lock));
 }
 
 void D2AnimeTask::Tick() {
-  for (size_t i = 0; i < g_host.pendingReveals.size();) {
-    const u32 addr = g_host.pendingReveals[i].Address();
+  for (size_t i = 0; i < g_host->pendingReveals.size();) {
+    const u32 addr = g_host->pendingReveals[i].Address();
     const auto drop = [&] {
-      g_host.pendingReveals[i] = g_host.pendingReveals.back();
-      g_host.pendingReveals.pop_back();
+      g_host->pendingReveals[i] = g_host->pendingReveals.back();
+      g_host->pendingReveals.pop_back();
     };
     // A task whose parent died mid-load goes with it.
     if (!addr) {
       drop();
       continue;
     }
-    const u32 state = g_host.pendingReveals[i].LoadState();
+    const u32 state = g_host->pendingReveals[i].LoadState();
     if (state == kLoadStateReady || state == kLoadStateFinished) {
       SetVisibleAndPlay_Task(addr, 1);
       drop();
@@ -237,7 +237,7 @@ void D2AnimeTask::Kill() {
   if (!*this)
     return;
   const u32 addr = Address();
-  std::erase_if(g_host.pendingReveals,
+  std::erase_if(g_host->pendingReveals,
                 [addr](const D2AnimeTask &r) { return r.Address() == addr; });
   Task::Kill();
   REXBD_DEBUG("d2anime task 0x{:08X} killed", addr);

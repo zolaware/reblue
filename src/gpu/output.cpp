@@ -45,9 +45,9 @@ void Watch() {
     if (now != 0)
       ReemitPredictions();
   }));
-  if (auto *ui = REX_INTERFACE(rex::ui::IUISystem))
-    g_watches.push_back(ui->GetSettings().resolution.OnChange(
-        [](const std::string &) { Output::Recompute(); }));
+  g_watches.push_back(
+      REX_INTERFACE(rex::ui::IUISystem)->GetSettings().resolution.OnChange(
+          [](const std::string &) { Output::Recompute(); }));
   WatchStageChanges();
 }
 
@@ -102,9 +102,7 @@ bool SetByPlayer(const rex::SettingBase &setting) {
 } // namespace
 
 bool Output::ConfiguredResolution(i32 &w, i32 &h) {
-  auto *ui = REX_INTERFACE(rex::ui::IUISystem);
-  if (!ui)
-    return false;
+  rex::ui::IUISystem *ui = REX_INTERFACE(rex::ui::IUISystem);
   rex::ui::UISettings &settings = ui->GetSettings();
   if (settings.resolution.Get().empty() &&
       !SetByPlayer(settings.video_mode_width) &&

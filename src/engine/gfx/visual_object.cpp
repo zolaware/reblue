@@ -16,6 +16,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <map>
+#include <optional>
 #include <unordered_map>
 #include <vector>
 
@@ -114,7 +115,7 @@ struct VisualObject::HostState {
 
 namespace {
 
-VisualObject::HostState g_host;
+std::optional<VisualObject::HostState> g_host{std::in_place};
 
 u32 BoneArray::Serve(double now) {
   if (now - copyTime > kBoneCopyFresh)
@@ -147,11 +148,11 @@ u32 BoneArray::Serve(double now) {
     return 0;
   if (scratch != 0 && scratchCount < count) {
     gpu::HostHeap::Get().FreeGuest(scratch);
-    g_host.Unmap(scratch);
+    g_host->Unmap(scratch);
   }
   if (scratch == 0) {
-    g_host.Map(scratch, gpu::HostHeap::Get().AllocGuest(u32(floats) * 4, 16),
-               count);
+    g_host->Map(scratch, gpu::HostHeap::Get().AllocGuest(u32(floats) * 4, 16),
+                count);
     scratchCount = count;
   }
   if (scratch == 0)
@@ -302,27 +303,27 @@ void VisualObject::RegisterBones() {
   if (!buffer || !buffer->Resolves(count * 64u))
     return;
   FrameInterp::Lock lock;
-  BoneArray &e = g_host.boneArrays[BoneHolder()];
+  BoneArray &e = g_host->boneArrays[BoneHolder()];
   e.count = count;
-  g_host.Map(e.currEA, e.currEA, count);
+  g_host->Map(e.currEA, e.currEA, count);
   e.copyTime = FrameTime();
 }
 
 bool VisualObject::OwnsBoneAddress(const FrameInterp::Lock &, u32 va) {
-  auto it = g_host.boneRanges.upper_bound(va);
-  return it != g_host.boneRanges.begin() && va < (--it)->second;
+  auto it = g_host->boneRanges.upper_bound(va);
+  return it != g_host->boneRanges.begin() && va < (--it)->second;
 }
 
 void VisualObject::PruneBones(const FrameInterp::Lock &) {
-  REX_PROFILE_PLOT("bone arrays", g_host.boneArrays.size());
+  REX_PROFILE_PLOT("bone arrays", g_host->boneArrays.size());
   const double now = FrameTime();
-  for (auto it = g_host.boneArrays.begin(); it != g_host.boneArrays.end();) {
+  for (auto it = g_host->boneArrays.begin(); it != g_host->boneArrays.end();) {
     if (now - it->second.copyTime > kBoneArrayLinger) {
       if (it->second.scratch)
         gpu::HostHeap::Get().FreeGuest(it->second.scratch);
-      g_host.Unmap(it->second.scratch);
-      g_host.Unmap(it->second.currEA);
-      it = g_host.boneArrays.erase(it);
+      g_host->Unmap(it->second.scratch);
+      g_host->Unmap(it->second.currEA);
+      it = g_host->boneArrays.erase(it);
     } else {
       ++it;
     }
@@ -331,9 +332,7 @@ void VisualObject::PruneBones(const FrameInterp::Lock &) {
 
 void VisualObject::ResetHostState() {
   FrameInterp::Lock lock;
-  g_host.boneArrays.clear();
-  g_host.boneRanges.clear();
-  g_host.cameraPassSeq.store(0, std::memory_order_relaxed);
+  g_host.emplace();
 }
 
 } // namespace bd::engine
@@ -435,32 +434,32 @@ REX_DETOUR(bdVisualObjectCopyShadowBones, void, (u32 visualObject)) {
   if (!bd::mem::try_at<be_f32>(currEA))
     return;
   bd::engine::FrameInterp::Lock lock;
-  bd::engine::BoneArray &e = bd::engine::g_host.boneArrays[vo.BoneHolder()];
+  bd::engine::BoneArray &e = bd::engine::g_host->boneArrays[vo.BoneHolder()];
   e.count = count;
-  bd::engine::g_host.Map(e.currEA, currEA, count);
+  bd::engine::g_host->Map(e.currEA, currEA, count);
   e.copyTime = bd::engine::FrameTime();
 }
 
 REX_DETOUR(bdCameraRender, void, (u32 visualObject)) {
   const bool outer = !bd::engine::t_inCameraRender;
   bd::engine::t_inCameraRender = true;
-  bd::engine::t_cameraPass = bd::engine::g_host.NextCameraPass();
+  bd::engine::t_cameraPass = bd::engine::g_host->NextCameraPass();
   bd::engine::VisualObject(visualObject).RegisterBones();
   original(visualObject);
   if (outer)
     bd::engine::t_inCameraRender = false;
   bd::engine::t_cameraPass =
-      outer ? 0 : bd::engine::g_host.NextCameraPass();
+      outer ? 0 : bd::engine::g_host->NextCameraPass();
 }
 
 // The hips acquires ahead of bdCameraRender share one palette check. A pass
 // that was open on entry is renewed on exit, as after a nested bdCameraRender.
 REX_DETOUR(CharaVO__vf01, void, (u32 visualObject)) {
   const u64 entered = bd::engine::t_cameraPass;
-  bd::engine::t_cameraPass = bd::engine::g_host.NextCameraPass();
+  bd::engine::t_cameraPass = bd::engine::g_host->NextCameraPass();
   original(visualObject);
   bd::engine::t_cameraPass =
-      entered ? bd::engine::g_host.NextCameraPass() : 0;
+      entered ? bd::engine::g_host->NextCameraPass() : 0;
 }
 
 REX_DETOUR(bdVisualObjectInitBones, void, (u32 visualObject)) {
@@ -474,13 +473,13 @@ REX_DETOUR(bdDoubleBufferAcquire, u32, (u32 holder)) {
   if (!bd::engine::InterpolationActive())
     return result;
   bd::engine::FrameInterp::Lock lock;
-  auto &arrays = bd::engine::g_host.boneArrays;
+  auto &arrays = bd::engine::g_host->boneArrays;
   auto it = arrays.find(holder);
   if (it == arrays.end())
     return result;
   bd::engine::BoneArray &e = it->second;
   if (e.currEA != result)
-    bd::engine::g_host.Map(e.currEA, result, e.count);
+    bd::engine::g_host->Map(e.currEA, result, e.count);
   if (bd::engine::t_boneWriter ||
       (!bd::engine::t_inCameraRender && !bd::engine::IsRenderThread()) ||
       bd::engine::VisualObject::FromBoneHolder(holder).InParticleModelPool())

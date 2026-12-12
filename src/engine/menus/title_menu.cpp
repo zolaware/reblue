@@ -34,6 +34,7 @@
 #include <chrono>
 #include <cstring>
 #include <map>
+#include <optional>
 #include <string>
 
 #include <rex/ppc/hook.h>
@@ -93,11 +94,16 @@ constexpr f32 kFadeInSeconds = 0.9f;
 // A zero sweep sets the veil on the frame it is asked for.
 constexpr f32 kInstant = 0.05f;
 
-// Registered id of the engine "DebugMenu" sequence, resolved once at the title.
-// It is only registered when devmode was on at boot.
 constexpr u32 kSequenceNotRegistered = 0;
-u32 s_debug_seq_id = kSequenceNotRegistered;
-bool s_debug_resolved = false;
+
+struct HostState {
+  // Registered id of the engine "DebugMenu" sequence, resolved once at the
+  // title. It is only registered when devmode was on at boot.
+  u32 debugSeqId = kSequenceNotRegistered;
+  bool debugResolved = false;
+};
+
+std::optional<HostState> g_host{std::in_place};
 
 // Drawn every frame, so the lookup and its UTF-16 conversion are cached.
 const std::u16string &RowLabel(const char *key) {
@@ -113,7 +119,9 @@ const std::u16string &RowLabel(const char *key) {
   return it->second;
 }
 
-bool DebugMenuAvailable() { return s_debug_seq_id != kSequenceNotRegistered; }
+bool DebugMenuAvailable() {
+  return g_host->debugSeqId != kSequenceNotRegistered;
+}
 
 // With saves the engine rows are Load=0, New=1, and NG+=2 when isXboxLive.
 // Without saves the engine still draws New Game at row 1 (new_logo_xx loads
@@ -413,8 +421,7 @@ private:
 
 void bd::engine::TitleTask::ResetHostState() {
   TitleSettings::Get().Reset();
-  s_debug_seq_id = kSequenceNotRegistered;
-  s_debug_resolved = false;
+  g_host.emplace();
 }
 
 REX_MIDASM_HOOK(bdTitleActionButtonHook, (PPCRegister &r5)) {
@@ -503,7 +510,7 @@ REX_MIDASM_BRANCH(bdTitleModsDispatchHook, (u32 titleVA)) {
   u32 cursor = title.Cursor();
 
   if (DebugMenuAvailable() && cursor == DebugMenuIndex(title)) {
-    title.SetNextSeqId(s_debug_seq_id);
+    title.SetNextSeqId(g_host->debugSeqId);
     return true;
   }
 
@@ -530,11 +537,11 @@ void TitleTaskUpdate_hook(u32 titleVA) {
 
   // Resolve the built-in "DebugMenu" sequence id once. Only registered when
   // debugMenuBoot was set at boot (devmode), so 0 keeps the row hidden.
-  if (!s_debug_resolved) {
+  if (!g_host->debugResolved) {
     u32 seqCtrl = bd::engine::Game::Get().SequenceControl().Address();
     if (seqCtrl) {
-      s_debug_resolved = true;
-      s_debug_seq_id = FindSequenceByName(seqCtrl, addr::kDebugMenuName);
+      g_host->debugResolved = true;
+      g_host->debugSeqId = FindSequenceByName(seqCtrl, addr::kDebugMenuName);
     }
   }
 

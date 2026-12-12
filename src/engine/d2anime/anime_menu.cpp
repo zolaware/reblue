@@ -7,6 +7,7 @@
 #include "engine/d2anime/anime_menu.h"
 
 #include <cstddef>
+#include <optional>
 #include <unordered_set>
 
 #include <rex/ppc/hook.h>
@@ -124,7 +125,11 @@ static_assert(offsetof(AnimeMenu_t, disableColor) == 0x168);
 static_assert(offsetof(AnimeMenu_t, needsRebuild) == 0x16C);
 static_assert(offsetof(AnimeMenu_t, shoulderPageJump) == 0x170);
 
-std::unordered_set<u32> g_verticalOnlyMenus;
+struct HostState {
+  std::unordered_set<u32> verticalOnlyMenus;
+};
+
+std::optional<HostState> g_host{std::in_place};
 
 // AnimeMenu_DrawScrollbar's own numbers: the track sits fifteen pixels clear of
 // the list, is ten wide, and never draws a thumb shorter than that.
@@ -341,7 +346,7 @@ u32 AnimeMenu::ShoulderPageJump() const {
 }
 
 bool AnimeMenu::IsVerticalOnly() const {
-  return Address() && g_verticalOnlyMenus.contains(Address());
+  return Address() && g_host->verticalOnlyMenus.contains(Address());
 }
 
 void AnimeMenu::SetVerticalOnly(bool on) {
@@ -349,12 +354,12 @@ void AnimeMenu::SetVerticalOnly(bool on) {
   if (!addr)
     return;
   if (on)
-    g_verticalOnlyMenus.insert(addr);
+    g_host->verticalOnlyMenus.insert(addr);
   else
-    g_verticalOnlyMenus.erase(addr);
+    g_host->verticalOnlyMenus.erase(addr);
 }
 
-void AnimeMenu::ResetHostState() { g_verticalOnlyMenus.clear(); }
+void AnimeMenu::ResetHostState() { g_host.emplace(); }
 
 void AnimeMenu::SetActive(bool active) {
   auto *self = Self<AnimeMenu_t>();

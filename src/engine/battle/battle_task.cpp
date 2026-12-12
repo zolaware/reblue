@@ -170,29 +170,52 @@ constexpr u32 kStatusIndexKnockedOut = 10;
 static_assert(1u << kStatusIndexKnockedOut ==
               static_cast<u32>(CharaStatus::kKnockedOut));
 
-// Read by the console and the state readers off the engine thread, so the
-// address and the step it was taken in move together in one word.
-std::atomic<u64> g_captured{0};
-std::atomic<u32> g_gameStep{0};
-constexpr u32 kStepShift = 32;
+// The effect step under way, which applies one row to one target. Its sites
+// run in order inside one call, so the frame tells a nested or later call
+// apart, and the entry site starts it clean whichever way the last one left.
+struct EffectStep {
+  u32 frame = 0;
+  u32 row = 0;
+  u32 target = 0;
+  u32 source = 0;
+  u32 kind = 0;
+  bool staged = false;
+  std::optional<i32> resistOverride;
+  BattleDamage damage;
+};
 
-// The state holds at game over for as long as the screen is up, so the publish
-// rides the entry into it. One thread only, hence a plain bool.
-bool g_gameOverShown = false;
+struct HostState {
+  // Read by the console and the state readers off the engine thread, so the
+  // address and the step it was taken in move together in one word.
+  std::atomic<u64> captured{0};
+  std::atomic<u32> gameStep{0};
+  // The state holds at game over for as long as the screen is up, so the
+  // publish rides the entry into it. One thread only, hence a plain bool.
+  bool gameOverShown = false;
+  // The skill each SKILL__TABLE__Use on the stack is running the effect of.
+  std::vector<u32> skillsInUse;
+  // The item each bdItemApplyEffects on the stack is running the effects of.
+  std::vector<u32> itemsInUse;
+  EffectStep effectStep;
+};
+
+std::optional<HostState> g_host{std::in_place};
+
+constexpr u32 kStepShift = 32;
 
 BattleTask Captured() {
   // The manager is only valid while the battle view task is live.
   if (!Game::Get().BattleCameraTask()) {
-    g_captured.store(0, std::memory_order_relaxed);
+    g_host->captured.store(0, std::memory_order_relaxed);
     return {};
   }
   // bdBattleSceneUpdate runs inside the engine step, before any host reader.
   // A capture from an earlier step means the battle scene no longer updates
   // (teardown) and the address must not be dereferenced.
-  const u64 packed = g_captured.load(std::memory_order_relaxed);
+  const u64 packed = g_host->captured.load(std::memory_order_relaxed);
   const u32 address = static_cast<u32>(packed);
   if (!address || static_cast<u32>(packed >> kStepShift) !=
-                      g_gameStep.load(std::memory_order_relaxed))
+                      g_host->gameStep.load(std::memory_order_relaxed))
     return {};
   return BattleTask(address);
 }
@@ -201,10 +224,11 @@ BattleTask Captured() {
 void OnBattleManagerSeen(u32 address) {
   const u64 packed =
       BattleTask(address)
-          ? (u64{g_gameStep.load(std::memory_order_relaxed)} << kStepShift) |
+          ? (u64{g_host->gameStep.load(std::memory_order_relaxed)}
+             << kStepShift) |
                 address
           : 0;
-  g_captured.store(packed, std::memory_order_relaxed);
+  g_host->captured.store(packed, std::memory_order_relaxed);
 }
 
 bool ShowPopUp(u32 charaTask, const Chara &chara, u32 kind, i32 value,
@@ -275,13 +299,7 @@ Chara CharaFromParams(u32 params) {
 constexpr size_t kMaxSkillsInUse = 16;
 constexpr i64 kMaxDamage = 0x7FFFFFFF;
 
-// The skill each SKILL__TABLE__Use on the stack is running the effect of.
-std::vector<u32> g_skillsInUse;
-
 constexpr size_t kMaxItemsInUse = 16;
-
-// The item each bdItemApplyEffects on the stack is running the effects of.
-std::vector<u32> g_itemsInUse;
 
 constexpr u32 kEffectHPChange = 38;
 constexpr u32 kElementNone = 1;
@@ -304,27 +322,11 @@ static_assert(offsetof(SkillEffectApplyFrame_t, percent) == 0x50);
 static_assert(offsetof(SkillEffectApplyFrame_t, duration) == 0x58);
 static_assert(offsetof(SkillEffectApplyFrame_t, value) == 0x90);
 
-// The effect step under way, which applies one row to one target. Its sites
-// run in order inside one call, so the frame tells a nested or later call
-// apart, and the entry site starts it clean whichever way the last one left.
-struct EffectStep {
-  u32 frame = 0;
-  u32 row = 0;
-  u32 target = 0;
-  u32 source = 0;
-  u32 kind = 0;
-  bool staged = false;
-  std::optional<i32> resistOverride;
-  BattleDamage damage;
-};
-
-EffectStep g_effectStep;
-
 BattleDamage DamageOf(const EffectStep &step) {
   BattleDamage damage;
   damage.owner = CharaFromParams(step.source);
   damage.target = CharaFromParams(step.target);
-  damage.skill = g_skillsInUse.empty() ? 0 : g_skillsInUse.back();
+  damage.skill = g_host->skillsInUse.empty() ? 0 : g_host->skillsInUse.back();
   damage.kind = step.kind;
   const auto *row =
       step.row ? mem::try_at<const EffectRow_t>(step.row) : nullptr;
@@ -357,7 +359,7 @@ std::optional<i32> StoredResist(const Chara &target, u32 elementMask) {
 void OfferDamageStages(PPCRegister &value, PPCRegister &defense,
                        PPCRegister &percent, PPCRegister &critical,
                        PPCRegister &guard, u32 frame) {
-  EffectStep &step = g_effectStep;
+  EffectStep &step = g_host->effectStep;
   if (step.frame != frame || step.staged)
     return;
   const LuaMods &mods = LuaMods::Get();
@@ -404,7 +406,7 @@ void OfferDamageStages(PPCRegister &value, PPCRegister &defense,
 }
 
 void ApplyResistStage(PPCRegister &resist, u32 frame) {
-  EffectStep &step = g_effectStep;
+  EffectStep &step = g_host->effectStep;
   if (!step.staged || step.frame != frame)
     return;
   if (step.resistOverride)
@@ -413,7 +415,7 @@ void ApplyResistStage(PPCRegister &resist, u32 frame) {
 }
 
 void NotePercentStage(u32 percent, u32 critical, u32 frame) {
-  EffectStep &step = g_effectStep;
+  EffectStep &step = g_host->effectStep;
   if (!step.staged || step.frame != frame)
     return;
   step.damage.criticalBonus = static_cast<i32>(critical);
@@ -421,7 +423,7 @@ void NotePercentStage(u32 percent, u32 critical, u32 frame) {
 }
 
 void ReportDamage(i32 change, i32 critical, u32 target, u32 frame) {
-  EffectStep step = std::exchange(g_effectStep, {});
+  EffectStep step = std::exchange(g_host->effectStep, {});
   if (!LuaMods::Get().HasHandlers(kLuaPostDamageAppliedEvent))
     return;
   const bool known = step.frame == frame;
@@ -462,8 +464,8 @@ bool ApplyLuaEffect(u32 type, u32 row, u32 target, u32 source, i32 value,
   apply.duration =
       mem::try_field<i32>(frame, offsetof(SkillEffectApplyFrame_t, duration));
   apply.rate = slot ? static_cast<i32>(slot->rate) : 0;
-  apply.skill = g_skillsInUse.empty() ? 0 : g_skillsInUse.back();
-  apply.item = g_itemsInUse.empty() ? 0 : g_itemsInUse.back();
+  apply.skill = g_host->skillsInUse.empty() ? 0 : g_host->skillsInUse.back();
+  apply.item = g_host->itemsInUse.empty() ? 0 : g_host->itemsInUse.back();
   apply.inBattle = static_cast<bool>(Game::Get().BattleCameraTask());
   result.u64 = RunLuaEffect(apply);
   return true;
@@ -511,16 +513,11 @@ BattleGroup BattleCommand::GroupAt(size_t i) const {
 }
 
 void BattleTask::OnBattleGameStep() {
-  g_gameStep.fetch_add(1, std::memory_order_relaxed);
+  g_host->gameStep.fetch_add(1, std::memory_order_relaxed);
 }
 
 void BattleTask::ResetHostState() {
-  g_captured.store(0, std::memory_order_relaxed);
-  g_gameStep.store(0, std::memory_order_relaxed);
-  g_gameOverShown = false;
-  g_skillsInUse.clear();
-  g_itemsInUse.clear();
-  g_effectStep = EffectStep{};
+  g_host.emplace();
 }
 
 u32 BattleTask::CombinedNum() const {
@@ -668,9 +665,9 @@ REX_DETOUR(ScriptManTask__Update, void, (u32 task)) {
   // The GAME OVER screen reads Confirm and Cancel with no AnimeMenu.
   if (gameOver)
     bd::engine::MenuMouse::Get().MarkInputOwned(bd::engine::InputOwner::Menu);
-  if (gameOver && !bd::engine::g_gameOverShown)
+  if (gameOver && !bd::engine::g_host->gameOverShown)
     bd::engine::Events::Publish(bd::engine::GameOverShown{});
-  bd::engine::g_gameOverShown = gameOver;
+  bd::engine::g_host->gameOverShown = gameOver;
 }
 
 // The EneTask append that ends every enemy spawn. The task is 0 on the
@@ -718,31 +715,31 @@ REX_DETOUR(Chara_AddStatus, void,
 // The effect call inside SKILL__TABLE__Use, bracketed so a loss of HP under
 // it can name the skill.
 REX_MIDASM_HOOK(bdSkillEffectBeginHook, (u32 skill)) {
-  if (bd::engine::g_skillsInUse.size() >= bd::engine::kMaxSkillsInUse)
-    bd::engine::g_skillsInUse.clear();
-  bd::engine::g_skillsInUse.push_back(skill);
+  if (bd::engine::g_host->skillsInUse.size() >= bd::engine::kMaxSkillsInUse)
+    bd::engine::g_host->skillsInUse.clear();
+  bd::engine::g_host->skillsInUse.push_back(skill);
 }
 REX_MIDASM_AT(bdSkillEffectBeginHook, 0x823760EC, before, r29);
 
 REX_MIDASM_HOOK(bdSkillEffectEndHook, ()) {
-  if (!bd::engine::g_skillsInUse.empty())
-    bd::engine::g_skillsInUse.pop_back();
+  if (!bd::engine::g_host->skillsInUse.empty())
+    bd::engine::g_host->skillsInUse.pop_back();
 }
 REX_MIDASM_AT(bdSkillEffectEndHook, 0x823760F0, before);
 
 // The bdItemApplyEffects call of BattleCharaTask__ApplyActionToTarget and of
 // bdItemUse, with the item id in r3.
 REX_MIDASM_HOOK(bdItemEffectBeginHook, (u32 item)) {
-  if (bd::engine::g_itemsInUse.size() >= bd::engine::kMaxItemsInUse)
-    bd::engine::g_itemsInUse.clear();
-  bd::engine::g_itemsInUse.push_back(item);
+  if (bd::engine::g_host->itemsInUse.size() >= bd::engine::kMaxItemsInUse)
+    bd::engine::g_host->itemsInUse.clear();
+  bd::engine::g_host->itemsInUse.push_back(item);
 }
 REX_MIDASM_AT(bdItemEffectBeginHook, 0x822CAE3C, before, r3);
 REX_MIDASM_AT(bdItemEffectBeginHook, 0x823686CC, before, r3);
 
 REX_MIDASM_HOOK(bdItemEffectEndHook, ()) {
-  if (!bd::engine::g_itemsInUse.empty())
-    bd::engine::g_itemsInUse.pop_back();
+  if (!bd::engine::g_host->itemsInUse.empty())
+    bd::engine::g_host->itemsInUse.pop_back();
 }
 REX_MIDASM_AT(bdItemEffectEndHook, 0x822CAE40, before);
 REX_MIDASM_AT(bdItemEffectEndHook, 0x823686D0, before);
@@ -763,7 +760,7 @@ REX_MIDASM_AT(bdLuaEffectApplyHook, 0x8237DBC4, before, 0x8237DD7C, r4, r29,
 // for the whole call.
 REX_MIDASM_HOOK(bdEffectStepBeginHook,
                 (u32 row, u32 target, u32 source, u32 kind, PPCContext &ctx)) {
-  bd::engine::EffectStep &step = bd::engine::g_effectStep;
+  bd::engine::EffectStep &step = bd::engine::g_host->effectStep;
   step = {};
   step.frame = ctx.r1.u32 + rex::ppc::kRedZone;
   step.row = row;

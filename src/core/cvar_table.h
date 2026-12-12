@@ -39,64 +39,56 @@ bool CvarReset(std::string_view name);
 
 namespace bd::commands {
 
-void GameMode(std::string_view args);
-void GameStage(std::string_view args);
-void GameCutscene(std::string_view args);
-void GameLanguage(std::string_view args);
-void GameParty(std::string_view args);
-void GameRoster(std::string_view args);
-void GameEffects(std::string_view args);
-void GameTableName(std::string_view args);
-void GameStats(std::string_view args);
-void GameCharacter(std::string_view args);
-void GameGold(std::string_view args);
-void GameInventory(std::string_view args);
-void GameBattle(std::string_view args);
-void GameSetHP(std::string_view args);
-void GameSetMP(std::string_view args);
-void GameSetGold(std::string_view args);
-void GameSetItem(std::string_view args);
-void GameOptionsDump(std::string_view args);
-void GameGimmicks(std::string_view args);
-void GameGimmicksByType(std::string_view args);
-void GameGimmickPoints(std::string_view args);
-void GameEvents(std::string_view args);
-void LuaReload(std::string_view args);
-void LuaStatus(std::string_view args);
-void LuaRun(std::string_view args);
-void LuaStop(std::string_view args);
-void LuaExec(std::string_view args);
-void LuaScratchReset(std::string_view args);
-void LuaDocs(std::string_view args);
-void InputBinds(std::string_view args);
-void InputResetBinds(std::string_view args);
-void InputSourcesDump(std::string_view args);
-void InputActionsDump(std::string_view args);
-void InputMap(std::string_view args);
-void PadLogRecord(std::string_view args);
-void PadLogStop(std::string_view args);
-void PadLogSave(std::string_view args);
-void PadLogLoad(std::string_view args);
-void PadLogPlay(std::string_view args);
-void StageWarp(std::string_view args);
-void TablesReload(std::string_view args);
-void SsScatterReset(std::string_view args);
-void AOReset(std::string_view args);
+rex::Result<void> GameMode(std::string_view args);
+rex::Result<void> GameStage(std::string_view args);
+rex::Result<void> GameCutscene(std::string_view args);
+rex::Result<void> GameLanguage(std::string_view args);
+rex::Result<void> GameParty(std::string_view args);
+rex::Result<void> GameRoster(std::string_view args);
+rex::Result<void> GameEffects(std::string_view args);
+rex::Result<void> GameTableName(std::string_view args);
+rex::Result<void> GameStats(std::string_view args);
+rex::Result<void> GameCharacter(std::string_view args);
+rex::Result<void> GameGold(std::string_view args);
+rex::Result<void> GameInventory(std::string_view args);
+rex::Result<void> GameBattle(std::string_view args);
+rex::Result<void> GameSetHP(std::string_view args);
+rex::Result<void> GameSetMP(std::string_view args);
+rex::Result<void> GameSetGold(std::string_view args);
+rex::Result<void> GameSetItem(std::string_view args);
+rex::Result<void> GameOptionsDump(std::string_view args);
+rex::Result<void> GameGimmicks(std::string_view args);
+rex::Result<void> GameGimmicksByType(std::string_view args);
+rex::Result<void> GameGimmickPoints(std::string_view args);
+rex::Result<void> GameEvents(std::string_view args);
+rex::Result<void> LuaReload(std::string_view args);
+rex::Result<void> LuaStatus(std::string_view args);
+rex::Result<void> LuaRun(std::string_view args);
+rex::Result<void> LuaStop(std::string_view args);
+rex::Result<void> LuaExec(std::string_view args);
+rex::Result<void> LuaScratchReset(std::string_view args);
+rex::Result<void> LuaDocs(std::string_view args);
+rex::Result<void> InputBinds(std::string_view args);
+rex::Result<void> InputResetBinds(std::string_view args);
+rex::Result<void> InputSourcesDump(std::string_view args);
+rex::Result<void> InputActionsDump(std::string_view args);
+rex::Result<void> InputMap(std::string_view args);
+rex::Result<void> PadLogRecord(std::string_view args);
+rex::Result<void> PadLogStop(std::string_view args);
+rex::Result<void> PadLogSave(std::string_view args);
+rex::Result<void> PadLogLoad(std::string_view args);
+rex::Result<void> PadLogPlay(std::string_view args);
+rex::Result<void> StageWarp(std::string_view args);
+rex::Result<void> TablesReload(std::string_view args);
+rex::Result<void> SsScatterReset(std::string_view args);
+rex::Result<void> AOReset(std::string_view args);
 
 } // namespace bd::commands
 
 namespace bd::cvars {
 
 inline rex::MoveOnlyFunction<rex::Result<void>(std::string_view)>
-Command(void (*fn)(std::string_view)) {
-  return [fn](std::string_view args) {
-    fn(args);
-    return rex::Ok();
-  };
-}
-
-inline rex::MoveOnlyFunction<rex::Result<void>(std::string_view)>
-DevCommand(void (*fn)(std::string_view));
+DevCommand(rex::Result<void> (*fn)(std::string_view));
 
 class Table : public rex::SettingOwner {
 public:
@@ -324,36 +316,36 @@ public:
               "Route input through reblue's binding layer");
 
   REX_COMMAND(game_mode, "Dump engine-state predicates + current stage",
-              Command(bd::commands::GameMode));
+              &bd::commands::GameMode);
   REX_COMMAND(game_stage, "Print the current stage name, category and id",
-              Command(bd::commands::GameStage));
+              &bd::commands::GameStage);
   REX_COMMAND(game_cutscene,
               "Report engine event (.evt) and Sofdec movie (.sfd) playback",
-              Command(bd::commands::GameCutscene));
+              &bd::commands::GameCutscene);
   REX_COMMAND(game_language,
               "Print the installed UI languages and the latched locale",
-              Command(bd::commands::GameLanguage));
+              &bd::commands::GameLanguage);
   REX_COMMAND(game_party, "List active party members and their stats",
-              Command(bd::commands::GameParty));
+              &bd::commands::GameParty);
   REX_COMMAND(game_roster, "List the full character roster incl. reserves",
-              Command(bd::commands::GameRoster));
+              &bd::commands::GameRoster);
   REX_COMMAND(game_effects,
               "Effect lists and status timers: game_effects [index]",
-              Command(bd::commands::GameEffects));
+              &bd::commands::GameEffects);
   REX_COMMAND(game_tablename, "Look an id up in the item and skill tables",
-              Command(bd::commands::GameTableName));
+              &bd::commands::GameTableName);
   REX_COMMAND(game_stats, "Stat contribution breakdown: game_stats [index]",
-              Command(bd::commands::GameStats));
+              &bd::commands::GameStats);
   REX_COMMAND(game_character,
               "Dump one active character: derived stats and unlocked classes",
-              Command(bd::commands::GameCharacter));
-  REX_COMMAND(game_gold, "Print current gold", Command(bd::commands::GameGold));
+              &bd::commands::GameCharacter);
+  REX_COMMAND(game_gold, "Print current gold", &bd::commands::GameGold);
   REX_COMMAND(game_inventory, "Dump gold and every non-empty inventory slot",
-              Command(bd::commands::GameInventory));
+              &bd::commands::GameInventory);
   REX_COMMAND(game_battle,
               "Battle overview: active flag, counters, party/enemy counts, "
               "phase",
-              Command(bd::commands::GameBattle));
+              &bd::commands::GameBattle);
   REX_COMMAND(game_set_hp,
               "Set an active character's current HP (clamped to maxHP). Needs "
               "bd.devmode.",
@@ -370,77 +362,77 @@ public:
               "bd.devmode.",
               DevCommand(bd::commands::GameSetItem));
   REX_COMMAND(game_options, "Dump the stock game options",
-              Command(bd::commands::GameOptionsDump));
+              &bd::commands::GameOptionsDump);
   REX_COMMAND(game_gimmicks,
               "Gimmicks found. Takes a map stem, or nothing for the current "
               "map",
-              Command(bd::commands::GameGimmicks));
+              &bd::commands::GameGimmicks);
   REX_COMMAND(game_gimmicks_by_type,
               "Gimmicks found, split by kind and barrier color",
-              Command(bd::commands::GameGimmicksByType));
+              &bd::commands::GameGimmicksByType);
   REX_COMMAND(game_gimmick_points,
               "List one map's gimmicks, chests and barriers with positions "
               "and state",
-              Command(bd::commands::GameGimmickPoints));
+              &bd::commands::GameGimmickPoints);
   REX_COMMAND(game_events, "Print the most recently published engine events",
-              Command(bd::commands::GameEvents));
+              &bd::commands::GameEvents);
   REX_COMMAND(lua_reload,
               "Reload Lua scripts. Takes a mod folder, or nothing for every "
               "mod",
-              Command(bd::commands::LuaReload));
+              &bd::commands::LuaReload);
   REX_COMMAND(lua_run,
               "Run a Lua file once in the scratch state: lua_run <path>. A "
               "relative path is under the scripts folder beside mods "
               "(devmode)",
-              Command(bd::commands::LuaRun));
+              &bd::commands::LuaRun);
   REX_COMMAND(lua_stop,
               "Remove the handlers and models a Lua file created in the "
               "scratch state, without running it: lua_stop <path> (devmode)",
-              Command(bd::commands::LuaStop));
+              &bd::commands::LuaStop);
   REX_COMMAND(lua_exec,
               "Run the rest of the line as Lua in the scratch state: lua_exec "
               "<code> (devmode)",
-              Command(bd::commands::LuaExec));
+              &bd::commands::LuaExec);
   REX_COMMAND(lua_scratch_reset,
               "Close the scratch Lua state, dropping its handlers and models (devmode)",
-              Command(bd::commands::LuaScratchReset));
+              &bd::commands::LuaScratchReset);
   REX_COMMAND(lua_docs,
               "Write the Lua API reference as Markdown, LuaLS and "
               "Notepad++ files. Takes an output folder, or nothing for docs "
               "in the scripts folder (devmode)",
-              Command(bd::commands::LuaDocs));
+              &bd::commands::LuaDocs);
   REX_COMMAND(lua_status, "List loaded Lua mods with their handlers and memory",
-              Command(bd::commands::LuaStatus));
+              &bd::commands::LuaStatus);
   REX_COMMAND(input_binds, "Dump every action and the inputs bound to it",
-              Command(bd::commands::InputBinds));
+              &bd::commands::InputBinds);
   REX_COMMAND(input_reset_binds, "Reset every input bind to its default",
-              Command(bd::commands::InputResetBinds));
+              &bd::commands::InputResetBinds);
   REX_COMMAND(input_sources, "Dump the sampled physical input state",
-              Command(bd::commands::InputSourcesDump));
+              &bd::commands::InputSourcesDump);
   REX_COMMAND(input_actions, "Dump the resolved action state",
-              Command(bd::commands::InputActionsDump));
+              &bd::commands::InputActionsDump);
   REX_COMMAND(input_map, "Dump the derived button map",
-              Command(bd::commands::InputMap));
+              &bd::commands::InputMap);
   REX_COMMAND(pad_log_record,
               "Clear the pad log and start recording pad input (devmode)",
-              Command(bd::commands::PadLogRecord));
+              &bd::commands::PadLogRecord);
   REX_COMMAND(pad_log_stop, "Stop pad log recording or playback (devmode)",
-              Command(bd::commands::PadLogStop));
+              &bd::commands::PadLogStop);
   REX_COMMAND(pad_log_save, "Save the pad log: pad_log_save [slot] (devmode)",
-              Command(bd::commands::PadLogSave));
+              &bd::commands::PadLogSave);
   REX_COMMAND(pad_log_load,
               "Load a saved pad log: pad_log_load [slot] (devmode)",
-              Command(bd::commands::PadLogLoad));
+              &bd::commands::PadLogLoad);
   REX_COMMAND(pad_log_play, "Play back the loaded pad log (devmode)",
-              Command(bd::commands::PadLogPlay));
+              &bd::commands::PadLogPlay);
   REX_COMMAND(stage_warp,
               "Warp to a stage: stage_warp <stem> <spawn>, such as stage_warp "
               "bg99_01 3 (devmode)",
-              Command(bd::commands::StageWarp));
+              &bd::commands::StageWarp);
   REX_COMMAND(tables_reload,
               "Experimental: destroy and rebuild the skill, item and effect "
               "tables in place, on an idle field (devmode)",
-              Command(bd::commands::TablesReload));
+              &bd::commands::TablesReload);
 
   void SetProfile(std::filesystem::path config_file);
   void Flush();
@@ -496,7 +488,7 @@ public:
               "scattering pass.");
 
   REX_COMMAND(reset, "Reset every bd.ssscatter setting to its default",
-              Command(bd::commands::SsScatterReset));
+              &bd::commands::SsScatterReset);
 };
 
 class AOTable : public rex::SettingOwner {
@@ -522,18 +514,17 @@ public:
               "bd.devmode.");
 
   REX_COMMAND(reset, "Reset every bd.ao setting to its default",
-              Command(bd::commands::AOReset));
+              &bd::commands::AOReset);
 };
 
 inline Table &Get() { return Table::Get(); }
 
 inline rex::MoveOnlyFunction<rex::Result<void>(std::string_view)>
-DevCommand(void (*fn)(std::string_view)) {
+DevCommand(rex::Result<void> (*fn)(std::string_view)) {
   return [fn](std::string_view args) -> rex::Result<void> {
     if (!Get().devmode.Get())
       return rex::Err(rex::ErrorCategory::kValidation, "Needs bd.devmode.");
-    fn(args);
-    return rex::Ok();
+    return fn(args);
   };
 }
 

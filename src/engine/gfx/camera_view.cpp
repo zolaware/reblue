@@ -11,6 +11,7 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <optional>
 #include <unordered_map>
 
 #include <rex/kernel/memory_view.h>
@@ -100,7 +101,7 @@ struct CameraViewParams::HostState {
 
 namespace {
 
-CameraViewParams::HostState g_host;
+std::optional<CameraViewParams::HostState> g_host{std::in_place};
 
 bool ProjectorView(u32 va) {
   return va == addr::kCubeShadowLightView.GetAddress() ||
@@ -121,7 +122,7 @@ bool ReflectSlotView(u32 va) {
 }
 
 MatrixTrack &ViewTrack(const FrameInterp::Lock &lock, u32 va) {
-  MatrixTrack &e = g_host.views[va];
+  MatrixTrack &e = g_host->views[va];
   e.lastSeen = FrameInterp::Get().Frame(lock);
   return e;
 }
@@ -135,7 +136,7 @@ u32 ServeCameraPoints(u32 eyeVa) {
   float out[kCameraPointFloats];
   {
     FrameInterp::Lock lock;
-    CameraPointTrack &t = g_host.cameraPoints[eyeVa];
+    CameraPointTrack &t = g_host->cameraPoints[eyeVa];
     t.lastSeen = FrameInterp::Get().Frame(lock);
     switch (t.Advance(live, FrameTime())) {
     case Roll::Shared:
@@ -152,7 +153,7 @@ u32 ServeCameraPoints(u32 eyeVa) {
       return 0;
     LerpElements(t.prev, t.curr, t.Alpha(), out, kCameraPointFloats);
   }
-  return g_host.cameraPointScratch.Write(out, kCameraPointFloats);
+  return g_host->cameraPointScratch.Write(out, kCameraPointFloats);
 }
 
 u32 ServeVec3(u32 key, u32 va, Vec3Slot slot) {
@@ -164,7 +165,7 @@ u32 ServeVec3(u32 key, u32 va, Vec3Slot slot) {
   float out[3];
   {
     FrameInterp::Lock lock;
-    Vec3Track &t = g_host.vec3Tracks[key];
+    Vec3Track &t = g_host->vec3Tracks[key];
     t.lastSeen = FrameInterp::Get().Frame(lock);
     switch (t.Advance(live, FrameTime())) {
     case Roll::Shared:
@@ -180,7 +181,7 @@ u32 ServeVec3(u32 key, u32 va, Vec3Slot slot) {
       return 0;
     LerpElements(t.prev, t.curr, t.Alpha(), out, 3);
   }
-  return g_host.vec3Scratch[u32(slot)].Write(out, 3);
+  return g_host->vec3Scratch[u32(slot)].Write(out, 3);
 }
 
 void ServeGlobalView(be_f32 *global, u32 va) {
@@ -190,7 +191,7 @@ void ServeGlobalView(be_f32 *global, u32 va) {
   {
     FrameInterp::Lock lock;
     GlobalViewTrack &e =
-        g_host.globalViews[(u64(t_renderViewObj) << 32) | va];
+        g_host->globalViews[(u64(t_renderViewObj) << 32) | va];
     e.lastSeen = FrameInterp::Get().Frame(lock);
     e.derived = true;
     if (e.hasWritten && std::equal(liveView, liveView + 16, e.written))
@@ -286,7 +287,7 @@ void CameraViewParams::ServeCameraMatrices(u32 &viewPtr, u32 &projPtr) {
       shared = ViewTrack(lock, projPtr).ServeProj(liveP, now, proj);
     }
     if (!shared)
-      if (const u32 scratch = g_host.projScratch.Write(proj, 16))
+      if (const u32 scratch = g_host->projScratch.Write(proj, 16))
         projPtr = scratch;
   }
   float liveView[16];
@@ -303,7 +304,7 @@ void CameraViewParams::ServeCameraMatrices(u32 &viewPtr, u32 &projPtr) {
   if (shared)
     return;
   const bool cut = FrameInterp::Get().CutThisTick();
-  FrameLook &look = g_host.frameLook;
+  FrameLook &look = g_host->frameLook;
   if (look.time != now || look.view != viewVa) {
     look.time = now;
     look.view = viewVa;
@@ -312,21 +313,21 @@ void CameraViewParams::ServeCameraMatrices(u32 &viewPtr, u32 &projPtr) {
   }
   if (look.turned)
     TurnView(view, look.pending);
-  if (const u32 scratch = g_host.viewScratch.Write(view, 16))
+  if (const u32 scratch = g_host->viewScratch.Write(view, 16))
     viewPtr = scratch;
 }
 
 void CameraViewParams::Prune(const FrameInterp::Lock &lock) {
   const u64 frame = FrameInterp::Get().Frame(lock);
-  PruneStale(g_host.views, frame);
-  PruneStale(g_host.globalViews, frame);
-  PruneStale(g_host.vec3Tracks, frame);
-  PruneStale(g_host.cameraPoints, frame);
+  PruneStale(g_host->views, frame);
+  PruneStale(g_host->globalViews, frame);
+  PruneStale(g_host->vec3Tracks, frame);
+  PruneStale(g_host->cameraPoints, frame);
 }
 
 void CameraViewParams::ResetHostState() {
   FrameInterp::Lock lock;
-  g_host = HostState{};
+  g_host.emplace();
 }
 
 } // namespace bd::engine

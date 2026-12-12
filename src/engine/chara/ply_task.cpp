@@ -7,6 +7,7 @@
 #include "engine/chara/ply_task.h"
 
 #include <cstddef>
+#include <optional>
 #include <unordered_map>
 
 #include <rex/ppc/context.h>
@@ -57,7 +58,7 @@ struct PlyTask::HostState {
 
 namespace {
 
-PlyTask::HostState g_host;
+std::optional<PlyTask::HostState> g_host{std::in_place};
 
 } // namespace
 
@@ -108,12 +109,12 @@ void PlyTask::HoldBlinkAlpha() {
   const u32 arm = BlinkArm();
   if (arm == 1) {
     SetBlinkArm(0u);
-    g_host.blinkWindow[task].tick = TickCount();
+    g_host->blinkWindow[task].tick = TickCount();
   }
   if (arm > 1)
     return;
-  auto it = g_host.blinkWindow.find(task);
-  if (it == g_host.blinkWindow.end() || it->second.held)
+  auto it = g_host->blinkWindow.find(task);
+  if (it == g_host->blinkWindow.end() || it->second.held)
     return;
   const f32 cur = chara.Alpha();
   if (cur > kBlinkAlpha) {
@@ -145,7 +146,8 @@ void PlyTask::RampAmbient() {
 
 void PlyTask::FlushBlinkWindow() {
   const u64 tick = TickCount();
-  for (auto it = g_host.blinkWindow.begin(); it != g_host.blinkWindow.end();) {
+  auto &window = g_host->blinkWindow;
+  for (auto it = window.begin(); it != window.end();) {
     if (it->second.held) {
       if (auto chara = PlyTask(it->first).Chara()) {
         chara.SetAlpha(it->second.alpha);
@@ -154,13 +156,13 @@ void PlyTask::FlushBlinkWindow() {
       it->second.held = false;
     }
     if (tick - it->second.tick > kBlinkWindowTicks)
-      it = g_host.blinkWindow.erase(it);
+      it = window.erase(it);
     else
       ++it;
   }
 }
 
-void PlyTask::ResetHostState() { g_host = HostState{}; }
+void PlyTask::ResetHostState() { g_host.emplace(); }
 
 } // namespace bd::engine
 

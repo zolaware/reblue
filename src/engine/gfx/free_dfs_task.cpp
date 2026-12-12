@@ -9,6 +9,8 @@
  */
 #include "engine/gfx/free_dfs_task.h"
 
+#include <optional>
+
 #include <rex/ppc/context.h>
 #include <rex/ppc/hook.h>
 #include <rex/ppc/midasm.h>
@@ -55,17 +57,17 @@ struct FreeDfsTask::HostState {
 
 namespace {
 
-FreeDfsTask::HostState g_host;
+std::optional<FreeDfsTask::HostState> g_host{std::in_place};
 
 } // namespace
 
-void FreeDfsTask::ResetHostState() { g_host = HostState{}; }
+void FreeDfsTask::ResetHostState() { g_host.emplace(); }
 
 } // namespace bd::engine
 
 REX_MIDASM_HOOK(bdFaceFrostCaptureHook,
                 (f64 x, f64 y, f64 w, f64 h, u32 color, u32 texObj)) {
-  bd::engine::g_host.frost.Capture(x, y, w, h, color, texObj);
+  bd::engine::g_host->frost.Capture(x, y, w, h, color, texObj);
 }
 REX_MIDASM_AT(bdFaceFrostCaptureHook, 0x821AAD20, before, f1, f2, f4, f5, r8, r30);
 
@@ -73,5 +75,5 @@ REX_DETOUR(FreeDfsTask__Draw, void, (u32 task)) {
   original(task);
   if (!bd::engine::InterpolationActive() || bd::engine::TickDue())
     return;
-  bd::engine::g_host.frost.Replay();
+  bd::engine::g_host->frost.Replay();
 }

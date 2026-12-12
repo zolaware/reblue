@@ -14,7 +14,7 @@
 #include "engine/input/input_sources.h"
 #include "platform/platform.h"
 
-void bd::commands::InputBinds(std::string_view) {
+rex::Result<void> bd::commands::InputBinds(std::string_view) {
   auto &b = bd::engine::Bindings::Get();
   for (int i = 0; i < bd::engine::kActionCount; ++i) {
     const auto action = static_cast<bd::engine::Action>(i);
@@ -31,10 +31,11 @@ void bd::commands::InputBinds(std::string_view) {
     REXBD_INFO("input {} = {}", bd::engine::ToString(action),
             list.empty() ? "unbound" : list);
   }
+  return rex::Ok();
 }
 
 
-void bd::commands::InputResetBinds(std::string_view args) {
+rex::Result<void> bd::commands::InputResetBinds(std::string_view args) {
   const std::string_view name = rex::string::Trim(args, " \t");
 
   bool changed = false;
@@ -48,7 +49,7 @@ void bd::commands::InputResetBinds(std::string_view args) {
     }
     if (found < 0) {
       REXBD_ERROR("input no action named '{}'", name);
-      return;
+      return rex::Ok();
     }
     changed = bd::engine::Bindings::Get().Reset(
         static_cast<bd::engine::Action>(found));
@@ -57,21 +58,23 @@ void bd::commands::InputResetBinds(std::string_view args) {
   const std::string_view what = name.empty() ? "every bind" : name;
   if (!changed) {
     REXBD_INFO("input {} already at its default", what);
-    return;
+    return rex::Ok();
   }
   bd::cvars::Get().Flush();
   REXBD_INFO("input {} reset to its default", what);
+  return rex::Ok();
 }
 
-void bd::commands::InputSourcesDump(std::string_view) {
+rex::Result<void> bd::commands::InputSourcesDump(std::string_view) {
   const auto &s = bd::engine::InputSources::Get();
   REXBD_INFO("input pad held=0x{:08X} analog={:.2f},{:.2f},{:.2f},{:.2f}",
           s.PadHeld(), s.PadAnalog(0), s.PadAnalog(1), s.PadAnalog(2),
           s.PadAnalog(3));
+  return rex::Ok();
 }
 
 
-void bd::commands::InputActionsDump(std::string_view) {
+rex::Result<void> bd::commands::InputActionsDump(std::string_view) {
   const auto &a = bd::engine::InputActions::Get();
   for (int i = 0; i < bd::engine::kActionCount; ++i) {
     const auto action = static_cast<bd::engine::Action>(i);
@@ -84,10 +87,11 @@ void bd::commands::InputActionsDump(std::string_view) {
           a.Axis(bd::engine::AxisPair::Left, 1),
           a.Axis(bd::engine::AxisPair::Right, 0),
           a.Axis(bd::engine::AxisPair::Right, 1));
+  return rex::Ok();
 }
 
 
-void bd::commands::InputMap(std::string_view) {
+rex::Result<void> bd::commands::InputMap(std::string_view) {
   auto &m = bd::engine::ButtonMap::Get();
   m.Rebuild();
   for (int i = 0; i < bd::engine::kActionCount; ++i) {
@@ -98,5 +102,6 @@ void bd::commands::InputMap(std::string_view) {
     REXBD_INFO("input {} -> id {} mask 0x{:08X}",
             bd::engine::ToString(action), m.Id(action), m.Mask(action));
   }
+  return rex::Ok();
 }
 

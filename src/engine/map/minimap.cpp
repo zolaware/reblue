@@ -9,6 +9,7 @@
  */
 #include <cstdio>
 #include <cstring>
+#include <optional>
 
 #include <rex/ppc/hook.h>
 #include <rex/types.h>
@@ -23,10 +24,12 @@ namespace {
 
 // LoadAreaFloors calls bdMinimapLoad inline on the same thread, so a plain flag
 // carries the stem between the two hooks.
-struct StemRedirect {
+struct HostState {
   bool active = false;
   char stem[16] = {};
-} g_redirect;
+};
+
+std::optional<HostState> g_host{std::in_place};
 
 constexpr u32 kNameCap = 32;
 
@@ -48,16 +51,16 @@ void RewriteName(u32 va, const char *prefix) {
   // suffix points into out, which snprintf may not overlap.
   char keep[8] = {};
   rex::string::CopyTruncating(keep, suffix, sizeof(keep));
-  std::snprintf(out, kNameCap, "%s%s%s", prefix, g_redirect.stem, keep);
+  std::snprintf(out, kNameCap, "%s%s%s", prefix, g_host->stem, keep);
 }
 
 } // namespace
 
-void bd::engine::MiniMapTask::ResetHostState() { g_redirect = StemRedirect{}; }
+void bd::engine::MiniMapTask::ResetHostState() { g_host.emplace(); }
 
 // bdMinimapLoad(db, nameVA, dbNameVA).
 REX_DETOUR(bdMinimapLoad, u32, (u32 db, u32 name, u32 dbName)) {
-  if (g_redirect.active) {
+  if (g_host->active) {
     RewriteName(name, "MM_");
     RewriteName(dbName, "db_");
   }
@@ -87,12 +90,12 @@ u32 MiniMapTaskLoadAreaFloors_hook(u32 taskVA, i32 category, i32 areaHi,
     return 1;
   }
 
-  bd::engine::StageRecord::BuildName(g_redirect.stem, sizeof(g_redirect.stem),
+  bd::engine::StageRecord::BuildName(g_host->stem, sizeof(g_host->stem),
                                      cat, hi * 100 + lo);
-  g_redirect.active = true;
+  g_host->active = true;
   const u32 result = guest_MiniMapTask_LoadAreaFloors(
       taskVA, static_cast<i32>(bd::engine::AreaCategory::Dg), areaHi, areaLo);
-  g_redirect.active = false;
+  g_host->active = false;
 
   // Restore the true category so the next dungeon carrying these numbers is
   // not taken for this stage.

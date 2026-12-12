@@ -14,6 +14,7 @@
 #include <format>
 #include <map>
 #include <mutex>
+#include <optional>
 #include <span>
 #include <string>
 #include <vector>
@@ -255,12 +256,14 @@ constexpr size_t kOutcomesKept = 16;
 
 using Outcome = ImpItemSkill::TablesReloadOutcome;
 
-struct ReloadState {
-  std::mutex mutex; // serials, outcomes and blocker only
-  u64 lastRequest = 0;
+// Guards g_lastRequest and the outcomes and blocker of g_host.
+std::mutex g_reloadMutex;
+u64 g_lastRequest = 0;
+std::atomic<bool> g_watching{false};
+
+struct HostState {
   std::map<u64, Outcome> outcomes;
   std::string blocker;
-  std::atomic<bool> watching{false};
   ReloadPhase phase = ReloadPhase::Idle;
   u64 serial = 0;
   u32 manager = 0;
@@ -274,7 +277,7 @@ struct ReloadState {
   Picture before;
 
   void Publish(u64 request, Outcome::State state, std::string text) {
-    std::scoped_lock lock(mutex);
+    std::scoped_lock lock(g_reloadMutex);
     outcomes[request] = {state, std::move(text)};
     while (outcomes.size() > kOutcomesKept)
       outcomes.erase(outcomes.begin());
@@ -532,47 +535,47 @@ struct ReloadState {
   }
 };
 
-ReloadState g_reload;
+std::optional<HostState> g_host{std::in_place};
 
 } // namespace
 
 u64 ImpItemSkill::ReloadTables() {
   u64 serial = 0;
   {
-    std::scoped_lock lock(g_reload.mutex);
-    serial = ++g_reload.lastRequest;
+    std::scoped_lock lock(g_reloadMutex);
+    serial = ++g_lastRequest;
   }
-  Game::Get().PostTask([serial] { g_reload.Admit(serial); }, StepPhase::After);
+  Game::Get().PostTask([serial] { g_host->Admit(serial); }, StepPhase::After);
   REXBD_INFO("tables_reload: requested");
   return serial;
 }
 
 ImpItemSkill::TablesReloadOutcome ImpItemSkill::TablesReload(u64 request) {
-  std::scoped_lock lock(g_reload.mutex);
-  const auto found = g_reload.outcomes.find(request);
-  return found == g_reload.outcomes.end() ? TablesReloadOutcome()
-                                          : found->second;
+  std::scoped_lock lock(g_reloadMutex);
+  const auto found = g_host->outcomes.find(request);
+  return found == g_host->outcomes.end() ? TablesReloadOutcome()
+                                         : found->second;
 }
 
 std::string ImpItemSkill::TablesReloadBlocker() {
-  std::scoped_lock lock(g_reload.mutex);
-  return g_reload.blocker;
+  std::scoped_lock lock(g_reloadMutex);
+  return g_host->blocker;
 }
 
 void ImpItemSkill::WatchTablesReload(bool on) {
-  g_reload.watching.store(on);
+  g_watching.store(on);
   if (on)
     return;
-  std::scoped_lock lock(g_reload.mutex);
-  g_reload.blocker.clear();
+  std::scoped_lock lock(g_reloadMutex);
+  g_host->blocker.clear();
 }
 
 void ImpItemSkill::PollTablesReload() {
-  ReloadState &reload = g_reload;
+  HostState &reload = *g_host;
   if (reload.phase == ReloadPhase::Idle) {
-    if (reload.watching.load()) {
+    if (g_watching.load()) {
       std::string blocker = ReloadBlocker();
-      std::scoped_lock lock(reload.mutex);
+      std::scoped_lock lock(g_reloadMutex);
       reload.blocker = std::move(blocker);
     }
     return;
@@ -585,23 +588,8 @@ void ImpItemSkill::PollTablesReload() {
 }
 
 void ImpItemSkill::ResetHostState() {
-  ReloadState &reload = g_reload;
-  {
-    std::scoped_lock lock(reload.mutex);
-    reload.outcomes.clear();
-    reload.blocker.clear();
-  }
-  reload.phase = ReloadPhase::Idle;
-  reload.serial = 0;
-  reload.manager = 0;
-  reload.managerUID = 0;
-  reload.oldTask = 0;
-  reload.newTask = 0;
-  reload.phaseTick = 0;
-  reload.steps = 0;
-  reload.lastFlags = 0;
-  reload.lastWords = {};
-  reload.before = Picture{};
+  std::scoped_lock lock(g_reloadMutex);
+  g_host.emplace();
 }
 
 } // namespace bd::engine

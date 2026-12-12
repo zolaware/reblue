@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <mutex>
+#include <optional>
 #include <unordered_set>
 #include <vector>
 
@@ -60,12 +61,15 @@ ReadEffects(const rex::kernel::GuestStdVector<
   return out;
 }
 
-std::unordered_set<u32> g_destroyedCharas;
+struct HostState {
+  std::unordered_set<u32> destroyedCharas;
+  // Written by the engine thread as Charas come and go, read by the render
+  // thread under g_liveCharasMutex.
+  std::unordered_set<u32> liveCharas;
+};
 
-// Written by the engine thread as Charas come and go, read by the render
-// thread.
 std::mutex g_liveCharasMutex;
-std::unordered_set<u32> g_liveCharas;
+std::optional<HostState> g_host{std::in_place};
 
 } // namespace
 
@@ -92,13 +96,12 @@ Chara Chara::FromVisualObject(u32 visualObject) {
   const u32 chara =
       visualObject - static_cast<u32>(offsetof(Chara_t, charaVO));
   std::lock_guard<std::mutex> lock(g_liveCharasMutex);
-  return g_liveCharas.contains(chara) ? Chara(chara) : Chara();
+  return g_host->liveCharas.contains(chara) ? Chara(chara) : Chara();
 }
 
 void Chara::ResetHostState() {
-  g_destroyedCharas.clear();
   std::lock_guard<std::mutex> lock(g_liveCharasMutex);
-  g_liveCharas.clear();
+  g_host.emplace();
 }
 
 u32 Chara::Kind() const {
@@ -354,16 +357,16 @@ bool Chara::SetAlphaDirty(u32 v) {
 } // namespace bd::engine
 
 REX_MIDASM_HOOK(CharaConstructedHook, (u32 chara)) {
-  bd::engine::g_destroyedCharas.erase(chara);
+  bd::engine::g_host->destroyedCharas.erase(chara);
   std::lock_guard<std::mutex> lock(bd::engine::g_liveCharasMutex);
-  bd::engine::g_liveCharas.insert(chara);
+  bd::engine::g_host->liveCharas.insert(chara);
 }
 REX_MIDASM_AT(CharaConstructedHook, 0x822B7EB8, before, r31);
 
 REX_MIDASM_HOOK(CharaDestroyedHook, (u32 chara)) {
-  bd::engine::g_destroyedCharas.insert(chara);
+  bd::engine::g_host->destroyedCharas.insert(chara);
   std::lock_guard<std::mutex> lock(bd::engine::g_liveCharasMutex);
-  bd::engine::g_liveCharas.erase(chara);
+  bd::engine::g_host->liveCharas.erase(chara);
 }
 REX_MIDASM_AT(CharaDestroyedHook, 0x822B7FEC, before, r31);
 
@@ -374,7 +377,7 @@ REX_MIDASM_BRANCH(issActorReleaseDestroyedCharaHook, (u32 actorVA)) {
   if (!holder || u32(holder->owns) != 0)
     return false;
   const u32 chara = holder->chara;
-  if (!bd::engine::g_destroyedCharas.contains(chara))
+  if (!bd::engine::g_host->destroyedCharas.contains(chara))
     return false;
   REXBD_DEBUG("issActor '{}' released after its borrowed Chara {:08X} was "
               "destroyed, borrowedTask {:08X} fieldTask {:08X}",

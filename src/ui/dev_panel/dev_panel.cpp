@@ -72,10 +72,7 @@ DevPanel::~DevPanel() {
 }
 
 void DevPanel::Toggle() {
-  auto *ui = REX_INTERFACE(rex::ui::IUISystem);
-  if (!ui)
-    return;
-  ui->PostTask([] {
+  REX_INTERFACE(rex::ui::IUISystem)->PostTask([] {
     if (DevPanel *panel = Get())
       panel->SetOpen(!panel->open_);
   });

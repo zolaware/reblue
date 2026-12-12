@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <array>
 #include <cstddef>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -173,14 +174,14 @@ struct HostState {
   }
 };
 
-HostState g_host;
+std::optional<HostState> g_host{std::in_place};
 
 u32 bdScriptFindMessage_hook(u32 script, u32 id, u32 mode) {
-  return g_host.FindMessage(script, id, mode);
+  return g_host->FindMessage(script, id, mode);
 }
 
 u32 CharacterName_hook(u32 kind, u32 number) {
-  return g_host.CharacterName(kind, number);
+  return g_host->CharacterName(kind, number);
 }
 
 } // namespace
@@ -333,7 +334,7 @@ bool MessageRecord::OpenText(const Text &text,
     return false;
   mem::Zero(block, bytes);
 
-  TextState &live = g_host.text;
+  TextState &live = g_host->text;
   live.block = block;
   live.messages = block;
   live.messageCount = static_cast<u32>(text.messages.size());
@@ -364,7 +365,7 @@ bool MessageRecord::OpenText(const Text &text,
 }
 
 void MessageRecord::CloseText() {
-  TextState &live = g_host.text;
+  TextState &live = g_host->text;
   if (live.block)
     mem::SystemFree(live.block);
   live = TextState{};
@@ -400,7 +401,7 @@ u32 MessageRecord::WritePlate(std::string_view name) {
   return at;
 }
 
-void MessageRecord::ResetHostState() { g_host = HostState{}; }
+void MessageRecord::ResetHostState() { g_host.emplace(); }
 
 } // namespace bd::engine
 

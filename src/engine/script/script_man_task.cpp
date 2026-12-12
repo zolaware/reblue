@@ -246,7 +246,7 @@ struct HostState {
   WarpState warp;
 };
 
-HostState g_host;
+std::optional<HostState> g_host{std::in_place};
 
 MirrorRange EnemyRows(be_u32 ScriptManTask_t::*import) {
   const auto *task = mem::try_at<const ScriptManTask_t>(
@@ -405,7 +405,7 @@ u32 ScriptManTask::BattleMap() const {
   return kFallbackBattleMap;
 }
 
-bool ScriptManTask::BattleLost() { return g_host.battleLost; }
+bool ScriptManTask::BattleLost() { return g_host->battleLost; }
 
 std::string ScriptManTask::FieldBlocker() {
   const Game &game = Game::Get();
@@ -442,7 +442,7 @@ bool ScriptManTask::IsFieldFree() {
   return task && task->windowOpen == 0 && busy && *busy == 0;
 }
 
-u32 ScriptManTask::BattleReturns() { return g_host.battleReturns; }
+u32 ScriptManTask::BattleReturns() { return g_host->battleReturns; }
 
 void ScriptManTask::ClearAreaState() {
   auto *self = Self<ScriptManTask_t>();
@@ -483,7 +483,7 @@ void ScriptManTask::RequestWarp(std::string_view stem, u32 spawn) {
 
   Game::Get().PostTask(
       [target = WarpTarget{std::string(stem), static_cast<u32>(category),
-                           combinedNum, spawn}] { g_host.warp.Admit(target); },
+                           combinedNum, spawn}] { g_host->warp.Admit(target); },
       StepPhase::Before);
 }
 
@@ -493,12 +493,12 @@ Task ScriptManTask::ItemSkill() const {
 }
 
 void ScriptManTask::PollWarp() {
-  WarpState &warp = g_host.warp;
+  WarpState &warp = g_host->warp;
   if (warp.phase == WarpPhase::Fading)
     warp.Finish();
 }
 
-void ScriptManTask::ResetHostState() { g_host = HostState{}; }
+void ScriptManTask::ResetHostState() { g_host.emplace(); }
 
 } // namespace bd::engine
 
@@ -546,8 +546,8 @@ REX_DETOUR(ScriptManTask__UnloadScript, void, (u32 task, u32 script)) {
 // The count of party members still standing, as ScriptManTask::OnChildComplete
 // has just read it to tell a lost battle from a won one.
 REX_MIDASM_HOOK(bdBattleReturnHook, (u32 standing)) {
-  bd::engine::g_host.battleLost = static_cast<i32>(standing) <= 0;
-  ++bd::engine::g_host.battleReturns;
+  bd::engine::g_host->battleLost = static_cast<i32>(standing) <= 0;
+  ++bd::engine::g_host->battleReturns;
 }
 REX_MIDASM_AT(bdBattleReturnHook, 0x821A2CDC, before, r3);
 
