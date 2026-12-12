@@ -93,7 +93,10 @@ InstallerWizard::InstallerWizard(
     for (int i = 0; i < kDiscCount; ++i)
       discs_[i].fingerprint = existing->iso_fingerprints[i];
     connector_ = existing->connector;
+    existing_ = *existing;
   }
+  if (repair_)
+    TargetInstall();
   picked_dir_ = install_dir_;
   portable_allowed_ = !repair_ && InstallConfig::PortableSupported() &&
                       rex::platform::IsDirectoryWritable(
@@ -127,6 +130,7 @@ void InstallerWizard::Finish(bool completed) {
   cfg.connector = connector_;
   for (int i = 0; i < kDiscCount; ++i)
     cfg.iso_fingerprints[i] = discs_[i].fingerprint;
+  cfg.disc_set = disc_set_.Identity();
 
   REXBD_INFO("InstallerWizard: finished, completed={}", completed);
 
@@ -261,8 +265,31 @@ void InstallerWizard::PickInstallDir() {
   install_dir_ = picked->front();
   picked_dir_ = install_dir_;
   install_status_.clear();
+  if (repair_)
+    TargetInstall();
   // The store lives under the install root, so the picker has to follow it.
   InitDLCCatalog();
+}
+
+void InstallerWizard::TargetInstall() {
+  const auto install = std::filesystem::absolute(install_dir_);
+  std::error_code ec;
+  const bool recorded =
+      existing_ && std::filesystem::equivalent(existing_->install_root,
+                                               install, ec);
+  const auto refusal =
+      disc_set_.SetInstall(vfs::Paths::FromInstall(install).Game(),
+                           recorded ? existing_->disc_set : std::nullopt);
+  if (!refusal)
+    return;
+  for (int i = 0; i < kDiscCount; ++i) {
+    if (!discs_[i].Filled())
+      continue;
+    discs_[i] = {};
+    disc_set_.Remove(i + 1);
+  }
+  RefreshLanguageChoices();
+  sources_status_ = *refusal;
 }
 
 void InstallerWizard::SetPortable(bool portable) {

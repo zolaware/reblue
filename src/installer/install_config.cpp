@@ -7,7 +7,9 @@
  */
 #include "installer/install_config.h"
 
+#include <charconv>
 #include <filesystem>
+#include <format>
 #include <fstream>
 #include <sstream>
 
@@ -88,12 +90,39 @@ std::string FingerprintKey(int index) {
   return "disc" + std::to_string(index + 1) + "_fingerprint";
 }
 
+constexpr const char *kSetDigestKey = "disc_set_digest";
+constexpr const char *kSetTextKey = "disc_set_text";
+constexpr const char *kSetVoiceKey = "disc_set_voice";
+
+std::string JoinCodes(const std::vector<std::string> &codes) {
+  std::string out;
+  for (const std::string &code : codes) {
+    if (!out.empty())
+      out += ' ';
+    out += code;
+  }
+  return out;
+}
+
+std::vector<std::string> SplitCodes(std::string_view text) {
+  std::vector<std::string> out;
+  for (const std::string_view code : rex::string::utf8_split(text, " ", true))
+    out.emplace_back(code);
+  return out;
+}
+
 toml::table Serialize(const InstallConfig &cfg, bool with_root) {
   toml::table t;
   if (with_root)
     t.insert("install_root", cfg.install_root.string());
   for (int i = 0; i < kDiscCount; ++i)
     t.insert(FingerprintKey(i), cfg.iso_fingerprints[i]);
+  if (cfg.disc_set) {
+    const SetIdentity::Record set = cfg.disc_set->ToRecord();
+    t.insert(kSetDigestKey, set.digest);
+    t.insert(kSetTextKey, set.text);
+    t.insert(kSetVoiceKey, set.voice);
+  }
   t.insert("schema_version", static_cast<i64>(kInstallSchemaVersion));
   t.insert("app_version", std::string(REBLUE_VERSION_STRING));
   return t;
@@ -110,6 +139,10 @@ std::optional<InstallConfig> ReadRecordFile(const fs::path &path,
   cfg.install_root = (*t)["install_root"].value_or(std::string{});
   for (int i = 0; i < kDiscCount; ++i)
     cfg.iso_fingerprints[i] = (*t)[FingerprintKey(i)].value_or(std::string{});
+  cfg.disc_set = SetIdentity::FromRecord(
+      {(*t)[kSetDigestKey].value_or(std::string{}),
+       (*t)[kSetTextKey].value_or(std::string{}),
+       (*t)[kSetVoiceKey].value_or(std::string{})});
   cfg.schema_version = (*t)["schema_version"].value_or(0);
   cfg.app_version = (*t)["app_version"].value_or(std::string{});
   if (connector == InstallConnector::kPortableFile)
@@ -143,6 +176,9 @@ bool RemoveRecordFile(const fs::path &path) {
 #if REX_PLATFORM_WIN32
 
 constexpr wchar_t kInstallKey[] = L"Software\\Zolaware\\reblue\\Install";
+constexpr wchar_t kSetDigestValue[] = L"DiscSetDigest";
+constexpr wchar_t kSetTextValue[] = L"DiscSetText";
+constexpr wchar_t kSetVoiceValue[] = L"DiscSetVoice";
 
 std::optional<std::wstring> ReadString(HKEY key, const wchar_t *name) {
   DWORD type = 0;
@@ -199,6 +235,9 @@ std::optional<InstallConfig> ReadRegistry() {
   for (int i = 0; i < kDiscCount; ++i)
     cfg.iso_fingerprints[i] =
         read_fp((L"Disc" + std::to_wstring(i + 1) + L"Fingerprint").c_str());
+  cfg.disc_set = SetIdentity::FromRecord({read_fp(kSetDigestValue),
+                                          read_fp(kSetTextValue),
+                                          read_fp(kSetVoiceValue)});
 
   if (auto sv = ReadString(key, L"SchemaVersion"))
     cfg.schema_version =
@@ -236,6 +275,21 @@ bool WriteRegistry(const InstallConfig &config) {
       ok &= WriteString(
           key, (L"Disc" + std::to_wstring(i + 1) + L"Fingerprint").c_str(),
           rex::string::ToWideString(config.iso_fingerprints[i]));
+    if (config.disc_set) {
+      const SetIdentity::Record set = config.disc_set->ToRecord();
+      ok &= WriteString(key, kSetDigestValue,
+                        rex::string::ToWideString(set.digest));
+      ok &= WriteString(key, kSetTextValue,
+                        rex::string::ToWideString(set.text));
+      ok &= WriteString(key, kSetVoiceValue,
+                        rex::string::ToWideString(set.voice));
+    } else {
+      for (const wchar_t *name :
+           {kSetDigestValue, kSetTextValue, kSetVoiceValue}) {
+        const LONG removed = RegDeleteValueW(key, name);
+        ok &= removed == ERROR_SUCCESS || removed == ERROR_FILE_NOT_FOUND;
+      }
+    }
     ok &= WriteString(key, L"SchemaVersion",
                       std::to_wstring(kInstallSchemaVersion));
     ok &= WriteString(key, L"AppVersion",
@@ -260,6 +314,28 @@ fs::path ConfigRecordPath() {
 #endif
 
 } // namespace
+
+SetIdentity::Record SetIdentity::ToRecord() const {
+  Record out{.text = JoinCodes(text), .voice = JoinCodes(voice)};
+  for (const u8 byte : digest)
+    out.digest += std::format("{:02x}", byte);
+  return out;
+}
+
+std::optional<SetIdentity> SetIdentity::FromRecord(const Record &record) {
+  SetIdentity out;
+  if (record.digest.size() != out.digest.size() * 2)
+    return std::nullopt;
+  for (size_t i = 0; i < out.digest.size(); ++i) {
+    const char *first = record.digest.data() + i * 2;
+    const auto parsed = std::from_chars(first, first + 2, out.digest[i], 16);
+    if (parsed.ec != std::errc() || parsed.ptr != first + 2)
+      return std::nullopt;
+  }
+  out.text = SplitCodes(record.text);
+  out.voice = SplitCodes(record.voice);
+  return out;
+}
 
 const char *ToString(InstallConnector connector) {
   switch (connector) {

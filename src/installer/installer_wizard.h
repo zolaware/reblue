@@ -100,6 +100,9 @@ private:
   void AddSource(const std::filesystem::path &file);
   void RemoveSource(int index);
   void PickInstallDir();
+  // Holds a repair to the set of the install in install_dir_, and removes
+  // the discs added before when they are from another set.
+  void TargetInstall();
   void SetPortable(bool portable);
   void DrawInstallMode();
   bool AllDiscsFilled() const;
@@ -128,6 +131,7 @@ private:
   CompletionCallback on_done_;
   bool finished_ = false;
   bool repair_ = false; // existing install detected: verify + copy missing only
+  std::optional<InstallConfig> existing_;
   InstallConnector connector_ = kPlatformConnector;
   bool portable_allowed_ = false;
   std::filesystem::path picked_dir_;

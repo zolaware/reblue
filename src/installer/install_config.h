@@ -13,7 +13,9 @@
 #include <filesystem>
 #include <optional>
 #include <string>
+#include <vector>
 
+#include <rex/kernel/types/xex.h>
 #include <rex/types.h>
 
 namespace bd::installer {
@@ -43,9 +45,36 @@ inline constexpr InstallConnector kPlatformConnector =
 
 const char *ToString(InstallConnector connector);
 
+using SectionDigest =
+    std::array<u8, sizeof(rex::kernel::XEXSecurityInfoHeader::section_digest)>;
+
+// What every disc of one set carries: the section digest of its default.xex
+// and the [Language] and [Voice] codes of its bd_boot.ini.
+struct SetIdentity {
+  SectionDigest digest{};
+  std::vector<std::string> text;
+  std::vector<std::string> voice;
+
+  // The install record's form: the digest in hex and each list as codes
+  // separated by spaces.
+  struct Record {
+    std::string digest;
+    std::string text;
+    std::string voice;
+  };
+  Record ToRecord() const;
+  // Nothing when the digest is not 40 hex digits.
+  static std::optional<SetIdentity> FromRecord(const Record &record);
+
+  bool operator==(const SetIdentity &) const = default;
+};
+
 struct InstallConfig {
   std::filesystem::path install_root;
   std::array<std::string, kDiscCount> iso_fingerprints;
+  // The set of the discs installed from, nothing when no install or repair
+  // has shown it.
+  std::optional<SetIdentity> disc_set;
   int schema_version = 0;
   std::string app_version;
   InstallConnector connector = kPlatformConnector;

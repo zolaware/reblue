@@ -117,9 +117,8 @@ using DiscImages = std::array<std::unique_ptr<DiscImage>, kDiscCount>;
 
 // Nothing after a refusal, which it reports.
 std::optional<DiscImages>
-OpenDiscs(const std::array<fs::path, kDiscCount> &discs) {
+OpenDiscs(const std::array<fs::path, kDiscCount> &discs, DiscSet &set) {
   DiscImages images;
-  DiscSet set(kGameInstallSectionDigests);
   for (int i = 0; i < kDiscCount; ++i) {
     images[i] = DiscImage::Open(discs[i]);
     const bool found = images[i] && images[i]->Root(i + 1);
@@ -140,7 +139,8 @@ OpenDiscs(const std::array<fs::path, kDiscCount> &discs) {
 // the wizard selects a full install.
 std::optional<InstallSelection>
 SelectAll(const std::array<fs::path, kDiscCount> &discs) {
-  const std::optional<DiscImages> images = OpenDiscs(discs);
+  DiscSet set(kGameInstallSectionDigests);
+  const std::optional<DiscImages> images = OpenDiscs(discs, set);
   if (!images)
     return std::nullopt;
   std::vector<vfs::BootLanguages> found;
@@ -649,9 +649,14 @@ rex::ExitCode HeadlessSetup::Repair(const Request &request) {
     return Fail(I18N::Get().Fmt("installer.setup.not_an_install",
                                 rex::string::PathToUTF8(install)));
 
+  // A folder the record does not name is compared by its own files.
+  const bool recorded =
+      record && fs::equivalent(record->install_root, install, ec);
+  DiscSet set(kGameInstallSectionDigests);
+  set.SetInstall(game, recorded ? record->disc_set : std::nullopt);
   const std::optional<std::vector<Pack>> packs =
       CheckPacks(request.dlc, false);
-  if (!packs || !OpenDiscs(request.discs))
+  if (!packs || !OpenDiscs(request.discs, set))
     return rex::ExitCode::kFailure;
   if (const std::string version = owned ? ContentVersion(content_file) : "";
       owned && version != kContentVersion &&
@@ -673,8 +678,9 @@ rex::ExitCode HeadlessSetup::Repair(const Request &request) {
 
   // The record follows the discs this repair used, the way the wizard's repair
   // writes it. A folder the record does not name keeps the record as it was.
-  if (record && fs::equivalent(record->install_root, install, ec)) {
+  if (recorded) {
     record->iso_fingerprints = Fingerprints(request.discs);
+    record->disc_set = set.Identity();
     if (!record->Write())
       REXBD_WARN("Install record write failed after the repair");
   }

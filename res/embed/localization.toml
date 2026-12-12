@@ -2380,6 +2380,7 @@ japanese_release.de = "Die japanische Veröffentlichung von Blue Dragon ist nich
 japanese_release.es = "Esta edición japonesa de Blue Dragon no es compatible con re:Blue."
 japanese_release.fr = "Cette version Japonaise de Blue Dragon n'est pas compatible avec re:Blue"
 mixed_sets.us = "DVD {} is from a different set than DVD {}. Use all three discs from one set."
+other_set.us = "These discs are from a different set than the installed game. Use the discs you installed from."
 spawn.us = "Could not start a worker thread, {}."
 spawn.de = "Installation konnte nicht gestartet werden: {}"
 spawn.es = "Error al iniciar la instalación: {}"

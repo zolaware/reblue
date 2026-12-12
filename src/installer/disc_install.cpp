@@ -19,7 +19,6 @@
 #include <algorithm>
 #include <array>
 #include <exception>
-#include <format>
 #include <map>
 #include <optional>
 #include <set>
@@ -52,26 +51,25 @@ constexpr std::string_view kDefaultXEX = "default.xex";
 
 constexpr std::string_view kDigestMount = "\\Device\\Install";
 
+// Mounts source as type and reads the section digest of the default.xex in
+// its folder.
 std::optional<SectionDigest>
-ReadSectionDigest(const rex::filesystem::IContainerImage &container,
-                  const rex::filesystem::ContainerNode &root) {
+ReadSectionDigest(rex::filesystem::ProviderType type, const fs::path &source,
+                  const std::string &folder) {
   auto *factory = REX_FILES();
   if (!factory)
     return std::nullopt;
   const auto files = factory->Create();
   const auto mounted = files->Mount(
-      {.path = std::string(kDigestMount),
-       .type = container.GetType() == rex::filesystem::ContainerType::kGDFX
-                   ? rex::filesystem::ProviderType::kDiscImage
-                   : rex::filesystem::ProviderType::kSTFS,
-       .source = container.GetPath()});
+      {.path = std::string(kDigestMount), .type = type, .source = source});
   if (!mounted) {
-    REXBD_ERROR("installer cannot mount the disc: {}",
+    REXBD_ERROR("installer cannot mount {}: {}",
+                rex::string::PathToUTF8(source),
                 mounted.error().GetDescription());
     return std::nullopt;
   }
   std::string path(kDigestMount);
-  if (const std::string folder = container.GetNodePath(root); !folder.empty())
+  if (!folder.empty())
     path += "\\" + folder;
   path += "\\";
   path += kDefaultXEX;
@@ -84,28 +82,103 @@ ReadSectionDigest(const rex::filesystem::IContainerImage &container,
   return *digest;
 }
 
-std::string HexDigest(const SectionDigest &digest) {
-  std::string out;
-  for (const u8 byte : digest)
-    out += std::format("{:02x}", byte);
-  return out;
-}
-
-std::string JoinCodes(const std::vector<std::string> &codes) {
-  std::string out;
-  for (const std::string &code : codes) {
-    if (!out.empty())
-      out += ' ';
-    out += code;
-  }
-  return out;
-}
-
 } // namespace
 
 std::optional<SectionDigest> DiscImage::Digest(int disc_number) const {
   const auto *root = Root(disc_number);
-  return root ? ReadSectionDigest(*container_, *root) : std::nullopt;
+  if (!root)
+    return std::nullopt;
+  return ReadSectionDigest(
+      container_->GetType() == rex::filesystem::ContainerType::kGDFX
+          ? rex::filesystem::ProviderType::kDiscImage
+          : rex::filesystem::ProviderType::kSTFS,
+      container_->GetPath(), container_->GetNodePath(*root));
+}
+
+std::optional<std::string>
+DiscSet::SetInstall(const fs::path &game,
+                    const std::optional<SetIdentity> &recorded) {
+  installed_ = Installed{.recorded = recorded};
+  if (!recorded) {
+    installed_->release = ReadSectionDigest(
+        rex::filesystem::ProviderType::kHostDirectory, game, {});
+    installed_->languages =
+        vfs::BootLanguages::FromFile(game / "bd_boot.ini");
+    if (!installed_->release)
+      REXBD_WARN("installer cannot read the release of {}, a repair takes "
+                 "the discs of either release",
+                 rex::string::PathToUTF8(game));
+  }
+  for (int n = 1; n <= kDiscCount; ++n) {
+    if (const auto &added = discs_[n - 1]) {
+      if (auto refusal = InstallRefusal(*added, "an added disc", n))
+        return refusal;
+    }
+  }
+  return std::nullopt;
+}
+
+// Without a recorded set, only the installed bd_boot.ini tells the two
+// Western sets apart. Unticked languages, adds from another set and removals
+// change its [Language] and [Voice] lines, and [MovieVoice] holds the voices
+// of the set the movies came from. A repair is refused only when none of the
+// installed languages but English is on the discs and [MovieVoice] differs
+// from their voices. It is confirmed only when every installed language is
+// on the discs and [MovieVoice] equals their voices.
+DiscSet::Match DiscSet::Compare(const SetIdentity &disc) const {
+  if (installed_->recorded)
+    return disc == *installed_->recorded ? Match::kSame : Match::kOther;
+  if (!installed_->release)
+    return Match::kUnknown;
+  if (disc.digest != *installed_->release)
+    return Match::kOther;
+
+  const vfs::BootLanguages &ini = installed_->languages;
+  const auto on_disc = [&disc](const std::string &code) {
+    return std::ranges::contains(disc.text, code) ||
+           std::ranges::contains(disc.voice, code);
+  };
+  std::set<std::string> extra = ini.All();
+  extra.erase(std::string(vfs::BootLanguages::kRequired));
+  if (extra.empty())
+    return Match::kUnknown;
+  const bool movies = ini.Movie() == disc.voice;
+  if (!movies && std::ranges::none_of(extra, on_disc))
+    return Match::kOther;
+  if (movies && std::ranges::all_of(ini.All(), on_disc))
+    return Match::kSame;
+  return Match::kUnknown;
+}
+
+std::optional<std::string> DiscSet::InstallRefusal(const SetIdentity &disc,
+                                                   std::string_view name,
+                                                   int disc_number) const {
+  if (!installed_ || Compare(disc) != Match::kOther)
+    return std::nullopt;
+  const SetIdentity::Record set = disc.ToRecord();
+  if (installed_->recorded) {
+    const SetIdentity::Record installed = installed_->recorded->ToRecord();
+    REXBD_ERROR("installer refused {} as DVD {}, its set is {} with text [{}] "
+                "and voice [{}], the install has {} with text [{}] and voice "
+                "[{}]",
+                name, disc_number, set.digest, set.text, set.voice,
+                installed.digest, installed.text, installed.voice);
+  } else {
+    const SetIdentity::Record installed =
+        SetIdentity{.digest = *installed_->release,
+                    .text = installed_->languages.Text(),
+                    .voice = installed_->languages.Voice()}
+            .ToRecord();
+    const SetIdentity::Record movies =
+        SetIdentity{.voice = installed_->languages.Movie()}.ToRecord();
+    REXBD_ERROR("installer refused {} as DVD {}, its set is {} with text [{}] "
+                "and voice [{}], the install has {} with text [{}], voice [{}] "
+                "and movie voice [{}]",
+                name, disc_number, set.digest, set.text, set.voice,
+                installed.digest, installed.text, installed.voice,
+                movies.voice);
+  }
+  return I18N::Get().Text("installer.error.other_set");
 }
 
 std::optional<std::string> DiscSet::Add(const DiscImage &image,
@@ -119,29 +192,41 @@ std::optional<std::string> DiscSet::Add(const DiscImage &image,
   }
   if (!std::ranges::contains(allowed_, *digest)) {
     REXBD_ERROR("installer refused {}, its {} section digest is {}", name,
-                kDefaultXEX, HexDigest(*digest));
+                kDefaultXEX, SetIdentity{.digest = *digest}.ToRecord().digest);
     return I18N::Get().Text(*digest == kJapaneseReleaseSectionDigest
                                 ? "installer.error.japanese_release"
                                 : "installer.error.incompatible_disc");
   }
   const vfs::BootLanguages languages =
       vfs::BootLanguages::FromDisc(image.container(), *image.Root(disc_number));
-  Disc disc{*digest, languages.Text(), languages.Voice()};
+  SetIdentity disc{*digest, languages.Text(), languages.Voice()};
+  if (auto refusal = InstallRefusal(disc, name, disc_number))
+    return refusal;
   for (int other = 1; other <= kDiscCount; ++other) {
     const auto &added = discs_[other - 1];
     if (other == disc_number || !added || *added == disc)
       continue;
+    const SetIdentity::Record set = disc.ToRecord();
+    const SetIdentity::Record before = added->ToRecord();
     REXBD_ERROR("installer refused {} as DVD {}, its {} section digest is {} "
                 "with text [{}] and voice [{}], DVD {} has {} with text [{}] "
                 "and voice [{}]",
-                name, disc_number, kDefaultXEX, HexDigest(disc.digest),
-                JoinCodes(disc.text), JoinCodes(disc.voice), other,
-                HexDigest(added->digest), JoinCodes(added->text),
-                JoinCodes(added->voice));
+                name, disc_number, kDefaultXEX, set.digest, set.text,
+                set.voice, other, before.digest, before.text, before.voice);
     return I18N::Get().Fmt("installer.error.mixed_sets", disc_number, other);
   }
   discs_[disc_number - 1] = std::move(disc);
   return std::nullopt;
+}
+
+std::optional<SetIdentity> DiscSet::Identity() const {
+  const bool complete = std::ranges::all_of(
+      discs_, [](const auto &added) { return added.has_value(); });
+  if (!installed_)
+    return complete ? discs_[0] : std::nullopt;
+  if (complete && Compare(*discs_[0]) == Match::kSame)
+    return discs_[0];
+  return installed_->recorded;
 }
 
 std::string DiscImage::Fingerprint(int disc_number) const {

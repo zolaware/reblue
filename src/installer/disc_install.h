@@ -21,18 +21,17 @@
 #include <set>
 #include <span>
 #include <string>
+#include <string_view>
 #include <thread>
 #include <vector>
 
 #include <rex/filesystem/stfs.h>
-#include <rex/kernel/types/xex.h>
+
+#include "vfs/vfs.h"
 
 namespace bd::installer {
 
 inline constexpr const char *kInstallMarker = "reblue_install.marker";
-
-using SectionDigest =
-    std::array<u8, sizeof(rex::kernel::XEXSecurityInfoHeader::section_digest)>;
 
 inline constexpr SectionDigest kWesternReleaseSectionDigest = {
     0xF3, 0xB7, 0x0C, 0x4A, 0xBB, 0x3D, 0xB2, 0x2E, 0xD9, 0x45,
@@ -132,31 +131,51 @@ private:
 
 // The discs of one install, repair or language add. Every disc of a set
 // carries the same default.xex and the same bd_boot.ini, and the two Western
-// sets share their default.xex. A language add compares its discs with each
-// other and never with the install, to let discs of one release add languages
-// to an install of the other.
+// sets share their default.xex. Only a repair compares its discs with the
+// install. A language add never does, to let discs of one release add
+// languages to an install of the other.
 class DiscSet {
 public:
   explicit DiscSet(std::span<const SectionDigest> allowed)
       : allowed_(allowed) {}
 
-  // Nothing when the disc is from an allowed release and from the set of every
-  // disc added before it, else the refusal text, empty when its default.xex
-  // cannot be read.
+  // Holds a repair to the install in game: to the set its record holds, or
+  // for a record without one to its default.xex and its bd_boot.ini. The
+  // refusal text when a disc added before is from another set.
+  std::optional<std::string>
+  SetInstall(const std::filesystem::path &game,
+             const std::optional<SetIdentity> &recorded);
+
+  // Nothing when the disc is from an allowed release, from the set of the
+  // install a repair targets and from the set of every disc added before it,
+  // else the refusal text, empty when its default.xex cannot be read.
   std::optional<std::string> Add(const DiscImage &image, int disc_number);
   void Remove(int disc_number) { discs_[disc_number - 1].reset(); }
   void Reset() { discs_ = {}; }
 
+  // What the install record takes: the set of the discs once every one is
+  // added and, for a repair, shown to be the installed set. Else the set
+  // the record holds.
+  std::optional<SetIdentity> Identity() const;
+
 private:
-  struct Disc {
-    SectionDigest digest;
-    std::vector<std::string> text;
-    std::vector<std::string> voice;
-    bool operator==(const Disc &) const = default;
+  // A record without a set leaves only the installed files to compare.
+  struct Installed {
+    std::optional<SetIdentity> recorded;
+    std::optional<SectionDigest> release;
+    vfs::BootLanguages languages;
   };
 
+  enum class Match { kSame, kOther, kUnknown };
+
+  Match Compare(const SetIdentity &disc) const;
+  std::optional<std::string> InstallRefusal(const SetIdentity &disc,
+                                            std::string_view name,
+                                            int disc_number) const;
+
   std::span<const SectionDigest> allowed_;
-  std::array<std::optional<Disc>, kDiscCount> discs_{};
+  std::array<std::optional<SetIdentity>, kDiscCount> discs_{};
+  std::optional<Installed> installed_;
 };
 
 struct LanguageChoice {
