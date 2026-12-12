@@ -7,8 +7,8 @@ hook_sources = ["src"]
 file_path = "assets/default.xex"
 out_directory_path = "generated"
 includes = [
-  "config/functions.toml",
-  "config/hooks/shim.toml",
+  "config/global/functions.toml",
+  "config/global/shim.toml",
 ]
 
 setjmp_address = 0x826C5D00
