@@ -28,10 +28,10 @@
 #include <rex/apu/audio_system.h>
 
 #include "audio/audio.h"
-#include "engine/config.h"
-#include "engine/game_options.h"
-#include "engine/language.h"
-#include "engine/settings.h"
+#include "engine/settings/config.h"
+#include "engine/settings/game_options.h"
+#include "engine/settings/settings.h"
+#include "engine/text/language.h"
 #include "gpu/gpu.h"
 #include "platform/platform.h"
 #include "ui/ui.h"
@@ -210,14 +210,14 @@ constexpr SettingOption kUpdateChannel[] = {
      .num = static_cast<double>(UpdateChannel::Nightly),
      .key = "settings.gameplay.update_channel.nightly"}};
 // Which block of the button glyph sheet every prompt draws from. num is the
-// GlyphSet value engine/glyph_set.h declares.
+// GlyphSet value engine/input/glyph_set.h declares.
 constexpr SettingOption kGlyphSet[] = {
     {.text = "Auto", .num = 0, .key = "opt.auto"},
     {.text = "Controller", .num = 1, .key = "opt.controller"},
     {.text = "Keyboard", .num = 2, .key = "opt.keyboard"}};
 // Which controller those prompts draw. num is the PadSet value
-// engine/glyph_set.h declares. Auto reads the connected pad, and falls back to
-// the 360, whose art is the one the disc ships.
+// engine/input/glyph_set.h declares. Auto reads the connected pad, and falls
+// back to the 360, whose art is the one the disc ships.
 constexpr SettingOption kPadGlyphSet[] = {
     {.text = "Auto", .num = -1, .key = "opt.auto"},
     {.text = "Xbox 360", .num = 0, .key = "opt.pad_xbox360"},

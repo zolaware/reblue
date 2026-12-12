@@ -20,9 +20,9 @@
 #include <rex/types.h>
 
 #include "engine/db/game_tables.h"
+#include "engine/graphics/visual_object.h"
 #include "engine/mirror.h"
 #include "engine/object.h"
-#include "engine/gfx/visual_object.h"
 
 namespace bd::engine {
 
@@ -510,7 +510,7 @@ public:
 
 // Effect types are raw numbers, not an enum. The set comes from dev comments in
 // the shipped data tables, so it is advisory and open-ended.
-// engine/gfx/effect_names.h labels them. Type 11 is the one known
+// engine/graphics/effect_names.h labels them. Type 11 is the one known
 // contradiction. It is structural in Player__ApplyPassiveEffect,
 // Player__RecalcParams adds its value to a non-active class's skill slot
 // count, and the SkEf comment names a paralysis barrier. A barrier that widens

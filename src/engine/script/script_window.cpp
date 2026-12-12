@@ -14,7 +14,7 @@
 #include <rex/ppc/hook.h>
 #include <rex/types.h>
 
-#include "engine/frame_clock.h"
+#include "engine/graphics/frame_clock.h"
 
 namespace bd::engine {
 

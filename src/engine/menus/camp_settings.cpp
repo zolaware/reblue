@@ -14,7 +14,7 @@
 #include "engine/d2anime/d2anime.h"
 #include "engine/menus/camp_main_task.h"
 #include "engine/menus/config_menu_data.h"
-#include "engine/sfx.h"
+#include "engine/sound/sfx.h"
 
 REX_IMPORT(__imp__Camp__Config__MainTask__Update, CampConfigMainTaskUpdate,
            void(u32));

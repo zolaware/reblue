@@ -20,7 +20,7 @@
 #include "engine/battle/battle_task.h"
 #include "engine/d2anime/anime_input.h"
 #include "engine/d2anime/anime_mouse.h"
-#include "engine/gfx/visual_render.h"
+#include "engine/graphics/visual_render.h"
 #include "reblue_init.h"
 
 REX_IMPORT(__imp__bdBattleTargetIsSelectable, TargetIsSelectable,

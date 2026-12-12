@@ -14,16 +14,16 @@
 #include <rex/types.h>
 
 #include "core/mem.h"
+#include "engine/chara/field_player_entity.h"
 #include "engine/d2anime/anime_layout.h"
 #include "engine/d2anime/anime_mouse.h"
 #include "engine/d2anime/anime_var.h"
-#include "engine/chara/field_player_entity.h"
-#include "engine/game.h"
 #include "engine/db/game_tables.h"
+#include "engine/game/game.h"
 #include "engine/input/action_state.h"
 #include "engine/input/actions.h"
 #include "engine/menus/config_layout.h"
-#include "engine/play_record.h"
+#include "engine/save/play_record.h"
 #include "engine/script/script_man_task.h"
 
 namespace bd::engine {

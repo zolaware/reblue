@@ -13,11 +13,11 @@
 #include <rex/ppc/hook.h>
 #include <rex/types.h>
 
-#include "engine/d2anime/anime_mouse.h"
 #include "engine/chara/field_player_entity.h"
-#include "engine/game.h"
+#include "engine/d2anime/anime_mouse.h"
+#include "engine/game/game.h"
 #include "engine/menus/camp_rank_main_task.h"
-#include "engine/settings.h"
+#include "engine/settings/settings.h"
 #include "reblue_init.h"
 
 REX_IMPORT(__imp__CampRank_UpdateCursorPosName, RankUpdateCursorPosName, u32(u32));

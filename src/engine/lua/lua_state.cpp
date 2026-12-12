@@ -33,8 +33,10 @@
 #include "engine/battle/battle_task.h"
 #include "engine/battle/ene_task.h"
 #include "engine/chara/field_player_entity.h"
-#include "engine/game.h"
+#include "engine/chara/player.h"
+#include "engine/chara/ply_task.h"
 #include "engine/db/game_tables.h"
+#include "engine/game/game.h"
 #include "engine/lua/lua_events.h"
 #include "engine/lua/lua_map.h"
 #include "engine/lua/lua_mirror.h"
@@ -43,14 +45,12 @@
 #include "engine/lua/lua_mods.h"
 #include "engine/lua/lua_runner.h"
 #include "engine/lua/lua_script_op.h"
-#include "engine/play_record.h"
-#include "engine/chara/player.h"
-#include "engine/chara/ply_task.h"
+#include "engine/save/play_record.h"
 #include "engine/save/save.h"
 #include "engine/script/script_man_task.h"
 #include "engine/script/stage_record.h"
+#include "engine/sound/sfx.h"
 #include "engine/task.h"
-#include "engine/sfx.h"
 
 REX_IMPORT(__imp__bdInventoryAddItem, InventoryAddItem, i32(u32, i32, i32));
 REX_IMPORT(__imp__bdInventoryRemoveItem, InventoryRemoveItem,

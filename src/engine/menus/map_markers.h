@@ -20,8 +20,8 @@
 
 #include "engine/d2anime/anime_layout.h"
 #include "engine/gmk/gimmicks.h"
-#include "engine/gfx/guest_prim.h"
-#include "engine/gfx/guest_texlist.h"
+#include "engine/graphics/guest_prim.h"
+#include "engine/graphics/guest_texlist.h"
 
 namespace bd::engine {
 

@@ -18,9 +18,9 @@
 #include <rex/types.h>
 
 #include "core/mem.h"
-#include "engine/frame_clock.h"
-#include "engine/gfx/guest_prim.h"
-#include "engine/interp_track.h"
+#include "engine/graphics/frame_clock.h"
+#include "engine/graphics/guest_prim.h"
+#include "engine/graphics/interp_track.h"
 
 REX_IMPORT(__imp__bdPushTextPrim, ItemDropPushText,
            void(f64, f64, f64, f64, f64, u32, u32, u32, u32));

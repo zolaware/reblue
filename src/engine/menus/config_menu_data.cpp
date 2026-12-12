@@ -13,7 +13,7 @@
 #include "engine/achievements/achievements.h"
 #include "engine/menus/achievements_menu.h"
 #include "engine/menus/config_layout.h"
-#include "engine/sfx.h"
+#include "engine/sound/sfx.h"
 #include "installer/installer.h"
 #include "platform/platform.h"
 #include "vfs/vfs.h"

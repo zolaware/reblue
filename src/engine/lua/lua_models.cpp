@@ -22,7 +22,7 @@
 
 #include "core/logging.h"
 #include "engine/events.h"
-#include "engine/game.h"
+#include "engine/game/game.h"
 #include "engine/lua/lua_state.h"
 #include "engine/map/map_task.h"
 #include "engine/script/script.h"

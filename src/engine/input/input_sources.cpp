@@ -11,10 +11,10 @@
 
 #include "core/cvar_table.h"
 #include "core/mem.h"
-#include "engine/frame_clock.h"
+#include "engine/graphics/frame_clock.h"
 #include "engine/input/actions.h"
 #include "engine/input/pad_block.h"
-#include "engine/virtual_buttons.h"
+#include "engine/input/virtual_buttons.h"
 #include "platform/platform.h"
 
 namespace bd::engine {

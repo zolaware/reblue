@@ -16,9 +16,9 @@
 
 #include "engine/events.h"
 #include "engine/gmk/gimmicks.h"
-#include "engine/item_save_data.h"
 #include "engine/lua/lua_script_op.h"
 #include "engine/lua/lua_state.h"
+#include "engine/save/item_save_data.h"
 #include "engine/save/save_manager.h"
 
 struct lua_State;

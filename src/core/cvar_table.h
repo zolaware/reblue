@@ -20,7 +20,7 @@
 #include <rex/settings_registry.h>
 #include <rex/setting.h>
 #include "core/build_info.h"
-#include "engine/settings.h"
+#include "engine/settings/settings.h"
 #include "gpu/settings.h"
 
 namespace bd {

@@ -21,16 +21,16 @@
 #include <rex/ppc/stack.h>
 
 #include "core/mem.h"
-#include "engine/chara/chara.h"
-#include "engine/d2anime/anime_mouse.h"
 #include "engine/battle/ene_pty_task.h"
-#include "engine/events.h"
+#include "engine/chara/chara.h"
 #include "engine/chara/field_player_entity.h"
-#include "engine/game.h"
+#include "engine/chara/ply_task.h"
+#include "engine/d2anime/anime_mouse.h"
 #include "engine/db/game_tables.h"
+#include "engine/events.h"
+#include "engine/game/game.h"
 #include "engine/lua/lua_events.h"
 #include "engine/lua/lua_mods.h"
-#include "engine/chara/ply_task.h"
 #include "engine/script/script_man_task.h"
 
 REX_IMPORT(__imp__Btl__Result__CateUnlockTask__SetExplan, CateUnlockSetExplan,

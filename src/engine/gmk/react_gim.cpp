@@ -17,9 +17,9 @@
 
 #include "core/i18n.h"
 #include "engine/chara/field_player_entity.h"
-#include "engine/game.h"
 #include "engine/chara/player.h"
 #include "engine/chara/ply_task.h"
+#include "engine/game/game.h"
 
 REX_IMPORT(__imp__Gmk__FitItemSelectColumns, FitItemSelectColumns, void(u32));
 

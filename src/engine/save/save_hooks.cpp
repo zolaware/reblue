@@ -30,7 +30,7 @@
 #include "engine/save/save_manager.h"
 #include "engine/save/save_types.h"
 #include "core/cvar_table.h"
-#include "engine/settings.h"
+#include "engine/settings/settings.h"
 
 using rex::kernel::X_RESULT;
 using rex::kernel::X_ERROR_ALREADY_EXISTS;

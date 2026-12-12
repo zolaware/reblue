@@ -19,8 +19,8 @@
 #include "embedded.h"
 #include "core/logging.h"
 #include "engine/events.h"
-#include "engine/game.h"
-#include "engine/item_save_data.h"
+#include "engine/game/game.h"
+#include "engine/save/item_save_data.h"
 #include "engine/script/script_man_task.h"
 #include "platform/platform.h"
 

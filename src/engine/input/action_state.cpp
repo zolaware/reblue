@@ -5,11 +5,11 @@
 #include <vector>
 
 #include "core/mem.h"
+#include "engine/d2anime/anime_mouse.h"
 #include "engine/input/binding_registry.h"
 #include "engine/input/dispatch.h"
 #include "engine/input/input_sources.h"
-#include "engine/d2anime/anime_mouse.h"
-#include "engine/virtual_buttons.h"
+#include "engine/input/virtual_buttons.h"
 #include "platform/platform.h"
 
 namespace bd::engine {

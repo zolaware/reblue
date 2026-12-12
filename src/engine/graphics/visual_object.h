@@ -1,0 +1,151 @@
+/**
+ * @file    engine/graphics/visual_object.h
+ * @brief   The engine's VisualObject, the model instance the loader and the
+ *          bone update both work on.
+ *
+ * @copyright Copyright (c) 2026 Tom Clay <tomc@tctechstuff.com>
+ *            All rights reserved.
+ * @license   BSD 3-Clause License
+ *            See LICENSE file in the project root for full license text.
+ */
+#pragma once
+
+#include <cstddef>
+
+#include <rex/kernel/types/memory.h>
+#include <rex/types.h>
+
+#include "engine/graphics/frame_interp.h"
+#include "engine/object.h"
+
+namespace bd::engine {
+
+struct AnimClip_t {
+  /* 0x00 */ u8 unk_0x00[0x04];
+  /* 0x04 */ be_u16 length;
+};
+static_assert(offsetof(AnimClip_t, length) == 0x04);
+
+struct AnimSlot_t {
+  /* 0x00 */ u8 unk_0x00[0x0C];
+  /* 0x0C */ rex::kernel::be_ptr<AnimClip_t> clip;
+};
+static_assert(offsetof(AnimSlot_t, clip) == 0x0C);
+REX_STATIC_ASSERT_SIZE(AnimSlot_t, 0x10);
+
+// One thread's side of a double buffer. bdDoubleBufferAcquire locks it
+// through the vtable of lock and returns the word buffer points at.
+struct DoubleBufferSlot_t {
+  /* 0x00 */ be_u32 lock;
+  /* 0x04 */ be_u32 buffer;
+  /* 0x08 */ u8 unk_0x08[0x04];
+};
+static_assert(offsetof(DoubleBufferSlot_t, buffer) == 0x04);
+REX_STATIC_ASSERT_SIZE(DoubleBufferSlot_t, 0x0C);
+
+// The game thread acquires slot 0 and every other thread slot 1.
+struct DoubleBuffer_t {
+  /* 0x00 */ u8 unk_0x00[0x04];
+  /* 0x04 */ DoubleBufferSlot_t slots[2];
+  /* 0x1C */ u8 unk_0x1C[0x04];
+
+  // Both slots point at a buffer of at least bytes that resolves.
+  bool Resolves(u32 bytes) const;
+};
+static_assert(offsetof(DoubleBuffer_t, slots) == 0x04);
+REX_STATIC_ASSERT_SIZE(DoubleBuffer_t, 0x20);
+
+inline constexpr u32 kVisualAmbientChannels = 3;
+
+// The engine takes boneStack, the bone matrix double buffer, by address.
+struct VisualObject_t {
+  /* 0x0000 */ u8 _pad0000[0x740];
+  /* 0x0740 */ be_i32 renderPass;
+  /* 0x0744 */ u8 _pad0744[0x74C - 0x744];
+  /* 0x074C */ be_i32 boneCount;
+  /* 0x0750 */ u8 unk_0x750[0x754 - 0x750];
+  /* 0x0754 */ be_i32 animLoop;
+  /* 0x0758 */ be_i32 animLoopCount;
+  /* 0x075C */ u8 unk_0x75C[0x768 - 0x75C];
+  /* 0x0768 */ be_f32 animCursor;
+  /* 0x076C */ be_f32 animCursorRate;
+  /* 0x0770 */ u8 unk_0x770[0x780 - 0x770];
+  /* 0x0780 */ rex::kernel::be_ptr<AnimSlot_t> anim;
+  /* 0x0784 */ u8 unk_0x784[0x954 - 0x784];
+  /* 0x0954 */ be_f32 matrix[16];
+  /* 0x0994 */ u8 _pad0994[0xA48 - 0x994];
+  /* 0x0A48 */ DoubleBuffer_t boneStack;
+  /* 0x0A68 */ u8 unk_0xA68[0xB4C - 0xA68];
+  /* 0x0B4C */ be_f32 ambient[kVisualAmbientChannels];
+  /* 0x0B58 */ u8 unk_0xB58[0xBB8 - 0xB58];
+  /* 0x0BB8 */ be_i32 baseTechnique;
+  /* 0x0BBC */ u8 unk_0xBBC[0xBC8 - 0xBBC];
+  /* 0x0BC8 */ be_f32 alpha;
+  /* 0x0BCC */ u8 unk_0xBCC[0xBDC - 0xBCC];
+  /* 0x0BDC */ be_u32 alphaDirty;
+  /* 0x0BE0 */ u8 unk_0xBE0[0x1228 - 0xBE0];
+};
+static_assert(offsetof(VisualObject_t, renderPass) == 0x740);
+static_assert(offsetof(VisualObject_t, boneCount) == 0x74C);
+static_assert(offsetof(VisualObject_t, animLoop) == 0x754);
+static_assert(offsetof(VisualObject_t, animLoopCount) == 0x758);
+static_assert(offsetof(VisualObject_t, animCursor) == 0x768);
+static_assert(offsetof(VisualObject_t, animCursorRate) == 0x76C);
+static_assert(offsetof(VisualObject_t, anim) == 0x780);
+static_assert(offsetof(VisualObject_t, matrix) == 0x954);
+static_assert(offsetof(VisualObject_t, boneStack) == 0xA48);
+static_assert(offsetof(VisualObject_t, ambient) == 0xB4C);
+static_assert(offsetof(VisualObject_t, baseTechnique) == 0xBB8);
+static_assert(offsetof(VisualObject_t, alpha) == 0xBC8);
+static_assert(offsetof(VisualObject_t, alphaDirty) == 0xBDC);
+REX_STATIC_ASSERT_SIZE(VisualObject_t, 0x1228);
+
+struct VisualUVAnimEntry_t {
+  /* 0x00 */ u8 _pad00[0x1C];
+  /* 0x1C */ be_f32 offsetU;
+  /* 0x20 */ be_f32 offsetV;
+  /* 0x24 */ u8 _pad24[0x98 - 0x24];
+};
+static_assert(offsetof(VisualUVAnimEntry_t, offsetU) == 0x1C);
+static_assert(offsetof(VisualUVAnimEntry_t, offsetV) == 0x20);
+REX_STATIC_ASSERT_SIZE(VisualUVAnimEntry_t, 0x98);
+
+class VisualObject : public Object {
+public:
+  // The host state of the bone palette interpolation, defined in
+  // visual_object.cpp.
+  struct HostState;
+
+  VisualObject() = default;
+  explicit VisualObject(u32 address) : Object(address) {}
+
+  // The object whose bone double buffer sits at holder.
+  static VisualObject FromBoneHolder(u32 holder);
+
+  // Zero when the object does not resolve.
+  u32 BoneCount() const;
+
+  // The address of boneStack, which bdDoubleBufferAcquire takes.
+  u32 BoneHolder() const;
+
+  // An element of the particle model pool, whose bones are never blended.
+  bool InParticleModelPool() const;
+
+  // Starts tracking the bone palette of an object a camera renders. Takes the
+  // lock.
+  void RegisterBones();
+
+  // va lies in a bone palette or a blended copy of one.
+  static bool OwnsBoneAddress(const FrameInterp::Lock &, u32 va);
+
+  static void PruneBones(const FrameInterp::Lock &);
+
+  // Before the title launches.
+  static void AttachTitle();
+
+  // After the title unloaded. Clears every bone track without touching game
+  // memory.
+  static void DetachTitle();
+};
+
+} // namespace bd::engine

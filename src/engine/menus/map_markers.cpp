@@ -14,8 +14,8 @@
 #include <utility>
 
 #include "core/cvar_table.h"
-#include "engine/frame_clock.h"
-#include "engine/settings.h"
+#include "engine/graphics/frame_clock.h"
+#include "engine/settings/settings.h"
 
 namespace bd::engine {
 

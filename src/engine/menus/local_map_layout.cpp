@@ -10,7 +10,7 @@
 #include <iterator>
 
 #include "engine/d2anime/d2anime.h"
-#include "engine/glyph_set.h"
+#include "engine/input/glyph_set.h"
 
 namespace bd::engine {
 

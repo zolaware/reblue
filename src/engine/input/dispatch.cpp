@@ -1,8 +1,8 @@
 #include "core/cvar_table.h"
 #include "engine/input/dispatch.h"
 
-#include "engine/cutscene_pause.h"
-#include "engine/game.h"
+#include "engine/cutscene/cutscene_pause.h"
+#include "engine/game/game.h"
 #include "engine/input/action_state.h"
 #include "engine/input/input_sources.h"
 #include "platform/platform.h"

@@ -15,7 +15,7 @@
 #include "engine/d2anime/anime_mouse.h"
 #include "engine/input/input_sources.h"
 #include "engine/menus/field_encounter_menu.h"
-#include "engine/settings.h"
+#include "engine/settings/settings.h"
 #include "reblue_init.h"
 
 namespace bd::engine {

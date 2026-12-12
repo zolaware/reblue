@@ -7,8 +7,8 @@
 
 #include <algorithm>
 
-#include "engine/config.h"
 #include "engine/db/game_tables.h"
+#include "engine/settings/config.h"
 
 namespace bd::engine {
 

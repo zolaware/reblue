@@ -185,8 +185,8 @@ struct UVRect {
 // by the process, so a CSV naming a cell reads the same eleven variables every
 // shipped footer reads. The engine copies a uv. reference at parse instead of
 // linking it, so a layout that outlives a rebind or device switch goes stale.
-// PromptGlyph covers that case. engine/glyph_set.cpp puts the keyboard block
-// of the sheet behind these names.
+// PromptGlyph covers that case. engine/input/glyph_set.cpp puts the keyboard
+// block of the sheet behind these names.
 
 // The engine resolves a tex path against the directory of the CSV naming it. A
 // layout served outside d2anime's root reaches the sheet through the disc root

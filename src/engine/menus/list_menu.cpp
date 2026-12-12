@@ -14,7 +14,7 @@
 #include "engine/input/actions.h"
 #include "engine/script/message_record.h"
 #include "engine/script/script.h"
-#include "engine/sfx.h"
+#include "engine/sound/sfx.h"
 
 namespace bd::engine {
 

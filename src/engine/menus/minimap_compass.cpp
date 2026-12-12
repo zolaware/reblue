@@ -16,16 +16,16 @@
 
 #include "core/mem.h"
 #include "engine/chara/field_player_entity.h"
-#include "engine/game.h"
+#include "engine/game/game.h"
 #include "engine/gmk/gimmicks.h"
-#include "engine/hud_fade.h"
-#include "engine/menus/map_markers.h"
+#include "engine/hud/hud_fade.h"
 #include "engine/map/mini_map_task.h"
+#include "engine/menus/map_markers.h"
 #include "core/cvar_table.h"
 #include "engine/script/script.h"
 #include "engine/script/script_man_task.h"
 #include "engine/script/stage_record.h"
-#include "engine/settings.h"
+#include "engine/settings/settings.h"
 #include "gpu/gpu.h"
 
 namespace bd::engine {

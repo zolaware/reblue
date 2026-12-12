@@ -20,8 +20,8 @@
 #include "core/logging.h"
 #include "core/mem.h"
 #include "engine/d2anime/anime_data.h"
-#include "engine/frame_clock.h"
-#include "engine/interp_track.h"
+#include "engine/graphics/frame_clock.h"
+#include "engine/graphics/interp_track.h"
 
 REX_IMPORT(__imp__LH_Binary__LoadAsync, LoadAsync_Task, u32(u32, u32, u32));
 REX_IMPORT(__imp__D2AnimeTask__SetVisibleAndPlay, SetVisibleAndPlay_Task,

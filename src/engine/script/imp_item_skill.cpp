@@ -29,11 +29,11 @@
 #include "engine/chara/field_player_entity.h"
 #include "engine/chara/player.h"
 #include "engine/d2anime/anime_mouse.h"
-#include "engine/events.h"
-#include "engine/frame_clock.h"
-#include "engine/game.h"
 #include "engine/db/game_tables.h"
-#include "engine/item_save_data.h"
+#include "engine/events.h"
+#include "engine/game/game.h"
+#include "engine/graphics/frame_clock.h"
+#include "engine/save/item_save_data.h"
 #include "engine/script/script_man_task.h"
 
 REX_IMPORT(__imp__ImpItemSkill__ctor, ImpItemSkillCtor, u32(u32, u32));

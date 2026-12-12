@@ -16,7 +16,7 @@
 
 #include "core/logging.h"
 #include "core/mem.h"
-#include "engine/gfx/visual_object.h"
+#include "engine/graphics/visual_object.h"
 
 REX_IMPORT(__imp__PartsLocate__Create, PartsLocateCreate,
            u32(u32, u32, u32, u32, u32, u32, u32, u32));

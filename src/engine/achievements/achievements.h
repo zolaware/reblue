@@ -20,7 +20,7 @@
 #include <rex/types.h>
 #include <rex/utility.h>
 
-#include "engine/gfx/live_texture_stamp.h"
+#include "engine/graphics/live_texture_stamp.h"
 
 namespace bd::engine {
 

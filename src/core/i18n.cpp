@@ -20,8 +20,8 @@
 #include <rex/string/text.h>
 #include <toml++/toml.h>
 
-#include "engine/game_text.h"
-#include "engine/language.h"
+#include "engine/text/game_text.h"
+#include "engine/text/language.h"
 #include "platform/platform.h"
 #include "vfs/vfs.h"
 

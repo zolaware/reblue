@@ -26,9 +26,9 @@
 
 #include "core/mem.h"
 #include "engine/events.h"
-#include "engine/frame_clock.h"
-#include "engine/game.h"
-#include "engine/interp_track.h"
+#include "engine/game/game.h"
+#include "engine/graphics/frame_clock.h"
+#include "engine/graphics/interp_track.h"
 
 namespace bd::engine {
 

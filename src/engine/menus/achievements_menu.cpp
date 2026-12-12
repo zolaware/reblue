@@ -11,7 +11,7 @@
 #include "core/logging.h"
 #include "engine/achievements/achievements.h"
 #include "engine/menus/achievements_layout.h"
-#include "engine/sfx.h"
+#include "engine/sound/sfx.h"
 
 #include <format>
 #include <string>

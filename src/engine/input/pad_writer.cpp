@@ -7,14 +7,14 @@
 
 #include "core/cvar_table.h"
 #include "core/mem.h"
-#include "engine/cutscene_pause.h"
+#include "engine/cutscene/cutscene_pause.h"
+#include "engine/d2anime/anime_mouse.h"
 #include "engine/input/action_state.h"
 #include "engine/input/actions.h"
 #include "engine/input/binding_registry.h"
 #include "engine/input/button_map.h"
 #include "engine/input/input_sources.h"
 #include "engine/input/pad_block.h"
-#include "engine/d2anime/anime_mouse.h"
 
 namespace bd::engine {
 

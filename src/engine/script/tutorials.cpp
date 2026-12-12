@@ -9,7 +9,7 @@
 #include "engine/script/script.h"
 #include "core/cvar_table.h"
 #include "engine/d2anime/anime_mouse.h"
-#include "engine/settings.h"
+#include "engine/settings/settings.h"
 
 #include <rex/ppc/context.h>
 #include <rex/types.h>

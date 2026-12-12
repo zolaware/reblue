@@ -10,7 +10,7 @@
 #include <rex/ppc/midasm.h>
 
 #include "engine/events.h"
-#include "engine/game.h"
+#include "engine/game/game.h"
 
 REX_DETOUR(bdBattleDataLoad, u32, (u32 data)) {
   const bool wasActive =

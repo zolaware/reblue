@@ -19,7 +19,7 @@
 
 #include "core/logging.h"
 #include "engine/events.h"
-#include "engine/game.h"
+#include "engine/game/game.h"
 #include "engine/gmk/gimmicks_stage.h"
 #include "engine/script/scene_file.h"
 #include "engine/script/script.h"

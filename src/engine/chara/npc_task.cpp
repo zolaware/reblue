@@ -16,7 +16,7 @@
 #include <rex/ppc/midasm.h>
 
 #include "core/mem.h"
-#include "engine/game.h"
+#include "engine/game/game.h"
 #include "engine/lua/lua_map.h"
 #include "engine/script/message_record.h"
 #include "engine/script/scene_file.h"

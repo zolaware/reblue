@@ -15,7 +15,7 @@
 
 #include "engine/d2anime/anime_data.h"
 #include "engine/d2anime/anime_menu.h"
-#include "engine/frame_interp.h"
+#include "engine/graphics/frame_interp.h"
 #include "engine/task.h"
 
 namespace bd::engine {

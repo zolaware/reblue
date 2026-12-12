@@ -15,7 +15,7 @@
 #include <rex/kernel/types/memory.h>
 #include <rex/types.h>
 
-#include "engine/field_camera.h"
+#include "engine/graphics/field_camera.h"
 #include "engine/task.h"
 
 namespace bd::engine {

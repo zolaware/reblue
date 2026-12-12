@@ -16,7 +16,7 @@
 #include <rex/string/text.h>
 
 #include "core/logging.h"
-#include "engine/game.h"
+#include "engine/game/game.h"
 #include "engine/gmk/gimmicks.h"
 #include "engine/script/script_man_task.h"
 

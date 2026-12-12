@@ -23,18 +23,18 @@
 #include "core/logging.h"
 #include "core/mem.h"
 #include "engine/battle/battle_task.h"
-#include "engine/d2anime/anime_input.h"
-#include "engine/events.h"
 #include "engine/chara/field_player_entity.h"
-#include "engine/game.h"
+#include "engine/cutscene/sofdec_player.h"
+#include "engine/d2anime/anime_input.h"
 #include "engine/db/game_tables.h"
+#include "engine/events.h"
+#include "engine/game/game.h"
 #include "engine/input/actions.h"
+#include "engine/input/virtual_buttons.h"
 #include "engine/iss/iss_event.h"
 #include "engine/lua/lua_mods.h"
 #include "engine/script/stage_record.h"
-#include "engine/sofdec_player.h"
 #include "engine/state_layout.h"
-#include "engine/virtual_buttons.h"
 
 REX_IMPORT(__imp__bdScriptOpScreenFade, ScreenFade, void(u32, u32, f64, u32));
 REX_IMPORT(__imp__ScriptManTask__CreateScript, CreateScript,

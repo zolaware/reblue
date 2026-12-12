@@ -1,0 +1,129 @@
+/**
+ * @file    engine/game/game.h
+ * @brief   Process-wide facade over the engine state objects, plus the coarse
+ *          engine mode roll-up.
+ *
+ * @copyright Copyright (c) 2026 Tom Clay <tomc@tctechstuff.com>
+ *            All rights reserved.
+ * @license   BSD 3-Clause License
+ */
+#pragma once
+
+#include <array>
+#include <mutex>
+#include <span>
+#include <vector>
+
+#include <rex/utility.h>
+
+#include "engine/mirror.h"
+#include "engine/text/language.h"
+
+namespace bd::engine {
+
+class BattleCameraTask;
+class BattleTask;
+class FieldPlayerEntity;
+class GameTask;
+class IssEvent;
+class ItemSaveData;
+class Loader;
+class PlayRecord;
+class ScriptManTask;
+class SequenceControl;
+class SofdecPlayer;
+
+// Blue Dragon has no single mode integer. This is derived from which task
+// singletons are live.
+enum class EngineMode : u8 {
+  Unknown,
+  TitleOrMenu,
+  FieldActive,
+  FieldTransition,
+  Battle,
+  Loading,
+};
+
+const char *ToString(EngineMode mode);
+
+inline constexpr std::array<EnumEntry, 6> kGameModeEntries{{
+    EnumEntry::Of("unknown", EngineMode::Unknown),
+    EnumEntry::Of("title_or_menu", EngineMode::TitleOrMenu),
+    EnumEntry::Of("field_active", EngineMode::FieldActive),
+    EnumEntry::Of("field_transition", EngineMode::FieldTransition),
+    EnumEntry::Of("battle", EngineMode::Battle),
+    EnumEntry::Of("loading", EngineMode::Loading),
+}};
+
+inline constexpr EnumSet kGameModeSet{"game_mode", kGameModeEntries};
+
+// Where in bdMainGameStep a posted task runs: before the engine step or right
+// after it.
+enum class StepPhase : u8 { Before, After };
+
+class Game {
+public:
+  static Game &Get();
+
+  // Engine memory is mapped. Every accessor below returns defaults until it is.
+  bool IsReady() const;
+
+  EngineMode Mode() const;
+
+  // Predicates that read more than one root.
+  bool FieldGameplayActive() const; // GameTask && !shutdownFlag
+  bool IsLoading() const;           // any Loader slot mid-load
+  bool LoadingScreenUp() const;     // the now-loading wheel is up
+  bool MindowsPanelActive() const;  // Mindows panel focused, NOT the camp menu
+
+  // Suppresses drawing the Mindows overlay.
+  bool MindowsHidden() const;
+  void SetMindowsHidden(bool hidden);
+  void ToggleMindows();
+
+  engine::ScriptManTask ScriptManTask() const;
+  engine::FieldPlayerEntity FieldPlayerEntity() const;
+  engine::GameTask GameTask() const;
+  engine::Loader Loader() const;
+  engine::SequenceControl SequenceControl() const;
+  engine::ItemSaveData ItemSaveData() const;
+  engine::BattleCameraTask BattleCameraTask() const;
+  engine::PlayRecord PlayRecord() const;
+
+  // Empty until bdBattleSceneUpdate has run this step: the manager has no root
+  // global and is passed only as 'this'.
+  engine::BattleTask BattleTask() const;
+
+  engine::IssEvent IssEvent() const;
+  engine::SofdecPlayer SofdecPlayer() const;
+  engine::Language Language() const { return {}; }
+
+  // Queues a task for the engine thread, which runs it in the next
+  // bdMainGameStep at the given phase. Callable from any thread.
+  void PostTask(rex::MoveOnlyFunction<void()> task,
+                StepPhase phase = StepPhase::After);
+
+  // Runs the tasks posted for one phase, in posting order. Engine thread only.
+  void RunTasks(StepPhase phase);
+
+  // Drops every queued task without running it.
+  void ClearTasks();
+
+  // UI thread, before the title launches. Creates the host state for the run.
+  void AttachTitle();
+
+  // UI thread, after the title unloaded and before it launches again. Clears
+  // the host state bound to the run that ended without touching game memory.
+  void DetachTitle();
+
+private:
+  Game() = default;
+
+  std::vector<rex::MoveOnlyFunction<void()>> &Tasks(StepPhase phase);
+
+  std::mutex tasks_mutex_;
+  std::vector<rex::MoveOnlyFunction<void()>> before_tasks_;
+  std::vector<rex::MoveOnlyFunction<void()>> after_tasks_;
+};
+
+} // namespace bd::engine

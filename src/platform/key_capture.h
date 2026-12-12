@@ -35,8 +35,8 @@ inline constexpr VK kBindableKeys[] = {
 };
 
 // Declaration order is also the key atlas's cell order, which
-// engine/glyph_set.cpp indexes into. Inserting a name shifts every cell after
-// it, so res/embed/glyphs has to be redrawn whenever this list changes.
+// engine/input/glyph_set.cpp indexes into. Inserting a name shifts every cell
+// after it, so res/embed/glyphs has to be redrawn whenever this list changes.
 inline constexpr size_t kBindableKeyCount = rex::CountOf(kBindableKeys);
 
 class KeyCapture {
