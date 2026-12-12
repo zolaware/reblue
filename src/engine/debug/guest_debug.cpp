@@ -309,14 +309,15 @@ REX_MIDASM_HOOK(bdPostConfigInitHook, ()) {
   REXBD_INFO("engine debug config applied (devmode={})",
           bd::cvars::Get().devmode.Get());
 }
-REX_MIDASM_AT(bdPostConfigInitHook, 0x820CE730, after);
+REX_MIDASM_AT(bdPostConfigInitHook, kbdPostConfigInitHook, after);
 
 // Only translate the byte stored by the text editor. Debug handlers and
 // Mindows navigation read physical key codes from the original guest buffer.
 REX_MIDASM_HOOK(bdMindowsStoreCharacterHook, (PPCRegister &r9)) {
   r9.u8 = bd::engine::Mindows::Get().EditCharacter(r9.u8);
 }
-REX_MIDASM_AT(bdMindowsStoreCharacterHook, 0x820D02D4, before, r9);
+REX_MIDASM_AT(bdMindowsStoreCharacterHook, kbdMindowsStoreCharacterHook, before,
+              r9);
 
 // The engine key buffer only feeds debug systems, so the poll is skipped outside
 // devmode to keep stray keystrokes out of the engine.
@@ -330,7 +331,7 @@ REX_MIDASM_HOOK(bdKeyboardPollHook, ()) {
     bridge.PollKeyboard(
         bd::engine::TickDue() || bd::engine::CutscenePause::Get().Frozen());
 }
-REX_MIDASM_AT(bdKeyboardPollHook, 0x82126B04, before);
+REX_MIDASM_AT(bdKeyboardPollHook, kbdKeyboardPollHook, before);
 
 // MapManTask's sound trigger debug draw walks trigger polygon lists borrowed
 // from the field scene with no liveness guard of its own, so it takes the same
@@ -339,4 +340,5 @@ REX_MIDASM_RETURN_IF(MapManTask__DebugDrawTriggersSkip, ()) {
   const auto &game = bd::engine::Game::Get();
   return !game.ScriptManTask() || !game.FieldPlayerEntity();
 }
-REX_MIDASM_AT(MapManTask__DebugDrawTriggersSkip, 0x823A4000, before);
+REX_MIDASM_AT(MapManTask__DebugDrawTriggersSkip,
+              kMapManTask__DebugDrawTriggersSkip, before);

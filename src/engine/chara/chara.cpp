@@ -366,14 +366,14 @@ REX_MIDASM_HOOK(CharaConstructedHook, (u32 chara)) {
   std::lock_guard<std::mutex> lock(bd::engine::g_liveCharasMutex);
   bd::engine::g_host->liveCharas.insert(chara);
 }
-REX_MIDASM_AT(CharaConstructedHook, 0x822B7EB8, before, r31);
+REX_MIDASM_AT(CharaConstructedHook, kCharaConstructedHook, before, r31);
 
 REX_MIDASM_HOOK(CharaDestroyedHook, (u32 chara)) {
   bd::engine::g_host->destroyedCharas.insert(chara);
   std::lock_guard<std::mutex> lock(bd::engine::g_liveCharasMutex);
   bd::engine::g_host->liveCharas.erase(chara);
 }
-REX_MIDASM_AT(CharaDestroyedHook, 0x822B7FEC, before, r31);
+REX_MIDASM_AT(CharaDestroyedHook, kCharaDestroyedHook, before, r31);
 
 REX_MIDASM_BRANCH(issActorReleaseDestroyedCharaHook, (u32 actorVA)) {
   auto *actor = bd::mem::at<bd::engine::IssActor_t>(actorVA);
@@ -393,5 +393,6 @@ REX_MIDASM_BRANCH(issActorReleaseDestroyedCharaHook, (u32 actorVA)) {
   actor->fieldTask = 0u;
   return true;
 }
-REX_MIDASM_AT(issActorReleaseDestroyedCharaHook, 0x82408E50, before, 0x82409640,
-              r31);
+REX_MIDASM_AT(issActorReleaseDestroyedCharaHook,
+              kissActorReleaseDestroyedCharaHook, before,
+              kissActorReleaseDestroyedCharaHook_Target, r31);

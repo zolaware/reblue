@@ -143,7 +143,7 @@ engine::SofdecPlayer Game::SofdecPlayer() const {
 } // namespace bd::engine
 
 REX_MIDASM_HOOK(bdMoviePlaybackHook, (u32 playTask)) { bd::engine::OnPresent(playTask); }
-REX_MIDASM_AT(bdMoviePlaybackHook, 0x8212FB6C, before, r31);
+REX_MIDASM_AT(bdMoviePlaybackHook, kbdMoviePlaybackHook, before, r31);
 
 REX_MIDASM_BRANCH(bdMovieTaskDrawTickGateHook, (u32 playTask, PPCRegister &r11)) {
   if (bd::engine::TickDue())
@@ -154,4 +154,5 @@ REX_MIDASM_BRANCH(bdMovieTaskDrawTickGateHook, (u32 playTask, PPCRegister &r11))
   r11.u32 = player;
   return true;
 }
-REX_MIDASM_AT(bdMovieTaskDrawTickGateHook, 0x8212EF20, before, 0x8212EF68, r31, r11);
+REX_MIDASM_AT(bdMovieTaskDrawTickGateHook, kbdMovieTaskDrawTickGateHook, before,
+              kbdMovieTaskDrawTickGateHook_Target, r31, r11);

@@ -183,4 +183,4 @@ void MouseCursorTick() {
 } // namespace bd::engine
 
 REX_MIDASM_HOOK(bdMouseCursorDrawHook, ()) { bd::engine::DrawMouseCursor(); }
-REX_MIDASM_AT(bdMouseCursorDrawHook, 0x82134140, after);
+REX_MIDASM_AT(bdMouseCursorDrawHook, kbdMouseCursorDrawHook, after);

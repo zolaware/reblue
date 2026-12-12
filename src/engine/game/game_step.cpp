@@ -64,12 +64,13 @@ REX_MIDASM_BRANCH(bdLogicTickGateHook, (PPCRegister &deadSentinel)) {
   deadSentinel.u64 = bd::engine::kTaskDeadSentinel;
   return true;
 }
-REX_MIDASM_AT(bdLogicTickGateHook, 0x82126B78, before, 0x82126C20, r28);
+REX_MIDASM_AT(bdLogicTickGateHook, kbdLogicTickGateHook, before,
+              kbdLogicTickGateHook_Target, r28);
 
 REX_MIDASM_HOOK(bdLogicTickEndHook, ()) {
   bd::engine::DebugText::Get().EndTick();
 }
-REX_MIDASM_AT(bdLogicTickEndHook, 0x82126C18, before);
+REX_MIDASM_AT(bdLogicTickEndHook, kbdLogicTickEndHook, before);
 
 REX_MIDASM_RETURN_IF(bdInputSystemUpdateSkip, ()) {
   if (!bd::engine::TickDue())
@@ -83,4 +84,4 @@ REX_MIDASM_RETURN_IF(bdInputSystemUpdateSkip, ()) {
   bd::engine::MapIcons::Get().Tick();
   return false;
 }
-REX_MIDASM_AT(bdInputSystemUpdateSkip, 0x82131D90, before);
+REX_MIDASM_AT(bdInputSystemUpdateSkip, kbdInputSystemUpdateSkip, before);

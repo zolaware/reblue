@@ -820,7 +820,7 @@ void Player::Recalc() {
 REX_MIDASM_HOOK(bdClassTableStoredHook, ()) {
   bd::engine::Player::WriteAddedAbilities();
 }
-REX_MIDASM_AT(bdClassTableStoredHook, 0x8222F04C, after);
+REX_MIDASM_AT(bdClassTableStoredHook, kbdClassTableStoredHook, after);
 
 REX_DETOUR(Player__RecalcParams, void, (u32 chara, u32 params)) {
   bd::engine::Player::WriteAddedAbilities();

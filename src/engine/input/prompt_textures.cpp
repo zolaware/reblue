@@ -474,5 +474,5 @@ void PromptTextures::SetEnabled(bool on) {
 REX_MIDASM_HOOK(bdPromptIconButtonHook, (PPCRegister &r11)) {
   r11.u64 = bd::engine::kInteractRowButton;
 }
-REX_MIDASM_AT(bdPromptIconButtonHook, 0x8219EC88, before, r11);
-REX_MIDASM_AT(bdPromptIconButtonHook, 0x82228B68, before, r11);
+REX_MIDASM_AT(bdPromptIconButtonHook, kbdPromptIconButtonHook_1, before, r11);
+REX_MIDASM_AT(bdPromptIconButtonHook, kbdPromptIconButtonHook_2, before, r11);

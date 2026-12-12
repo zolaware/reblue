@@ -177,4 +177,4 @@ REX_MIDASM_HOOK(bdGmkWindowRecordHook, (u32 id, PPCRegister &record)) {
   if (id == bd::engine::GmkWindow::kTextId && held)
     record.u32 = held;
 }
-REX_MIDASM_AT(bdGmkWindowRecordHook, 0x822FD428, before, r4, r5);
+REX_MIDASM_AT(bdGmkWindowRecordHook, kbdGmkWindowRecordHook, before, r4, r5);

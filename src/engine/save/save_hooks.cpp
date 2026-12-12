@@ -223,4 +223,5 @@ REX_DETOUR(bdSaveGameLoad, u32, (u32 task, u32 slot)) {
 REX_MIDASM_BRANCH(bdCampSaveAnywhereHook, ()) {
   return bd::cvars::Get().save_anywhere.Get();
 }
-REX_MIDASM_AT(bdCampSaveAnywhereHook, 0x822D7640, before, 0x822D7694);
+REX_MIDASM_AT(bdCampSaveAnywhereHook, kbdCampSaveAnywhereHook, before,
+              kbdCampSaveAnywhereHook_Target);

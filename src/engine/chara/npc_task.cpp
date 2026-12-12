@@ -365,4 +365,4 @@ REX_MIDASM_HOOK(bdNpcHeadNameHook, (PPCRegister &name, u32 npc)) {
   if (const u32 label = bd::engine::g_host->EntryLabel(script, entry))
     name.u64 = label;
 }
-REX_MIDASM_AT(bdNpcHeadNameHook, 0x82220324, after, r6, r31);
+REX_MIDASM_AT(bdNpcHeadNameHook, kbdNpcHeadNameHook, after, r6, r31);

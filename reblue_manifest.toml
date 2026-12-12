@@ -9,6 +9,7 @@ out_directory_path = "generated"
 includes = [
   "config/global/functions.toml",
   "config/global/shim.toml",
+  "config/global/addresses.toml",
 ]
 
 setjmp_address = 0x826C5D00

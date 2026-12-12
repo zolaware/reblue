@@ -36,4 +36,4 @@ u32 SequenceControl::CurrentModuleAddress() const {
 REX_MIDASM_HOOK(bdStaffRollWaitInputHook, ()) {
   bd::engine::MenuMouse::Get().MarkInputOwned(bd::engine::InputOwner::Menu);
 }
-REX_MIDASM_AT(bdStaffRollWaitInputHook, 0x820C883C, before);
+REX_MIDASM_AT(bdStaffRollWaitInputHook, kbdStaffRollWaitInputHook, before);

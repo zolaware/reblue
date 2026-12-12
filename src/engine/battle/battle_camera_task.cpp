@@ -30,4 +30,4 @@ REX_MIDASM_HOOK(bdBattleCameraDestroyHook, ()) {
   bd::engine::Events::Publish(
       bd::engine::BattleEnded{bd::engine::Game::Get().BattleCameraTask()});
 }
-REX_MIDASM_AT(bdBattleCameraDestroyHook, 0x8225432C, before);
+REX_MIDASM_AT(bdBattleCameraDestroyHook, kbdBattleCameraDestroyHook, before);

@@ -754,32 +754,33 @@ REX_MIDASM_HOOK(CommandSelectTaskPageModeHook, (PPCRegister & r11)) {
   if (bd::engine::MenuMouse::Get().MouseHasCursor())
     r11.u64 = bd::engine::kCmdSelectNoMargin;
 }
-REX_MIDASM_AT(CommandSelectTaskPageModeHook, 0x821DFBC0, after, r11);
+REX_MIDASM_AT(CommandSelectTaskPageModeHook, kCommandSelectTaskPageModeHook,
+              after, r11);
 
 REX_MIDASM_HOOK(bdMinigamePauseCheckHook, ()) {
   bd::engine::MenuMouse::Get().MarkInputOwned(
       bd::engine::InputOwner::Minigame);
 }
-REX_MIDASM_AT(bdMinigamePauseCheckHook, 0x820D252C, before);
-REX_MIDASM_AT(bdMinigamePauseCheckHook, 0x82434BE0, before);
-REX_MIDASM_AT(bdMinigamePauseCheckHook, 0x82436EE4, before);
-REX_MIDASM_AT(bdMinigamePauseCheckHook, 0x82438C90, before);
-REX_MIDASM_AT(bdMinigamePauseCheckHook, 0x8243AD58, before);
-REX_MIDASM_AT(bdMinigamePauseCheckHook, 0x8243D5A8, before);
-REX_MIDASM_AT(bdMinigamePauseCheckHook, 0x8243F9FC, before);
-REX_MIDASM_AT(bdMinigamePauseCheckHook, 0x824423F8, before);
+REX_MIDASM_AT(bdMinigamePauseCheckHook, kbdMinigamePauseCheckHook_1, before);
+REX_MIDASM_AT(bdMinigamePauseCheckHook, kbdMinigamePauseCheckHook_2, before);
+REX_MIDASM_AT(bdMinigamePauseCheckHook, kbdMinigamePauseCheckHook_3, before);
+REX_MIDASM_AT(bdMinigamePauseCheckHook, kbdMinigamePauseCheckHook_4, before);
+REX_MIDASM_AT(bdMinigamePauseCheckHook, kbdMinigamePauseCheckHook_5, before);
+REX_MIDASM_AT(bdMinigamePauseCheckHook, kbdMinigamePauseCheckHook_6, before);
+REX_MIDASM_AT(bdMinigamePauseCheckHook, kbdMinigamePauseCheckHook_7, before);
+REX_MIDASM_AT(bdMinigamePauseCheckHook, kbdMinigamePauseCheckHook_8, before);
 
 REX_MIDASM_HOOK(bdMechatPlayerUpdateHook, ()) {
   bd::engine::MenuMouse::Get().MarkInputOwned(bd::engine::InputOwner::Mechat);
 }
-REX_MIDASM_AT(bdMechatPlayerUpdateHook, 0x820F3B40, before);
+REX_MIDASM_AT(bdMechatPlayerUpdateHook, kbdMechatPlayerUpdateHook, before);
 
 // r11 holds the turning flag of mgMS::PlayerActionUnit, set while a turn runs
 // and the aim is skipped.
 REX_MIDASM_HOOK(bdMechatAimTakeHook, (u32 value)) {
   bd::engine::TakeMechatAim(value == 0);
 }
-REX_MIDASM_AT(bdMechatAimTakeHook, 0x820FE5C8, before, r11);
+REX_MIDASM_AT(bdMechatAimTakeHook, kbdMechatAimTakeHook, before, r11);
 
 // f12 and f13 hold this tick's yaw and pitch turn from the stick, before they
 // are added to the angles and the pitch is clamped. Stick right and stick up
@@ -791,7 +792,7 @@ REX_MIDASM_HOOK(bdMechatAimHook, (PPCRegister & f12, PPCRegister & f13)) {
   aim.yaw = 0.0f;
   aim.pitch = 0.0f;
 }
-REX_MIDASM_AT(bdMechatAimHook, 0x820FE7A0, before, f12, f13);
+REX_MIDASM_AT(bdMechatAimHook, kbdMechatAimHook, before, f12, f13);
 
 REX_MIDASM_HOOK(bdScriptWindowStateHook, (u32 windowState)) {
   using bd::engine::ScriptWindowState;
@@ -801,44 +802,45 @@ REX_MIDASM_HOOK(bdScriptWindowStateHook, (u32 windowState)) {
     bd::engine::MenuMouse::Get().MarkInputOwned(
         bd::engine::InputOwner::ScriptWindow);
 }
-REX_MIDASM_AT(bdScriptWindowStateHook, 0x821A626C, before, r11);
+REX_MIDASM_AT(bdScriptWindowStateHook, kbdScriptWindowStateHook, before, r11);
 
 REX_MIDASM_HOOK(bdMessWinUpdateHook, ()) {
   bd::engine::MenuMouse::Get().MarkInputOwned(bd::engine::InputOwner::MessWin);
 }
-REX_MIDASM_AT(bdMessWinUpdateHook, 0x82383E58, before);
+REX_MIDASM_AT(bdMessWinUpdateHook, kbdMessWinUpdateHook, before);
 
 REX_MIDASM_HOOK(bdDebugMenuUpdateHook, ()) {
   bd::engine::MenuMouse::Get().MarkInputOwned(bd::engine::InputOwner::Menu);
 }
-REX_MIDASM_AT(bdDebugMenuUpdateHook, 0x821273C0, before);
-REX_MIDASM_AT(bdDebugMenuUpdateHook, 0x821D1338, before);
-REX_MIDASM_AT(bdDebugMenuUpdateHook, 0x82389890, before);
-REX_MIDASM_AT(bdDebugMenuUpdateHook, 0x823E3A50, before);
-REX_MIDASM_AT(bdDebugMenuUpdateHook, 0x823C0A18, before);
-REX_MIDASM_AT(bdDebugMenuUpdateHook, 0x823D77F0, before);
-REX_MIDASM_AT(bdDebugMenuUpdateHook, 0x823D2630, before);
-REX_MIDASM_AT(bdDebugMenuUpdateHook, 0x823D4220, before);
-REX_MIDASM_AT(bdDebugMenuUpdateHook, 0x823D6A18, before);
-REX_MIDASM_AT(bdDebugMenuUpdateHook, 0x823D7398, before);
-REX_MIDASM_AT(bdDebugMenuUpdateHook, 0x823CA880, before);
-REX_MIDASM_AT(bdDebugMenuUpdateHook, 0x823DA4E0, before);
-REX_MIDASM_AT(bdDebugMenuUpdateHook, 0x823BC7C0, before);
-REX_MIDASM_AT(bdDebugMenuUpdateHook, 0x823D5EC0, before);
-REX_MIDASM_AT(bdDebugMenuUpdateHook, 0x823B9D60, before);
-REX_MIDASM_AT(bdDebugMenuUpdateHook, 0x823C31D0, before);
-REX_MIDASM_AT(bdDebugMenuUpdateHook, 0x8229D7E0, before);
-REX_MIDASM_AT(bdDebugMenuUpdateHook, 0x8238B500, before);
-REX_MIDASM_AT(bdDebugMenuUpdateHook, 0x8238D5C0, before);
-REX_MIDASM_AT(bdDebugMenuUpdateHook, 0x8238E310, before);
-REX_MIDASM_AT(bdDebugMenuUpdateHook, 0x823AC4E8, before);
-REX_MIDASM_AT(bdDebugMenuUpdateHook, 0x821D7038, before);
-REX_MIDASM_AT(bdDebugMenuUpdateHook, 0x823EE930, before);
-REX_MIDASM_AT(bdDebugMenuUpdateHook, 0x820CD8F0, before);
-REX_MIDASM_AT(bdDebugMenuUpdateHook, 0x82258448, before);
+REX_MIDASM_AT(bdDebugMenuUpdateHook, kbdDebugMenuUpdateHook_1, before);
+REX_MIDASM_AT(bdDebugMenuUpdateHook, kbdDebugMenuUpdateHook_2, before);
+REX_MIDASM_AT(bdDebugMenuUpdateHook, kbdDebugMenuUpdateHook_3, before);
+REX_MIDASM_AT(bdDebugMenuUpdateHook, kbdDebugMenuUpdateHook_4, before);
+REX_MIDASM_AT(bdDebugMenuUpdateHook, kbdDebugMenuUpdateHook_5, before);
+REX_MIDASM_AT(bdDebugMenuUpdateHook, kbdDebugMenuUpdateHook_6, before);
+REX_MIDASM_AT(bdDebugMenuUpdateHook, kbdDebugMenuUpdateHook_7, before);
+REX_MIDASM_AT(bdDebugMenuUpdateHook, kbdDebugMenuUpdateHook_8, before);
+REX_MIDASM_AT(bdDebugMenuUpdateHook, kbdDebugMenuUpdateHook_9, before);
+REX_MIDASM_AT(bdDebugMenuUpdateHook, kbdDebugMenuUpdateHook_10, before);
+REX_MIDASM_AT(bdDebugMenuUpdateHook, kbdDebugMenuUpdateHook_11, before);
+REX_MIDASM_AT(bdDebugMenuUpdateHook, kbdDebugMenuUpdateHook_12, before);
+REX_MIDASM_AT(bdDebugMenuUpdateHook, kbdDebugMenuUpdateHook_13, before);
+REX_MIDASM_AT(bdDebugMenuUpdateHook, kbdDebugMenuUpdateHook_14, before);
+REX_MIDASM_AT(bdDebugMenuUpdateHook, kbdDebugMenuUpdateHook_15, before);
+REX_MIDASM_AT(bdDebugMenuUpdateHook, kbdDebugMenuUpdateHook_16, before);
+REX_MIDASM_AT(bdDebugMenuUpdateHook, kbdDebugMenuUpdateHook_17, before);
+REX_MIDASM_AT(bdDebugMenuUpdateHook, kbdDebugMenuUpdateHook_18, before);
+REX_MIDASM_AT(bdDebugMenuUpdateHook, kbdDebugMenuUpdateHook_19, before);
+REX_MIDASM_AT(bdDebugMenuUpdateHook, kbdDebugMenuUpdateHook_20, before);
+REX_MIDASM_AT(bdDebugMenuUpdateHook, kbdDebugMenuUpdateHook_21, before);
+REX_MIDASM_AT(bdDebugMenuUpdateHook, kbdDebugMenuUpdateHook_22, before);
+REX_MIDASM_AT(bdDebugMenuUpdateHook, kbdDebugMenuUpdateHook_23, before);
+REX_MIDASM_AT(bdDebugMenuUpdateHook, kbdDebugMenuUpdateHook_24, before);
+REX_MIDASM_AT(bdDebugMenuUpdateHook, kbdDebugMenuUpdateHook_25, before);
 
 REX_MIDASM_HOOK(bdSequenceDebugSelectHook, (PPCRegister & r3)) {
   if (!r3.u32 && bd::engine::CheckAction(bd::engine::Action::Confirm))
     r3.u64 = 1;
 }
-REX_MIDASM_AT(bdSequenceDebugSelectHook, 0x821273F8, before, r3);
+REX_MIDASM_AT(bdSequenceDebugSelectHook, kbdSequenceDebugSelectHook, before,
+              r3);

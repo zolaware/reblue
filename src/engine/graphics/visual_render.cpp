@@ -411,7 +411,8 @@ REX_MIDASM_HOOK(bdRenderViewSubmitSsScatterHook, (PPCRegister &r11)) {
   if (bd::cvars::SsScatterTable::Get().chara.Get())
     r11.u32 = 1;
 }
-REX_MIDASM_AT(bdRenderViewSubmitSsScatterHook, 0x82186100, before, r11);
+REX_MIDASM_AT(bdRenderViewSubmitSsScatterHook, kbdRenderViewSubmitSsScatterHook,
+              before, r11);
 
 // The engine packs the clear color without clamping, so a channel above 1.0
 // wraps modulo 256 in the D3DCOLOR.
@@ -424,58 +425,69 @@ REX_MIDASM_HOOK(bdSsScatterClearColorHook,
   for (PPCRegister *channel : {&f31, &f30, &f29})
     channel->f64 = std::clamp(channel->f64 * backlight, 0.0, 1.0);
 }
-REX_MIDASM_AT(bdSsScatterClearColorHook, 0x82187EC8, before, f29, f30, f31);
+REX_MIDASM_AT(bdSsScatterClearColorHook, kbdSsScatterClearColorHook, before,
+              f29, f30, f31);
 
 REX_MIDASM_HOOK(Visual__UnitNormal__BeginEventHook, ()) {
   bd::engine::g_renderGroups.BeginUnit("Normal");
 }
-REX_MIDASM_AT(Visual__UnitNormal__BeginEventHook, 0x82186BA0, before);
+REX_MIDASM_AT(Visual__UnitNormal__BeginEventHook,
+              kVisual__UnitNormal__BeginEventHook, before);
 
 REX_MIDASM_HOOK(Visual__UnitShadow__BeginEventHook, ()) {
   bd::engine::g_renderGroups.BeginUnit("Shadow");
 }
-REX_MIDASM_AT(Visual__UnitShadow__BeginEventHook, 0x82187168, before);
+REX_MIDASM_AT(Visual__UnitShadow__BeginEventHook,
+              kVisual__UnitShadow__BeginEventHook, before);
 
 REX_MIDASM_HOOK(Visual__UnitCubeShadowMap__BeginEventHook, ()) {
   bd::engine::g_renderGroups.BeginUnit("CubeShadowMap");
 }
-REX_MIDASM_AT(Visual__UnitCubeShadowMap__BeginEventHook, 0x821873E0, before);
+REX_MIDASM_AT(Visual__UnitCubeShadowMap__BeginEventHook,
+              kVisual__UnitCubeShadowMap__BeginEventHook, before);
 
 REX_MIDASM_HOOK(Visual__UnitReflect__BeginEventHook, ()) {
   bd::engine::g_renderGroups.BeginUnit("Reflect");
 }
-REX_MIDASM_AT(Visual__UnitReflect__BeginEventHook, 0x821875F8, before);
+REX_MIDASM_AT(Visual__UnitReflect__BeginEventHook,
+              kVisual__UnitReflect__BeginEventHook, before);
 
 REX_MIDASM_HOOK(Visual__UnitWaterBottom__BeginEventHook, ()) {
   bd::engine::g_renderGroups.BeginUnit("WaterBottom");
 }
-REX_MIDASM_AT(Visual__UnitWaterBottom__BeginEventHook, 0x82187878, before);
+REX_MIDASM_AT(Visual__UnitWaterBottom__BeginEventHook,
+              kVisual__UnitWaterBottom__BeginEventHook, before);
 
 REX_MIDASM_HOOK(Visual__UnitCubeReflect__BeginEventHook, ()) {
   bd::engine::g_renderGroups.BeginUnit("CubeReflect");
 }
-REX_MIDASM_AT(Visual__UnitCubeReflect__BeginEventHook, 0x82187AB0, before);
+REX_MIDASM_AT(Visual__UnitCubeReflect__BeginEventHook,
+              kVisual__UnitCubeReflect__BeginEventHook, before);
 
 REX_MIDASM_HOOK(Visual__UnitSsScatter__BeginEventHook, ()) {
   bd::engine::g_renderGroups.BeginUnit("SsScatter");
 }
-REX_MIDASM_AT(Visual__UnitSsScatter__BeginEventHook, 0x82187CD0, before);
+REX_MIDASM_AT(Visual__UnitSsScatter__BeginEventHook,
+              kVisual__UnitSsScatter__BeginEventHook, before);
 
 REX_MIDASM_HOOK(Visual__UnitFresco__BeginEventHook, ()) {
   bd::engine::g_renderGroups.BeginUnit("Fresco");
 }
-REX_MIDASM_AT(Visual__UnitFresco__BeginEventHook, 0x82188300, before);
+REX_MIDASM_AT(Visual__UnitFresco__BeginEventHook,
+              kVisual__UnitFresco__BeginEventHook, before);
 
 REX_MIDASM_HOOK(Visual__UnitDoor__BeginEventHook, ()) {
   bd::engine::g_renderGroups.BeginUnit("Door");
 }
-REX_MIDASM_AT(Visual__UnitDoor__BeginEventHook, 0x821885A0, before);
+REX_MIDASM_AT(Visual__UnitDoor__BeginEventHook,
+              kVisual__UnitDoor__BeginEventHook, before);
 
 // r30 is the unit, after its depth resolve and before its color resolve.
 REX_MIDASM_HOOK(Visual__UnitNormal__EndAOHook, (u32 unit)) {
   bd::engine::DrawMainViewAO(unit);
 }
-REX_MIDASM_AT(Visual__UnitNormal__EndAOHook, 0x821870A4, before, r30);
+REX_MIDASM_AT(Visual__UnitNormal__EndAOHook, kVisual__UnitNormal__EndAOHook,
+              before, r30);
 
 // Every unit's vf05 runs from here, as the tail call on the flushed unit.
 REX_DETOUR(bdShaderSystemFlush, u32, (u32 unit)) {
@@ -489,7 +501,8 @@ REX_DETOUR(bdShaderSystemFlush, u32, (u32 unit)) {
 REX_MIDASM_HOOK(bdSceneSubmitRenderListStageHook, (u32 stage)) {
   bd::engine::g_renderGroups.BeginStage(stage);
 }
-REX_MIDASM_AT(bdSceneSubmitRenderListStageHook, 0x821843F4, before, r4);
+REX_MIDASM_AT(bdSceneSubmitRenderListStageHook,
+              kbdSceneSubmitRenderListStageHook, before, r4);
 
 // The slot array holds the one posteffect_manager, and r3 is the slot object
 // whose vf00 the bctrl calls.
@@ -497,12 +510,14 @@ REX_MIDASM_HOOK(bdEffectSlotArrayApplyBeginHook, (u32 effect)) {
   if (bd::gpu::Video::EventsEnabled())
     bd::gpu::Video::BeginEvent(bd::engine::PostEffectName(effect));
 }
-REX_MIDASM_AT(bdEffectSlotArrayApplyBeginHook, 0x82184904, before, r3);
+REX_MIDASM_AT(bdEffectSlotArrayApplyBeginHook, kbdEffectSlotArrayApplyBeginHook,
+              before, r3);
 
 REX_MIDASM_HOOK(bdEffectSlotArrayApplyEndHook, ()) {
   bd::gpu::Video::EndEvent();
 }
-REX_MIDASM_AT(bdEffectSlotArrayApplyEndHook, 0x82184908, before);
+REX_MIDASM_AT(bdEffectSlotArrayApplyEndHook, kbdEffectSlotArrayApplyEndHook,
+              before);
 
 // The two helpers that run one mcl::pe_processor (a post filter) on a target,
 // called by posteffect_manager::Render and UnitSsScatter vf05.
@@ -510,12 +525,12 @@ REX_MIDASM_HOOK(PeProcessorBeginHook, (u32 effect)) {
   if (bd::gpu::Video::EventsEnabled())
     bd::gpu::Video::BeginEvent(bd::engine::PostEffectName(effect));
 }
-REX_MIDASM_AT(PeProcessorBeginHook, 0x8221E700, before, r3);
-REX_MIDASM_AT(PeProcessorBeginHook, 0x8221E758, before, r3);
+REX_MIDASM_AT(PeProcessorBeginHook, kPeProcessorBeginHook_1, before, r3);
+REX_MIDASM_AT(PeProcessorBeginHook, kPeProcessorBeginHook_2, before, r3);
 
 REX_MIDASM_HOOK(PeProcessorEndHook, ()) { bd::gpu::Video::EndEvent(); }
-REX_MIDASM_AT(PeProcessorEndHook, 0x8221E74C, before);
-REX_MIDASM_AT(PeProcessorEndHook, 0x8221E7A4, before);
+REX_MIDASM_AT(PeProcessorEndHook, kPeProcessorEndHook_1, before);
+REX_MIDASM_AT(PeProcessorEndHook, kPeProcessorEndHook_2, before);
 
 REX_DETOUR(bdWorldToScreenPos3, void,
            (u32 arg0, u32 arg1, u32 out, u32 in)) {
@@ -536,8 +551,8 @@ REX_MIDASM_HOOK(bdSceneRenderScaleHook, (u32 renderVA)) {
     render.SetRenderRate(rate);
   render.SetFSAA(bd::cvars::Get().msaa.Get() > 0);
 }
-REX_MIDASM_AT(bdSceneRenderScaleHook, 0x8213307C, after, r31);
-REX_MIDASM_AT(bdSceneRenderScaleHook, 0x8213597C, before, r31);
+REX_MIDASM_AT(bdSceneRenderScaleHook, kbdSceneRenderScaleHook_1, after, r31);
+REX_MIDASM_AT(bdSceneRenderScaleHook, kbdSceneRenderScaleHook_2, before, r31);
 
 // SAFE/RATE under the Mindows RENDER>DEBUG tree, the f32 scale of the guide box
 // the renderer draws when SAFE/DISP is on. Stock 0.9 is the CRT overscan
@@ -558,4 +573,5 @@ REX_MIDASM_HOOK(bdShadowMapTextureResizeHook,
   const u32 d = static_cast<u32>(bd::cvars::Get().shadow_dimension.Get());
   bd::gpu::Video::ResizeTexture(static_cast<u32>(info->texture), d, d);
 }
-REX_MIDASM_AT(bdShadowMapTextureResizeHook, 0x82175308, before, r31);
+REX_MIDASM_AT(bdShadowMapTextureResizeHook, kbdShadowMapTextureResizeHook,
+              before, r31);

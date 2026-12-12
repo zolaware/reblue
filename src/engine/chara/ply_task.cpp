@@ -174,7 +174,8 @@ REX_MIDASM_BRANCH(bdPlayerAmbientRampGateHook, (u32 plyTask)) {
   bd::engine::PlyTask(plyTask).RampAmbient();
   return true;
 }
-REX_MIDASM_AT(bdPlayerAmbientRampGateHook, 0x823B4FB4, before, 0x823B4FDC, r31);
+REX_MIDASM_AT(bdPlayerAmbientRampGateHook, kbdPlayerAmbientRampGateHook, before,
+              kbdPlayerAmbientRampGateHook_Target, r31);
 
 REX_DETOUR(PlyTask__Draw, void, (u32 task)) {
   bd::engine::PlyTask(bd::engine::InterpolationActive() ? task : 0)

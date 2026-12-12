@@ -49,4 +49,5 @@ void CompassTask::DetachTitle() { g_host.reset(); }
 REX_MIDASM_BRANCH(bdCompassBlinkHoldHook, (u32 blinking)) {
   return bd::engine::CompassTask::HoldBlink(blinking != 0);
 }
-REX_MIDASM_AT(bdCompassBlinkHoldHook, 0x8239CBF4, before, 0x8239CBF8, r11);
+REX_MIDASM_AT(bdCompassBlinkHoldHook, kbdCompassBlinkHoldHook, before,
+              kbdCompassBlinkHoldHook_Target, r11);

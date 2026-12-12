@@ -257,15 +257,19 @@ REX_MIDASM_HOOK(bdUVAnimOffsetULerpHook, (PPCRegister &offset, u32 entry)) {
   bd::engine::FrameInterp::Get().LerpTickCounter(
       entry + offsetof(bd::engine::VisualUVAnimEntry_t, offsetU), offset.f64);
 }
-REX_MIDASM_AT(bdUVAnimOffsetULerpHook, 0x82281804, after, f0, r11);
-REX_MIDASM_AT(bdUVAnimOffsetULerpHook, 0x82281824, after, f0, r11);
+REX_MIDASM_AT(bdUVAnimOffsetULerpHook, kbdUVAnimOffsetULerpHook_1, after, f0,
+              r11);
+REX_MIDASM_AT(bdUVAnimOffsetULerpHook, kbdUVAnimOffsetULerpHook_2, after, f0,
+              r11);
 
 REX_MIDASM_HOOK(bdUVAnimOffsetVLerpHook, (PPCRegister &offset, u32 entry)) {
   bd::engine::FrameInterp::Get().LerpTickCounter(
       entry + offsetof(bd::engine::VisualUVAnimEntry_t, offsetV), offset.f64);
 }
-REX_MIDASM_AT(bdUVAnimOffsetVLerpHook, 0x82281810, after, f0, r11);
-REX_MIDASM_AT(bdUVAnimOffsetVLerpHook, 0x82281830, after, f0, r11);
+REX_MIDASM_AT(bdUVAnimOffsetVLerpHook, kbdUVAnimOffsetVLerpHook_1, after, f0,
+              r11);
+REX_MIDASM_AT(bdUVAnimOffsetVLerpHook, kbdUVAnimOffsetVLerpHook_2, after, f0,
+              r11);
 
 // r3 is the block bdHeapBumpAlloc returns. A block allocated while a node
 // draws keys the matrices later read from it to that node.
@@ -276,16 +280,16 @@ REX_MIDASM_HOOK(bdAlphaPrimCaptureHook, (u32 prim)) {
   bd::engine::FrameInterp::Lock lock;
   host.recordKeys[prim] = host.nodeScope | (u64(++host.recordSeq) << 48);
 }
-REX_MIDASM_AT(bdAlphaPrimCaptureHook, 0x8227DBB8, before, r3);
+REX_MIDASM_AT(bdAlphaPrimCaptureHook, kbdAlphaPrimCaptureHook, before, r3);
 
 REX_MIDASM_HOOK(bdListObjectBeginHook, (u32 object)) {
   bd::engine::g_host->listObject = object;
   bd::engine::g_host->listSeq = 0;
 }
-REX_MIDASM_AT(bdListObjectBeginHook, 0x821843E4, before, r3);
+REX_MIDASM_AT(bdListObjectBeginHook, kbdListObjectBeginHook, before, r3);
 
 REX_MIDASM_HOOK(bdListObjectEndHook, ()) { bd::engine::g_host->listObject = 0; }
-REX_MIDASM_AT(bdListObjectEndHook, 0x821843E8, before);
+REX_MIDASM_AT(bdListObjectEndHook, kbdListObjectEndHook, before);
 
 REX_DETOUR(bdDrawRecordListReplay, void, ()) {
   REX_PROFILE_SCOPE("bdDrawRecordListReplay");

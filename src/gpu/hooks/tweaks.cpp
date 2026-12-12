@@ -230,7 +230,8 @@ void Video::InvalidateStageCaches() {
 } // namespace bd::gpu
 
 REX_MIDASM_BRANCH(bdSceneTilingSuppressHook, ()) { return true; }
-REX_MIDASM_AT(bdSceneTilingSuppressHook, 0x82186C40, before, 0x82186C54);
+REX_MIDASM_AT(bdSceneTilingSuppressHook, kbdSceneTilingSuppressHook, before,
+              kbdSceneTilingSuppressHook_Target);
 
 REX_MIDASM_HOOK(bdReflectionResolutionScaleHook,
                 (rex::memory::MappedPtr<PlaneReflectInfo_t> info)) {
@@ -265,7 +266,8 @@ REX_MIDASM_HOOK(bdReflectionResolutionScaleHook,
     info->lastScale = -1.0f;
   }
 }
-REX_MIDASM_AT(bdReflectionResolutionScaleHook, 0x82178670, before, r31);
+REX_MIDASM_AT(bdReflectionResolutionScaleHook, kbdReflectionResolutionScaleHook,
+              before, r31);
 
 REX_MIDASM_HOOK(bdReflectionSurfaceTagHook, (u32 surfaceVA)) {
   auto *surface =
@@ -273,8 +275,10 @@ REX_MIDASM_HOOK(bdReflectionSurfaceTagHook, (u32 surfaceVA)) {
   if (surface)
     surface->reflection = true;
 }
-REX_MIDASM_AT(bdReflectionSurfaceTagHook, 0x821876A4, after, r3);
-REX_MIDASM_AT(bdReflectionSurfaceTagHook, 0x821876E0, after, r3);
+REX_MIDASM_AT(bdReflectionSurfaceTagHook, kbdReflectionSurfaceTagHook_1, after,
+              r3);
+REX_MIDASM_AT(bdReflectionSurfaceTagHook, kbdReflectionSurfaceTagHook_2, after,
+              r3);
 
 REX_MIDASM_HOOK(bdReflectionTextureSeedHook, (u32 textureVA)) {
   auto *texture =
@@ -284,8 +288,10 @@ REX_MIDASM_HOOK(bdReflectionTextureSeedHook, (u32 textureVA)) {
   texture->reflection = true;
   bd::gpu::Video::ClearTexture(texture, bd::gpu::kOpaqueBlackArgb);
 }
-REX_MIDASM_AT(bdReflectionTextureSeedHook, 0x82177CCC, after, r3);
-REX_MIDASM_AT(bdReflectionTextureSeedHook, 0x821786D0, after, r3);
+REX_MIDASM_AT(bdReflectionTextureSeedHook, kbdReflectionTextureSeedHook_1,
+              after, r3);
+REX_MIDASM_AT(bdReflectionTextureSeedHook, kbdReflectionTextureSeedHook_2,
+              after, r3);
 
 // The light frustum is world-space and receivers sample by UV, so a larger map
 // is just finer with no shader change.
@@ -295,14 +301,17 @@ REX_MIDASM_HOOK(bdShadowResolutionScaleHook, (PPCRegister &r3, PPCRegister &r4))
   r4.u32 = d;
   bd::gpu::SurfaceRegistry::ExemptNext(d, d);
 }
-REX_MIDASM_AT(bdShadowResolutionScaleHook, 0x821871E4, before, r3, r4);
-REX_MIDASM_AT(bdShadowResolutionScaleHook, 0x8217517C, before, r3, r4);
+REX_MIDASM_AT(bdShadowResolutionScaleHook, kbdShadowResolutionScaleHook_1,
+              before, r3, r4);
+REX_MIDASM_AT(bdShadowResolutionScaleHook, kbdShadowResolutionScaleHook_2,
+              before, r3, r4);
 
 // The cube shadow depth surface is created at its own size.
 REX_MIDASM_HOOK(bdShadowTargetExemptHook, (u32 width, u32 height)) {
   bd::gpu::SurfaceRegistry::ExemptNext(width, height);
 }
-REX_MIDASM_AT(bdShadowTargetExemptHook, 0x8218746C, before, r3, r4);
+REX_MIDASM_AT(bdShadowTargetExemptHook, kbdShadowTargetExemptHook, before, r3,
+              r4);
 
 // The subsurface scattering prepass color and depth targets, created every
 // frame, take the render rate here and the host scale in SurfaceRegistry.
@@ -313,8 +322,10 @@ REX_MIDASM_HOOK(bdSsScatterPrepassSizeHook, (PPCRegister &r3, PPCRegister &r4)) 
   r3.u32 = w;
   r4.u32 = h;
 }
-REX_MIDASM_AT(bdSsScatterPrepassSizeHook, 0x82187D4C, before, r3, r4);
-REX_MIDASM_AT(bdSsScatterPrepassSizeHook, 0x82187D7C, before, r3, r4);
+REX_MIDASM_AT(bdSsScatterPrepassSizeHook, kbdSsScatterPrepassSizeHook_1, before,
+              r3, r4);
+REX_MIDASM_AT(bdSsScatterPrepassSizeHook, kbdSsScatterPrepassSizeHook_2, before,
+              r3, r4);
 
 // The scattering texture starts at the prepass's 16:9 shape in place of
 // 256x256, and takes the host scale on its first resolve.
@@ -322,7 +333,8 @@ REX_MIDASM_HOOK(bdSsScatterTextureSizeHook, (PPCRegister &r3, PPCRegister &r4)) 
   r3.u32 = kSsScatterPrepassWidth;
   r4.u32 = kSsScatterPrepassHeight;
 }
-REX_MIDASM_AT(bdSsScatterTextureSizeHook, 0x821751C4, before, r3, r4);
+REX_MIDASM_AT(bdSsScatterTextureSizeHook, kbdSsScatterTextureSizeHook, before,
+              r3, r4);
 
 // r6 is the scattering texture the prepass resolves into. It follows the
 // render rate here, and the blur surfaces built from its size follow it.
@@ -336,7 +348,8 @@ REX_MIDASM_HOOK(bdSsScatterTextureResizeHook, (u32 textureVA)) {
   SsScatterPrepassSize(w, h);
   bd::gpu::Video::ResizeTexture(texture, w, h);
 }
-REX_MIDASM_AT(bdSsScatterTextureResizeHook, 0x8218805C, before, r6);
+REX_MIDASM_AT(bdSsScatterTextureResizeHook, kbdSsScatterTextureResizeHook,
+              before, r6);
 
 // f1 is the sun frustum's coverage scale, and BD's own curve saturates at a
 // half-extent of ~512 world units, dropping distant casters laterally. Scaling
@@ -346,7 +359,8 @@ REX_MIDASM_HOOK(bdShadowCoverageScaleHook, (PPCRegister &f1)) {
   if (cov != 1.0)
     f1.f64 *= cov;
 }
-REX_MIDASM_AT(bdShadowCoverageScaleHook, 0x82175974, before, f1);
+REX_MIDASM_AT(bdShadowCoverageScaleHook, kbdShadowCoverageScaleHook, before,
+              f1);
 
 // The composite blur scale c27.y, stored at 4(r11) just above. The composite
 // squares it to size the circle of confusion it picks a blur LOD with, so the
@@ -361,7 +375,7 @@ REX_MIDASM_HOOK(bdDOFStrengthScaleHook, (ShaderConstant_t * constant)) {
   constant->y =
       static_cast<f32>(static_cast<f32>(constant->y) * std::sqrt(strength));
 }
-REX_MIDASM_AT(bdDOFStrengthScaleHook, 0x82217224, after, r11);
+REX_MIDASM_AT(bdDOFStrengthScaleHook, kbdDOFStrengthScaleHook, after, r11);
 
 REX_MIDASM_HOOK(bdGaussianBlurTapStepHook, (PPCRegister &f0, PPCRegister &f13, u32 blur)) {
   if (blur == addr::kSsScatterBlur)
@@ -369,24 +383,26 @@ REX_MIDASM_HOOK(bdGaussianBlurTapStepHook, (PPCRegister &f0, PPCRegister &f13, u
   else
     ScaleBlurTapStep(f0, f13, 1.0);
 }
-REX_MIDASM_AT(bdGaussianBlurTapStepHook, 0x8221515C, before, f0, f13, r28);
+REX_MIDASM_AT(bdGaussianBlurTapStepHook, kbdGaussianBlurTapStepHook, before, f0,
+              f13, r28);
 
 REX_MIDASM_HOOK(bdBloomBlurTapStepHook, (PPCRegister &f0, PPCRegister &f13)) {
   ScaleBlurTapStep(f0, f13, BloomTargetScale());
 }
-REX_MIDASM_AT(bdBloomBlurTapStepHook, 0x82215B28, before, f0, f13);
+REX_MIDASM_AT(bdBloomBlurTapStepHook, kbdBloomBlurTapStepHook, before, f0, f13);
 
 REX_MIDASM_HOOK(bdBloomTargetSizeHook, (PPCRegister &r4, PPCRegister &r5)) {
   ScaleTargetDims(r4, r5, BloomTargetScale());
 }
-REX_MIDASM_AT(bdBloomTargetSizeHook, 0x8221B360, after, r4, r5);
-REX_MIDASM_AT(bdBloomTargetSizeHook, 0x8221B38C, after, r4, r5);
+REX_MIDASM_AT(bdBloomTargetSizeHook, kbdBloomTargetSizeHook_1, after, r4, r5);
+REX_MIDASM_AT(bdBloomTargetSizeHook, kbdBloomTargetSizeHook_2, after, r4, r5);
 
 REX_MIDASM_HOOK(bdBloomPoolInvalidateHook, (u32 owner)) {
   if (BloomQualityChanged(owner))
     InvalidatePoolKeys(bd::mem::at<PosteffectManager_t>(owner));
 }
-REX_MIDASM_AT(bdBloomPoolInvalidateHook, 0x8221B238, before, r31);
+REX_MIDASM_AT(bdBloomPoolInvalidateHook, kbdBloomPoolInvalidateHook, before,
+              r31);
 
 // The fountain water object authors c51.w = 1000 and bd_water_ps computes
 // color = 2*c51.w*lit, so a glint reaches ~5748 HDR. 1.0 matches the milder
@@ -412,8 +428,10 @@ REX_MIDASM_HOOK(bdWaterSpecIntensityClampHook,
     c->w = static_cast<float>(ceiling);
   }
 }
-REX_MIDASM_AT(bdWaterSpecIntensityClampHook, 0x824547B0, before, r3);
-REX_MIDASM_AT(bdWaterSpecIntensityClampHook, 0x824547B8, before, r3);
+REX_MIDASM_AT(bdWaterSpecIntensityClampHook, kbdWaterSpecIntensityClampHook_1,
+              before, r3);
+REX_MIDASM_AT(bdWaterSpecIntensityClampHook, kbdWaterSpecIntensityClampHook_2,
+              before, r3);
 
 // The NDC->UV half-scale is always 0.5, but the guest derives it as
 // sceneRT.dim/1280x720*0.5, so every resolution setting leaks into screen-space
@@ -427,8 +445,10 @@ REX_MIDASM_HOOK(bdCameraRefractionUvScaleHook, (bd::gpu::D3DDevice * dev)) {
   ps[0] = 0.5f;
   ps[1] = 0.5f;
 }
-REX_MIDASM_AT(bdCameraRefractionUvScaleHook, 0x82142FAC, before, r11);
-REX_MIDASM_AT(bdCameraRefractionUvScaleHook, 0x8213d034, before, r11);
+REX_MIDASM_AT(bdCameraRefractionUvScaleHook, kbdCameraRefractionUvScaleHook_1,
+              before, r11);
+REX_MIDASM_AT(bdCameraRefractionUvScaleHook, kbdCameraRefractionUvScaleHook_2,
+              before, r11);
 
 // The motion blur PS clamps its sample UV to [0.01, 0.99], an inset that hid
 // under X360 TV overscan. Its UV is the quad's own position attribute, so the
@@ -443,7 +463,8 @@ REX_MIDASM_HOOK(bdMotionBlurQuadInsetHook, (MotionBlurVertex_t * vertices)) {
     v.y = static_cast<float>(v.y) * 0.98f;
   }
 }
-REX_MIDASM_AT(bdMotionBlurQuadInsetHook, 0x8213d18c, before, r5);
+REX_MIDASM_AT(bdMotionBlurQuadInsetHook, kbdMotionBlurQuadInsetHook, before,
+              r5);
 
 // The engine drops a 2D prim with no trace when the Visual::Tag frame pool has
 // under 0x25A00 bytes free, which is indistinguishable from a task never
@@ -455,11 +476,12 @@ REX_MIDASM_HOOK(bdPrimBeginDropWarnHook, (f64 z)) {
     REXBD_WARN("bdPrimBegin: 2D prim dropped (z={}, {} total this session)",
             z, dropCount);
 }
-REX_MIDASM_AT(bdPrimBeginDropWarnHook, 0x82146478, before, f31);
+REX_MIDASM_AT(bdPrimBeginDropWarnHook, kbdPrimBeginDropWarnHook, before, f31);
 
 // All 300 NTSC blocks across BD's shipped db_posteffect records are Enable 0,
 // so the only place the scanline offset fires is the Battle Viewer.
 REX_MIDASM_BRANCH(bdNtscFilterNoiseDisableHook, ()) {
   return !bd::cvars::Get().ntsc_filter.Get();
 }
-REX_MIDASM_AT(bdNtscFilterNoiseDisableHook, 0x8221914C, before, 0x822191A0);
+REX_MIDASM_AT(bdNtscFilterNoiseDisableHook, kbdNtscFilterNoiseDisableHook,
+              before, kbdNtscFilterNoiseDisableHook_Target);

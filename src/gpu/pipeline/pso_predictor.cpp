@@ -427,42 +427,45 @@ REX_MIDASM_HOOK(bdModelLoadBeginHook, (u32 loadModelVa)) {
   bd::gpu::BeginLoadCapture();
   bd::gpu::OnLoadBegin(loadModelVa);
 }
-REX_MIDASM_AT(bdModelLoadBeginHook, 0x8217B9F8, before, r30);
+REX_MIDASM_AT(bdModelLoadBeginHook, kbdModelLoadBeginHook, before, r30);
 
 REX_MIDASM_HOOK(bdModelLoadRequestTechHook, (u32 visualVa)) {
   bd::gpu::OnModelTechniqueKnown(visualVa, true);
 }
-REX_MIDASM_AT(bdModelLoadRequestTechHook, 0x82140178, before, r3);
+REX_MIDASM_AT(bdModelLoadRequestTechHook, kbdModelLoadRequestTechHook, before,
+              r3);
 
 REX_MIDASM_HOOK(bdModelLoadAssetMapHook, (u32 loadModelVa, u32 visualVa)) {
   bd::gpu::OnLoadModelCreated(loadModelVa, visualVa);
 }
-REX_MIDASM_AT(bdModelLoadAssetMapHook, 0x8214023C, before, r3, r31);
+REX_MIDASM_AT(bdModelLoadAssetMapHook, kbdModelLoadAssetMapHook, before, r3,
+              r31);
 
 // Late technique writers: fire after 'stw rX, 0xBB8(rBase)', re-emit closure.
 REX_MIDASM_HOOK(bdTechAssignHook, (u32 visualVa)) {
   bd::gpu::OnModelTechniqueKnown(visualVa, false);
 }
-REX_MIDASM_AT(bdTechAssignHook, 0x82453A74, after, r31);
-REX_MIDASM_AT(bdTechAssignHook, 0x8245438C, after, r31);
-REX_MIDASM_AT(bdTechAssignHook, 0x82455568, after, r31);
-REX_MIDASM_AT(bdTechAssignHook, 0x824559DC, after, r31);
-REX_MIDASM_AT(bdTechAssignHook, 0x82455C54, after, r3);
-REX_MIDASM_AT(bdTechAssignHook, 0x82457264, after, r31);
-REX_MIDASM_AT(bdTechAssignHook, 0x82457B78, after, r25);
-REX_MIDASM_AT(bdTechAssignHook, 0x82294DC0, after, r25);
-REX_MIDASM_AT(bdTechAssignHook, 0x82294F4C, after, r25);
-REX_MIDASM_AT(bdTechAssignHook, 0x82143B50, after, r29);
+REX_MIDASM_AT(bdTechAssignHook, kbdTechAssignHook_1, after, r31);
+REX_MIDASM_AT(bdTechAssignHook, kbdTechAssignHook_2, after, r31);
+REX_MIDASM_AT(bdTechAssignHook, kbdTechAssignHook_3, after, r31);
+REX_MIDASM_AT(bdTechAssignHook, kbdTechAssignHook_4, after, r31);
+REX_MIDASM_AT(bdTechAssignHook, kbdTechAssignHook_5, after, r3);
+REX_MIDASM_AT(bdTechAssignHook, kbdTechAssignHook_6, after, r31);
+REX_MIDASM_AT(bdTechAssignHook, kbdTechAssignHook_7, after, r25);
+REX_MIDASM_AT(bdTechAssignHook, kbdTechAssignHook_8, after, r25);
+REX_MIDASM_AT(bdTechAssignHook, kbdTechAssignHook_9, after, r25);
+REX_MIDASM_AT(bdTechAssignHook, kbdTechAssignHook_10, after, r29);
 
 REX_MIDASM_HOOK(bdModelLoadEndHook, ()) {
   bd::gpu::OnLoadEnd();
   bd::gpu::EndLoadCapture();
 }
-REX_MIDASM_AT(bdModelLoadEndHook, 0x8217B9FC, before);
+REX_MIDASM_AT(bdModelLoadEndHook, kbdModelLoadEndHook, before);
 
 // r3 = the declaration cache slot hcgVertexDeclarationRegist returned, r31 =
 // per-vertex stride.
 REX_MIDASM_HOOK(bdSceneGraphPredictDeclHook, (u32 slotVa, u32 stride)) {
   bd::gpu::OnDeclRegistered(slotVa, static_cast<u8>(stride));
 }
-REX_MIDASM_AT(bdSceneGraphPredictDeclHook, 0x8227E4B4, before, r3, r31);
+REX_MIDASM_AT(bdSceneGraphPredictDeclHook, kbdSceneGraphPredictDeclHook, before,
+              r3, r31);

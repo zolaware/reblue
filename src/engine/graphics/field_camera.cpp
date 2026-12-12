@@ -329,10 +329,12 @@ REX_MIDASM_HOOK(bdFieldCameraInvertHook,
   if (bd::cvars::Get().camera_invert_y.Get())
     f29.f64 = -f29.f64;
 }
-REX_MIDASM_AT(bdFieldCameraInvertHook, 0x82363D40, after, r11, f27, f29);
+REX_MIDASM_AT(bdFieldCameraInvertHook, kbdFieldCameraInvertHook, after, r11,
+              f27, f29);
 
 REX_MIDASM_HOOK(bdFieldCameraRecenterHook,
                 (PPCRegister &f31, u32 camera)) {
   f31.f64 = bd::engine::PitchTarget(camera, static_cast<f32>(f31.f64));
 }
-REX_MIDASM_AT(bdFieldCameraRecenterHook, 0x82363D88, before, f31, r31);
+REX_MIDASM_AT(bdFieldCameraRecenterHook, kbdFieldCameraRecenterHook, before,
+              f31, r31);

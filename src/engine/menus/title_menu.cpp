@@ -445,19 +445,19 @@ REX_MIDASM_HOOK(bdTitleActionButtonHook, (PPCRegister &r5)) {
     return;
   r5.u32 = static_cast<u32>(ActionButton(action));
 }
-REX_MIDASM_AT(bdTitleActionButtonHook, 0x820CA11C, before, r5);
-REX_MIDASM_AT(bdTitleActionButtonHook, 0x820CA130, before, r5);
-REX_MIDASM_AT(bdTitleActionButtonHook, 0x820CA324, before, r5);
-REX_MIDASM_AT(bdTitleActionButtonHook, 0x820CA338, before, r5);
-REX_MIDASM_AT(bdTitleActionButtonHook, 0x820CA5FC, before, r5);
-REX_MIDASM_AT(bdTitleActionButtonHook, 0x820CA610, before, r5);
+REX_MIDASM_AT(bdTitleActionButtonHook, kbdTitleActionButtonHook_1, before, r5);
+REX_MIDASM_AT(bdTitleActionButtonHook, kbdTitleActionButtonHook_2, before, r5);
+REX_MIDASM_AT(bdTitleActionButtonHook, kbdTitleActionButtonHook_3, before, r5);
+REX_MIDASM_AT(bdTitleActionButtonHook, kbdTitleActionButtonHook_4, before, r5);
+REX_MIDASM_AT(bdTitleActionButtonHook, kbdTitleActionButtonHook_5, before, r5);
+REX_MIDASM_AT(bdTitleActionButtonHook, kbdTitleActionButtonHook_6, before, r5);
 
 // Extend the cursor wrap past the custom rows: +1 config, +1 "debug menu" when
 // present, +1 "exit". Fires only when hasSaveData.
 REX_MIDASM_HOOK(bdTitleNavBoundsHook, (PPCRegister &r30)) {
   r30.u64 += DebugMenuAvailable() ? 3 : 2;
 }
-REX_MIDASM_AT(bdTitleNavBoundsHook, 0x820CA654, before, r30);
+REX_MIDASM_AT(bdTitleNavBoundsHook, kbdTitleNavBoundsHook, before, r30);
 
 // Force the navigable menu state instead of the direct
 // disc settings/language/DeviceSelect jump. Cursor is 1 (New Game row),
@@ -467,7 +467,8 @@ REX_MIDASM_BRANCH(bdTitleNoSaveMenuHook, (PPCRegister &r11)) {
   r11.u64 = static_cast<u32>(TitleTaskState::Menu);
   return true;
 }
-REX_MIDASM_AT(bdTitleNoSaveMenuHook, 0x820CA488, before, 0x820CA55C, r11);
+REX_MIDASM_AT(bdTitleNoSaveMenuHook, kbdTitleNoSaveMenuHook, before,
+              kbdTitleNoSaveMenuHook_Target, r11);
 
 // B in the back states computes next state (hasSaveData != 0) + 1, which is 1
 // (press start) with no saves. Force the menu state so B returns to it.
@@ -481,12 +482,14 @@ void ForceMenuOnNoSaveBack(PPCRegister &r11, PPCRegister &r31) {
 REX_MIDASM_HOOK(bdTitleNoSaveBackHook7, (PPCRegister &r11, PPCRegister &r31)) {
   ForceMenuOnNoSaveBack(r11, r31);
 }
-REX_MIDASM_AT(bdTitleNoSaveBackHook7, 0x820CA19C, before, r11, r31);
+REX_MIDASM_AT(bdTitleNoSaveBackHook7, kbdTitleNoSaveBackHook7, before, r11,
+              r31);
 
 REX_MIDASM_HOOK(bdTitleNoSaveBackHook6, (PPCRegister &r11, PPCRegister &r31)) {
   ForceMenuOnNoSaveBack(r11, r31);
 }
-REX_MIDASM_AT(bdTitleNoSaveBackHook6, 0x820CA368, before, r11, r31);
+REX_MIDASM_AT(bdTitleNoSaveBackHook6, kbdTitleNoSaveBackHook6, before, r11,
+              r31);
 
 // Draw the custom rows after the original draw, only in the menu state.
 REX_DETOUR(TitleTask_Draw, void, (u32 titleVA)) {
@@ -531,7 +534,8 @@ REX_MIDASM_BRANCH(bdTitleModsDispatchHook, (u32 titleVA)) {
 
   return false;
 }
-REX_MIDASM_AT(bdTitleModsDispatchHook, 0x820CA6C4, before, 0x820CA7C8, r31);
+REX_MIDASM_AT(bdTitleModsDispatchHook, kbdTitleModsDispatchHook, before,
+              kbdTitleModsDispatchHook_Target, r31);
 
 void TitleTaskOnChildComplete_hook(u32 titleVA, u32 childTask) {
   if (TitleSettings::Get().ChildComplete(titleVA, childTask)) {

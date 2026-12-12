@@ -436,7 +436,7 @@ std::optional<u32> GameTables::EnemyBase(u32 id) const {
 REX_MIDASM_HOOK(bdEnemyTablesLoadHook, ()) {
   bd::engine::GameTables::Get().BuildEnemies();
 }
-REX_MIDASM_AT(bdEnemyTablesLoadHook, 0x8219BFF4, before);
+REX_MIDASM_AT(bdEnemyTablesLoadHook, kbdEnemyTablesLoadHook, before);
 
 // bdEnemyResourceInit, with the zako id it prints the sound bank name from.
 REX_MIDASM_HOOK(bdEnemySoundBankHook, (PPCRegister &r5)) {
@@ -444,4 +444,4 @@ REX_MIDASM_HOOK(bdEnemySoundBankHook, (PPCRegister &r5)) {
           bd::engine::GameTables::Get().EnemyBase(r5.u32))
     r5.u64 = *base;
 }
-REX_MIDASM_AT(bdEnemySoundBankHook, 0x822101D0, before, r5);
+REX_MIDASM_AT(bdEnemySoundBankHook, kbdEnemySoundBankHook, before, r5);

@@ -195,5 +195,5 @@ REX_MIDASM_HOOK(bdFieldLeaderStoreHook, (u32 leader)) {
   if (leader)
     bd::engine::Events::Publish(bd::engine::PartyLeaderChanged{leader});
 }
-REX_MIDASM_AT(bdFieldLeaderStoreHook, 0x822D81B8, after, r11);
-REX_MIDASM_AT(bdFieldLeaderStoreHook, 0x823AEE4C, after, r11);
+REX_MIDASM_AT(bdFieldLeaderStoreHook, kbdFieldLeaderStoreHook_1, after, r11);
+REX_MIDASM_AT(bdFieldLeaderStoreHook, kbdFieldLeaderStoreHook_2, after, r11);

@@ -42,13 +42,15 @@ REX_MIDASM_BRANCH(bdScriptScaSkipHook, (PPCRegister &r3, u32 scriptVA)) {
   r3.u64 = 0;
   return true;
 }
-REX_MIDASM_AT(bdScriptScaSkipHook, 0x821AE48C, before, 0x821ADDA4, r3, r31);
+REX_MIDASM_AT(bdScriptScaSkipHook, kbdScriptScaSkipHook, before,
+              kbdScriptScaSkipHook_Target, r3, r31);
 
 REX_MIDASM_HOOK(bdScriptSkillTutorialSkipHook, (PPCRegister &r11)) {
   if (TutorialsOff())
     r11.u64 = kSkillTutorialDone;
 }
-REX_MIDASM_AT(bdScriptSkillTutorialSkipHook, 0x821AA9E4, before, r11);
+REX_MIDASM_AT(bdScriptSkillTutorialSkipHook, kbdScriptSkillTutorialSkipHook,
+              before, r11);
 
 // bdScriptOpPlaySCA and bdScriptOpPlaySCAFromTable while their SCA task plays,
 // and Script__Update while the skill tutorial it starts on its own plays. The
@@ -57,6 +59,6 @@ REX_MIDASM_AT(bdScriptSkillTutorialSkipHook, 0x821AA9E4, before, r11);
 REX_MIDASM_HOOK(bdScriptScaInputHook, ()) {
   bd::engine::MenuMouse::Get().MarkInputOwned(bd::engine::InputOwner::Menu);
 }
-REX_MIDASM_AT(bdScriptScaInputHook, 0x821BC8E0, before);
-REX_MIDASM_AT(bdScriptScaInputHook, 0x821BCD74, before);
-REX_MIDASM_AT(bdScriptScaInputHook, 0x821AAB40, before);
+REX_MIDASM_AT(bdScriptScaInputHook, kbdScriptScaInputHook_1, before);
+REX_MIDASM_AT(bdScriptScaInputHook, kbdScriptScaInputHook_2, before);
+REX_MIDASM_AT(bdScriptScaInputHook, kbdScriptScaInputHook_3, before);

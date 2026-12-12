@@ -144,7 +144,8 @@ REX_MIDASM_HOOK(bdCameraRenderSsScatterHook, (u32 visualObject)) {
   if (auto *vo = bd::mem::try_at<bd::engine::VisualObject_t>(visualObject))
     vo->baseTechnique = bd::engine::kTechniqueSsScatter;
 }
-REX_MIDASM_AT(bdCameraRenderSsScatterHook, 0x821430D4, before, r31);
+REX_MIDASM_AT(bdCameraRenderSsScatterHook, kbdCameraRenderSsScatterHook, before,
+              r31);
 
 // bdRenderInfoSelectTechnique calls this after each technique selection, where
 // a native scattering object binds its material.

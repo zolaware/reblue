@@ -684,7 +684,7 @@ REX_MIDASM_HOOK(bdEnemySpawnLinkHook, (u32 enemy)) {
     return;
   bd::engine::Events::Publish(bd::engine::EnemySpawned{task.Address()});
 }
-REX_MIDASM_AT(bdEnemySpawnLinkHook, 0x82201EE4, after, r3);
+REX_MIDASM_AT(bdEnemySpawnLinkHook, kbdEnemySpawnLinkHook, after, r3);
 
 // The pointer to the ground attribute word of the ray hit under an enemy,
 // which the next instruction loads to pick its idle motion. Ground with no
@@ -692,7 +692,8 @@ REX_MIDASM_AT(bdEnemySpawnLinkHook, 0x82201EE4, after, r3);
 REX_MIDASM_BRANCH(bdEnemyGroundAttributeHook, (u32 attributeVa)) {
   return attributeVa == 0;
 }
-REX_MIDASM_AT(bdEnemyGroundAttributeHook, 0x82204CA0, before, 0x82204D04, r11);
+REX_MIDASM_AT(bdEnemyGroundAttributeHook, kbdEnemyGroundAttributeHook, before,
+              kbdEnemyGroundAttributeHook_Target, r11);
 
 // Chara_AddStatus, which the whole title funnels a death through: the knocked
 // out index is the one that also zeroes current HP. It is generic over every
@@ -725,13 +726,13 @@ REX_MIDASM_HOOK(bdSkillEffectBeginHook, (u32 skill)) {
     bd::engine::g_host->skillsInUse.clear();
   bd::engine::g_host->skillsInUse.push_back(skill);
 }
-REX_MIDASM_AT(bdSkillEffectBeginHook, 0x823760EC, before, r29);
+REX_MIDASM_AT(bdSkillEffectBeginHook, kbdSkillEffectBeginHook, before, r29);
 
 REX_MIDASM_HOOK(bdSkillEffectEndHook, ()) {
   if (!bd::engine::g_host->skillsInUse.empty())
     bd::engine::g_host->skillsInUse.pop_back();
 }
-REX_MIDASM_AT(bdSkillEffectEndHook, 0x823760F0, before);
+REX_MIDASM_AT(bdSkillEffectEndHook, kbdSkillEffectEndHook, before);
 
 // The bdItemApplyEffects call of BattleCharaTask__ApplyActionToTarget and of
 // bdItemUse, with the item id in r3.
@@ -740,15 +741,15 @@ REX_MIDASM_HOOK(bdItemEffectBeginHook, (u32 item)) {
     bd::engine::g_host->itemsInUse.clear();
   bd::engine::g_host->itemsInUse.push_back(item);
 }
-REX_MIDASM_AT(bdItemEffectBeginHook, 0x822CAE3C, before, r3);
-REX_MIDASM_AT(bdItemEffectBeginHook, 0x823686CC, before, r3);
+REX_MIDASM_AT(bdItemEffectBeginHook, kbdItemEffectBeginHook_1, before, r3);
+REX_MIDASM_AT(bdItemEffectBeginHook, kbdItemEffectBeginHook_2, before, r3);
 
 REX_MIDASM_HOOK(bdItemEffectEndHook, ()) {
   if (!bd::engine::g_host->itemsInUse.empty())
     bd::engine::g_host->itemsInUse.pop_back();
 }
-REX_MIDASM_AT(bdItemEffectEndHook, 0x822CAE40, before);
-REX_MIDASM_AT(bdItemEffectEndHook, 0x823686D0, before);
+REX_MIDASM_AT(bdItemEffectEndHook, kbdItemEffectEndHook_1, before);
+REX_MIDASM_AT(bdItemEffectEndHook, kbdItemEffectEndHook_2, before);
 
 // The shared apply target of bdSkillEffectApply, after the chance roll and the
 // mode stage, with the duration in the frame. 0x8237DD7C is its epilogue.
@@ -759,8 +760,8 @@ REX_MIDASM_BRANCH(bdLuaEffectApplyHook,
                                     static_cast<i32>(value), r3,
                                     ctx.r1.u32 + rex::ppc::kRedZone);
 }
-REX_MIDASM_AT(bdLuaEffectApplyHook, 0x8237DBC4, before, 0x8237DD7C, r4, r29,
-              r17, r25, r20, r3, ctx);
+REX_MIDASM_AT(bdLuaEffectApplyHook, kbdLuaEffectApplyHook, before,
+              kbdLuaEffectApplyHook_Target, r4, r29, r17, r25, r20, r3, ctx);
 
 // The effect step, once its arguments are in the registers that hold them
 // for the whole call.
@@ -774,8 +775,8 @@ REX_MIDASM_HOOK(bdEffectStepBeginHook,
   step.source = source;
   step.kind = kind;
 }
-REX_MIDASM_AT(bdEffectStepBeginHook, 0x8237B48C, before, r19, r17, r22, r26,
-              ctx);
+REX_MIDASM_AT(bdEffectStepBeginHook, kbdEffectStepBeginHook, before, r19, r17,
+              r22, r26, ctx);
 
 // Where the physical and the magic path of a formula row join, with the base
 // value, the defense, the percent and the guard each in the register the
@@ -786,21 +787,21 @@ REX_MIDASM_HOOK(bdDamageStagesHook,
   bd::engine::OfferDamageStages(r20, r30, r18, r14, f27,
                                 ctx.r1.u32 + rex::ppc::kRedZone);
 }
-REX_MIDASM_AT(bdDamageStagesHook, 0x8237C460, before, r20, r30, r18, r14, f27,
-              ctx);
+REX_MIDASM_AT(bdDamageStagesHook, kbdDamageStagesHook, before, r20, r30, r18,
+              r14, f27, ctx);
 
 // The effective element resist, just before the engine branches on it.
 REX_MIDASM_HOOK(bdDamageResistHook, (PPCRegister &r31, PPCContext &ctx)) {
   bd::engine::ApplyResistStage(r31, ctx.r1.u32 + rex::ppc::kRedZone);
 }
-REX_MIDASM_AT(bdDamageResistHook, 0x8237CAA4, before, r31, ctx);
+REX_MIDASM_AT(bdDamageResistHook, kbdDamageResistHook, before, r31, ctx);
 
 REX_MIDASM_HOOK(bdDamagePercentHook,
                 (u32 percent, u32 critical, PPCContext &ctx)) {
   bd::engine::NotePercentStage(percent, critical,
                                  ctx.r1.u32 + rex::ppc::kRedZone);
 }
-REX_MIDASM_AT(bdDamagePercentHook, 0x8237CD94, before, r18, r14, ctx);
+REX_MIDASM_AT(bdDamagePercentHook, kbdDamagePercentHook, before, r18, r14, ctx);
 
 // The one call that adds a signed change to current HP.
 REX_MIDASM_HOOK(bdDamageDealtHook,
@@ -809,14 +810,15 @@ REX_MIDASM_HOOK(bdDamageDealtHook,
   bd::engine::ReportDamage(r20.s32, r14.s32, target,
                            ctx.r1.u32 + rex::ppc::kRedZone);
 }
-REX_MIDASM_AT(bdDamageDealtHook, 0x8237D8F0, after, r20, r14, r17, ctx);
+REX_MIDASM_AT(bdDamageDealtHook, kbdDamageDealtHook, after, r20, r14, r17, ctx);
 
 // The one read of the action's skill id while a motion script timeline builds.
 REX_MIDASM_HOOK(bdMotionScriptSkillTestHook, (PPCRegister &r11)) {
   if (const u32 stock = bd::engine::GameTables::Get().ScriptOf(r11.u32))
     r11.u64 = stock;
 }
-REX_MIDASM_AT(bdMotionScriptSkillTestHook, 0x821F3394, after, r11);
+REX_MIDASM_AT(bdMotionScriptSkillTestHook, kbdMotionScriptSkillTestHook, after,
+              r11);
 
 // Reached only for battle event scenes with step id 76, which is a Corporeal
 // special attack cinematic beginning and pack\summon\swNN.ipk loading.

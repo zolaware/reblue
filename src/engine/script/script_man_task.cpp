@@ -556,7 +556,7 @@ REX_MIDASM_HOOK(bdBattleReturnHook, (u32 standing)) {
   bd::engine::g_host->battleLost = static_cast<i32>(standing) <= 0;
   ++bd::engine::g_host->battleReturns;
 }
-REX_MIDASM_AT(bdBattleReturnHook, 0x821A2CDC, before, r3);
+REX_MIDASM_AT(bdBattleReturnHook, kbdBattleReturnHook, before, r3);
 
 // Script prompts poll the menu confirm alone, but the prompt a player is
 // answering is one Interact opened, so a key moved from Confirm onto Interact
@@ -565,6 +565,6 @@ REX_MIDASM_HOOK(bdScriptConfirmHook, (PPCRegister &r3)) {
   if (!r3.u32 && bd::engine::CheckAction(bd::engine::Action::Interact))
     r3.u64 = 1;
 }
-REX_MIDASM_AT(bdScriptConfirmHook, 0x821A6374, before, r3);
-REX_MIDASM_AT(bdScriptConfirmHook, 0x821A63EC, before, r3);
-REX_MIDASM_AT(bdScriptConfirmHook, 0x821A0398, before, r3);
+REX_MIDASM_AT(bdScriptConfirmHook, kbdScriptConfirmHook_1, before, r3);
+REX_MIDASM_AT(bdScriptConfirmHook, kbdScriptConfirmHook_2, before, r3);
+REX_MIDASM_AT(bdScriptConfirmHook, kbdScriptConfirmHook_3, before, r3);

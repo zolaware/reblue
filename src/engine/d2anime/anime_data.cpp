@@ -294,10 +294,12 @@ std::optional<f32> AnimeData::Float(const char *name) const {
 REX_MIDASM_HOOK(bdAnimeChainEnableActiveHook, (u32 anime)) {
   bd::engine::AnimeData(anime).SyncActiveChain();
 }
-REX_MIDASM_AT(bdAnimeChainEnableActiveHook, 0x82153D34, before, r28);
+REX_MIDASM_AT(bdAnimeChainEnableActiveHook, kbdAnimeChainEnableActiveHook,
+              before, r28);
 
 REX_MIDASM_HOOK(bdAnimeChildClockFloorHook, (PPCRegister &time)) {
   if (time.f64 < bd::engine::AnimeData::kFirstFrame)
     time.f64 = bd::engine::AnimeData::kFirstFrame;
 }
-REX_MIDASM_AT(bdAnimeChildClockFloorHook, 0x821594FC, before, f1);
+REX_MIDASM_AT(bdAnimeChildClockFloorHook, kbdAnimeChildClockFloorHook, before,
+              f1);

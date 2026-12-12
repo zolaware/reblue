@@ -178,88 +178,105 @@ REX_STATIC_ASSERT_SIZE(PadVibrationCore_t, 0x78);
 } // namespace bd::engine
 
 REX_MIDASM_BRANCH(bdFrameClockGateHook, ()) { return !bd::engine::TickDue(); }
-REX_MIDASM_AT(bdFrameClockGateHook, 0x82134DB4, before, 0x82134DB8);
+REX_MIDASM_AT(bdFrameClockGateHook, kbdFrameClockGateHook, before,
+              kbdFrameClockGateHook_Target);
 
 REX_MIDASM_BRANCH(bdCharaBoneChainGateHook, ()) {
   return !bd::engine::TickDue() &&
          (bd::engine::InterpolationActive() ||
           bd::engine::CutscenePause::Get().Frozen());
 }
-REX_MIDASM_AT(bdCharaBoneChainGateHook, 0x821681D4, before, 0x821681D8);
+REX_MIDASM_AT(bdCharaBoneChainGateHook, kbdCharaBoneChainGateHook, before,
+              kbdCharaBoneChainGateHook_Target);
 
 REX_MIDASM_BRANCH(bdTickGateHook, ()) { return !bd::engine::TickDue(); }
-REX_MIDASM_AT(bdTickGateHook, 0x82433570, before, 0x82433574);
-REX_MIDASM_AT(bdTickGateHook, 0x8239CC18, before, 0x8239CC1C);
-REX_MIDASM_AT(bdTickGateHook, 0x8212957C, before, 0x821295A0);
-REX_MIDASM_AT(bdTickGateHook, 0x82129590, before, 0x821295A0);
-REX_MIDASM_AT(bdTickGateHook, 0x821295C0, before, 0x821295D0);
-REX_MIDASM_AT(bdTickGateHook, 0x823E9388, before, 0x823E938C);
-REX_MIDASM_AT(bdTickGateHook, 0x82381030, before, 0x82381034);
-REX_MIDASM_AT(bdTickGateHook, 0x82380610, before, 0x82380614);
-REX_MIDASM_AT(bdTickGateHook, 0x82129448, before, 0x82129450);
-REX_MIDASM_AT(bdTickGateHook, 0x821294C4, before, 0x821294C8);
-REX_MIDASM_AT(bdTickGateHook, 0x821C2E00, before, 0x821C2E08);
-REX_MIDASM_AT(bdTickGateHook, 0x821C2E20, before, 0x821C2E54);
-REX_MIDASM_AT(bdTickGateHook, 0x82355000, before, 0x82355018);
-REX_MIDASM_AT(bdTickGateHook, 0x8216FAF8, before, 0x8216FB00);
-REX_MIDASM_AT(bdTickGateHook, 0x82440AC4, before, 0x82440AD8);
+REX_MIDASM_AT(bdTickGateHook, kbdTickGateHook_1, before,
+              kbdTickGateHook_1_Target);
+REX_MIDASM_AT(bdTickGateHook, kbdTickGateHook_2, before,
+              kbdTickGateHook_2_Target);
+REX_MIDASM_AT(bdTickGateHook, kbdTickGateHook_3, before,
+              kbdTickGateHook_3_Target);
+REX_MIDASM_AT(bdTickGateHook, kbdTickGateHook_4, before,
+              kbdTickGateHook_4_Target);
+REX_MIDASM_AT(bdTickGateHook, kbdTickGateHook_5, before,
+              kbdTickGateHook_5_Target);
+REX_MIDASM_AT(bdTickGateHook, kbdTickGateHook_6, before,
+              kbdTickGateHook_6_Target);
+REX_MIDASM_AT(bdTickGateHook, kbdTickGateHook_7, before,
+              kbdTickGateHook_7_Target);
+REX_MIDASM_AT(bdTickGateHook, kbdTickGateHook_8, before,
+              kbdTickGateHook_8_Target);
+REX_MIDASM_AT(bdTickGateHook, kbdTickGateHook_9, before,
+              kbdTickGateHook_9_Target);
+REX_MIDASM_AT(bdTickGateHook, kbdTickGateHook_10, before,
+              kbdTickGateHook_10_Target);
+REX_MIDASM_AT(bdTickGateHook, kbdTickGateHook_11, before,
+              kbdTickGateHook_11_Target);
+REX_MIDASM_AT(bdTickGateHook, kbdTickGateHook_12, before,
+              kbdTickGateHook_12_Target);
+REX_MIDASM_AT(bdTickGateHook, kbdTickGateHook_13, before,
+              kbdTickGateHook_13_Target);
+REX_MIDASM_AT(bdTickGateHook, kbdTickGateHook_14, before,
+              kbdTickGateHook_14_Target);
+REX_MIDASM_AT(bdTickGateHook, kbdTickGateHook_15, before,
+              kbdTickGateHook_15_Target);
 
 REX_MIDASM_HOOK(bdFrameStepScaleHook, (PPCRegister &step)) {
   step.f64 *= bd::engine::FrameStepRatio();
 }
-REX_MIDASM_AT(bdFrameStepScaleHook, 0x824543D0, before, f0);
-REX_MIDASM_AT(bdFrameStepScaleHook, 0x82455588, before, f0);
-REX_MIDASM_AT(bdFrameStepScaleHook, 0x82453A94, before, f0);
-REX_MIDASM_AT(bdFrameStepScaleHook, 0x8221E5A0, before, f0);
-REX_MIDASM_AT(bdFrameStepScaleHook, 0x8221E5A4, before, f13);
-REX_MIDASM_AT(bdFrameStepScaleHook, 0x8221E5B4, before, f12);
-REX_MIDASM_AT(bdFrameStepScaleHook, 0x8221E5B8, before, f11);
-REX_MIDASM_AT(bdFrameStepScaleHook, 0x8221E5DC, before, f13);
-REX_MIDASM_AT(bdFrameStepScaleHook, 0x8221E5E8, before, f13);
-REX_MIDASM_AT(bdFrameStepScaleHook, 0x8221E5F4, before, f12);
-REX_MIDASM_AT(bdFrameStepScaleHook, 0x8221E600, before, f11);
-REX_MIDASM_AT(bdFrameStepScaleHook, 0x8239CBBC, before, f10);
-REX_MIDASM_AT(bdFrameStepScaleHook, 0x821295DC, before, f0);
-REX_MIDASM_AT(bdFrameStepScaleHook, 0x8212964C, before, f0);
-REX_MIDASM_AT(bdFrameStepScaleHook, 0x823E9760, before, f14);
-REX_MIDASM_AT(bdFrameStepScaleHook, 0x821C2A00, before, f0);
-REX_MIDASM_AT(bdFrameStepScaleHook, 0x821C2A34, before, f0);
-REX_MIDASM_AT(bdFrameStepScaleHook, 0x822062B4, before, f0);
-REX_MIDASM_AT(bdFrameStepScaleHook, 0x822062E0, before, f0);
-REX_MIDASM_AT(bdFrameStepScaleHook, 0x821A1384, before, f0);
-REX_MIDASM_AT(bdFrameStepScaleHook, 0x82463FFC, before, f0);
-REX_MIDASM_AT(bdFrameStepScaleHook, 0x82321350, before, f13);
-REX_MIDASM_AT(bdFrameStepScaleHook, 0x8232135C, before, f0);
+REX_MIDASM_AT(bdFrameStepScaleHook, kbdFrameStepScaleHook_1, before, f0);
+REX_MIDASM_AT(bdFrameStepScaleHook, kbdFrameStepScaleHook_2, before, f0);
+REX_MIDASM_AT(bdFrameStepScaleHook, kbdFrameStepScaleHook_3, before, f0);
+REX_MIDASM_AT(bdFrameStepScaleHook, kbdFrameStepScaleHook_4, before, f0);
+REX_MIDASM_AT(bdFrameStepScaleHook, kbdFrameStepScaleHook_5, before, f13);
+REX_MIDASM_AT(bdFrameStepScaleHook, kbdFrameStepScaleHook_6, before, f12);
+REX_MIDASM_AT(bdFrameStepScaleHook, kbdFrameStepScaleHook_7, before, f11);
+REX_MIDASM_AT(bdFrameStepScaleHook, kbdFrameStepScaleHook_8, before, f13);
+REX_MIDASM_AT(bdFrameStepScaleHook, kbdFrameStepScaleHook_9, before, f13);
+REX_MIDASM_AT(bdFrameStepScaleHook, kbdFrameStepScaleHook_10, before, f12);
+REX_MIDASM_AT(bdFrameStepScaleHook, kbdFrameStepScaleHook_11, before, f11);
+REX_MIDASM_AT(bdFrameStepScaleHook, kbdFrameStepScaleHook_12, before, f10);
+REX_MIDASM_AT(bdFrameStepScaleHook, kbdFrameStepScaleHook_13, before, f0);
+REX_MIDASM_AT(bdFrameStepScaleHook, kbdFrameStepScaleHook_14, before, f0);
+REX_MIDASM_AT(bdFrameStepScaleHook, kbdFrameStepScaleHook_15, before, f14);
+REX_MIDASM_AT(bdFrameStepScaleHook, kbdFrameStepScaleHook_16, before, f0);
+REX_MIDASM_AT(bdFrameStepScaleHook, kbdFrameStepScaleHook_17, before, f0);
+REX_MIDASM_AT(bdFrameStepScaleHook, kbdFrameStepScaleHook_18, before, f0);
+REX_MIDASM_AT(bdFrameStepScaleHook, kbdFrameStepScaleHook_19, before, f0);
+REX_MIDASM_AT(bdFrameStepScaleHook, kbdFrameStepScaleHook_20, before, f0);
+REX_MIDASM_AT(bdFrameStepScaleHook, kbdFrameStepScaleHook_21, before, f0);
+REX_MIDASM_AT(bdFrameStepScaleHook, kbdFrameStepScaleHook_22, before, f13);
+REX_MIDASM_AT(bdFrameStepScaleHook, kbdFrameStepScaleHook_23, before, f0);
 
 REX_MIDASM_HOOK(bdFrameStepSumHook, (PPCRegister &sum, f64 step)) {
   sum.f64 -= step * (1.0 - bd::engine::FrameStepRatio());
 }
-REX_MIDASM_AT(bdFrameStepSumHook, 0x821A13B0, before, f0, f30);
+REX_MIDASM_AT(bdFrameStepSumHook, kbdFrameStepSumHook, before, f0, f30);
 
 REX_MIDASM_HOOK(bdFrameFactorScaleHook, (PPCRegister &factor)) {
   if (factor.f64 > 0.0)
     factor.f64 = std::pow(factor.f64, bd::engine::FrameStepRatio());
 }
-REX_MIDASM_AT(bdFrameFactorScaleHook, 0x82151268, before, f13);
-REX_MIDASM_AT(bdFrameFactorScaleHook, 0x82151284, before, f0);
+REX_MIDASM_AT(bdFrameFactorScaleHook, kbdFrameFactorScaleHook_1, before, f13);
+REX_MIDASM_AT(bdFrameFactorScaleHook, kbdFrameFactorScaleHook_2, before, f0);
 
 REX_MIDASM_HOOK(bdPopUpAgeLerpHook, (PPCRegister &age)) {
   if (bd::engine::InterpolationActive())
     age.f64 += bd::engine::Alpha();
 }
-REX_MIDASM_AT(bdPopUpAgeLerpHook, 0x823EFFE0, before, f13);
-REX_MIDASM_AT(bdPopUpAgeLerpHook, 0x823F028C, before, f13);
-REX_MIDASM_AT(bdPopUpAgeLerpHook, 0x823F048C, before, f12);
-REX_MIDASM_AT(bdPopUpAgeLerpHook, 0x823F05B8, before, f0);
+REX_MIDASM_AT(bdPopUpAgeLerpHook, kbdPopUpAgeLerpHook_1, before, f13);
+REX_MIDASM_AT(bdPopUpAgeLerpHook, kbdPopUpAgeLerpHook_2, before, f13);
+REX_MIDASM_AT(bdPopUpAgeLerpHook, kbdPopUpAgeLerpHook_3, before, f12);
+REX_MIDASM_AT(bdPopUpAgeLerpHook, kbdPopUpAgeLerpHook_4, before, f0);
 
 REX_MIDASM_HOOK(bdTickCounterLerpHook, (PPCRegister &counter, u32 owner)) {
   bd::engine::FrameInterp::Get().LerpTickCounter(owner, counter.f64);
 }
-REX_MIDASM_AT(bdTickCounterLerpHook, 0x82359564, after, f12, r3);
-REX_MIDASM_AT(bdTickCounterLerpHook, 0x82386F28, after, f12, r3);
-REX_MIDASM_AT(bdTickCounterLerpHook, 0x82369688, after, f12, r31);
-REX_MIDASM_AT(bdTickCounterLerpHook, 0x8238108C, after, f0, r31);
-REX_MIDASM_AT(bdTickCounterLerpHook, 0x8238066C, after, f0, r31);
+REX_MIDASM_AT(bdTickCounterLerpHook, kbdTickCounterLerpHook_1, after, f12, r3);
+REX_MIDASM_AT(bdTickCounterLerpHook, kbdTickCounterLerpHook_2, after, f12, r3);
+REX_MIDASM_AT(bdTickCounterLerpHook, kbdTickCounterLerpHook_3, after, f12, r31);
+REX_MIDASM_AT(bdTickCounterLerpHook, kbdTickCounterLerpHook_4, after, f0, r31);
+REX_MIDASM_AT(bdTickCounterLerpHook, kbdTickCounterLerpHook_5, after, f0, r31);
 
 REX_MIDASM_RETURN_IF(PadVibrationCore__DrawSkip, (u32 core)) {
   if (!bd::engine::TickDue())
@@ -272,7 +289,8 @@ REX_MIDASM_RETURN_IF(PadVibrationCore__DrawSkip, (u32 core)) {
   }
   return false;
 }
-REX_MIDASM_AT(PadVibrationCore__DrawSkip, 0x82190D48, before, r3);
+REX_MIDASM_AT(PadVibrationCore__DrawSkip, kPadVibrationCore__DrawSkip, before,
+              r3);
 
 REX_DETOUR(bdFrameSubmitAndDebugHUD, void, (u32 arg0)) {
   bd::engine::FrameInterp::Get().OnFrameSubmit();

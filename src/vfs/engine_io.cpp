@@ -355,7 +355,8 @@ REX_DETOUR(bdAsyncRequestPoll, u32, (u32 request)) {
 }
 
 REX_MIDASM_BRANCH(bdSkipDiscNumberStore, ()) { return true; }
-REX_MIDASM_AT(bdSkipDiscNumberStore, 0x820CEAA8, before, 0x820CEAAC);
+REX_MIDASM_AT(bdSkipDiscNumberStore, kbdSkipDiscNumberStore, before,
+              kbdSkipDiscNumberStore_Target);
 
 // Mode 0 wants the disc only for an exact match of stage (category, combined
 // number, chapter), mode 1 wants the disc of the current chapter. A one disc
@@ -401,7 +402,8 @@ REX_MIDASM_BRANCH(bdZeroLengthReadGuard, (u32 readLength, u32 opAddr)) {
                   bd::vfs::OpPath(opAddr));
   return true;
 }
-REX_MIDASM_AT(bdZeroLengthReadGuard, 0x82271AE0, before, 0x82271AEC, r5, r31);
+REX_MIDASM_AT(bdZeroLengthReadGuard, kbdZeroLengthReadGuard, before,
+              kbdZeroLengthReadGuard_Target, r5, r31);
 
 // bdFileOpenReadSync returns 0 only when the path is in no registered pack and
 // opens as no file, the last point before bdIOThreadReadFile turns that into

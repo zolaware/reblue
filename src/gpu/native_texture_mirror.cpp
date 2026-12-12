@@ -676,4 +676,5 @@ REX_MIDASM_HOOK(bdPreloadTableFreeTextureHook, (u32 guestVA, u32 physical)) {
   if (physical)
     bd::gpu::EvictNativeTexture(guestVA);
 }
-REX_MIDASM_AT(bdPreloadTableFreeTextureHook, 0x8228522C, before, r25, r26);
+REX_MIDASM_AT(bdPreloadTableFreeTextureHook, kbdPreloadTableFreeTextureHook,
+              before, r25, r26);

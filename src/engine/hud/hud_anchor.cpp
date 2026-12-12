@@ -121,12 +121,13 @@ REX_MIDASM_HOOK(bdCompassNeedleAnchorHook, (PPCRegister &f1, PPCRegister &f2, PP
   AnchorBottomRight(f1, f2);
   AnchorBottomRight(f28, f29);
 }
-REX_MIDASM_AT(bdCompassNeedleAnchorHook, 0x8239CCD0, after, f1, f2, f28, f29);
+REX_MIDASM_AT(bdCompassNeedleAnchorHook, kbdCompassNeedleAnchorHook, after, f1,
+              f2, f28, f29);
 
 REX_MIDASM_HOOK(bdCompassDialAnchorHook, (PPCRegister &f1, PPCRegister &f2)) {
   AnchorBottomRight(f1, f2);
 }
-REX_MIDASM_AT(bdCompassDialAnchorHook, 0x8239CD34, after, f1, f2);
+REX_MIDASM_AT(bdCompassDialAnchorHook, kbdCompassDialAnchorHook, after, f1, f2);
 
 // The dungeon minimap, a second widget in the same corner: disc, frame and
 // markers all placed off one center. f25/f26 hold it for the whole draw, f1/f2
@@ -135,14 +136,16 @@ REX_MIDASM_HOOK(bdMiniMapAnchorHook, (PPCRegister &f1, PPCRegister &f2, PPCRegis
   AnchorBottomRight(f1, f2);
   AnchorBottomRight(f25, f26);
 }
-REX_MIDASM_AT(bdMiniMapAnchorHook, 0x8239B098, after, f1, f2, f25, f26);
+REX_MIDASM_AT(bdMiniMapAnchorHook, kbdMiniMapAnchorHook, after, f1, f2, f25,
+              f26);
 
 // The map layer under that frame is pushed by a helper that ignores the center
 // it is handed and rebuilds it from constants of its own, in f29 and f30.
 REX_MIDASM_HOOK(bdMiniMapLayerAnchorHook, (PPCRegister &f29, PPCRegister &f30)) {
   AnchorBottomRight(f29, f30);
 }
-REX_MIDASM_AT(bdMiniMapLayerAnchorHook, 0x82149668, after, f29, f30);
+REX_MIDASM_AT(bdMiniMapLayerAnchorHook, kbdMiniMapLayerAnchorHook, after, f29,
+              f30);
 
 // The composite quad the camera view draws the close-up through. Both loops
 // rebuild from the outline rather than editing in place, so nothing compounds.
@@ -157,7 +160,8 @@ REX_MIDASM_HOOK(bdCloseUpQuadAnchorHook, (u32 view, PPCRegister &f11, PPCRegiste
   CropAxis(outline.x, bd::gpu::kDesignCanvasWidth, f11.f64, f13.f64);
   CropAxis(outline.y, bd::gpu::kDesignCanvasHeight, f12.f64, f0.f64);
 }
-REX_MIDASM_AT(bdCloseUpQuadAnchorHook, 0x8228BE64, after, r3, f11, f12, f13, f0);
+REX_MIDASM_AT(bdCloseUpQuadAnchorHook, kbdCloseUpQuadAnchorHook, after, r3, f11,
+              f12, f13, f0);
 
 // The window's border, which the cinematic does not draw.
 REX_MIDASM_HOOK(bdCloseUpFrameAnchorHook, (u32 view, PPCRegister &f0, PPCRegister &f13)) {
@@ -166,7 +170,8 @@ REX_MIDASM_HOOK(bdCloseUpFrameAnchorHook, (u32 view, PPCRegister &f0, PPCRegiste
     return;
   AnchorOutwards(outline, f0, f13);
 }
-REX_MIDASM_AT(bdCloseUpFrameAnchorHook, 0x8228B908, after, r31, f0, f13);
+REX_MIDASM_AT(bdCloseUpFrameAnchorHook, kbdCloseUpFrameAnchorHook, after, r31,
+              f0, f13);
 
 // The party cards along the canvas' bottom edge. The row of panels is a d2anime
 // whose pos.y is driven from the placement its mode setter pulls out of the bag,
@@ -177,12 +182,14 @@ REX_MIDASM_HOOK(bdPartyPanelSlideAnchorHook, (PPCRegister &f30, PPCRegister &f31
   f30.f64 += over_y;
   f31.f64 += over_y;
 }
-REX_MIDASM_AT(bdPartyPanelSlideAnchorHook, 0x8237180C, after, f30, f31);
+REX_MIDASM_AT(bdPartyPanelSlideAnchorHook, kbdPartyPanelSlideAnchorHook, after,
+              f30, f31);
 
 REX_MIDASM_HOOK(bdPartyPanelBaseAnchorHook, (PPCRegister &f13)) {
   f13.f64 += bd::gpu::Output::DesignOverscanY();
 }
-REX_MIDASM_AT(bdPartyPanelBaseAnchorHook, 0x82371824, after, f13);
+REX_MIDASM_AT(bdPartyPanelBaseAnchorHook, kbdPartyPanelBaseAnchorHook, after,
+              f13);
 
 // The now-loading wheel belongs in the screen's bottom-left corner, not the
 // canvas'.
@@ -198,15 +205,17 @@ REX_MIDASM_HOOK(bdNowLoadingAnchorHook, (u32 loader)) {
   bag.SetFloat("pos.x", kNowLoadingX - over_x);
   bag.SetFloat("pos.y", kNowLoadingY + over_y);
 }
-REX_MIDASM_AT(bdNowLoadingAnchorHook, 0x821296A8, before, r31);
+REX_MIDASM_AT(bdNowLoadingAnchorHook, kbdNowLoadingAnchorHook, before, r31);
 
 REX_MIDASM_HOOK(bdFieldEncounterMenuAnchorHook, (PPCRegister &f30)) {
   f30.f64 += bd::gpu::Output::DesignOverscanX();
 }
-REX_MIDASM_AT(bdFieldEncounterMenuAnchorHook, 0x821F9FA4, after, f30);
+REX_MIDASM_AT(bdFieldEncounterMenuAnchorHook, kbdFieldEncounterMenuAnchorHook,
+              after, f30);
 
 REX_MIDASM_HOOK(bdFieldEncounterPanelAnchorHook, (PPCRegister &f1)) {
   constexpr double mid = bd::gpu::kDesignCanvasWidth * 0.5;
   f1.f64 = mid + (f1.f64 - mid) * bd::gpu::Output::DesignScaleX();
 }
-REX_MIDASM_AT(bdFieldEncounterPanelAnchorHook, 0x821F9FD8, after, f1);
+REX_MIDASM_AT(bdFieldEncounterPanelAnchorHook, kbdFieldEncounterPanelAnchorHook,
+              after, f1);

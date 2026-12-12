@@ -1113,7 +1113,7 @@ REX_MIDASM_HOOK(bdScriptOpDispatchHook,
                 (u32 script, u32 record)) {
   bd::engine::OnScriptOpDispatch(script, record);
 }
-REX_MIDASM_AT(bdScriptOpDispatchHook, 0x821ADD48, before, r31, r8);
+REX_MIDASM_AT(bdScriptOpDispatchHook, kbdScriptOpDispatchHook, before, r31, r8);
 
 REX_DETOUR(bdScriptExecute, u32, (u32 script, u32 mode)) {
   u32 result = 0;
@@ -1178,7 +1178,7 @@ REX_MIDASM_HOOK(bdSceneImageSwapHook,
                 (u32 script, u32 binarySlot)) {
   bd::engine::SwapSceneImage(script, binarySlot);
 }
-REX_MIDASM_AT(bdSceneImageSwapHook, 0x821A9060, before, r23, r31);
+REX_MIDASM_AT(bdSceneImageSwapHook, kbdSceneImageSwapHook, before, r23, r31);
 
 // Takes every entry Lua hid out of each search and refresh by reporting no
 // block for it, which the callers read as an inactive entry. One branch while

@@ -372,13 +372,13 @@ REX_MIDASM_HOOK(bdCampLeaderPickHook, (PPCRegister & r31)) {
   if (slotId)
     r31.u64 = slotId;
 }
-REX_MIDASM_AT(bdCampLeaderPickHook, 0x822D8180, before, r31);
+REX_MIDASM_AT(bdCampLeaderPickHook, kbdCampLeaderPickHook, before, r31);
 
 // bdItmConvLoad after it appends the 51 ids of its code, with its task in r25.
 REX_MIDASM_HOOK(bdItmConvModItemsHook, (u32 task, PPCContext & ctx)) {
   bd::engine::AppendModItems(task, ctx.r1.u32 + rex::ppc::kRedZone);
 }
-REX_MIDASM_AT(bdItmConvModItemsHook, 0x822DCF80, before, r25, ctx);
+REX_MIDASM_AT(bdItmConvModItemsHook, kbdItmConvModItemsHook, before, r25, ctx);
 
 // The Warp screen's blocked state reads Confirm and Cancel through
 // bdInputCheckButton after Camp_Warp_SetState cleared the warp menu's
@@ -386,4 +386,4 @@ REX_MIDASM_AT(bdItmConvModItemsHook, 0x822DCF80, before, r25, ctx);
 REX_MIDASM_HOOK(bdCampWarpBlockedInputHook, ()) {
   bd::engine::MenuMouse::Get().MarkInputOwned(bd::engine::InputOwner::Menu);
 }
-REX_MIDASM_AT(bdCampWarpBlockedInputHook, 0x822EC094, before);
+REX_MIDASM_AT(bdCampWarpBlockedInputHook, kbdCampWarpBlockedInputHook, before);

@@ -130,12 +130,13 @@ bool LanguageJob::Start(const std::vector<bool> &, bool, std::string &detail) {
 REX_MIDASM_HOOK(bdDemoPlayMovieVoiceHook, (PPCRegister &r4)) {
   bd::engine::RemapMovieVoice(r4);
 }
-REX_MIDASM_AT(bdDemoPlayMovieVoiceHook, 0x820C3060, after, r4);
+REX_MIDASM_AT(bdDemoPlayMovieVoiceHook, kbdDemoPlayMovieVoiceHook, after, r4);
 
 REX_MIDASM_HOOK(viewMovieVoiceHook, (PPCRegister &r4)) { bd::engine::RemapMovieVoice(r4); }
-REX_MIDASM_AT(viewMovieVoiceHook, 0x823D6FB0, after, r4);
+REX_MIDASM_AT(viewMovieVoiceHook, kviewMovieVoiceHook, after, r4);
 
 REX_MIDASM_HOOK(bdEventSceneMovieVoiceHook, (PPCRegister &r4)) {
   bd::engine::RemapMovieVoice(r4);
 }
-REX_MIDASM_AT(bdEventSceneMovieVoiceHook, 0x824185CC, after, r4);
+REX_MIDASM_AT(bdEventSceneMovieVoiceHook, kbdEventSceneMovieVoiceHook, after,
+              r4);

@@ -338,7 +338,9 @@ void CampDiaryMainTask::DetachTitle() { Encyclopedia::Get().Reset(); }
 REX_MIDASM_BRANCH(bdEncyclopediaAchievementsDispatchHook, (u32 entryId, PPCRegister &r4)) {
   return bd::engine::Encyclopedia::Get().Dispatch(entryId, r4.u32);
 }
-REX_MIDASM_AT(bdEncyclopediaAchievementsDispatchHook, 0x822F76F4, before, 0x822F7720, r3, r4);
+REX_MIDASM_AT(bdEncyclopediaAchievementsDispatchHook,
+              kbdEncyclopediaAchievementsDispatchHook, before,
+              kbdEncyclopediaAchievementsDispatchHook_Target, r3, r4);
 
 // r31 is Camp::Diary::MainTask. Keeps the sixth row present and drives the
 // viewer while our state is current. Returns true only to leave, with the
@@ -346,7 +348,9 @@ REX_MIDASM_AT(bdEncyclopediaAchievementsDispatchHook, 0x822F76F4, before, 0x822F
 REX_MIDASM_BRANCH(bdEncyclopediaAchievementsUpdateHook, (u32 diaryVA, PPCRegister &r4)) {
   return bd::engine::Encyclopedia::Get().Update(diaryVA, r4.u32);
 }
-REX_MIDASM_AT(bdEncyclopediaAchievementsUpdateHook, 0x822F7670, before, 0x822F7EE8, r31, r4);
+REX_MIDASM_AT(bdEncyclopediaAchievementsUpdateHook,
+              kbdEncyclopediaAchievementsUpdateHook, before,
+              kbdEncyclopediaAchievementsUpdateHook_Target, r31, r4);
 
 // The L_dia_adv and L_dia_btl pages and the detail pages read Confirm and
 // Cancel through bdInputCheckButton with no focused AnimeMenu. Without this
@@ -354,12 +358,13 @@ REX_MIDASM_AT(bdEncyclopediaAchievementsUpdateHook, 0x822F7670, before, 0x822F7E
 REX_MIDASM_HOOK(bdCampDiaryPageInputHook, ()) {
   bd::engine::MenuMouse::Get().MarkInputOwned(bd::engine::InputOwner::Menu);
 }
-REX_MIDASM_AT(bdCampDiaryPageInputHook, 0x822F7760, before);
-REX_MIDASM_AT(bdCampDiaryPageInputHook, 0x822F7944, before);
-REX_MIDASM_AT(bdCampDiaryPageInputHook, 0x822F7C64, before);
-REX_MIDASM_AT(bdCampDiaryPageInputHook, 0x822F7E30, before);
+REX_MIDASM_AT(bdCampDiaryPageInputHook, kbdCampDiaryPageInputHook_1, before);
+REX_MIDASM_AT(bdCampDiaryPageInputHook, kbdCampDiaryPageInputHook_2, before);
+REX_MIDASM_AT(bdCampDiaryPageInputHook, kbdCampDiaryPageInputHook_3, before);
+REX_MIDASM_AT(bdCampDiaryPageInputHook, kbdCampDiaryPageInputHook_4, before);
 
 REX_MIDASM_HOOK(bdCampEncyclopediaPreviewHook, (u32 itemVA)) {
   bd::engine::Encyclopedia::Get().Preview(itemVA);
 }
-REX_MIDASM_AT(bdCampEncyclopediaPreviewHook, 0x822DFA28, before, r31);
+REX_MIDASM_AT(bdCampEncyclopediaPreviewHook, kbdCampEncyclopediaPreviewHook,
+              before, r31);

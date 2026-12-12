@@ -141,12 +141,16 @@ REX_MIDASM_BRANCH(bdItemDropTextCaptureHook,
     return false;
   return bd::engine::g_host->text.Capture(x, y, z, w, h, text, color, mode);
 }
-REX_MIDASM_AT(bdItemDropTextCaptureHook, 0x822FC280, before, 0x822FC284, f1, f2, f3, f4, f5, r8, r9, r10);
-REX_MIDASM_AT(bdItemDropTextCaptureHook, 0x822FC2AC, before, 0x822FC2B0, f1, f2, f3, f4, f5, r8, r9, r10);
+REX_MIDASM_AT(bdItemDropTextCaptureHook, kbdItemDropTextCaptureHook_1, before,
+              kbdItemDropTextCaptureHook_1_Target, f1, f2, f3, f4, f5, r8, r9,
+              r10);
+REX_MIDASM_AT(bdItemDropTextCaptureHook, kbdItemDropTextCaptureHook_2, before,
+              kbdItemDropTextCaptureHook_2_Target, f1, f2, f3, f4, f5, r8, r9,
+              r10);
 
 REX_MIDASM_HOOK(bdItemDropTextReplayHook, ()) {
   if (!bd::engine::InterpolationActive())
     return;
   bd::engine::g_host->text.Replay();
 }
-REX_MIDASM_AT(bdItemDropTextReplayHook, 0x82134144, before);
+REX_MIDASM_AT(bdItemDropTextReplayHook, kbdItemDropTextReplayHook, before);

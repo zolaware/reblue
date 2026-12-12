@@ -77,4 +77,5 @@ REX_MIDASM_HOOK(bdLoaderIconMovieHideHook, (u32 loader)) {
     return;
   bd::engine::Loader(loader).SetIconFade(0.0f);
 }
-REX_MIDASM_AT(bdLoaderIconMovieHideHook, 0x82129660, before, r31);
+REX_MIDASM_AT(bdLoaderIconMovieHideHook, kbdLoaderIconMovieHideHook, before,
+              r31);

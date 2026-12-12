@@ -499,12 +499,12 @@ REX_DETOUR(bdInventoryRemoveItem, i32, (u32 data, i32 itemId, i32 count)) {
 REX_MIDASM_HOOK(bdItemSourceScriptHook, ()) {
   bd::engine::SetItemSource(bd::engine::ItemSource::kScript);
 }
-REX_MIDASM_AT(bdItemSourceScriptHook, 0x821B5948, before);
-REX_MIDASM_AT(bdItemSourceScriptHook, 0x821B59C4, before);
-REX_MIDASM_AT(bdItemSourceScriptHook, 0x821B59F8, before);
-REX_MIDASM_AT(bdItemSourceScriptHook, 0x821BD314, before);
-REX_MIDASM_AT(bdItemSourceScriptHook, 0x821BD348, before);
-REX_MIDASM_AT(bdItemSourceScriptHook, 0x821BD3E4, before);
+REX_MIDASM_AT(bdItemSourceScriptHook, kbdItemSourceScriptHook_1, before);
+REX_MIDASM_AT(bdItemSourceScriptHook, kbdItemSourceScriptHook_2, before);
+REX_MIDASM_AT(bdItemSourceScriptHook, kbdItemSourceScriptHook_3, before);
+REX_MIDASM_AT(bdItemSourceScriptHook, kbdItemSourceScriptHook_4, before);
+REX_MIDASM_AT(bdItemSourceScriptHook, kbdItemSourceScriptHook_5, before);
+REX_MIDASM_AT(bdItemSourceScriptHook, kbdItemSourceScriptHook_6, before);
 
 // Gmk__ReactGim__Update
 REX_MIDASM_HOOK(bdItemSourceSearchPointHook, (u32 gimmick, u32 drop)) {
@@ -515,19 +515,22 @@ REX_MIDASM_HOOK(bdItemSourceSearchPointHook, (u32 gimmick, u32 drop)) {
     bd::engine::g_host->itemLocation = bd::engine::SearchPointLocation(gimmick);
   bd::engine::g_host->itemDrop = drop;
 }
-REX_MIDASM_AT(bdItemSourceSearchPointHook, 0x8230078C, before, r31, r3);
+REX_MIDASM_AT(bdItemSourceSearchPointHook, kbdItemSourceSearchPointHook, before,
+              r31, r3);
 
 // Gmk__ReactGim__Update starts an examination, r22 the flag value.
 REX_MIDASM_HOOK(bdSearchPointExaminedHook, (u32 gimmick, u32 flagValue)) {
   bd::engine::OfferSearchPoint(gimmick, flagValue);
 }
-REX_MIDASM_AT(bdSearchPointExaminedHook, 0x822FFB48, before, r31, r22);
+REX_MIDASM_AT(bdSearchPointExaminedHook, kbdSearchPointExaminedHook, before,
+              r31, r22);
 
 // Gmk__ReactGim__Update ends every examination here.
 REX_MIDASM_HOOK(bdSearchPointExaminedEndHook, (u32 gimmick)) {
   bd::engine::RestorePoint(gimmick);
 }
-REX_MIDASM_AT(bdSearchPointExaminedEndHook, 0x82300870, before, r31);
+REX_MIDASM_AT(bdSearchPointExaminedEndHook, kbdSearchPointExaminedEndHook,
+              before, r31);
 
 // Gmk__ItemDrop__Update
 REX_MIDASM_HOOK(bdItemSourceVictoryDropHook, (u32 drop)) {
@@ -536,17 +539,20 @@ REX_MIDASM_HOOK(bdItemSourceVictoryDropHook, (u32 drop)) {
   bd::engine::g_host->itemSource = bd::engine::ItemSource::kVictoryDrop;
   bd::engine::g_host->itemDrop = drop;
 }
-REX_MIDASM_AT(bdItemSourceVictoryDropHook, 0x822FBF0C, before, r31);
-REX_MIDASM_AT(bdItemSourceVictoryDropHook, 0x822FC7C0, before, r31);
-REX_MIDASM_AT(bdItemSourceVictoryDropHook, 0x822FC3F8, before, r31);
+REX_MIDASM_AT(bdItemSourceVictoryDropHook, kbdItemSourceVictoryDropHook_1,
+              before, r31);
+REX_MIDASM_AT(bdItemSourceVictoryDropHook, kbdItemSourceVictoryDropHook_2,
+              before, r31);
+REX_MIDASM_AT(bdItemSourceVictoryDropHook, kbdItemSourceVictoryDropHook_3,
+              before, r31);
 
 // After Gmk__ItemDrop__Collect, which pays gold and medals with no add
 REX_MIDASM_HOOK(bdItemSourceClearHook, ()) {
   bd::engine::ItemSaveData::ClearOrigin();
 }
-REX_MIDASM_AT(bdItemSourceClearHook, 0x82300790, before);
-REX_MIDASM_AT(bdItemSourceClearHook, 0x822FBF10, before);
-REX_MIDASM_AT(bdItemSourceClearHook, 0x822FC7C4, before);
+REX_MIDASM_AT(bdItemSourceClearHook, kbdItemSourceClearHook_1, before);
+REX_MIDASM_AT(bdItemSourceClearHook, kbdItemSourceClearHook_2, before);
+REX_MIDASM_AT(bdItemSourceClearHook, kbdItemSourceClearHook_3, before);
 
 // Gmk__ItemDrop__Collect
 REX_MIDASM_BRANCH(bdSearchPointGoldHook, (u32 drop)) {
@@ -566,7 +572,8 @@ REX_MIDASM_BRANCH(bdSearchPointGoldHook, (u32 drop)) {
     bd::engine::SetDropCount(drop, *added);
   return false;
 }
-REX_MIDASM_AT(bdSearchPointGoldHook, 0x822FCB7C, before, 0x822FCB9C, r31);
+REX_MIDASM_AT(bdSearchPointGoldHook, kbdSearchPointGoldHook, before,
+              kbdSearchPointGoldHook_Target, r31);
 
 REX_MIDASM_BRANCH(bdSearchPointMedalsHook, (u32 drop)) {
   if (!bd::engine::LuaMods::Get().HasHandlers(
@@ -585,7 +592,8 @@ REX_MIDASM_BRANCH(bdSearchPointMedalsHook, (u32 drop)) {
     bd::engine::SetDropCount(drop, *added);
   return false;
 }
-REX_MIDASM_AT(bdSearchPointMedalsHook, 0x822FCAA0, before, 0x822FCB38, r31);
+REX_MIDASM_AT(bdSearchPointMedalsHook, kbdSearchPointMedalsHook, before,
+              kbdSearchPointMedalsHook_Target, r31);
 
 // bdShopDataLoad loads a table for kind (mode >> 16) & 0xFF < 3.
 REX_MIDASM_HOOK(bdShopOpenHook, (u32 record, u32 kind)) {
@@ -595,7 +603,7 @@ REX_MIDASM_HOOK(bdShopOpenHook, (u32 record, u32 kind)) {
     table = static_cast<u32>(open->table);
   bd::engine::ItemSaveData::SetShopTable(table);
 }
-REX_MIDASM_AT(bdShopOpenHook, 0x821B6840, before, r29, r30);
+REX_MIDASM_AT(bdShopOpenHook, kbdShopOpenHook, before, r29, r30);
 
 // Shop__MainTask__BuyItem pays the cart at 0x821CAD24, then adds each entry.
 REX_MIDASM_HOOK(bdShopPayHook, (u32 shop, PPCRegister &price)) {
@@ -610,7 +618,7 @@ REX_MIDASM_HOOK(bdShopPayHook, (u32 shop, PPCRegister &price)) {
   task->total = total;
   price.u32 = static_cast<u32>(task->negotiation ? total / 2 : total);
 }
-REX_MIDASM_AT(bdShopPayHook, 0x821CAD24, before, r3, r4);
+REX_MIDASM_AT(bdShopPayHook, kbdShopPayHook, before, r3, r4);
 
 // Shop__MainTask__BuyItem adds entry r9 after its +0x2C purchase variable.
 REX_MIDASM_HOOK(bdItemSourceShopBuyHook,
@@ -626,13 +634,14 @@ REX_MIDASM_HOOK(bdItemSourceShopBuyHook,
     count.u32 = added->count;
   }
 }
-REX_MIDASM_AT(bdItemSourceShopBuyHook, 0x821CAEC8, before, r9, r4, r5);
+REX_MIDASM_AT(bdItemSourceShopBuyHook, kbdItemSourceShopBuyHook, before, r9, r4,
+              r5);
 
 // Shop__MainTask__SellItem
 REX_MIDASM_HOOK(bdItemSourceShopHook, ()) {
   bd::engine::SetItemSource(bd::engine::ItemSource::kShop);
 }
-REX_MIDASM_AT(bdItemSourceShopHook, 0x821CB074, before);
+REX_MIDASM_AT(bdItemSourceShopHook, kbdItemSourceShopHook, before);
 
 // BattleCharaTask__ApplyActionToTarget
 REX_MIDASM_HOOK(bdItemSourceStealHook, (u32 enemy)) {
@@ -642,10 +651,10 @@ REX_MIDASM_HOOK(bdItemSourceStealHook, (u32 enemy)) {
   if (bd::engine::LocationWatched(bd::engine::ItemSource::kSteal))
     bd::engine::g_host->itemLocation = bd::engine::StealLocation(enemy);
 }
-REX_MIDASM_AT(bdItemSourceStealHook, 0x822CB0E4, before, r31);
-REX_MIDASM_AT(bdItemSourceStealHook, 0x822CB46C, before, r26);
-REX_MIDASM_AT(bdItemSourceStealHook, 0x822CB690, before, r26);
-REX_MIDASM_AT(bdItemSourceStealHook, 0x822CB7E4, before, r26);
+REX_MIDASM_AT(bdItemSourceStealHook, kbdItemSourceStealHook_1, before, r31);
+REX_MIDASM_AT(bdItemSourceStealHook, kbdItemSourceStealHook_2, before, r26);
+REX_MIDASM_AT(bdItemSourceStealHook, kbdItemSourceStealHook_3, before, r26);
+REX_MIDASM_AT(bdItemSourceStealHook, kbdItemSourceStealHook_4, before, r26);
 
 // BattleCharaTask__ApplyActionResult shows the steal message for the item at
 // +0x558 above zero.
@@ -658,46 +667,46 @@ REX_MIDASM_HOOK(bdStealMessageHook, (u32 thief)) {
   if (auto *task = bd::mem::try_at<bd::engine::BattleCharaTask_t>(thief))
     task->stolenItem = stopped ? 0 : static_cast<i32>(*replacement);
 }
-REX_MIDASM_AT(bdStealMessageHook, 0x822CB0EC, before, r19);
-REX_MIDASM_AT(bdStealMessageHook, 0x822CB474, before, r19);
-REX_MIDASM_AT(bdStealMessageHook, 0x822CB69C, before, r19);
+REX_MIDASM_AT(bdStealMessageHook, kbdStealMessageHook_1, before, r19);
+REX_MIDASM_AT(bdStealMessageHook, kbdStealMessageHook_2, before, r19);
+REX_MIDASM_AT(bdStealMessageHook, kbdStealMessageHook_3, before, r19);
 
 // bdBattleSceneActionStep and BattleCharaTask__ApplyActionResult
 REX_MIDASM_HOOK(bdItemSourceBattleHook, ()) {
   bd::engine::SetItemSource(bd::engine::ItemSource::kBattle);
 }
-REX_MIDASM_AT(bdItemSourceBattleHook, 0x822379F0, before);
-REX_MIDASM_AT(bdItemSourceBattleHook, 0x822CEFF0, before);
+REX_MIDASM_AT(bdItemSourceBattleHook, kbdItemSourceBattleHook_1, before);
+REX_MIDASM_AT(bdItemSourceBattleHook, kbdItemSourceBattleHook_2, before);
 
 // Camp__Item__MainTask__UseSelected, Camp__Recover__MainTask__UseSelected
 // and Camp__Item__MainTask__Update (0x822DFA18)
 REX_MIDASM_HOOK(bdItemSourceCampHook, ()) {
   bd::engine::SetItemSource(bd::engine::ItemSource::kCamp);
 }
-REX_MIDASM_AT(bdItemSourceCampHook, 0x822E10FC, before);
-REX_MIDASM_AT(bdItemSourceCampHook, 0x822EF990, before);
-REX_MIDASM_AT(bdItemSourceCampHook, 0x822DFE7C, before);
+REX_MIDASM_AT(bdItemSourceCampHook, kbdItemSourceCampHook_1, before);
+REX_MIDASM_AT(bdItemSourceCampHook, kbdItemSourceCampHook_2, before);
+REX_MIDASM_AT(bdItemSourceCampHook, kbdItemSourceCampHook_3, before);
 
 // Camp__Equip__MainTask__EquipSelected, Camp__Shadow__MainTask__SetActiveClass,
 // bdGameRequestApplyPartySetup (0x820C50E8) and bdUnequipSpecialAccessories
 REX_MIDASM_HOOK(bdItemSourceEquipmentHook, ()) {
   bd::engine::SetItemSource(bd::engine::ItemSource::kEquipment);
 }
-REX_MIDASM_AT(bdItemSourceEquipmentHook, 0x822E4388, before);
-REX_MIDASM_AT(bdItemSourceEquipmentHook, 0x822E4370, before);
-REX_MIDASM_AT(bdItemSourceEquipmentHook, 0x822F9888, before);
-REX_MIDASM_AT(bdItemSourceEquipmentHook, 0x820C5260, before);
-REX_MIDASM_AT(bdItemSourceEquipmentHook, 0x822F0D50, before);
+REX_MIDASM_AT(bdItemSourceEquipmentHook, kbdItemSourceEquipmentHook_1, before);
+REX_MIDASM_AT(bdItemSourceEquipmentHook, kbdItemSourceEquipmentHook_2, before);
+REX_MIDASM_AT(bdItemSourceEquipmentHook, kbdItemSourceEquipmentHook_3, before);
+REX_MIDASM_AT(bdItemSourceEquipmentHook, kbdItemSourceEquipmentHook_4, before);
+REX_MIDASM_AT(bdItemSourceEquipmentHook, kbdItemSourceEquipmentHook_5, before);
 
 // MoonLaser__ResultTask__Update (0x820DA018)
 REX_MIDASM_HOOK(bdItemSourceMinigameHook, ()) {
   bd::engine::SetItemSource(bd::engine::ItemSource::kMinigame);
 }
-REX_MIDASM_AT(bdItemSourceMinigameHook, 0x820DA308, before);
+REX_MIDASM_AT(bdItemSourceMinigameHook, kbdItemSourceMinigameHook, before);
 
 // GameDownloadAutoExec__ProcessCommand (0x82361B20)
 REX_MIDASM_HOOK(bdItemSourceDownloadHook, ()) {
   bd::engine::SetItemSource(bd::engine::ItemSource::kDownload);
 }
-REX_MIDASM_AT(bdItemSourceDownloadHook, 0x82362208, before);
-REX_MIDASM_AT(bdItemSourceDownloadHook, 0x823622C0, before);
+REX_MIDASM_AT(bdItemSourceDownloadHook, kbdItemSourceDownloadHook_1, before);
+REX_MIDASM_AT(bdItemSourceDownloadHook, kbdItemSourceDownloadHook_2, before);

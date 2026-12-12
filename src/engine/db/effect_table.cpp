@@ -320,4 +320,4 @@ REX_MIDASM_HOOK(bdEffectRowTypeHook, (u32 va)) {
     return;
   row->type = static_cast<i32>(bd::engine::kEffectEngineTypeLua);
 }
-REX_MIDASM_AT(bdEffectRowTypeHook, 0x821C9020, before, r28);
+REX_MIDASM_AT(bdEffectRowTypeHook, kbdEffectRowTypeHook, before, r28);

@@ -79,5 +79,5 @@ REX_MIDASM_HOOK(bdShopListConfirmHook, (PPCRegister &r3, u32 shop)) {
       bd::engine::CountArrowClicked(bd::engine::ShopMainTask(shop)))
     r3.u64 = 0;
 }
-REX_MIDASM_AT(bdShopListConfirmHook, 0x821CA264, before, r3, r31);
-REX_MIDASM_AT(bdShopListConfirmHook, 0x821CA81C, before, r3, r30);
+REX_MIDASM_AT(bdShopListConfirmHook, kbdShopListConfirmHook_1, before, r3, r31);
+REX_MIDASM_AT(bdShopListConfirmHook, kbdShopListConfirmHook_2, before, r3, r30);

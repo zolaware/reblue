@@ -376,7 +376,7 @@ REX_MIDASM_HOOK(bdDofFocusLerpHook, (u32 slot)) {
   bd::engine::ReadFloats(bd::mem::at<be_f32>(lerped), focus, 3);
   bd::engine::WriteFloats(bd::mem::at<be_f32>(slot), focus, 3);
 }
-REX_MIDASM_AT(bdDofFocusLerpHook, 0x821865B8, before, r11);
+REX_MIDASM_AT(bdDofFocusLerpHook, kbdDofFocusLerpHook, before, r11);
 
 REX_DETOUR(Visual__RenderInfo__BeginFrame, void, (u32 info, i32 flag)) {
   bd::engine::ServeShaderEye();
@@ -459,9 +459,12 @@ REX_MIDASM_HOOK(bdProjectionAspectHook,
   if (tan_scale != 1.0)
     fov_half.f64 = std::atan(std::tan(fov_half.f64) * tan_scale);
 }
-REX_MIDASM_AT(bdProjectionAspectHook, 0x82168E78, after, f1, f29);
-REX_MIDASM_AT(bdProjectionAspectHook, 0x822781E4, after, f1, f29);
-REX_MIDASM_AT(bdProjectionAspectHook, 0x821782F4, after, f1, f29);
+REX_MIDASM_AT(bdProjectionAspectHook, kbdProjectionAspectHook_1, after, f1,
+              f29);
+REX_MIDASM_AT(bdProjectionAspectHook, kbdProjectionAspectHook_2, after, f1,
+              f29);
+REX_MIDASM_AT(bdProjectionAspectHook, kbdProjectionAspectHook_3, after, f1,
+              f29);
 
 // The sub-view render rate is a supersampling cost cap. Only the full-frame
 // view takes the scene rate.
@@ -472,7 +475,7 @@ REX_MIDASM_HOOK(bdSubViewRenderScaleHook,
     return;
   view->rate = 1.0f;
 }
-REX_MIDASM_AT(bdSubViewRenderScaleHook, 0x8213BA7C, before, r31);
+REX_MIDASM_AT(bdSubViewRenderScaleHook, kbdSubViewRenderScaleHook, before, r31);
 
 // This site takes its aspect from the view's own width over height, which for
 // the full-frame view is the render rect's. It gets the framing every other
@@ -490,4 +493,5 @@ REX_MIDASM_HOOK(bdViewProjectionAspectHook,
   aspect.f64 = bd::gpu::kDesignCanvasAspect;
   bdProjectionAspectHook(fov_half, aspect);
 }
-REX_MIDASM_AT(bdViewProjectionAspectHook, 0x8228C17C, after, r31, f1, f30);
+REX_MIDASM_AT(bdViewProjectionAspectHook, kbdViewProjectionAspectHook, after,
+              r31, f1, f30);

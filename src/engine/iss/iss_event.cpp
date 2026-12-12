@@ -494,7 +494,8 @@ REX_MIDASM_HOOK(bdEventSceneCreatedHook, (u32 scene, u32 eventId, u32 nameVA)) {
              static_cast<u8>(name[1]);
   bd::engine::OnEventSceneCreated(scene, static_cast<i32>(eventId), prefix);
 }
-REX_MIDASM_AT(bdEventSceneCreatedHook, 0x823F5B30, before, r30, r11, r31);
+REX_MIDASM_AT(bdEventSceneCreatedHook, kbdEventSceneCreatedHook, before, r30,
+              r11, r31);
 
 // Publishing from here rather than from the body above works because the
 // publish is host-only, so the returned issEvent in r3 survives it untouched.
@@ -508,7 +509,8 @@ REX_DETOUR(bdEventSceneCreate, u32, (u32 parent, u32 name)) {
 REX_MIDASM_HOOK(bdEventSceneDestroyedHook, (u32 scene)) {
   bd::engine::OnEventSceneDestroyed(scene);
 }
-REX_MIDASM_AT(bdEventSceneDestroyedHook, 0x823F5D9C, before, r31);
+REX_MIDASM_AT(bdEventSceneDestroyedHook, kbdEventSceneDestroyedHook, before,
+              r31);
 
 // The issEvent destructor itself, which issGimmick shares.
 REX_DETOUR(issEvent__dtor, void, (u32 event)) {
@@ -529,7 +531,8 @@ REX_MIDASM_BRANCH(bdEvtObjectHideDeferHook, (u32 object)) {
   bd::engine::g_host->objectHides.insert(object);
   return true;
 }
-REX_MIDASM_AT(bdEvtObjectHideDeferHook, 0x82406EEC, before, 0x82406EF4, r31);
+REX_MIDASM_AT(bdEvtObjectHideDeferHook, kbdEvtObjectHideDeferHook, before,
+              kbdEvtObjectHideDeferHook_Target, r31);
 
 REX_MIDASM_BRANCH(bdEvtActorHideDeferHook, (u32 actor)) {
   if (!bd::engine::InterpolationActive())
@@ -537,18 +540,21 @@ REX_MIDASM_BRANCH(bdEvtActorHideDeferHook, (u32 actor)) {
   bd::engine::g_host->actorHides.insert(actor);
   return true;
 }
-REX_MIDASM_AT(bdEvtActorHideDeferHook, 0x824107D4, before, 0x824107DC, r31);
+REX_MIDASM_AT(bdEvtActorHideDeferHook, kbdEvtActorHideDeferHook, before,
+              kbdEvtActorHideDeferHook_Target, r31);
 
 REX_MIDASM_BRANCH(bdEvtMapHideDeferHook, ()) {
   return bd::engine::g_host->hostDrive;
 }
-REX_MIDASM_AT(bdEvtMapHideDeferHook, 0x823F4FEC, before, 0x823F5050);
+REX_MIDASM_AT(bdEvtMapHideDeferHook, kbdEvtMapHideDeferHook, before,
+              kbdEvtMapHideDeferHook_Target);
 
 REX_MIDASM_BRANCH(bdEvtCameraPathEndHook, (u32 pathVA)) {
   const auto *path = bd::mem::try_at<const bd::engine::CamPath_t>(pathVA);
   return path && u32(path->phase) == 0 && u32(path->segmentIndex) != 0;
 }
-REX_MIDASM_AT(bdEvtCameraPathEndHook, 0x8241AF90, before, 0x8241B014, r31);
+REX_MIDASM_AT(bdEvtCameraPathEndHook, kbdEvtCameraPathEndHook, before,
+              kbdEvtCameraPathEndHook_Target, r31);
 
 REX_DETOUR(issEvent__Update, void, (bd::engine::IssEvent_t * event)) {
   original(event);

@@ -572,7 +572,8 @@ REX_MIDASM_HOOK(bdSceneGraphDestroyHook,
     return;
   bd::gpu::EvictPhysicalBlock(block_base, obj->BlockSize());
 }
-REX_MIDASM_AT(bdSceneGraphDestroyHook, 0x8227EC14, before, r3, r31);
+REX_MIDASM_AT(bdSceneGraphDestroyHook, kbdSceneGraphDestroyHook, before, r3,
+              r31);
 
 // After obj+0x18 receives the block base and before the meshes are
 // bump-allocated into it, so the per-mesh feeders resolve base_va to this
@@ -593,4 +594,4 @@ REX_MIDASM_HOOK(bdSceneGraphBuildHook,
   a.base = block_base;
   a.size = block_size;
 }
-REX_MIDASM_AT(bdSceneGraphBuildHook, 0x8227E8A0, before, r31);
+REX_MIDASM_AT(bdSceneGraphBuildHook, kbdSceneGraphBuildHook, before, r31);

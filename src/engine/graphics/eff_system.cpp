@@ -390,7 +390,7 @@ REX_MIDASM_HOOK(bdParticleSpawnHook, (u32 particle)) {
   if (bd::engine::InterpolationActive())
     ++bd::engine::g_host->history[particle].spawned;
 }
-REX_MIDASM_AT(bdParticleSpawnHook, 0x82422404, after, r31);
+REX_MIDASM_AT(bdParticleSpawnHook, kbdParticleSpawnHook, after, r31);
 
 REX_DETOUR(bdParticleSystemSnapshot, void,
            (bd::engine::EffSystem_t * system)) {

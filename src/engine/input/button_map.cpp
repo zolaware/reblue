@@ -335,4 +335,4 @@ REX_MIDASM_RETURN_IF(bdGetCurrentMapPathSkip, (PPCRegister & result)) {
   result.u32 = row;
   return true;
 }
-REX_MIDASM_AT(bdGetCurrentMapPathSkip, 0x822D5090, before, r3);
+REX_MIDASM_AT(bdGetCurrentMapPathSkip, kbdGetCurrentMapPathSkip, before, r3);

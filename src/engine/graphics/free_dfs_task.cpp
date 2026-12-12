@@ -71,7 +71,8 @@ REX_MIDASM_HOOK(bdFaceFrostCaptureHook,
                 (f64 x, f64 y, f64 w, f64 h, u32 color, u32 texObj)) {
   bd::engine::g_host->frost.Capture(x, y, w, h, color, texObj);
 }
-REX_MIDASM_AT(bdFaceFrostCaptureHook, 0x821AAD20, before, f1, f2, f4, f5, r8, r30);
+REX_MIDASM_AT(bdFaceFrostCaptureHook, kbdFaceFrostCaptureHook, before, f1, f2,
+              f4, f5, r8, r30);
 
 REX_DETOUR(FreeDfsTask__Draw, void, (u32 task)) {
   original(task);
