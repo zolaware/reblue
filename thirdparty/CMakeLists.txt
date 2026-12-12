@@ -21,8 +21,15 @@ if(NOT TARGET xxHash::xxhash)
     set(BUILD_SHARED_LIBS ${build_shared_prev} CACHE BOOL "" FORCE)
 endif()
 
-# OBJECT and never STATIC, like every reblue library. An exe links each group
-# directly to take its objects, and reblue_common links it for the headers.
+add_library(reblue_thirdparty OBJECT
+    miniz/miniz.cpp
+    stb/stb_image.cpp
+    zstd/zstddeclib.c)
+
+if(REBLUE_VULKAN_TARGETS)
+    target_sources(reblue_thirdparty PRIVATE
+        XenosRecomp/thirdparty/smol-v/source/smolv.cpp)
+endif()
 
 # Built as C++ so a Lua error unwinds as an exception through host code.
 file(GLOB reblue_lua_sources CONFIGURE_DEPENDS lua/*.c)
@@ -30,38 +37,19 @@ file(GLOB reblue_lua_sources CONFIGURE_DEPENDS lua/*.c)
 # harness are not part of the library.
 list(FILTER reblue_lua_sources EXCLUDE REGEX "/(lua|onelua|ltests)\\.c$")
 set_source_files_properties(${reblue_lua_sources} PROPERTIES LANGUAGE CXX)
-add_library(reblue_lua OBJECT ${reblue_lua_sources})
-target_compile_definitions(reblue_lua PUBLIC
+target_sources(reblue_thirdparty PRIVATE ${reblue_lua_sources})
+target_compile_definitions(reblue_thirdparty PUBLIC
     SOL_USING_CXX_LUA=1
     SOL_ALL_SAFETIES_ON=1)
-target_include_directories(reblue_lua SYSTEM PUBLIC lua sol2/include)
-target_compile_options(reblue_lua PRIVATE -w)
-target_link_libraries(reblue_lua PRIVATE rex::sdk)
 
-# reblue_prelink links these objects too, so the group takes nothing from the
-# SDK.
-add_library(reblue_archive OBJECT
-    miniz/miniz.cpp
-    zstd/zstddeclib.c)
-target_include_directories(reblue_archive SYSTEM PUBLIC miniz zstd)
-target_compile_options(reblue_archive PRIVATE -w)
-
-add_library(reblue_image OBJECT stb/stb_image.cpp)
-target_include_directories(reblue_image SYSTEM PUBLIC stb)
-target_compile_options(reblue_image PRIVATE -w)
-target_link_libraries(reblue_image PRIVATE rex::sdk)
-
-# The Vulkan exe decodes the SPIR-V in the shader cache.
-if(REBLUE_VULKAN_TARGETS)
-    add_library(reblue_smolv OBJECT
-        XenosRecomp/thirdparty/smol-v/source/smolv.cpp)
-    target_include_directories(reblue_smolv SYSTEM PUBLIC
-        XenosRecomp/thirdparty/smol-v/source)
-    target_compile_options(reblue_smolv PRIVATE -w)
-    target_link_libraries(reblue_smolv PRIVATE rex::sdk)
-endif()
-
-add_library(reblue_picosha2 INTERFACE)
-target_include_directories(reblue_picosha2 SYSTEM INTERFACE picosha2)
-add_library(reblue_toml INTERFACE)
-target_include_directories(reblue_toml SYSTEM INTERFACE tomlplusplus/include)
+target_include_directories(reblue_thirdparty SYSTEM PUBLIC
+    lua
+    sol2/include
+    miniz
+    picosha2
+    stb
+    tomlplusplus/include
+    zstd
+    XenosRecomp/thirdparty/smol-v/source)
+target_compile_options(reblue_thirdparty PRIVATE -w)
+target_link_libraries(reblue_thirdparty PRIVATE rex::sdk)

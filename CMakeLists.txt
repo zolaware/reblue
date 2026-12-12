@@ -63,9 +63,16 @@ foreach(target IN LISTS REBLUE_TARGETS)
     set_target_properties(${target} PROPERTIES WIN32_EXECUTABLE ON)
 endforeach()
 
-# OBJECT and never STATIC: an archive drops the REX_HOOK symbols.
-add_library(reblue_common OBJECT)
-set(REBLUE_COMMON_TARGETS reblue_common)
+# One library per module directory under src/, lowest layer first. Each links
+# the modules below it, and the exes link every one of them. They are OBJECT
+# and never STATIC. A static archive omits the REX_HOOK symbols.
+set(REBLUE_MODULES core platform vfs audio gpu engine ui installer)
+set(REBLUE_MODULE_TARGETS "")
+foreach(module IN LISTS REBLUE_MODULES)
+    add_library(reblue_${module} OBJECT)
+    target_link_libraries(reblue_${module} PRIVATE ${REBLUE_MODULE_TARGETS})
+    list(APPEND REBLUE_MODULE_TARGETS reblue_${module})
+endforeach()
 
 function(reblue_add_sources target_list)
     set(files ${ARGN})
@@ -76,8 +83,32 @@ function(reblue_add_sources target_list)
     source_group(TREE "${PROJECT_SOURCE_DIR}/src" PREFIX src FILES ${files})
 endfunction()
 
+# Adds each source to the library of the module directory that holds it. The
+# app sources at the src/ root go to every exe.
 function(reblue_sources)
-    reblue_add_sources(REBLUE_COMMON_TARGETS ${ARGN})
+    set(root_files "")
+    foreach(module IN LISTS REBLUE_MODULES)
+        set(${module}_files "")
+    endforeach()
+    foreach(file IN LISTS ARGN)
+        if(NOT file MATCHES "^([^/]+)/")
+            list(APPEND root_files "${file}")
+        elseif(CMAKE_MATCH_1 IN_LIST REBLUE_MODULES)
+            list(APPEND ${CMAKE_MATCH_1}_files "${file}")
+        else()
+            message(FATAL_ERROR "src/${file} is in no module directory. "
+                "Add its directory to REBLUE_MODULES.")
+        endif()
+    endforeach()
+    foreach(module IN LISTS REBLUE_MODULES)
+        if(${module}_files)
+            set(module_target reblue_${module})
+            reblue_add_sources(module_target ${${module}_files})
+        endif()
+    endforeach()
+    if(root_files)
+        reblue_add_sources(REBLUE_TARGETS ${root_files})
+    endif()
 endfunction()
 
 # For sources that reach a backend-conditional header.
@@ -171,34 +202,31 @@ if(NOT WIN32)
     endif()
 endif()
 
-# Orders the library after codegen, whose reblue_funcs.h the hooks include.
-rexglue_setup_host_library(reblue_common)
-# gpu/backend.h and gpu/gpu_profiling.h #error on this.
-target_compile_definitions(reblue_common PRIVATE REBLUE_COMMON_TU)
+foreach(target IN LISTS REBLUE_MODULE_TARGETS)
+    # Orders the library after codegen, whose reblue_funcs.h the hooks include.
+    rexglue_setup_host_library(${target})
+    # gpu/backend.h and gpu/gpu_profiling.h #error on this.
+    target_compile_definitions(${target} PRIVATE REBLUE_SHARED_TU)
+endforeach()
 
-foreach(target IN LISTS REBLUE_COMMON_TARGETS REBLUE_TARGETS)
+foreach(target IN LISTS REBLUE_MODULE_TARGETS REBLUE_TARGETS)
     reblue_apply_includes_and_profiling(${target})
 
     target_compile_definitions(${target} PRIVATE
         $<$<BOOL:${REBLUE_BUILD_INSTALLER}>:REBLUE_BUILD_INSTALLER>
         $<$<BOOL:${REBLUE_PSO_CAP}>:REBLUE_PSO_CAP=1>)
 
-    # Named for their headers: the OBJECT library links nothing itself.
+    # Named for their headers: an OBJECT library links nothing itself.
     target_link_libraries(${target} PRIVATE
         plume
-        reblue_archive
-        reblue_image
-        reblue_lua
-        reblue_picosha2
-        reblue_toml
+        reblue_thirdparty
         SDL3::SDL3
         xxHash::xxhash
         # The SDK only links TracyClient into non-Release configs, so a Release
         # build that forces zones on has to pull it in itself.
         $<${REBLUE_PROFILING_ON}:rex::TracyClient>)
 
-    # platform/update/http.cpp is shared, so this has to reach the object
-    # library too.
+    # The module libraries need this for platform/update/http.cpp.
     if(NOT WIN32 AND CURL_FOUND)
         # Config mode sets the target, module mode the variable.
         if(TARGET CURL::libcurl)
@@ -211,8 +239,15 @@ foreach(target IN LISTS REBLUE_COMMON_TARGETS REBLUE_TARGETS)
         target_compile_definitions(${target} PRIVATE REBLUE_HAVE_CURL)
     endif()
 
+    # The module libraries compile with identical options and share the header
+    # reblue_core builds. A define or option on one module alone breaks the
+    # reuse. Each exe adds its backend define and builds its own.
     if(REBLUE_PCH)
-        target_precompile_headers(${target} PRIVATE ${pch_headers})
+        if(target IN_LIST REBLUE_MODULE_TARGETS AND NOT target STREQUAL reblue_core)
+            target_precompile_headers(${target} REUSE_FROM reblue_core)
+        else()
+            target_precompile_headers(${target} PRIVATE ${pch_headers})
+        endif()
     endif()
 endforeach()
 
@@ -230,7 +265,7 @@ foreach(target IN LISTS REBLUE_TARGETS)
 
     rexglue_setup_target(${target} EXCLUDE ${reblue_sdk_excluded})
 
-    target_link_libraries(${target} PRIVATE reblue_common reblue_generated)
+    target_link_libraries(${target} PRIVATE ${REBLUE_MODULE_TARGETS} reblue_generated)
     if(WIN32)
         target_link_libraries(${target} PRIVATE winmm ole32 uuid winhttp shell32)
     endif()
@@ -317,7 +352,6 @@ foreach(target IN LISTS REBLUE_D3D12_TARGETS)
 endforeach()
 
 foreach(target IN LISTS REBLUE_VULKAN_TARGETS)
-    target_link_libraries(${target} PRIVATE reblue_smolv)
     if(WIN32)
         # plume builds VK_KHR_win32_surface straight off the HWND and reaches
         # vulkan-1.dll through volk, so this backend needs no extra libraries. The

@@ -59,11 +59,12 @@ if(REBLUE_D3D12_TARGETS)
     add_executable(reblue_prelink
         tools/prelink_shader_cache.cpp
         src/gpu/shaders/dxc_link.cpp
-        "${REBLUE_GEN_DIR}/shader_cache.cpp")
+        "${REBLUE_GEN_DIR}/shader_cache.cpp"
+        thirdparty/miniz/miniz.cpp
+        thirdparty/zstd/zstddeclib.c)
     add_dependencies(reblue_prelink reblue_shader_cache_gen)
-    target_include_directories(reblue_prelink PRIVATE src)
-    target_link_libraries(reblue_prelink PRIVATE
-        reblue_archive Microsoft::DirectXShaderCompiler)
+    target_include_directories(reblue_prelink PRIVATE src thirdparty/miniz thirdparty/zstd)
+    target_link_libraries(reblue_prelink PRIVATE Microsoft::DirectXShaderCompiler)
     reblue_dxc_runtime_files(dxc_files)
     reblue_stage_files(TARGETS reblue_prelink FILES ${dxc_files})
 

@@ -11,7 +11,7 @@
  */
 #pragma once
 
-#if defined(REBLUE_COMMON_TU)
+#if defined(REBLUE_SHARED_TU)
 #error "backend-conditional: move this TU to reblue_backend_only in src/CMakeLists.txt"
 #endif
 
