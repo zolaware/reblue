@@ -208,7 +208,7 @@ void InstallerWizard::RefreshLanguageChoices() {
       choice.voice = on_voice && old.voice;
       break;
     }
-    if (code == vfs::BootLanguages::kRequired) {
+    if (!disc_langs_.Removable(code)) {
       choice.text = on_text;
       choice.voice = on_voice;
     }
@@ -216,8 +216,8 @@ void InstallerWizard::RefreshLanguageChoices() {
   }
   std::stable_partition(
       rebuilt.begin(), rebuilt.end(),
-      [](const LanguageChoice &choice) {
-        return choice.code == vfs::BootLanguages::kRequired;
+      [this](const LanguageChoice &choice) {
+        return !disc_langs_.Removable(choice.code);
       });
   lang_picks_ = std::move(rebuilt);
 }

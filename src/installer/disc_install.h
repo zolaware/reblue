@@ -46,8 +46,8 @@ inline constexpr SectionDigest kAsianReleaseSectionDigest = {
     0x7A, 0x17, 0x44, 0xCF, 0x88, 0xE2, 0xD8, 0x58, 0xA1, 0xC8,
     0x3F, 0x4E, 0x28, 0xF6, 0x10, 0xE8, 0xE0, 0xFE, 0x8F, 0x74};
 
-inline constexpr std::array<SectionDigest, 1> kGameInstallSectionDigests = {
-    kWesternReleaseSectionDigest};
+inline constexpr std::array<SectionDigest, 2> kGameInstallSectionDigests = {
+    kWesternReleaseSectionDigest, kAsianReleaseSectionDigest};
 
 // The Japanese release lays its discs out differently.
 inline constexpr std::array<SectionDigest, 2> kLanguageSourceSectionDigests = {

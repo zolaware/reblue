@@ -176,8 +176,10 @@ BootLanguages::FromDisc(const rex::filesystem::IContainerImage &container,
 
 BootLanguages BootLanguages::Union(std::span<const BootLanguages> parts) {
   BootLanguages out;
-  for (const BootLanguages &part : parts)
+  for (const BootLanguages &part : parts) {
     out.Add(part, part.All());
+    out.required_.insert(part.required_.begin(), part.required_.end());
+  }
   return out;
 }
 

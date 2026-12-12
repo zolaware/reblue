@@ -112,8 +112,6 @@ DiscImage::ReleaseRefusal(int disc_number,
               kDefaultXEX, HexDigest(*digest));
   return I18N::Get().Text(*digest == kJapaneseReleaseSectionDigest
                               ? "installer.error.japanese_release"
-                          : *digest == kAsianReleaseSectionDigest
-                              ? "installer.error.asian_release"
                               : "installer.error.incompatible_disc");
 }
 

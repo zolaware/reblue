@@ -40,7 +40,8 @@ public:
   FromDisc(const rex::filesystem::IContainerImage &container,
            const rex::filesystem::ContainerNode &root);
 
-  // The text and voice lines of every part, in part order, without repeats.
+  // The text and voice lines of every part, in part order, without repeats,
+  // and every language a part requires.
   static BootLanguages Union(std::span<const BootLanguages> parts);
 
   const std::vector<std::string> &Text() const { return text_; }
