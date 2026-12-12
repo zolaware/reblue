@@ -50,8 +50,7 @@ inline constexpr const char *kWndFrame = "FRAME01";
 // (d2anime\L_hdr.csv at y 95, d2anime\L_ftr.csv at y 617). The lists start
 // under the breadcrumb, and the description panel's notes end above the
 // footer rule.
-inline constexpr int kConfigListX = 325, kConfigListY = 134,
-                     kConfigRowH = 45;
+inline constexpr int kConfigListX = 325, kConfigListY = 134;
 inline constexpr int kHeaderRuleY = 95;
 inline constexpr int kFooterRuleY = 617;
 inline constexpr int kRuleH = 2;
@@ -68,12 +67,12 @@ public:
 
 protected:
   WndOrg rowWindow() const override;
-  AnimeMessage rowLabel() const override;
+  MsgOrg rowLabel() const override;
 };
 
 // Per-option variable names of a settings row. The CSV declares them and
-// ConfigMenu::RefreshSettingsVisuals writes them every frame, and nothing
-// checks that the two spellings agree, so both sides read this one table.
+// ConfigMenu::FillSettingsPage sets them as item variables, and nothing checks
+// that the two spellings match, so both sides read this one table.
 struct SettingOptVars {
   const char *vis, *name, *wnd, *dim, *fontW;
 };
@@ -139,9 +138,9 @@ inline constexpr int kRowFrameOverhang = 3;
 // (d2anime\camp\cfg\L_cfg01.csv): a left label plus one of a horizontal strip
 // of value buttons, a fill bar slider (continuous or stepped over discrete
 // options), or a single action button. Rows end in a thin camp-style divider
-// line. Every value element is driven per-row by
-// ConfigMenu::RefreshSettingsVisuals through the item var bag, and the engine
-// drives WndType for the full-row cursor highlight.
+// line. Every value element is set per row by ConfigMenu::FillSettingsPage
+// through the entries' item variables, and the engine sets WndType for the
+// full-row cursor highlight.
 class SettingItemTemplate : public RowTemplate {
 public:
   SettingItemTemplate()
@@ -150,13 +149,12 @@ public:
 
   static constexpr int kMaxOpts = static_cast<int>(std::size(kSettingOptVars));
 
-  // Slider fill width spans [0, kSliderWidth], set by RefreshSettingsVisuals.
+  // Slider fill width spans [0, kSliderWidth], set by FillSettingsPage.
   // Stock game uses 300px max fill inside a 306px track.
   static constexpr int kSliderWidth = 300;
 
-  // Font widths of the label and the value text. RefreshSettingsVisuals
-  // narrows a text wider than its cell through LblFW, the option FW vars and
-  // SldValFW.
+  // Font widths of the label and the value text. FillSettingsPage narrows a
+  // text wider than its cell through LblFW, the option FW vars and SldValFW.
   static constexpr int kLabelFontW = 20;
   static constexpr int kLabelFontH = 26;
   static constexpr int kValueFontW = 18;
@@ -174,7 +172,7 @@ public:
 protected:
   void declareVars(CsvBuilder &b) override;
   WndOrg rowWindow() const override;
-  AnimeMessage rowLabel() const override;
+  MsgOrg rowLabel() const override;
   void buildValue(CsvBuilder &b) override;
 
 private:
@@ -269,7 +267,7 @@ public:
 protected:
   void declareVars(CsvBuilder &b) override;
   WndOrg rowWindow() const override;
-  AnimeMessage rowLabel() const override;
+  MsgOrg rowLabel() const override;
   void buildValue(CsvBuilder &b) override;
 };
 
@@ -298,19 +296,8 @@ public:
 
 protected:
   void declareVars(CsvBuilder &b) override;
-  AnimeMessage rowLabel() const override;
+  MsgOrg rowLabel() const override;
   void buildValue(CsvBuilder &b) override;
-};
-
-// Shown in place of an empty list inside Extras (l_modmgr_nodata.csv).
-class NodataTemplate : public RowTemplate {
-public:
-  NodataTemplate()
-      : RowTemplate(kRowTemplateX, kRowTemplateY, kExtrasListW, kConfigRowH) {}
-
-protected:
-  bool hasWindow() const override { return false; }
-  AnimeMessage rowLabel() const override;
 };
 
 // The detail panel beside a list inside Extras has three sections split by
@@ -507,11 +494,6 @@ constexpr int KeybindGroupY(int group) {
   return kConfigListY + group * (kSectionRowH + kSectionRowGap);
 }
 
-struct FooterCap {
-  const char *posVar;
-  HelpUv uv;
-};
-
 // The template variables of one binding cell on a row, in chip order, the
 // keyboard's two and then the controller's.
 struct KeybindSlotVars {
@@ -577,7 +559,7 @@ public:
 protected:
   void declareVars(CsvBuilder &b) override;
   WndOrg rowWindow() const override;
-  AnimeMessage rowLabel() const override;
+  MsgOrg rowLabel() const override;
   void buildValue(CsvBuilder &b) override;
 };
 
@@ -623,17 +605,29 @@ public:
   vFloat ftrYX{"FtrYX", 0.0};
   vFloat ftrBackX{"FtrBackX", 0.0};
 
-  // Footer caps in per-layout element vars (see PromptGlyph). This layout is
-  // on screen while the binding screen rebinds the keys its caps show, so a
-  // uv. reference would go stale. ConfigMenu rewrites these on every glyph
-  // generation.
-  static constexpr FooterCap kFooterGlyphs[] = {
-      {BD_UV_VAR("FtrAUv")},
-      {BD_UV_VAR("FtrBUv")},
-      {BD_UV_VAR("FtrXUv")},
-      {BD_UV_VAR("FtrYUv")},
-      {BD_UV_VAR("FtrBackUv")},
+  // The footer prompts, in the order the CSV draws them. This layout is on
+  // screen while the binding screen rebinds the keys its caps show, so the
+  // caps sit in its own vars. ConfigMenu points each at the action its state
+  // takes.
+  enum : size_t {
+    kFooterA,
+    kFooterX,
+    kFooterB,
+    kFooterY,
+    kFooterBack,
   };
+  HostFtrTask footer{
+      {FooterPrompt(ftrA, ftrAVis, ftrAX, BD_UV_VAR("FtrAUv")),
+       FooterPrompt(ftrX, ftrXVis, ftrXX, BD_UV_VAR("FtrXUv")),
+       FooterPrompt(ftrB, ftrBVis, ftrBX, BD_UV_VAR("FtrBUv")),
+       FooterPrompt(ftrY, ftrYVis, ftrYX, BD_UV_VAR("FtrYUv")),
+       FooterPrompt(ftrBack, ftrBackVis, ftrBackX, BD_UV_VAR("FtrBackUv"))},
+      {.iconY = kFooterIconY,
+       .iconSize = kFooterIconSize,
+       .labelY = kFooterLabelY,
+       .fontW = kFooterFontW,
+       .fontH = kFooterFontH,
+       .ruby = false}};
   // The restart line at the right of the description panel, in the yellow of
   // restart-bound labels, shown while the selected row is one.
   vFloat restartVis{"RestartVis", -1.0};
@@ -750,8 +744,8 @@ public:
     return kPanelTopY + (tile / kTileCols) * (kTileH + kTileGap);
   }
 
-  // Sections this surface shows. Sizes the sidebar and bounds the
-  // names PopulateNames writes.
+  // Sections this surface shows, which the sidebar holds as entries. Its
+  // window keeps a row for every section.
   void SetSectionCount(int count);
   int SectionCount() const { return sectionCount_; }
 
@@ -779,7 +773,7 @@ public:
                       .itemOffType = kWndBtnOff,
                       .rows = kSectionCount,
                       .cols = 1,
-                      .defaultItem = kSectionCount,
+                      .defaultItem = 0,
                       .templateCSV = "l_modmgr_section.csv"};
 
   // Same place and rows as the sidebar, shown in its stead.
@@ -800,7 +794,7 @@ public:
                      .itemOffType = kWndBtnOff,
                      .rows = kExtrasCount,
                      .cols = 1,
-                     .defaultItem = kExtrasCount,
+                     .defaultItem = 0,
                      .templateCSV = "l_modmgr_section.csv"};
 
   static constexpr const char *kTableTemplate = "l_modmgr_table.csv";
@@ -818,6 +812,10 @@ public:
   vString captionName{"CapName", ""};
   vString captionCols[kTableColumns]{{"Cap0", ""}, {"Cap1", ""}, {"Cap2", ""}};
 
+  // The notice in place of the rows of an empty list inside Extras.
+  vFloat noDataVis{"NoDataVis", -1.0};
+  vString noData{"NoData", ""};
+
   // One list per settings page, beside the always-visible sidebar. Filled by
   // the constructor so the page names have a single spelling.
   MenuOrg settingsList[kSettingsPageCount]{};
@@ -828,13 +826,6 @@ public:
 
   MenuOrg bindList = BindList("BindList");
 
-  void SetModCount(size_t count);
-  void SetContentCount(size_t count);
-  void SetLanguageCount(size_t count);
-  void SetAchievementCount(size_t count);
-  void SetSettingsCounts(const size_t (&pageCounts)[kSettingsPageCount],
-                         int bindEntries);
-
   void build(CsvBuilder &b) override;
 
 private:
@@ -844,13 +835,12 @@ private:
                                      const char *tpl = kTableTemplate);
   static constexpr MenuOrg PageList(const char *name, const char *tpl);
   static constexpr MenuOrg BindList(const char *name);
+  static HostFtrTask::Prompt FooterPrompt(const vString &label,
+                                          const vFloat &vis, const vFloat &x,
+                                          const char *posVar, HelpUv uv);
 
   int sectionCount_ = kSectionCount;
   bool standalone_ = true;
-
-  // Shared by the lists inside Extras. An empty one swaps in the no-data
-  // template rather than showing a bare frame.
-  static void SetListCount(MenuOrg &list, size_t count);
 
   SysMesVars sysmes;
 };
@@ -860,7 +850,7 @@ constexpr MenuOrg ConfigLayout::TableList(const char *name, const char *tpl) {
           .x = kConfigListX,
           .y = kExtrasListY,
           .w = kExtrasListW,
-          .h = 0,
+          .h = SettingsListH(kExtrasRowsInView),
           .priority = 3,
           .startCurX = 320,
           .startCurY = kExtrasListY + kSettingRowH / 2,
@@ -870,7 +860,7 @@ constexpr MenuOrg ConfigLayout::TableList(const char *name, const char *tpl) {
           .itemAlpha = 128,
           .itemOnType = kWndFrame,
           .itemOffType = kWndBtnOff,
-          .rows = 0,
+          .rows = kExtrasRowsInView,
           .cols = 1,
           .defaultItem = 0,
           .templateCSV = tpl};
@@ -881,7 +871,7 @@ constexpr MenuOrg ConfigLayout::PageList(const char *name, const char *tpl) {
           .x = kConfigListX,
           .y = kConfigListY,
           .w = kSettingsPageW,
-          .h = 0,
+          .h = SettingsListH(static_cast<int>(kSettingsRowsInView)),
           .priority = 3,
           .startCurX = 320,
           .startCurY = kConfigListY + kSettingRowH / 2,
@@ -891,7 +881,7 @@ constexpr MenuOrg ConfigLayout::PageList(const char *name, const char *tpl) {
           .itemAlpha = 128,
           .itemOnType = kWndFrame,
           .itemOffType = "NOWINDOW",
-          .rows = 0,
+          .rows = static_cast<int>(kSettingsRowsInView),
           .cols = 1,
           .defaultItem = 0,
           .templateCSV = tpl};

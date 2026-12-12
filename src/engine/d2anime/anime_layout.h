@@ -241,49 +241,22 @@ struct PromptGlyph {
   Action action;      // the bind this cap stands for
 };
 
-struct AnimeMessage {
-  const char *frameStart; // float var name gating visibility (e.g. "start")
+// A message row. With posRef set, the row sits at offsetX and offsetY from
+// that pos element. Without it, x and y are screen positions and the row can
+// take a keyframe role.
+struct MsgOrg {
+  const char *frameStart; // float var name that shows the row (e.g. "start")
   int frameInterval = 0;
-  const char *posRef; // position name (e.g. "pos")
+  const char *posRef = nullptr; // position name (e.g. "pos")
   int offsetX = 0, offsetY = 0;
+  int x = 0, y = 0;
   int fontW = 20, fontH = 26;
-  int priority = 1;
-  const char *alphaRef; // alpha expression (e.g. "alpha", "Color.a")
-  const char *colorR;   // color expressions (e.g. "255", "Color.r")
-  const char *colorG;
-  const char *colorB;
-  const char *contentVar;        // string var name whose value is rendered
-  const char *font = nullptr;    // optional font type (e.g. "meiryo")
-  const char *posType = nullptr; // optional alignment (e.g. "center")
-  // Emitted in place of the literal priority. A menu widget overwrites its
-  // template's pos element, so a row template must express depth relative to
-  // it ("pos.pri-0.5") or the row window buries its own label.
-  AnimeExpr priorityExpr;
-  // Float var name emitted in place of fontW, for a width set per row the way
-  // the stock camp buttons drive FontW.
-  AnimeExpr fontWExpr;
-};
-
-struct AnimeMessageAbs {
-  const char *frameStart;
-  int frameInterval = 0;
-  int x, y;
-  int fontW, fontH;
   int priority = 1;
   int alpha = 255;
   int r = 255, g = 255, b = 255;
-  const char *contentVar;
+  const char *contentVar; // string var name whose value is rendered
   // Optional alignment. "center" makes x the midpoint instead of the left edge.
   const char *posType = nullptr;
-  // Float var name driving the alpha, for content a host fades in and out.
-  // Takes precedence over alpha.
-  AnimeExpr alphaExpr;
-  // Single-op expression placed where y would go, for a row a page-wide float
-  // var slides (cf. camp L_cfg01.csv "OffsetY+269").
-  AnimeExpr yExpr;
-  // Color var name driving alpha and rgb together, the way a row template's
-  // "Color" does. Takes precedence over alpha and r/g/b.
-  const char *colorVar = nullptr;
   // Font name, for text that has to sit beside the stock button labels
   // ("meiryo"). Empty is the default font.
   const char *font = nullptr;
@@ -292,28 +265,55 @@ struct AnimeMessageAbs {
   // the shipped labels half a line below their y. A label sharing a footer
   // with them needs the same placement.
   bool ruby = false;
-  // Single-op expression placed where x would go, for text that starts where
-  // a host measured the text before it to end.
+  // Emitted in place of the literal priority. A menu widget overwrites its
+  // template's pos element, so a row template must express depth relative to
+  // it ("pos.pri-0.5") or the row window buries its own label.
+  AnimeExpr priorityExpr;
+  // Expressions for the alpha and each color channel ("alpha", "Dim",
+  // "LblCol.r"), for content a host fades in and out or tints. Take
+  // precedence over alpha and r, g and b.
+  AnimeExpr alphaExpr;
+  AnimeExpr rExpr;
+  AnimeExpr gExpr;
+  AnimeExpr bExpr;
+  // Single-op expressions placed where x and y would go when posRef is unset,
+  // for text that starts where a host measured the text before it to end, or
+  // a row a page-wide float var slides (cf. camp L_cfg01.csv "OffsetY+269").
   AnimeExpr xExpr;
-  // Float var name emitted in place of fontW, see AnimeMessage::fontWExpr.
+  AnimeExpr yExpr;
+  // Float var name emitted in place of fontW, for a width set per row the way
+  // the stock camp buttons set FontW.
   AnimeExpr fontWExpr;
+  // Color var name that sets alpha and rgb together, the way a row template's
+  // "Color" does. Takes precedence over the alpha and color expressions.
+  const char *colorVar = nullptr;
 };
 
-struct AnimeTex {
+// A tex row. With posRef set, the row sits at offsetX and offsetY from that
+// pos element. Without it, x and y are screen positions and the row can take
+// a keyframe role.
+struct TexOrg {
   const char *frameStart; // float var name gating visibility
   int frameInterval = 0;
-  const char *posRef;
+  const char *posRef = nullptr;
   int offsetX = 0, offsetY = 0;
-  int w = 0, h = 0;
+  int x = 0, y = 0, w = 0, h = 0;
   int priority = 0;
   int alpha = 255;
   UVRect uv = {};
   const char *file;          // texture file path (e.g. "res\\mark_config")
   const char *tag = nullptr; // optional tag (e.g. "#ON")
-  AnimeExpr priorityExpr;    // see AnimeMessage::priorityExpr
+  // Fractional depth, for the stock slider art that stacks its track, fill
+  // and knob, or a depth stated against a template's pos (see
+  // MsgOrg::priorityExpr).
+  AnimeExpr priorityExpr;
+  // Single-op expressions placed where x and y would go when posRef is
+  // unset: a slider knob rides "<Len>+543" (cf. camp L_cfg02.csv).
+  AnimeExpr xExpr;
+  AnimeExpr yExpr;
   // Float var names driving the width and the UV rect (a slider fill bar, cf.
   // camp L_cfg01.csv volume bars, or a cell of an atlas). Take precedence over
-  // w / uv.
+  // w and uv.
   AnimeExpr wExpr;
   AnimeExpr u0Expr;
   AnimeExpr v0Expr;
@@ -321,32 +321,9 @@ struct AnimeTex {
   AnimeExpr v1Expr;
   // Float var name driving the alpha. Takes precedence over alpha.
   AnimeExpr alphaExpr;
-};
-
-struct AnimeTexAbs {
-  const char *frameStart;
-  int frameInterval = 0;
-  int x, y, w, h;
-  int priority = 0;
-  int alpha = 255;
-  UVRect uv = {};
-  const char *file;
-  // Float var name driving the alpha, for content a host fades in and out.
-  // Takes precedence over alpha.
-  AnimeExpr alphaExpr;
-  // Single-op expressions placed where x, y, w and u1 would go: a slider knob
-  // rides "<Len>+543", its fill bar takes both its width and its UV from the
-  // same pair of vars (cf. camp L_cfg02.csv).
-  AnimeExpr xExpr;
-  AnimeExpr yExpr;
-  AnimeExpr wExpr;
-  AnimeExpr u1Expr;
   // A named cell of the button icon sheet, which supplies all four UV columns
-  // at once and takes precedence over uv and u1Expr.
+  // at once and takes precedence over uv and the UV expressions.
   const HelpUv *helpUv = nullptr;
-  // Fractional depth, which the stock slider art relies on to stack its track,
-  // fill and knob.
-  AnimeExpr priorityExpr;
 };
 
 struct WndOrg {
@@ -372,34 +349,24 @@ struct WndOrg {
   AnimeExpr yExpr;
 };
 
-struct AnimeFrame {
+// A frame row. With posRef set, the row sits at offsetX and offsetY from that
+// pos element. Without it, x and y are screen positions and the row can take
+// a keyframe role.
+struct FrameOrg {
   const char *frameStart;
   int frameInterval = 0;
+  const char *posRef = nullptr;
+  int offsetX = 0, offsetY = 0;
   int x = 0, y = 0, w = 0, h = 0;
   int priority = 0;
   const char *alphaRef; // e.g. "alpha-127", "alpha"
   int r = 255, g = 255, b = 255;
   const char *tag = nullptr; // optional tag (e.g. "#line")
   // Single-op expressions placed where y and w would go ("OffsetY+216",
-  // "pso.w").
+  // "pso.w"). yExpr applies when posRef is unset.
   AnimeExpr yExpr;
   AnimeExpr wExpr;
-};
-
-struct AnimeFrameRel {
-  const char *frameStart;
-  int frameInterval = 0;
-  const char *posRef;
-  int offsetX = 0, offsetY = 0;
-  int w = 0, h = 0;
-  int priority = 0;
-  const char *alphaRef;
-  int r = 255, g = 255, b = 255;
-  // When set, emitted in place of the literal offsetX/w (e.g. a float var name
-  // for a slider's knob position or fill width). Single-op exprs only.
-  AnimeExpr offsetXExpr;
-  AnimeExpr wExpr;
-  AnimeExpr priorityExpr; // see AnimeMessage::priorityExpr
+  AnimeExpr priorityExpr; // see MsgOrg::priorityExpr
 };
 
 // Timeline tween on a single variable, the engine's own way of animating an
@@ -441,6 +408,13 @@ struct MenuOrg {
   const char *templateCSV;
 };
 
+// The gray line AnimeLayout::DescLine draws under a list, reblue's own.
+struct DescLineDefaults {
+  int fontW = 15, fontH = 19, priority = 1;
+  int alpha = 200, gray = 190;
+};
+inline constexpr DescLineDefaults kDescLine{};
+
 using AnimeVarRef = std::variant<vFloat *, vString *, vColor *>;
 
 class CsvBuilder {
@@ -471,14 +445,11 @@ public:
 
   CsvBuilder &window(const WndOrg &w, Key k = Key::Start);
 
-  CsvBuilder &message(const AnimeMessage &m);
-  CsvBuilder &message(const AnimeMessageAbs &m, Key k = Key::Start);
+  CsvBuilder &message(const MsgOrg &m, Key k = Key::Start);
 
-  CsvBuilder &tex(const AnimeTex &t);
-  CsvBuilder &tex(const AnimeTexAbs &t, Key k = Key::Start);
+  CsvBuilder &tex(const TexOrg &t, Key k = Key::Start);
 
-  CsvBuilder &frame(const AnimeFrame &f, Key k = Key::Start);
-  CsvBuilder &frame(const AnimeFrameRel &f);
+  CsvBuilder &frame(const FrameOrg &f, Key k = Key::Start);
 
   CsvBuilder &transition(const TransOrg &t);
 
@@ -538,7 +509,7 @@ public:
   static constexpr int kCampIconX = 115, kCampIconY = 35, kCampIconSize = 64;
 
 protected:
-  static AnimeMessageAbs DescLine(int x, int y, const char *var);
+  static MsgOrg DescLine(int x, int y, const char *var);
 
   std::vector<AnimeVarRef> vars_;
 };
@@ -577,7 +548,7 @@ protected:
   virtual bool hasWindow() const { return true; }
 
   // Overridden for a different inset, font or color source.
-  virtual AnimeMessage rowLabel() const;
+  virtual MsgOrg rowLabel() const;
 
   // Offset that centers a fontH-tall line in the row.
   int CenterY(int fontH) const { return (pos_.h - fontH) / 2; }
@@ -585,10 +556,11 @@ protected:
   vPos pos_;
 };
 
-// A row a list marks on or off. AnimeMenu::SetToggleRow writes Color, ChkOn
-// and ChkOff by name every frame, and AnimeMenu_Init reads EnableColor and
-// DisableColor off the template once, so a list that declared its own set could
-// drift from the host's spelling with nothing to catch it.
+// A row a list marks on or off. Each rebuild writes Color from the entry's
+// enabled flag, the host sets ChkOn and ChkOff by name, and AnimeMenu_Init
+// reads EnableColor and DisableColor off the template once, so a list that
+// declared its own set could drift from the host's spelling with nothing to
+// catch it.
 class ToggleRowTemplate : public RowTemplate {
 public:
   vFloat chkOn{"ChkOn", -1.0};
@@ -610,9 +582,8 @@ protected:
 
   void declareVars(CsvBuilder &b) override;
 
-  // Tinted by Color, which carries SetToggleRow's per-row color into the row's
-  // own text.
-  AnimeMessage rowLabel() const override;
+  // Tinted by Color, which carries the per-row tint into the row's own text.
+  MsgOrg rowLabel() const override;
 };
 
 } // namespace bd::engine

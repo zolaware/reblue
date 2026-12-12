@@ -86,8 +86,7 @@ bool UpdatePromptDialog::Draw(ImGuiIO &) {
     ImGui::Spacing();
     ImGui::Separator();
     ImGui::Spacing();
-    const float closeWidth =
-        REX_INTERFACE(rex::ui::IUISystem)->GetStyle().metrics.button_width;
+    const float closeWidth = REX_UI()->GetStyle().metrics.button_width;
     if (ImGui::Button(i18n::Text("update.close").c_str(),
                       ImVec2(closeWidth, 0))) {
       ImGui::End();

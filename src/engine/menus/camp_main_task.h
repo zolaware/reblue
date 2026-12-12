@@ -28,6 +28,9 @@ public:
 
   // d2anime\L_ftr.csv, the prompt band along the bottom.
   D2AnimeTask Layout() const;
+
+  // The band's Confirm and Cancel prompts, shown at the CSV's own alpha.
+  void SetConfirmCancelShown(bool on) const;
 };
 
 class CampDataTask : public Task {

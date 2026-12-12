@@ -160,8 +160,7 @@ void InputSources::Sample(u32 padBlock) {
     for (int i = 0; i < 4; ++i)
       padAnalog_[i] = pad->analog[i];
     if (pad->connected) {
-      if (const auto *raw =
-              mem::try_at<const PadRawBlock_t>(addr::kPadRawBlock.GetAddress()))
+      if (const auto *raw = addr::kPadRawBlock.TryGetHost())
         LeftStickRadial(*raw, padAnalog_[0], padAnalog_[1]);
     }
   }

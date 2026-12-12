@@ -44,7 +44,8 @@ static_assert(offsetof(AnimeVar_t, type) == 0x04);
 static_assert(offsetof(AnimeVar_t, value) == 0x24);
 static_assert(offsetof(AnimeVar_t, element) == 0x28);
 
-// AnimeVarBag_GetElementXYWHP's destination, five floats behind a vftable.
+// AnimeVarBag_GetElementXYWHP's destination and AnimeMenu_SetItemPosVar's
+// source, five floats behind a vftable.
 struct AnimeVarPos_t {
   /* 0x00 */ be_u32 vtable;
   /* 0x04 */ be_f32 x;
@@ -60,5 +61,21 @@ static_assert(offsetof(AnimeVarPos_t, w) == 0x0C);
 static_assert(offsetof(AnimeVarPos_t, h) == 0x10);
 static_assert(offsetof(AnimeVarPos_t, pri) == 0x14);
 REX_STATIC_ASSERT_SIZE(AnimeVarPos_t, 0x18);
+
+// AnimeMenu_SetItemColorVar's source, four floats from 0 to 255 behind a
+// vftable, in the order AnimeVar_SetColorComponents unpacks a packed ARGB.
+struct AnimeVarColor_t {
+  /* 0x00 */ be_u32 vtable;
+  /* 0x04 */ be_f32 a;
+  /* 0x08 */ be_f32 r;
+  /* 0x0C */ be_f32 g;
+  /* 0x10 */ be_f32 b;
+};
+static_assert(offsetof(AnimeVarColor_t, vtable) == 0x00);
+static_assert(offsetof(AnimeVarColor_t, a) == 0x04);
+static_assert(offsetof(AnimeVarColor_t, r) == 0x08);
+static_assert(offsetof(AnimeVarColor_t, g) == 0x0C);
+static_assert(offsetof(AnimeVarColor_t, b) == 0x10);
+REX_STATIC_ASSERT_SIZE(AnimeVarColor_t, 0x14);
 
 } // namespace bd::engine

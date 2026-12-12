@@ -75,18 +75,18 @@ bool ConfigMenu::PointerHop() {
 
   int row = -1;
   f32 x = 0.0f;
-  switch (state_) {
+  switch (Current()) {
   case State::Section:
   case State::Extras: {
-    AnimeMenu *content = ContentMenu();
-    if (!content || !content->PointerRowX(row, x))
+    const AnimeMenu content = Menu(ContentMenu());
+    if (!content || !content.PointerRowX(row, x))
       return false;
     mouse.SpendClick();
     Transition(ContentState());
     return true;
   }
   case State::Settings:
-    if (!section_menu_.PointerRowX(row, x))
+    if (!Menu(kSectionMenu).PointerRowX(row, x))
       return false;
     mouse.SpendClick();
     LeaveSettings(row);
@@ -95,12 +95,12 @@ bool ConfigMenu::PointerHop() {
   case State::DLCList:
   case State::LangList:
   case State::AchvList:
-    if (!extras_menu_.PointerRowX(row, x))
+    if (!Menu(kExtrasMenu).PointerRowX(row, x))
       return false;
     // Straight onto the row under the pointer, so the preview it opens is the
     // one being pointed at rather than the one the side list last held.
     mouse.SpendClick();
-    extras_menu_.SetCursorIndex(row);
+    Menu(kExtrasMenu).SetCursorIndex(row);
     Transition(State::Extras);
     return true;
   default:
@@ -111,7 +111,7 @@ bool ConfigMenu::PointerHop() {
 
 void ConfigMenu::HandleSection() {
   if (CheckAction(Action::Confirm)) {
-    const State next = SectionState(section_menu_.CursorIndex());
+    const State next = SectionState(Menu(kSectionMenu).CursorIndex());
     if (next != State::Section)
       Transition(next);
     return;
@@ -282,7 +282,7 @@ void ConfigMenu::CommitSettings(bool save, State next) {
   }
   if (next == State::Section)
     FinishLeave();
-  else if (next != state_)
+  else if (next != Current())
     Transition(next);
 }
 
@@ -297,7 +297,7 @@ void ConfigMenu::LeaveSettings(int slot) {
 
 void ConfigMenu::FinishLeave() {
   if (leave_slot_ >= 0)
-    section_menu_.SetCursorIndex(leave_slot_);
+    Menu(kSectionMenu).SetCursorIndex(leave_slot_);
   leave_slot_ = -1;
   Transition(State::Section);
 }
@@ -449,15 +449,16 @@ void ConfigMenu::JumpToBindGroup(int group) {
   const int lastTop = std::max(count - kKeybindRowsInView, 0);
   // Written before the cursor, so the engine finds the row inside the window
   // and leaves the title at the top.
-  bind_menu_.SetScrollOffset(static_cast<u16>(std::min(header, lastTop)));
-  bind_menu_.SetCursorIndex(row);
+  AnimeMenu list = Menu(kBindMenu);
+  list.SetScrollOffset(static_cast<u16>(std::min(header, lastTop)));
+  list.SetCursorIndex(row);
   last_bind_slot_ = row;
   SoundEffect::Play(SoundEffect::kCursor);
 }
 
 // The page keys and the first and last item keys all step through the groups.
 bool ConfigMenu::HandleBindGroups() {
-  const int group = BindEntry::GroupOf(bind_menu_.CursorIndex());
+  const int group = BindEntry::GroupOf(Menu(kBindMenu).CursorIndex());
   const int groups = BindEntry::GroupCount();
   if (CheckAction(Action::FirstItem) || CheckAction(Action::PrevPage)) {
     JumpToBindGroup((group + groups - 1) % groups);
@@ -478,7 +479,7 @@ bool ConfigMenu::HandleBindGroups() {
 }
 
 bool ConfigMenu::SkipBindHeader() {
-  const int slot = bind_menu_.CursorIndex();
+  const int slot = Menu(kBindMenu).CursorIndex();
   if (BindAt(slot).Bindable())
     return false;
 
@@ -495,13 +496,13 @@ bool ConfigMenu::SkipBindHeader() {
       break;
     }
   }
-  bind_menu_.SetCursorIndex(to);
+  Menu(kBindMenu).SetCursorIndex(to);
   last_bind_slot_ = to;
   return true;
 }
 
 void ConfigMenu::HandleKeybinds() {
-  AnimeMenu &list = bind_menu_;
+  AnimeMenu list = Menu(kBindMenu);
   const int step = CheckAction(Action::NavRight)  ? 1
                    : CheckAction(Action::NavLeft) ? -1
                                                   : 0;
@@ -584,7 +585,7 @@ void ConfigMenu::HandleModlist() {
   }
 
   if (CheckAction(Action::ToggleContent) && vfs::VFS::Get().Mods().Count() > 0) {
-    const int cursor = modlist_menu_.CursorIndex();
+    const int cursor = Menu(kModMenu).CursorIndex();
     FlipMod(cursor);
     dirty_ = true;
     REXBD_DEBUG("config toggled mod[{}]", cursor);
@@ -592,7 +593,7 @@ void ConfigMenu::HandleModlist() {
   }
 
   if (CheckAction(Action::DeleteContent) && vfs::VFS::Get().Mods().Count() > 0) {
-    delete_index_ = modlist_menu_.CursorIndex();
+    delete_index_ = Menu(kModMenu).CursorIndex();
     delete_kind_ = DeleteKind::Mod;
     Transition(State::ConfirmDelete);
     return;
@@ -600,12 +601,11 @@ void ConfigMenu::HandleModlist() {
 
   if (CheckAction(Action::InstallContent)) {
     if (InstallMod()) {
-      // Same as DLC install: list structure is baked into the generated CSV,
-      // so a count change needs a menu restart. Destroy() saves and reloads.
+      // The new mod joins the loadout file, which the catalog reads on a
+      // reload.
       dirty_ = true;
-      resume_state_ = State::ModList;
-      wants_restart_ = true;
-      Transition(State::Closing);
+      ReloadContent();
+      Transition(State::ModList);
     }
     return;
   }
@@ -618,7 +618,7 @@ void ConfigMenu::HandleModlist() {
 // engine bounds the cursor by the entry count alone. The pointer stands down,
 // as it does on a settings page.
 bool ConfigMenu::SkipContentBreak() {
-  const int slot = dlclist_menu_.CursorIndex();
+  const int slot = Menu(kDLCMenu).CursorIndex();
   if (slot != ContentBreakSlot()) {
     last_content_slot_ = slot;
     return false;
@@ -631,7 +631,7 @@ bool ConfigMenu::SkipContentBreak() {
   if (std::abs(slot - last_content_slot_) > 1)
     dir = -dir;
   const int to = ((slot + dir) % count + count) % count;
-  dlclist_menu_.SetCursorIndex(to);
+  Menu(kDLCMenu).SetCursorIndex(to);
   last_content_slot_ = to;
   return true;
 }
@@ -644,7 +644,7 @@ void ConfigMenu::HandleDLCList() {
   if (SkipContentBreak())
     return;
 
-  const int dlc = ContentSlotDLC(dlclist_menu_.CursorIndex());
+  const int dlc = ContentSlotDLC(Menu(kDLCMenu).CursorIndex());
   if (CheckAction(Action::ToggleContent) && dlc >= 0) {
     ToggleDLC(dlc);
     RefreshDLCVisuals();
@@ -661,11 +661,8 @@ void ConfigMenu::HandleDLCList() {
 
   if (CheckAction(Action::InstallContent)) {
     if (InstallDLC()) {
-      // Row count and item template are baked into the generated CSV at task
-      // load, so a count change requires a menu restart to pick them up.
-      resume_state_ = State::DLCList;
-      wants_restart_ = true;
-      Transition(State::Closing);
+      ReloadContent();
+      Transition(State::DLCList);
     }
   }
 }
@@ -673,7 +670,7 @@ void ConfigMenu::HandleDLCList() {
 void ConfigMenu::HandleLangList() {
 #ifdef REBLUE_BUILD_INSTALLER
   if (CheckAction(Action::DeleteContent)) {
-    const int cursor = langlist_menu_.CursorIndex();
+    const int cursor = Menu(kLangMenu).CursorIndex();
     if (cursor >= 0 && cursor < static_cast<int>(LanguageCount()) &&
         LanguageRemovable(cursor)) {
       delete_index_ = cursor;
@@ -695,17 +692,17 @@ void ConfigMenu::HandleLangList() {
 }
 
 void ConfigMenu::HandleLangAdd() {
-  if (!confirm_popup_.Poll())
+  if (!ConfirmPopup().Poll())
     return;
 
-  if (!confirm_popup_.Confirmed()) {
-    confirm_popup_.Kill();
+  if (!ConfirmPopup().Confirmed()) {
+    ConfirmPopup().Kill();
     installer::LanguageJob::Get().ClearSources();
     Transition(State::LangList);
     return;
   }
 
-  confirm_popup_.Kill();
+  ConfirmPopup().Kill();
 
   std::string detail;
   auto &job = installer::LanguageJob::Get();
@@ -734,12 +731,12 @@ void ConfigMenu::HandleLangAdd() {
 }
 
 void ConfigMenu::HandleLangPick() {
-  if (!confirm_popup_.Poll())
+  if (!ConfirmPopup().Poll())
     return;
 
-  const bool yes = confirm_popup_.Confirmed();
-  const bool canceled = confirm_popup_.Canceled();
-  confirm_popup_.Kill();
+  const bool yes = ConfirmPopup().Confirmed();
+  const bool canceled = ConfirmPopup().Canceled();
+  ConfirmPopup().Kill();
 
   auto &job = installer::LanguageJob::Get();
   if (canceled) {
@@ -794,9 +791,8 @@ void ConfigMenu::HandleLangJob() {
     Transition(State::LangNotice);
     break;
   case installer::LanguageJobOutcome::Done:
-    resume_state_ = State::LangList;
-    wants_restart_ = true;
-    Transition(State::Closing);
+    ReloadContent();
+    Transition(State::LangList);
     break;
   }
 }
@@ -832,7 +828,7 @@ void ConfigMenu::HandleKeybindCapture() {
 }
 
 void ConfigMenu::HandleReorder() {
-  const int cursor = modlist_menu_.CursorIndex();
+  const int cursor = Menu(kModMenu).CursorIndex();
 
   if (cursor != reorder_origin_) {
     ReorderMod(reorder_origin_, cursor);
@@ -854,21 +850,21 @@ void ConfigMenu::HandleReorder() {
 }
 
 void ConfigMenu::HandleConfirmDelete() {
-  if (!confirm_popup_.Poll())
+  if (!ConfirmPopup().Poll())
     return;
 
   const State list = delete_kind_ == DeleteKind::DLC        ? State::DLCList
                      : delete_kind_ == DeleteKind::Language ? State::LangList
                                                             : State::ModList;
 
-  if (!confirm_popup_.Confirmed()) {
-    confirm_popup_.Kill();
+  if (!ConfirmPopup().Confirmed()) {
+    ConfirmPopup().Kill();
     REXBD_DEBUG("config delete canceled");
     Transition(list);
     return;
   }
 
-  confirm_popup_.Kill();
+  ConfirmPopup().Kill();
 
   if (delete_kind_ == DeleteKind::Language) {
     if (!LanguageRemovable(delete_index_) ||
@@ -894,17 +890,16 @@ void ConfigMenu::HandleConfirmDelete() {
 
   REXBD_DEBUG("config deleted {}[{}]", DeleteKindName(delete_kind_),
            delete_index_);
-  wants_restart_ = true;
-  resume_state_ = list;
-  Transition(State::Closing);
+  ReloadContent();
+  Transition(list);
 }
 
 void ConfigMenu::HandleConfirmReboot() {
-  if (!confirm_popup_.Poll())
+  if (!ConfirmPopup().Poll())
     return;
 
-  const bool confirmed = confirm_popup_.Confirmed();
-  confirm_popup_.Kill();
+  const bool confirmed = ConfirmPopup().Confirmed();
+  ConfirmPopup().Kill();
 
   if (confirmed) {
     if (dirty_) {
@@ -924,13 +919,13 @@ void ConfigMenu::HandleConfirmReboot() {
 // page and keeps its held values.
 void ConfigMenu::HandleConfirmLeave() {
   SettingsModel &model = SettingsModel::Get();
-  if (!confirm_popup_.Poll())
+  if (!ConfirmPopup().Poll())
     return;
 
-  const bool save = confirm_popup_.Confirmed();
-  const bool discard = !save && !confirm_popup_.Canceled() &&
-                       confirm_popup_.SelectedAnswer() == kLeaveDiscardAnswer;
-  confirm_popup_.Kill();
+  const bool save = ConfirmPopup().Confirmed();
+  const bool discard = !save && !ConfirmPopup().Canceled() &&
+                       ConfirmPopup().SelectedAnswer() == kLeaveDiscardAnswer;
+  ConfirmPopup().Kill();
 
   if (save) {
     CommitSettings(true, State::Section);
@@ -948,11 +943,11 @@ void ConfigMenu::HandleConfirmDisplay() {
   SettingsModel &model = SettingsModel::Get();
   const bool timedOut =
       std::chrono::steady_clock::now() >= display_deadline_;
-  if (!timedOut && !confirm_popup_.Poll())
+  if (!timedOut && !ConfirmPopup().Poll())
     return;
 
-  const bool keep = !timedOut && confirm_popup_.Confirmed();
-  confirm_popup_.Kill();
+  const bool keep = !timedOut && ConfirmPopup().Confirmed();
+  ConfirmPopup().Kill();
 
   if (keep) {
     model.KeepDisplay();
@@ -973,11 +968,11 @@ void ConfigMenu::HandleConfirmDisplay() {
 }
 
 void ConfigMenu::HandleConfirmResetBinds() {
-  if (!confirm_popup_.Poll())
+  if (!ConfirmPopup().Poll())
     return;
 
-  const bool confirmed = confirm_popup_.Confirmed();
-  confirm_popup_.Kill();
+  const bool confirmed = ConfirmPopup().Confirmed();
+  ConfirmPopup().Kill();
 
   if (confirmed) {
     BindEntry::ResetAll();

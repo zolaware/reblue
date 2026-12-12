@@ -62,11 +62,13 @@ public:
   void Swap(size_t a, size_t b);
   bool Remove(size_t i);
 
-  // Serve each mod's preview image at d2anime\modmgr\res\preview_N.dds so the
-  // mod manager CSVs can name it as an ordinary texture.
+  // Serve each mod's preview image at d2anime\modmgr\<PreviewRef>.dds so the
+  // mod manager CSVs can name it as an ordinary texture. Each mount serves
+  // the images under new names, as the engine's loader holds a loaded file by
+  // its base name.
   void MountPreviews();
   void UnmountPreviews();
-  static std::string PreviewRef(size_t index);
+  std::string PreviewRef(size_t index) const;
 
 private:
   std::filesystem::path OrderFilePath() const;
@@ -82,6 +84,7 @@ private:
   std::vector<ModPackage> packages_; // load order, with .enabled on the record
   std::vector<std::string> mount_names_; // for UnmountMods
   u64 revision_ = 0;
+  u32 preview_generation_ = 0;
 };
 
 } // namespace bd::vfs

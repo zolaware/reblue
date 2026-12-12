@@ -15,7 +15,6 @@
 #include <rex/kernel/title_runtime.h>
 #include <rex/input_keys.h>
 
-#include "core/memory_helpers.h"
 #include "engine/engine.h"
 
 namespace bd::platform {
@@ -187,8 +186,7 @@ void Mindows::PollKeyboard(bool publish) {
 }
 
 void Mindows::PressKey(u8 charCode, u8 modifiers) {
-  auto *entry =
-      bd::mem::try_at<GuestKeyEntry>(addr::kGuestKeyBuffer.GetAddress());
+  auto *entry = addr::kGuestKeyBuffer.TryGetHost();
   if (!entry)
     return;
   g_editorCharacter = 0;

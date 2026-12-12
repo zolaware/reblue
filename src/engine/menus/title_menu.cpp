@@ -68,20 +68,31 @@ namespace addr {
 inline constexpr u32 kDebugMenuName = 0x82065130; // "DebugMenu" string
 } // namespace addr
 
-constexpr float kCursorBaseY = 528.0f;
-constexpr float kEntrySpacing = 32.0f;
-constexpr float kTextCursorOffset = 16.0f;
+// The rows reblue adds to the title menu, on the grid and in the style of the
+// disc settings and voice rows TitleTask_Draw draws.
+struct TitleRowDefaults {
+  // Copied from TitleTask_Draw, which puts the top of row i's cursor strip at
+  // cursorBaseY + i * entrySpacing and the top of its text textCursorOffset
+  // above that.
+  float cursorBaseY = 528.0f;
+  float entrySpacing = 32.0f;
+  float textCursorOffset = 16.0f;
+  f32 textGray = 0.7f;
+  f64 textZ = 0.0;
+  f64 rowFontSize = 24.0;
+  // reblue's own.
+  f64 footnoteFontSize = 16.0;
+  float rowBandHalfWidth = 320.0f;
+};
 
-// The style of the rows reblue adds to the title menu, in bdPushTextPrim
-// arguments.
-constexpr f32 kTitleTextGray = 0.7f;
-constexpr f64 kTitleTextZ = 0.0;
+constexpr TitleRowDefaults kRows{};
+
+// bdPushTextPrim arguments.
 constexpr u32 kProportional = 1;
 constexpr u32 kTitleFont = 0;
-constexpr f64 kRowFontSize = 24.0;
-constexpr f64 kFootnoteFontSize = 16.0;
 
-constexpr int kDiscSettingRows = static_cast<int>(bd::engine::kDifficultyCount);
+constexpr int kDiscSettingRows =
+    static_cast<int>(bd::engine::kDifficultyCount);
 
 // Screen-fade sequencing around the config child. Entering, the title fades
 // to black and the config screen cuts in the instant it is up. Leaving, the
@@ -168,11 +179,10 @@ void NavigateNoSaveMenu(bd::engine::TitleTask title) {
 }
 
 // The title rows are not an AnimeMenu, so the hover engine never sees them.
-// Their geometry is fixed and known: row i is a kEntrySpacing band centered on
-// kCursorBaseY + i * kEntrySpacing, and every label is centered horizontally.
-// The band tiles exactly, so a point maps to at most one row. The disc
-// settings and voice picks after New Game draw their rows on the same grid.
-constexpr float kRowBandHalfWidth = 320.0f;
+// Row i is an entrySpacing band centered on cursorBaseY + i * entrySpacing,
+// and every label is centered horizontally. The band tiles exactly, so a point
+// maps to at most one row. The disc settings and voice picks after New Game
+// draw their rows on the same grid.
 constexpr int kNoRow = -1;
 
 int PointerRow() {
@@ -182,13 +192,14 @@ int PointerRow() {
     return kNoRow;
 
   const float centerX = bd::gpu::kDesignCanvasWidth * 0.5f;
-  if (x < centerX - kRowBandHalfWidth || x > centerX + kRowBandHalfWidth)
+  if (x < centerX - kRows.rowBandHalfWidth ||
+      x > centerX + kRows.rowBandHalfWidth)
     return kNoRow;
 
-  const float top = kCursorBaseY - kEntrySpacing * 0.5f;
+  const float top = kRows.cursorBaseY - kRows.entrySpacing * 0.5f;
   if (y < top)
     return kNoRow;
-  return static_cast<int>((y - top) / kEntrySpacing);
+  return static_cast<int>((y - top) / kRows.entrySpacing);
 }
 
 // The engine applies both picks only on frames without a confirm, so a hover
@@ -255,9 +266,9 @@ void HoverTitleRows(bd::engine::TitleTask title) {
     bd::engine::MenuMouse::Get().PlayCursorMove();
 }
 
-// Text top-left sits kTextCursorOffset above the cursor strip center.
 float TitleRowTextY(u32 index) {
-  return kCursorBaseY + index * kEntrySpacing - kTextCursorOffset;
+  return kRows.cursorBaseY + index * kRows.entrySpacing -
+         kRows.textCursorOffset;
 }
 
 // A d2anime message row always draws a drop shadow. Text pushed through
@@ -266,12 +277,12 @@ void PushTitleText(f32 x, f32 y, f64 size, std::u16string_view text) {
   rex::ppc::StackFrame frame;
 
   // bdColor4fToARGB reads big-endian floats in {r, g, b, a} order.
-  const std::array<be_f32, 4> be_color = {kTitleTextGray, kTitleTextGray,
-                                          kTitleTextGray, 1.0f};
+  const std::array<be_f32, 4> be_color = {kRows.textGray, kRows.textGray,
+                                          kRows.textGray, 1.0f};
   const u32 color = Color4fToARGB(frame.Push(be_color).GetGuestAddress());
   const u32 strAddr = frame.PushWideString(text).GetGuestAddress();
 
-  PushText(x, y, kTitleTextZ, size, size, strAddr, color, kProportional,
+  PushText(x, y, kRows.textZ, size, size, strAddr, color, kProportional,
            kTitleFont);
 }
 
@@ -284,9 +295,10 @@ void DrawTitleLabel(u32 index, std::u16string_view text) {
   const bd::engine::VisualRender visual = bd::engine::VisualRender::Get();
   if (!visual)
     return;
-  const f32 textW = bd::engine::AnimeData::TextWidth(label, kRowFontSize);
+  const f32 textW =
+      bd::engine::AnimeData::TextWidth(label, kRows.rowFontSize);
   PushTitleText(visual.ScreenW() * 0.5f - textW * 0.5f, TitleRowTextY(index),
-                kRowFontSize, label);
+                kRows.rowFontSize, label);
 }
 
 // The rows' style a size down, right-aligned in the bottom right corner, below
@@ -295,11 +307,13 @@ void DrawVersionFootnote() {
   using bd::engine::VersionFootnote;
   static const std::u16string text =
       rex::string::ToUTF16(VersionFootnote::Text());
-  const f32 textW = bd::engine::AnimeData::TextWidth(text, kFootnoteFontSize);
+  const f32 textW =
+      bd::engine::AnimeData::TextWidth(text, kRows.footnoteFontSize);
   const f32 x = bd::engine::kScreenW - VersionFootnote::kMargin - textW;
-  const f32 y = static_cast<f32>(bd::engine::kScreenH -
-                                 VersionFootnote::kMargin - kFootnoteFontSize);
-  PushTitleText(x, y, kFootnoteFontSize, text);
+  const f32 y =
+      static_cast<f32>(bd::engine::kScreenH - VersionFootnote::kMargin -
+                       kRows.footnoteFontSize);
+  PushTitleText(x, y, kRows.footnoteFontSize, text);
 }
 
 class TitleSettings {
@@ -333,18 +347,11 @@ public:
     if (closing_) {
       closing_ = false;
 
-      const bool wantsRestart = menu_.WantsRestart();
       menu_.Destroy();
 
       title.ClearChild();
       title.SetState(TitleTaskState::Menu);
-
-      if (wantsRestart) {
-        create_ = true;
-        fade_ = ConfigFade::Hold;
-      } else {
-        exitHoldStart_ = std::chrono::steady_clock::now();
-      }
+      exitHoldStart_ = std::chrono::steady_clock::now();
     }
 
     if (create_) {
@@ -451,7 +458,7 @@ REX_MIDASM_HOOK(bdTitleNavBoundsHook, (PPCRegister &r30)) {
 REX_MIDASM_AT(bdTitleNavBoundsHook, 0x820CA654, before, r30);
 
 // Force the navigable menu state instead of the direct
-// disc settings/language/DeviceSelect jump. Cursor is already 1 (New Game row),
+// disc settings/language/DeviceSelect jump. Cursor is 1 (New Game row),
 // and hasSaveData stays 0 so the Load and New Game+ rows remain hidden and save
 // creation reverts the title on its own.
 REX_MIDASM_BRANCH(bdTitleNoSaveMenuHook, (PPCRegister &r11)) {

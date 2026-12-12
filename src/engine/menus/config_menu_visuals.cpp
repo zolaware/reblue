@@ -65,25 +65,35 @@ double FitFontW(const std::string &text, int fontW, int cellW) {
 constexpr rex::ui::Color kStateOn = rex::ui::Color::FromARGB8(0xFF7FE07Au);
 constexpr rex::ui::Color kStateNotice = rex::ui::Color::FromARGB8(0xFFF5C518u);
 
-// The name's fit and the columns of one list row inside Extras. A row that is
-// on or off shows its light, which AnimeMenu::SetToggleRow sets, in place of
-// state text.
-void SetTableRow(AnimeData vb, const std::string &name, const std::string &col0,
-                 const std::string &col1, const std::string &state,
-                 rex::ui::Color stateColor) {
-  vb.SetFloat(kTableLabelFontWVar,
-              FitFontW(name, SettingItemTemplate::kLabelFontW,
-                       kTableLabelCellW));
+// The name, its fit and the columns of one list row inside Extras. A row that
+// is on or off shows its light in place of state text.
+void SetTableRow(MenuEntries &entries, int i, const std::string &name,
+                 int labelCellW, const std::string &col0,
+                 const std::string &col1, const std::string &state) {
+  entries.SetString(i, "Name", name);
+  entries.SetFloat(i, kTableLabelFontWVar,
+                   static_cast<f32>(FitFontW(
+                       name, SettingItemTemplate::kLabelFontW, labelCellW)));
   const std::string *const cols[kTableColumns] = {&col0, &col1, &state};
   for (int col = 0; col < kTableColumns; ++col)
-    vb.SetText(kTableColVars[col], *cols[col]);
-  vb.SetColor(kTableStateColorVar, stateColor.ToARGB8());
+    entries.SetString(i, kTableColVars[col], *cols[col]);
+}
+
+// A row that is on or off. The enabled flag picks the row's tint, and the
+// light shows the lit or the dark cell.
+void SetTableLight(MenuEntries &entries, int i, bool on) {
+  entries.SetEnabled(i, on);
+  static_assert(std::size(ToggleRowTemplate::kCheckStates) == 2);
+  const bool lit[] = {on, !on};
+  for (size_t k = 0; k < std::size(lit); ++k)
+    entries.SetFloat(i, ToggleRowTemplate::kCheckStates[k].gate,
+                     lit[k] ? 1.0f : -1.0f);
 }
 
 // A row whose state reads as text.
-void HideTableLight(AnimeData vb) {
+void HideTableLight(MenuEntries &entries, int i) {
   for (const auto &check : ToggleRowTemplate::kCheckStates)
-    vb.SetFloat(check.gate, -1.0);
+    entries.SetFloat(i, check.gate, -1.0f);
 }
 
 // What the button on an Action row, and the A prompt beside it, read.
@@ -102,8 +112,9 @@ void ConfigMenu::UpdateDetailPanel(int index) {
   const auto &info = mods.At(static_cast<size_t>(index));
   const bool preview = !info.image.empty();
 
-  task_.SetFloat("detail.start", 1.0);
-  task_.SetFloat("detail.DescDrop", preview ? DetailTemplate::kPreviewDrop : 0);
+  Screen().SetFloat("detail.start", 1.0);
+  Screen().SetFloat("detail.DescDrop",
+                    preview ? DetailTemplate::kPreviewDrop : 0);
   SetPanel("detail", info.name,
            info.description.empty() ? i18n::Text("menu.detail.no_description")
                                     : info.description,
@@ -116,18 +127,18 @@ void ConfigMenu::UpdateDetailPanel(int index) {
             info.created});
 
   if (!preview) {
-    task_.SetFloat("detail.HasPreview", -1.0);
+    Screen().SetFloat("detail.HasPreview", -1.0);
     return;
   }
   const std::string previewRef =
-      vfs::ModCatalog::PreviewRef(static_cast<size_t>(index));
-  task_.SetString("detail.PreviewFile", previewRef.c_str());
-  task_.SetFloat("detail.HasPreview", 1.0);
+      vfs::VFS::Get().Mods().PreviewRef(static_cast<size_t>(index));
+  Screen().SetString("detail.PreviewFile", previewRef.c_str());
+  Screen().SetFloat("detail.HasPreview", 1.0);
 }
 
 void ConfigMenu::HideDetailPanel() {
-  task_.SetFloat("detail.start", -1.0);
-  task_.SetFloat("detail.HasPreview", -1.0);
+  Screen().SetFloat("detail.start", -1.0);
+  Screen().SetFloat("detail.HasPreview", -1.0);
 }
 
 void ConfigMenu::UpdateDLCDetail(int index) {
@@ -137,7 +148,7 @@ void ConfigMenu::UpdateDLCDetail(int index) {
     return;
   }
   const vfs::DLCPackage info = dlc.At(static_cast<size_t>(index));
-  task_.SetFloat("dlcdetail.start", 1.0);
+  Screen().SetFloat("dlcdetail.start", 1.0);
   ShowLanguageFeatures(-1);
   SetPanel("dlcdetail", info.display_name, info.description,
            DlcDetailTemplate::kDescLines, {info.publisher});
@@ -165,37 +176,37 @@ void ConfigMenu::SetPanel(const char *panel, const std::string &head,
     const std::string line = i < static_cast<int>(heads.size())
                                  ? heads[static_cast<size_t>(i)]
                                  : std::string();
-    task_.SetText(var(std::format("Head{}", i).c_str()).c_str(), line);
-    task_.SetFloat(var(std::format("HeadFW{}", i).c_str()).c_str(),
-                   FitFontW(line, kPanelHeadFontW, kPanelTextW));
+    Screen().SetText(var(std::format("Head{}", i).c_str()).c_str(), line);
+    Screen().SetFloat(var(std::format("HeadFW{}", i).c_str()).c_str(),
+                      FitFontW(line, kPanelHeadFontW, kPanelTextW));
   }
 
   const auto lines = AnimeData::WrapText(desc, kPanelTextFontW,
                                          static_cast<f32>(kPanelTextW),
                                          static_cast<size_t>(descLines));
   for (int i = 0; i < DetailPaneTemplate::kDescLines; ++i)
-    task_.SetText(var(std::format("Desc{}", i).c_str()).c_str(),
-                  i < descLines && i < static_cast<int>(lines.size())
-                      ? lines[static_cast<size_t>(i)]
-                      : std::string());
+    Screen().SetText(var(std::format("Desc{}", i).c_str()).c_str(),
+                     i < descLines && i < static_cast<int>(lines.size())
+                         ? lines[static_cast<size_t>(i)]
+                         : std::string());
 
   auto line = info.begin();
   for (int i = 0; i < kPanelInfoLines; ++i) {
     const bool has = line != info.end();
-    task_.SetText(var(std::format("Info{}", i).c_str()).c_str(),
-                  has ? *line : std::string());
+    Screen().SetText(var(std::format("Info{}", i).c_str()).c_str(),
+                     has ? *line : std::string());
     if (has)
       ++line;
   }
 }
 
 void ConfigMenu::HideDLCDetail() {
-  task_.SetFloat("dlcdetail.start", -1.0);
+  Screen().SetFloat("dlcdetail.start", -1.0);
   ShowLanguageFeatures(-1);
 }
 
 void ConfigMenu::SetLanguageProgress(const std::string &text) {
-  task_.SetText(
+  Screen().SetText(
       std::format("dlcdetail.{}", DlcDetailTemplate::kProgressVar).c_str(),
       text);
 }
@@ -214,12 +225,12 @@ void ConfigMenu::ShowLanguageFeatures(int index) {
   };
   SetLanguageProgress(std::string());
   for (int i = 0; i < DlcDetailTemplate::kFeatureCount; ++i) {
-    task_.SetText(var(DlcDetailTemplate::kFeatureNameVars[i]).c_str(),
-                  shown ? i18n::Text(features[i].key) : std::string());
-    task_.SetFloat(var(DlcDetailTemplate::kFeatureOnVars[i]).c_str(),
-                   shown && features[i].installed ? 1.0 : -1.0);
-    task_.SetFloat(var(DlcDetailTemplate::kFeatureOffVars[i]).c_str(),
-                   shown && !features[i].installed ? 1.0 : -1.0);
+    Screen().SetText(var(DlcDetailTemplate::kFeatureNameVars[i]).c_str(),
+                     shown ? i18n::Text(features[i].key) : std::string());
+    Screen().SetFloat(var(DlcDetailTemplate::kFeatureOnVars[i]).c_str(),
+                      shown && features[i].installed ? 1.0 : -1.0);
+    Screen().SetFloat(var(DlcDetailTemplate::kFeatureOffVars[i]).c_str(),
+                      shown && !features[i].installed ? 1.0 : -1.0);
   }
 }
 
@@ -228,7 +239,7 @@ void ConfigMenu::UpdateLanguageDetail(int index) {
     HideDLCDetail();
     return;
   }
-  task_.SetFloat("dlcdetail.start", 1.0);
+  Screen().SetFloat("dlcdetail.start", 1.0);
   ShowLanguageFeatures(index);
   SetPanel("dlcdetail", LanguageName(index), std::string(),
            DlcDetailTemplate::kDescLines,
@@ -245,7 +256,7 @@ void ConfigMenu::UpdatePackDetail(int index) {
     HideDLCDetail();
     return;
   }
-  task_.SetFloat("dlcdetail.start", 1.0);
+  Screen().SetFloat("dlcdetail.start", 1.0);
   ShowLanguageFeatures(-1);
   SetPanel("dlcdetail", PackName(index), std::string(),
            DlcDetailTemplate::kDescLines,
@@ -267,19 +278,19 @@ void ConfigMenu::ShowListDetail(State list) {
   switch (list) {
   case State::ModList:
     HideDLCDetail();
-    UpdateDetailPanel(modlist_menu_.CursorIndex());
+    UpdateDetailPanel(Menu(kModMenu).CursorIndex());
     break;
   case State::DLCList:
     HideDetailPanel();
-    UpdateContentDetail(dlclist_menu_.CursorIndex());
+    UpdateContentDetail(Menu(kDLCMenu).CursorIndex());
     break;
   case State::LangList:
     HideDetailPanel();
-    UpdateLanguageDetail(langlist_menu_.CursorIndex());
+    UpdateLanguageDetail(Menu(kLangMenu).CursorIndex());
     break;
   case State::AchvList:
     HideDetailPanel();
-    UpdateAchvDetail(achvlist_menu_.CursorIndex());
+    UpdateAchvDetail(Menu(kAchvMenu).CursorIndex());
     break;
   default:
     HideDetailPanel();
@@ -289,22 +300,25 @@ void ConfigMenu::ShowListDetail(State list) {
 }
 
 void ConfigMenu::UpdateCaptions() {
-  if (kStates[static_cast<size_t>(state_)].keepShown)
+  if (kStates[CurrentState()].keepShown)
     return;
   const char *name = nullptr;
   const char *cols[kTableColumns] = {};
+  const char *empty = nullptr;
   size_t count = 0;
   switch (ContentState()) {
   case State::ModList:
   case State::Reorder:
     name = "menu.table.mod";
     cols[0] = "menu.table.version";
+    empty = "menu.list.no_mods";
     count = vfs::VFS::Get().Mods().Count();
     break;
   case State::DLCList:
     name = "menu.table.name";
     cols[0] = "menu.table.version";
     cols[1] = "menu.table.size";
+    empty = "menu.list.no_content";
     count = ContentRowCount();
     break;
   case State::LangList:
@@ -314,6 +328,7 @@ void ConfigMenu::UpdateCaptions() {
   case State::LangNotice:
     name = "menu.table.language";
     cols[1] = "menu.table.size";
+    empty = "menu.list.no_languages";
     count = LanguageCount();
     break;
   case State::AchvList:
@@ -330,6 +345,9 @@ void ConfigMenu::UpdateCaptions() {
   auto &layout = GetLayout();
   layout.extrasPanelVis.set(name ? 1.0 : -1.0);
   layout.captionVis.set(name && count > 0 ? 1.0 : -1.0);
+  const bool noData = empty && count == 0;
+  layout.noDataVis.set(noData ? 1.0 : -1.0);
+  layout.noData.set(noData ? i18n::Text(empty) : std::string());
   layout.captionName.set(name ? i18n::Text(name) : std::string());
   for (int col = 0; col < kTableColumns; ++col)
     layout.captionCols[col].set(cols[col] ? i18n::Text(cols[col])
@@ -392,7 +410,7 @@ void ConfigMenu::ShowLanguageNotice(const std::string &text) {
                                           SysMesVars::kNoticeTextW, 2);
   }
   const auto &lines = notice_wrapped_;
-  notice_popup_.Show(task_, lines.empty() ? std::string() : lines[0],
+  NoticePopup().Show(Screen(), lines.empty() ? std::string() : lines[0],
                      lines.size() > 1 ? lines[1] : std::string());
 }
 
@@ -414,7 +432,7 @@ void ConfigMenu::UpdateAchvDetail(int cursor) {
     return;
   }
   const AchievementRow &row = rows[static_cast<size_t>(cursor)];
-  task_.SetFloat("dlcdetail.start", 1.0);
+  Screen().SetFloat("dlcdetail.start", 1.0);
   ShowLanguageFeatures(-1);
   SetPanel("dlcdetail", row.label, row.desc, DlcDetailTemplate::kDescLines,
            {i18n::Text(row.unlocked ? "menu.state.unlocked"
@@ -427,7 +445,7 @@ void ConfigMenu::UpdateAchvDetail(int cursor) {
 void ConfigMenu::UpdateDescPanel() {
   SettingsModel &model = SettingsModel::Get();
   const int count = model.PendingCount(settings_page_);
-  const int slot = MenusReady() ? CurrentSettingsList().CursorIndex() : -1;
+  const int slot = IsReady() ? CurrentSettingsList().CursorIndex() : -1;
   const int row = model.SlotToRow(settings_page_, slot);
   const bool restart = row >= 0 && model.RestartBound(settings_page_, row);
   auto &layout = GetLayout();
@@ -450,7 +468,7 @@ void ConfigMenu::UpdateSettingsRowDesc(int slot) {
 
 void ConfigMenu::UpdateFooter() {
   SettingsModel &model = SettingsModel::Get();
-  switch (state_) {
+  switch (Current()) {
   case State::Section:
     SetFooter({.a = "footer.select",
                .b = surface_ == Surface::InGame ? "footer.back"
@@ -477,7 +495,7 @@ void ConfigMenu::UpdateFooter() {
   case State::DLCList: {
     // Delete and toggle act on a DLC row, and install on the whole page.
     const bool dlcRow =
-        MenusReady() && ContentSlotDLC(dlclist_menu_.CursorIndex()) >= 0;
+        IsReady() && ContentSlotDLC(Menu(kDLCMenu).CursorIndex()) >= 0;
     SetFooter({.b = "footer.back",
                .x = dlcRow ? "footer.delete" : nullptr,
                .y = dlcRow ? "footer.toggle" : nullptr,
@@ -489,7 +507,7 @@ void ConfigMenu::UpdateFooter() {
   }
   case State::LangList: {
 #ifdef REBLUE_BUILD_INSTALLER
-    const int cursor = MenusReady() ? langlist_menu_.CursorIndex() : -1;
+    const int cursor = IsReady() ? Menu(kLangMenu).CursorIndex() : -1;
     const bool removable = cursor >= 0 &&
                            cursor < static_cast<int>(LanguageCount()) &&
                            LanguageRemovable(cursor);
@@ -516,7 +534,7 @@ void ConfigMenu::UpdateFooter() {
     break;
   case State::Settings: {
     // A opens the keybind screen only while an action row is highlighted.
-    const int slot = MenusReady() ? CurrentSettingsList().CursorIndex() : -1;
+    const int slot = IsReady() ? CurrentSettingsList().CursorIndex() : -1;
     const int cursor = model.SlotToRow(settings_page_, slot);
     const bool action =
         cursor >= 0 && model.RowUi(settings_page_, cursor) == RowUi::Action &&
@@ -566,66 +584,19 @@ void ConfigMenu::UpdateFooter() {
     break;
   }
 
-  GetLayout().SyncVars(task_.AnimeData());
+  GetLayout().SyncVars(Screen().AnimeData());
 }
 
-void ConfigMenu::PopulateNames() {
-  const auto sections = static_cast<size_t>(GetLayout().SectionCount());
-  section_menu_.ForEachRow(sections, [&](int, int i, AnimeData vb) {
-    vb.SetText("Name", i18n::Text(ConfigLayout::kSectionKeys[i]));
-  });
-  extras_menu_.ForEachRow(
-      static_cast<size_t>(ConfigLayout::kExtrasCount),
-      [&](int, int i, AnimeData vb) {
-        vb.SetText("Name", i18n::Text(ConfigLayout::kExtrasKeys[i]));
-      });
-
-  // The trailing slots of a short list take the empty-list notice rather than
-  // keeping whatever the last longer list left in them. Written for the list
-  // the sidebar previews as much as for the one this menu has entered.
-  const auto fillNames = [](AnimeMenu &list, size_t count, auto name,
-                            const char *emptyKey) {
-    list.ForEachSlot([&](int, int i, AnimeData vb) {
-      if (i < static_cast<int>(count))
-        vb.SetText("Name", name(static_cast<size_t>(i)));
-      else
-        vb.SetText("Name",
-                   count == 0 ? i18n::Text(emptyKey) : std::string());
-    });
+// The catalog changes only when the menu is created.
+void ConfigMenu::FillSideLists() {
+  const auto fill = [&](MenuId id, int count, const char *const *keys) {
+    MenuEntries &entries = entries_[id];
+    entries.Resize(Menu(id), count);
+    for (int i = 0; i < count; ++i)
+      entries.SetString(i, "Name", i18n::Text(keys[i]));
   };
-
-  const State content = ContentState();
-  if (content == State::ModList || content == State::Reorder) {
-    auto &mods = vfs::VFS::Get().Mods();
-    fillNames(modlist_menu_, mods.Count(),
-              [&](size_t i) { return mods.At(i).name; }, "menu.list.no_mods");
-  } else if (content == State::DLCList) {
-    auto &dlc = vfs::VFS::Get().DLC();
-    fillNames(
-        dlclist_menu_, ContentRowCount(),
-        [&](size_t i) {
-          const int slot = static_cast<int>(i);
-          if (const int d = ContentSlotDLC(slot); d >= 0)
-            return dlc.At(static_cast<size_t>(d)).display_name;
-          if (const int pack = ContentSlotPack(slot); pack >= 0)
-            return PackName(pack);
-          return std::string();
-        },
-        "menu.list.no_content");
-  } else if (content == State::LangList || content == State::LangAdd ||
-             content == State::LangPick || content == State::LangJob ||
-             content == State::LangNotice) {
-    fillNames(langlist_menu_, LanguageCount(),
-              [](size_t i) { return LanguageName(static_cast<int>(i)); },
-              "menu.list.no_languages");
-  } else if (content == State::AchvList) {
-    const auto &rows = Achievements::Get().Rows();
-    achvlist_menu_.ForEachSlot([&](int, int i, AnimeData vb) {
-      vb.SetText("Name", i >= 0 && i < static_cast<int>(rows.size())
-                             ? rows[static_cast<size_t>(i)].label
-                             : std::string());
-    });
-  }
+  fill(kSectionMenu, GetLayout().SectionCount(), ConfigLayout::kSectionKeys);
+  fill(kExtrasMenu, ConfigLayout::kExtrasCount, ConfigLayout::kExtrasKeys);
 }
 
 // The gamerscore takes the middle column and the light the state column, lit
@@ -636,168 +607,189 @@ void ConfigMenu::RefreshAchvVisuals() {
   auto &achievements = Achievements::Get();
   achievements.SyncIconAtlas();
   const auto &rows = achievements.Rows();
-  const u32 enColor = achvlist_menu_.EnableColor();
-  const u32 disColor = achvlist_menu_.DisableColor();
-  achvlist_menu_.ForEachRow(rows.size(), [&](int slot, int i, AnimeData vb) {
-    const AchievementRow &row = rows[static_cast<size_t>(i)];
-    achvlist_menu_.SetToggleRow(slot, vb, row.unlocked,
-                                row.unlocked ? enColor : disColor);
-    SetTableRow(vb, row.label, std::string(),
-                std::format("{}G", row.gamerscore), std::string(), kStateOn);
-    vb.SetFloat(kTableLabelFontWVar,
-                FitFontW(row.label, SettingItemTemplate::kLabelFontW,
-                         Row::kLabelCellW));
+  MenuEntries &entries = entries_[kAchvMenu];
+  entries.Resize(Menu(kAchvMenu), static_cast<int>(rows.size()));
+  for (size_t k = 0; k < rows.size(); ++k) {
+    const AchievementRow &row = rows[k];
+    const int i = static_cast<int>(k);
+    SetTableLight(entries, i, row.unlocked);
+    SetTableRow(entries, i, row.label, Row::kLabelCellW, std::string(),
+                std::format("{}G", row.gamerscore), std::string());
     const AchievementIconUv uv = achievements.IconUV(row.id);
     const f32 uvs[] = {uv.u0, uv.v0, uv.u1, uv.v1};
-    for (size_t k = 0; k < std::size(uvs); ++k)
-      vb.SetFloat(Row::kIconUVVars[k], uvs[k]);
-    vb.SetFloat(Row::kIconAlphaVar,
-                row.unlocked ? Row::kIconAlpha : Row::kIconDimAlpha);
-  });
+    for (size_t c = 0; c < std::size(uvs); ++c)
+      entries.SetFloat(i, Row::kIconUVVars[c], uvs[c]);
+    entries.SetFloat(i, Row::kIconAlphaVar,
+                     static_cast<f32>(row.unlocked ? Row::kIconAlpha
+                                                   : Row::kIconDimAlpha));
+  }
 }
 
+// The row a reorder carries draws in gold. An entry's Color replaces its
+// enabled tint for good, so every row states its tint through it.
 void ConfigMenu::RefreshModVisuals() {
-  const u32 enColor = modlist_menu_.EnableColor();
-  const u32 disColor = modlist_menu_.DisableColor();
-
+  AnimeMenu list = Menu(kModMenu);
+  MenuEntries &entries = entries_[kModMenu];
   auto &mods = vfs::VFS::Get().Mods();
-  modlist_menu_.ForEachRow(mods.Count(), [&](int slot, int i, AnimeData vb) {
-    const bool enabled = mods.IsEnabled(static_cast<size_t>(i));
-    const bool carried = state_ == State::Reorder && i == reorder_origin_;
-    modlist_menu_.SetToggleRow(
-        slot, vb, enabled,
-        carried ? kReorderGold.ToARGB8() : (enabled ? enColor : disColor));
+  const bool reorder = Current() == State::Reorder;
+  entries.Resize(list, static_cast<int>(mods.Count()));
+  for (int i = 0; i < entries.Count(); ++i) {
     const auto &info = mods.At(static_cast<size_t>(i));
-    SetTableRow(vb, info.name, info.version, std::string(), std::string(),
-                kStateOn);
-  });
+    const bool on = mods.IsEnabled(static_cast<size_t>(i));
+    SetTableLight(entries, i, on);
+    SetTableRow(entries, i, info.name, kTableLabelCellW, info.version,
+                std::string(), std::string());
+    entries.SetColor(i, "Color",
+                     reorder && i == reorder_origin_ ? kReorderGold.ToARGB8()
+                     : on                            ? list.EnableColor()
+                                                     : list.DisableColor());
+  }
 }
 
 // A DLC row shows its on or off light. The catalog holds no on or off for a
 // pack, which reads Installed, or Update ready while content sync offers a
 // newer version of it.
 void ConfigMenu::RefreshDLCVisuals() {
-  const u32 enColor = dlclist_menu_.EnableColor();
-  const u32 disColor = dlclist_menu_.DisableColor();
-
+  AnimeMenu list = Menu(kDLCMenu);
+  MenuEntries &entries = entries_[kDLCMenu];
+  const size_t count = ContentRowCount();
   auto &dlc = vfs::VFS::Get().DLC();
   const std::string installed = i18n::Text("menu.state.installed");
   const std::string update = i18n::Text("menu.state.update_ready");
+  const std::string packs = i18n::Text("menu.header.content_packs");
   const int breakSlot = ContentBreakSlot();
-  dlclist_menu_.ForEachRow(ContentRowCount(), [&](int slot, int i,
-                                                  AnimeData vb) {
+  entries.Resize(list, static_cast<int>(count));
+  for (int i = 0; i < entries.Count(); ++i) {
     const bool title = i == breakSlot;
-    vb.SetFloat(kTableRowVisVar, title ? -1.0 : 1.0);
-    vb.SetFloat(kTableHdrVisVar, title ? 1.0 : -1.0);
-    vb.SetText(kTableHdrVar, title ? i18n::Text("menu.header.content_packs")
-                                   : std::string());
-    if (const int d = ContentSlotDLC(i); d >= 0) {
-      const bool enabled = IsDLCEnabled(d);
-      dlclist_menu_.SetToggleRow(slot, vb, enabled,
-                                 enabled ? enColor : disColor);
-      SetTableRow(vb, dlc.At(static_cast<size_t>(d)).display_name,
-                  std::string(), std::string(), std::string(), kStateOn);
-      return;
-    }
-    dlclist_menu_.SetToggleRow(slot, vb, true, enColor);
-    HideTableLight(vb);
+    entries.SetFloat(i, kTableRowVisVar, title ? -1.0f : 1.0f);
+    entries.SetFloat(i, kTableHdrVisVar, title ? 1.0f : -1.0f);
+    entries.SetString(i, kTableHdrVar, title ? packs : std::string());
     const int pack = ContentSlotPack(i);
-    if (pack < 0) {
-      SetTableRow(vb, std::string(), std::string(), std::string(),
-                  std::string(), kStateOn);
-      return;
+    entries.SetColor(i, kTableStateColorVar,
+                     (pack >= 0 && PackUpdateReady(pack) ? kStateNotice
+                                                         : kStateOn)
+                         .ToARGB8());
+    if (const int d = ContentSlotDLC(i); d >= 0) {
+      SetTableLight(entries, i, IsDLCEnabled(d));
+      SetTableRow(entries, i, dlc.At(static_cast<size_t>(d)).display_name,
+                  kTableLabelCellW, std::string(), std::string(),
+                  std::string());
+      continue;
     }
-    const bool ready = PackUpdateReady(pack);
-    SetTableRow(vb, PackName(pack), PackVersionNumber(pack), PackBytes(pack),
-                ready ? update : installed, ready ? kStateNotice : kStateOn);
-  });
+    entries.SetEnabled(i, true);
+    HideTableLight(entries, i);
+    if (pack < 0) {
+      SetTableRow(entries, i, std::string(), kTableLabelCellW, std::string(),
+                  std::string(), std::string());
+      continue;
+    }
+    SetTableRow(entries, i, PackName(pack), kTableLabelCellW,
+                PackVersionNumber(pack), PackBytes(pack),
+                PackUpdateReady(pack) ? update : installed);
+  }
 }
 
 void ConfigMenu::RefreshLangVisuals() {
+  AnimeMenu list = Menu(kLangMenu);
+  MenuEntries &entries = entries_[kLangMenu];
+  const size_t count = LanguageCount();
   const std::string installed = i18n::Text("menu.state.installed");
   const std::string required = i18n::Text("menu.language.required");
-  langlist_menu_.ForEachRow(LanguageCount(), [&](int, int i, AnimeData vb) {
-    const bool removable = LanguageRemovable(i);
-    SetTableRow(vb, LanguageName(i), std::string(), LanguageSize(i),
-                removable ? installed : required,
-                removable ? kStateOn : kStateNotice);
-    HideTableLight(vb);
-  });
+  entries.Resize(list, static_cast<int>(count));
+  for (int i = 0; i < entries.Count(); ++i) {
+    SetTableRow(entries, i, LanguageName(i), kTableLabelCellW, std::string(),
+                LanguageSize(i), LanguageRemovable(i) ? installed : required);
+    HideTableLight(entries, i);
+    entries.SetColor(
+        i, kTableStateColorVar,
+        (LanguageRemovable(i) ? kStateOn : kStateNotice).ToARGB8());
+  }
 }
 
-// Re-applied every frame, since engine async init resets template vars. Each
-// row shows its label plus a button strip, a fill bar slider (continuous or
-// stepped), or a single action button. Restart-bound rows get a yellow label,
-// matching the restart line.
-void ConfigMenu::RefreshSettingsVisuals() {
+// Each row shows its label plus a button strip, a fill bar slider (continuous
+// or stepped), or a single action button. A section title takes the place of
+// the row on its slot.
+void ConfigMenu::FillSettingsPage(SettingsPage page) {
   SettingsModel &model = SettingsModel::Get();
-  const auto page = settings_page_;
+  const MenuId id = MenuId(kSettingsMenu + static_cast<int>(page));
+  MenuEntries &entries = entries_[id];
+  entries.Resize(Menu(id), static_cast<int>(model.SlotCount(page)));
 
-  const auto hideButtons = [](AnimeData vb) {
-    for (const auto &opt : kSettingOptVars)
-      vb.SetFloat(opt.vis, -1.0);
+  const auto setButton = [&](int slot, int k, const std::string &text,
+                             const char *wnd, bool dim) {
+    const auto &opt = kSettingOptVars[k];
+    entries.SetFloat(slot, opt.vis, 1.0f);
+    entries.SetString(slot, opt.name, text);
+    entries.SetFloat(slot, opt.fontW,
+                     static_cast<f32>(FitFontW(
+                         text, SettingItemTemplate::kValueFontW,
+                         SettingItemTemplate::kButtonCellW)));
+    entries.SetString(slot, opt.wnd, wnd);
+    entries.SetFloat(slot, opt.dim, static_cast<f32>(DimFor(dim)));
+  };
+  const auto hideButtons = [&](int slot, int from) {
+    for (int k = from; k < SettingItemTemplate::kMaxOpts; ++k)
+      entries.SetFloat(slot, kSettingOptVars[k].vis, -1.0f);
   };
 
-  const auto row = [&](int, int slot, AnimeData vb) {
+  for (int slot = 0; slot < entries.Count(); ++slot) {
     const int i = model.SlotToRow(page, slot);
     if (i < 0) {
-      hideButtons(vb);
-      vb.SetFloat("SldVis", -1.0);
-      vb.SetFloat("RowVis", -1.0);
-      vb.SetFloat("HdrVis", 1.0);
-      vb.SetText("Hdr", model.SlotHeader(page, slot));
-      return;
+      hideButtons(slot, 0);
+      entries.SetFloat(slot, "SldVis", -1.0f);
+      entries.SetFloat(slot, "RowVis", -1.0f);
+      entries.SetFloat(slot, "HdrVis", 1.0f);
+      entries.SetString(slot, "Hdr", model.SlotHeader(page, slot));
+      continue;
     }
-    vb.SetFloat("RowVis", 1.0);
-    vb.SetFloat("HdrVis", -1.0);
+    entries.SetFloat(slot, "RowVis", 1.0f);
+    entries.SetFloat(slot, "HdrVis", -1.0f);
 
     const auto ui = model.RowUi(page, i);
     const bool slider = ui == RowUi::Slider || ui == RowUi::SliderSteps;
     const bool disabled = model.Disabled(page, i);
     const std::string label = model.Label(page, i);
-    vb.SetText("Name", label);
-    vb.SetFloat("LblFW",
-                FitFontW(label, SettingItemTemplate::kLabelFontW,
-                         SettingItemTemplate::kLabelCellW));
-    vb.SetColor("LblCol",
-                (model.RestartBound(page, i) ? kHighlightYellow
-                                             : rex::ui::colors::kWhite)
-                    .ToARGB8());
-    vb.SetFloat("Dim", DimFor(disabled));
+    entries.SetString(slot, "Name", label);
+    entries.SetFloat(slot, "LblFW",
+                     static_cast<f32>(FitFontW(
+                         label, SettingItemTemplate::kLabelFontW,
+                         SettingItemTemplate::kLabelCellW)));
+    entries.SetFloat(slot, "Dim", static_cast<f32>(DimFor(disabled)));
+    // A restart-bound row's label is yellow, matching the restart line.
+    entries.SetColor(slot, "LblCol",
+                     (model.RestartBound(page, i) ? kHighlightYellow
+                                                  : rex::ui::colors::kWhite)
+                         .ToARGB8());
 
     if (slider) {
-      hideButtons(vb);
+      hideButtons(slot, 0);
       const double frac = model.SliderFraction(page, i);
       constexpr double kThumbMargin = 2.0;
       constexpr double kThumbTravel =
           SettingItemTemplate::kSliderWidth - kThumbMargin * 2.0;
-      vb.SetFloat("SldVis", 1.0);
-      vb.SetFloat("SldFill", frac * SettingItemTemplate::kSliderWidth);
-      vb.SetFloat("SldRate", frac);
-      vb.SetFloat("SldThumbTravel", kThumbMargin + frac * kThumbTravel);
+      entries.SetFloat(slot, "SldVis", 1.0f);
+      entries.SetFloat(
+          slot, "SldFill",
+          static_cast<f32>(frac * SettingItemTemplate::kSliderWidth));
+      entries.SetFloat(slot, "SldRate", static_cast<f32>(frac));
+      entries.SetFloat(slot, "SldThumbTravel",
+                       static_cast<f32>(kThumbMargin + frac * kThumbTravel));
       const std::string value = model.ValueText(page, i);
-      vb.SetText("SldVal", value);
-      vb.SetFloat("SldValFW",
-                  FitFontW(value, SettingItemTemplate::kValueFontW,
-                           SettingItemTemplate::kSliderValueCellW));
-      return;
+      entries.SetString(slot, "SldVal", value);
+      entries.SetFloat(slot, "SldValFW",
+                       static_cast<f32>(FitFontW(
+                           value, SettingItemTemplate::kValueFontW,
+                           SettingItemTemplate::kSliderValueCellW)));
+      continue;
     }
 
-    vb.SetFloat("SldVis", -1.0);
+    entries.SetFloat(slot, "SldVis", -1.0f);
 
     if (ui == RowUi::Action) {
-      hideButtons(vb);
-      const auto &opt = kSettingOptVars[0];
-      vb.SetFloat(opt.vis, 1.0);
-      const std::string text =
-          i18n::Text(ActionKey(model.RowAction(page, i)));
-      vb.SetText(opt.name, text);
-      vb.SetFloat(opt.fontW,
-                  FitFontW(text, SettingItemTemplate::kValueFontW,
-                           SettingItemTemplate::kButtonCellW));
-      vb.SetString(opt.wnd, kWndBtnOff);
-      vb.SetFloat(opt.dim, DimFor(disabled));
-      return;
+      setButton(slot, 0, i18n::Text(ActionKey(model.RowAction(page, i))),
+                kWndBtnOff, disabled);
+      hideButtons(slot, 1);
+      continue;
     }
 
     const int optCount = model.OptionCount(page, i);
@@ -811,35 +803,27 @@ void ConfigMenu::RefreshSettingsVisuals() {
                       SettingItemTemplate::kMaxOpts);
     }
     const int sel = model.SelectedOption(page, i);
-    for (int k = 0; k < SettingItemTemplate::kMaxOpts; ++k) {
-      const auto &opt = kSettingOptVars[k];
-      if (k >= optCount) {
-        vb.SetFloat(opt.vis, -1.0);
-        continue;
-      }
-      vb.SetFloat(opt.vis, 1.0);
-      const std::string text = model.OptionText(page, i, k);
-      vb.SetText(opt.name, text);
-      vb.SetFloat(opt.fontW,
-                  FitFontW(text, SettingItemTemplate::kValueFontW,
-                           SettingItemTemplate::kButtonCellW));
-      vb.SetString(opt.wnd, (!disabled && k == sel) ? kWndBtnOn : kWndBtnOff);
-      vb.SetFloat(opt.dim,
-                  DimFor(disabled || model.OptionDisabled(page, i, k)));
-    }
-  };
+    const int shown = std::min(optCount, SettingItemTemplate::kMaxOpts);
+    for (int k = 0; k < shown; ++k)
+      setButton(slot, k, model.OptionText(page, i, k),
+                (!disabled && k == sel) ? kWndBtnOn : kWndBtnOff,
+                disabled || model.OptionDisabled(page, i, k));
+    hideButtons(slot, shown);
+  }
+}
 
-  CurrentSettingsList().ForEachRow(model.SlotCount(page), row);
+void ConfigMenu::RefreshSettingsVisuals() {
+  FillSettingsPage(settings_page_);
 }
 
 void ConfigMenu::RefreshKeybindVisuals() {
   constexpr const char *kCapturing = "...";
 
-  AnimeMenu &list = bind_menu_;
+  AnimeMenu list = Menu(kBindMenu);
   list.SetCursorShown(false);
 
   int selRow = -1, selChip = -1;
-  if (state_ == State::Keybinds) {
+  if (Current() == State::Keybinds) {
     f32 hoverX = 0.0f;
     if (!MenuMouse::Get().MouseHasCursor()) {
       selRow = list.CursorIndex();
@@ -859,93 +843,90 @@ void ConfigMenu::RefreshKeybindVisuals() {
   for (int device = 0; device < kBindDeviceCount; ++device)
     layout.kbCaptionDevice[device].set(BindEntry::DeviceLabel(device));
 
-  const auto setUv = [](AnimeData vb, const HelpUv &fields, const UVRect &r) {
-    vb.SetFloat(fields.u0, r.u0);
-    vb.SetFloat(fields.v0, r.v0);
-    vb.SetFloat(fields.u1, r.u1);
-    vb.SetFloat(fields.v1, r.v1);
+  const auto capturing = [&](int index, int chip) {
+    return Current() == State::KeybindCapture && index == capture_slot_ &&
+           chip == capture_chip_;
+  };
+  MenuEntries &entries = entries_[kBindMenu];
+  entries.Resize(list, BindEntry::Count());
+  const auto setUv = [&](int index, const char *var, const UVRect &r) {
+    entries.SetPos(index, var, r.u0, r.v0, r.u1, r.v1);
   };
 
-  list.ForEachSlot([&](int, int index, AnimeData vb) {
+  // The row window and every binding cell draw only while RowVis is 1, so a
+  // section title needs no window type of its own.
+  for (int index = 0; index < entries.Count(); ++index) {
     const BindEntry entry = BindAt(index);
     const bool header = entry.cell == BindCell::Header;
     const bool row = entry.Bindable();
 
-    vb.SetFloat("RowVis", row ? 1.0 : -1.0);
-    vb.SetFloat("HdrVis", header ? 1.0 : -1.0);
-    vb.SetText("Hdr", header ? entry.Label() : std::string());
+    entries.SetFloat(index, "RowVis", row ? 1.0f : -1.0f);
+    entries.SetFloat(index, "HdrVis", header ? 1.0f : -1.0f);
+    entries.SetString(index, "Hdr", header ? entry.Label() : std::string());
     const std::string label = row ? entry.Label() : std::string();
-    vb.SetText("Name", label);
-    vb.SetFloat("LblFW", FitFontW(label, SettingItemTemplate::kLabelFontW,
-                                  KeybindItemTemplate::kLabelCellW));
-    vb.SetFloat("Dim", DimFor(false));
-    if (!row)
-      vb.SetString("WndType", kWndNone);
+    entries.SetString(index, "Name", label);
+    entries.SetFloat(index, "LblFW",
+                     static_cast<f32>(FitFontW(
+                         label, SettingItemTemplate::kLabelFontW,
+                         KeybindItemTemplate::kLabelCellW)));
 
     for (int chip = 0; chip < kBindChipCount; ++chip) {
       const KeybindSlotVars &vars = kKeybindSlotVars[chip];
-      vb.SetFloat(vars.capVar, -1.0);
-      vb.SetFloat(vars.pairVar, -1.0);
-      vb.SetFloat(vars.padCapVar, -1.0);
+      const rex::ui::Color color = capturing(index, chip) ? kHighlightYellow
+                                   : entry.ChipFixed(chip)
+                                       ? kFixedGray
+                                       : rex::ui::colors::kWhite;
+      entries.SetColor(index, vars.colorVar, color.ToARGB8());
+      bool cap = false, pair = false, padCap = false;
+      std::string text;
+      const char *wnd = kWndNone;
 
-      if (!row) {
-        vb.SetText(vars.textVar, "");
-        vb.SetString(vars.wndVar, kWndNone);
-        continue;
-      }
+      if (row) {
+        const bool on = capturing(index, chip);
+        const bool fixed = entry.ChipFixed(chip);
+        const bool selected = !fixed && index == selRow && chip == selChip;
+        const std::string token = entry.ChipToken(chip);
+        wnd = on || selected ? kWndBtnOn : kWndBtnOff;
 
-      const bool on = state_ == State::KeybindCapture &&
-                      index == capture_slot_ && chip == capture_chip_;
-      const bool fixed = entry.ChipFixed(chip);
-      const bool selected = !fixed && index == selRow && chip == selChip;
-      const std::string token = entry.ChipToken(chip);
-      vb.SetString(vars.wndVar, on || selected ? kWndBtnOn : kWndBtnOff);
-      vb.SetColor(vars.colorVar,
-                  (on ? kHighlightYellow
-                      : fixed ? kFixedGray : rex::ui::colors::kWhite)
-                      .ToARGB8());
-
-      if (on) {
-        vb.SetText(vars.textVar, kCapturing);
-        continue;
-      }
-      if (token.empty()) {
-        vb.SetText(vars.textVar, selected ? "+" : "");
-        continue;
-      }
-
-      const auto source =
-          REX_INPUT()->ParseInputSource(token);
-      if (chip >= kBindPadChip) {
-        UVRect uv;
-        if (source && source->type == SourceKind::kPadButton &&
-            Glyphs::Get().PadButtonUV(source->code, uv)) {
-          setUv(vb, vars.padUvFields, uv);
-          vb.SetFloat(vars.padCapVar, 1.0);
-          vb.SetText(vars.textVar, "");
+        if (on) {
+          text = kCapturing;
+        } else if (token.empty()) {
+          text = selected ? "+" : "";
+        } else if (const auto source = REX_INPUT()->ParseInputSource(token);
+                   chip >= kBindPadChip) {
+          UVRect uv;
+          padCap = source && source->type == SourceKind::kPadButton &&
+                   Glyphs::Get().PadButtonUV(source->code, uv);
+          if (padCap)
+            setUv(index, vars.padUvVar, uv);
+          else
+            text = entry.ChipLegend(chip);
         } else {
-          vb.SetText(vars.textVar, entry.ChipLegend(chip));
+          int key = source ? Glyphs::KeyIndex(*source) : -1;
+          int mod = -1;
+          if (key >= 0 && source->modifiers != rex::KeyModifiers::kNone) {
+            mod = Glyphs::ModifierIndex(source->modifiers);
+            if (mod < 0)
+              key = -1;
+          }
+          if (key < 0)
+            text = entry.ChipLegend(chip);
+          cap = key >= 0 && mod < 0;
+          pair = key >= 0 && mod >= 0;
+          if (key >= 0)
+            setUv(index, vars.uvVar, Glyphs::KeyArtUV(key));
+          if (mod >= 0)
+            setUv(index, vars.modUvVar, Glyphs::ModifierArtUV(mod));
         }
-        continue;
       }
 
-      int key = source ? Glyphs::KeyIndex(*source) : -1;
-      int mod = -1;
-      if (key >= 0 && source->modifiers != rex::KeyModifiers::kNone) {
-        mod = Glyphs::ModifierIndex(source->modifiers);
-        if (mod < 0)
-          key = -1;
-      }
-      vb.SetText(vars.textVar, key < 0 ? entry.ChipLegend(chip) : "");
-      vb.SetFloat(vars.capVar, key >= 0 && mod < 0 ? 1.0 : -1.0);
-      vb.SetFloat(vars.pairVar, key >= 0 && mod >= 0 ? 1.0 : -1.0);
-      if (key >= 0) {
-        setUv(vb, vars.uvFields, Glyphs::KeyArtUV(key));
-        if (mod >= 0)
-          setUv(vb, vars.modUvFields, Glyphs::ModifierArtUV(mod));
-      }
+      entries.SetString(index, vars.wndVar, wnd);
+      entries.SetString(index, vars.textVar, text);
+      entries.SetFloat(index, vars.capVar, cap ? 1.0f : -1.0f);
+      entries.SetFloat(index, vars.pairVar, pair ? 1.0f : -1.0f);
+      entries.SetFloat(index, vars.padCapVar, padCap ? 1.0f : -1.0f);
     }
-  });
+  }
 }
 
 } // namespace bd::engine

@@ -15,6 +15,7 @@
 
 #include "core/guest_global.h"
 #include "core/memory_helpers.h"
+#include "engine/d2anime/anime_layout.h"
 #include "engine/d2anime/anime_mouse.h"
 #include "engine/d2anime/anime_var.h"
 #include "engine/chara/field_player_entity.h"
@@ -145,6 +146,14 @@ struct CampFtrTask_t {
 };
 static_assert(offsetof(CampFtrTask_t, layout) == 0x78);
 
+struct CampFtrDefaults {
+  // Copied from d2anime\L_ftr.csv lines 5 and 6.
+  BD_ANIME_VAR(vFloat, alpha_A, 255.0);
+  BD_ANIME_VAR(vFloat, alpha_B, 255.0);
+  // reblue's own.
+  double hiddenAlpha = 0.0;
+};
+
 // Camp_MainTask_CycleLeaderLBRB steps to the next slot id that can lead and
 // rotates the marching party until that member heads it. A click forces one
 // NextLeader press and the hook below swaps the step's pick for the clicked
@@ -215,6 +224,15 @@ void CampMainTask::DetachTitle() { g_host.reset(); }
 D2AnimeTask CampFtrTask::Layout() const {
   const auto *self = Self<CampFtrTask_t>();
   return D2AnimeTask(self ? static_cast<u32>(self->layout) : 0);
+}
+
+void CampFtrTask::SetConfirmCancelShown(bool on) const {
+  D2AnimeTask band = Layout();
+  if (!band)
+    return;
+  const CampFtrDefaults d;
+  band.SetFloat(d.alpha_A.name(), on ? d.alpha_A.value() : d.hiddenAlpha);
+  band.SetFloat(d.alpha_B.name(), on ? d.alpha_B.value() : d.hiddenAlpha);
 }
 
 CampMainTask CampMainTask::Get() {

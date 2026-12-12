@@ -81,8 +81,8 @@
 0x820C63A0 = { name = "bdStaffRollStep", size = 0x1948 }
 0x820C9840 = { name = "bdHddCacheTaskConstruct", size = 0xB8 }
 0x820C9AE8 = { name = "TitleTask_Construct", size = 0x330 }
-0x820C9E18 = { name = "TitleTask__dtor", size = 0x4C }
-0x820C9E68 = { name = "TitleTask__ctor", size = 0x48 }
+0x820C9E18 = { name = "TitleTask__Dtor", size = 0x4C }
+0x820C9E68 = { name = "TitleTask__dtor", size = 0x48 }
 0x820C9EB0 = { name = "TitleTask__Init", size = 0x1A0 }
 0x820CA050 = { name = "TitleTask_Update", size = 0x850 }
 0x820CA8A0 = { name = "TitleTask_PollInputStart", size = 0x104 }
@@ -127,14 +127,14 @@
 0x820D1998 = { name = "rex_DebugPrint", size = 0x8 }
 0x820D19A0 = { name = "bdMoonLaserTaskConstruct", size = 0x394 }
 0x820D1F10 = { name = "bdMoonLaserResourceInit", size = 0x1D8 }
-0x820D31F8 = { name = "AnimeVar__Color__ctor", size = 0x64C }
+0x820D31F8 = { name = "MoonLaserTask__UpdateHud", size = 0x64C }
 0x820D5358 = { name = "AnimeVarBag_SetStringVar", size = 0xB0 }
 0x820D5838 = { name = "GameTask_FactoryWithStageID", size = 0x4C }
-0x820DA4B8 = { name = "AnimeVar__Pos__ctor", size = 0x140 }
+0x820DA4B8 = { name = "MoonLaser__ResultTask__SetRank", size = 0x140 }
 0x820DDA18 = { name = "AnimeVarBag_DestroyContents", size = 0x1BC }
 0x820E0018 = { name = "bdMgmsPackLoad", size = 0xDC }
 0x820E4288 = { name = "bdMatrix4x4Copy", size = 0x84 }
-0x820F7068 = { name = "bdDefaultRenderFunc", size = 0x8 }
+0x820F7068 = { name = "noop_return0", size = 0x8 }
 0x820F8C08 = { name = "bdMechaSuitParameterLoadStep", size = 0xD4 }
 0x820FC3F8 = { name = "bdDoubleBufferAcquire" }
 0x8210F1D8 = { name = "mgMS__helper_F1D8" }
@@ -206,6 +206,7 @@
 0x8212D9A8 = { name = "AnimeMenu_SetItemUvVar", size = 0x6C }
 0x8212DA18 = { name = "AnimeMenu_SetItemBoolVar", size = 0x6C }
 0x8212DA88 = { name = "AnimeMenu_SetItemWStringPtrVar", size = 0x6C }
+0x8212DAF8 = { name = "AnimeMenu_SetItemColorVar" }
 0x8212DEE0 = { name = "AnimeVar_helper_DEE0", size = 0x1EC }
 0x8212E200 = { name = "AnimeItemData_SetBoolVar" }
 0x8212E370 = { name = "AnimeItemData_SetStringVar" }
@@ -366,8 +367,8 @@
 0x8214D2D0 = { name = "AnimeData_helper_D2D0", size = 0x14C }
 0x8214D420 = { name = "AnimeData__TexRotOrg__ctor", size = 0x50 }
 0x8214D470 = { name = "AnimeData_helper_D470", size = 0x154 }
-0x8214D5C8 = { name = "AnimeData__TexRotData__ctor", size = 0x60 }
-0x8214D628 = { name = "AnimeData_method_D628", size = 0xCC }
+0x8214D5C8 = { name = "AnimeData__TexRotData__dtor", size = 0x60 }
+0x8214D628 = { name = "AnimeData__TexRotData__ctor", size = 0xCC }
 0x8214D6F8 = { name = "AnimeData__MsgOrg__ctor", size = 0xB0 }
 0x8214D7A8 = { name = "AnimeData__MsgOrg__dtor", size = 0x70 }
 0x8214D818 = { name = "AnimeData_helper_D818", size = 0x100 }
@@ -477,7 +478,7 @@
 0x8215CDB0 = { name = "AnimeVar__vPos__dtor", size = 0x254 }
 0x8215D008 = { name = "AnimeVar_nearby_D008", size = 0x74 }
 0x8215D080 = { name = "AnimeVar__vUv__Dtor", size = 0x50 }
-0x8215D0D0 = { name = "AnimeVar__Uv__ctor", size = 0xF4 }
+0x8215D0D0 = { name = "AnimeVar__vUv__ctor", size = 0xF4 }
 0x8215D1C8 = { name = "AnimeVar__vUv__dtor", size = 0x1F4 }
 0x8215D3C0 = { name = "AnimeVar__vColor__Dtor", size = 0x50 }
 0x8215D410 = { name = "AnimeVar__vColor__ctor", size = 0xF4 }
@@ -647,7 +648,7 @@
 0x8219D708 = { name = "ScriptManTask__Update", size = 0x36F4 }
 0x821A0E98 = { name = "bdScriptCharFindAnimEntry", size = 0xDC }
 0x821A0F78 = { name = "ScriptManTask__Draw", size = 0x13D4 }
-0x821A2350 = { name = "bdFieldSceneLoadMap", size = 0xC0 }
+0x821A2350 = { name = "ScriptManTask__CreateScript", size = 0xC0 }
 0x821A2410 = { name = "ScriptManTask__UnloadScript" }
 0x821A29C0 = { name = "bdFieldPlacePlayerAtSpawn", size = 0x148 }
 0x821A3340 = { name = "bdScriptSceneInit", size = 0x15C }
@@ -745,8 +746,8 @@
 0x821CE7B8 = { name = "gsContentInfoFile__ctor", size = 0x250 }
 0x821CEA08 = { name = "gsContentFileManager__GetMountedCount", size = 0x24 }
 0x821CEA30 = { name = "gsContentFileManager__AddDriveName", size = 0xC4 }
-0x821CEAF8 = { name = "gsContentInfoFile_helper_EAF8", size = 0xC8 }
-0x821CED70 = { name = "gsContentInfoFile_helper_ED70", size = 0xDC }
+0x821CEAF8 = { name = "std__vector_gsContentInfoFile__push_back", size = 0xC8 }
+0x821CED70 = { name = "std__vector_gsContentInfoFile__insert", size = 0xDC }
 0x821CF758 = { name = "gsContentEnumerator__Dtor", size = 0x58 }
 0x821CF7B0 = { name = "gsContentEnumerator_helper_F7B0", size = 0x54 }
 0x821CF808 = { name = "gsContentEnumerator_helper_F808", size = 0xD8 }
@@ -1214,10 +1215,10 @@
 0x8239AFF8 = { name = "MiniMapTask__DrawWidget" }
 0x8239BA30 = { name = "bdMinimapLoad", size = 0x1AC }
 0x8239C260 = { name = "MiniMapTask_LoadAreaFloors" }
-0x8239CD50 = { name = "bdWorldMapScreenTaskConstruct" }
+0x8239CD50 = { name = "MechattMap__MainTask__ctor" }
 0x8239D3A0 = { name = "MechattMap__MainTask__Update", size = 0x29C }
 0x8239D640 = { name = "MechattMap__MainTask__Draw", size = 0xEC }
-0x8239E478 = { name = "WorldMapScreen_ApplyReduceLayout" }
+0x8239E478 = { name = "MechattMap__MainTask__ApplyReduceLayout" }
 0x8239EA00 = { name = "bdWorldMapInit", size = 0x218 }
 0x8239ED00 = { name = "bdWorldEnvInit", size = 0x4A8 }
 0x8239FCE8 = { name = "bdWorldMapPathBuild", size = 0xD0 }
@@ -1258,7 +1259,7 @@
 0x82405100 = { name = "Sequencer__Move__Dtor", size = 0x4C }
 0x82407148 = { name = "bdIsSpecialCharModel", size = 0xF0 }
 0x824084B8 = { name = "AnimeData_method_84B8", size = 0xB4 }
-0x8240EBA8 = { name = "AnimeData_method_EBA8", size = 0x7D8 }
+0x8240EBA8 = { name = "issActor__UpdateVisual", size = 0x7D8 }
 0x82410A18 = { name = "issActor__ApplySpecialModelFlags" }
 0x82413B38 = { name = "bdVoiceStreamWaveBankLoad", size = 0xE4 }
 0x82413C20 = { name = "bdEventSceneInit", size = 0x2E0 }
@@ -1280,7 +1281,7 @@
 0x82424AF8 = { name = "Visual__DrawSortedQueues" }
 0x82425710 = { name = "Visual__DrawVerticesUP", size = 0x138 }
 0x82429060 = { name = "bdJewelShopTaskConstruct", size = 0x5CC }
-0x82429EE0 = { name = "AnimeVar__Pos__dtor_3", size = 0x110 }
+0x82429EE0 = { name = "JwlShop__MainTask__HideMenus", size = 0x110 }
 0x82432A50 = { name = "PartyPanel_PopulateFromRoster", size = 0x6B4 }
 0x82433330 = { name = "StatusIconTex__CollectPartyMembers", size = 0x7C }
 0x82433538 = { name = "StatusIconTex__DrawAilmentIcons" }

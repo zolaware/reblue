@@ -15,6 +15,7 @@
 #include <rex/kernel/memory_view.h>
 #include <rex/types.h>
 
+#include "core/guest_global.h"
 #include "core/memory_helpers.h"
 
 namespace bd::engine {
@@ -47,8 +48,7 @@ struct DebugTextEntry_t {
 };
 
 DebugTextCtx_t *Ctx() {
-  return mem::try_at<DebugTextCtx_t>(
-      mem::try_load<u32>(addr::kDebugTextCtx.GetAddress()));
+  return mem::try_at<DebugTextCtx_t>(mem::global_load(addr::kDebugTextCtx));
 }
 
 u8 *Bytes(u32 va, u32 length) {

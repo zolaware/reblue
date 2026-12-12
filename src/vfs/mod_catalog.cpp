@@ -362,11 +362,12 @@ void ModCatalog::UnmountMods() {
   mount_names_.clear();
 }
 
-std::string ModCatalog::PreviewRef(size_t index) {
-  return "res\\preview_" + std::to_string(index);
+std::string ModCatalog::PreviewRef(size_t index) const {
+  return std::format("res\\preview_{}_{}", preview_generation_, index);
 }
 
 void ModCatalog::MountPreviews() {
+  ++preview_generation_;
   auto mount = std::make_shared<LooseMount>();
   for (size_t i = 0; i < packages_.size(); ++i) {
     const auto &pkg = packages_[i];

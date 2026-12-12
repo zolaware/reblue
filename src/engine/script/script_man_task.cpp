@@ -37,7 +37,7 @@
 #include "engine/virtual_buttons.h"
 
 REX_IMPORT(__imp__bdScriptOpScreenFade, ScreenFade, void(u32, u32, f64, u32));
-REX_IMPORT(__imp__bdFieldSceneLoadMap, FieldSceneLoadMap,
+REX_IMPORT(__imp__ScriptManTask__CreateScript, CreateScript,
            u32(u32, u32, u32, u32));
 REX_IMPORT(__imp__bdFieldPlacePlayerAtSpawn, FieldPlacePlayerAtSpawn,
            void(u32, u32, u32));
@@ -150,8 +150,9 @@ constexpr f64 kFadeFrames = 30.0;
 constexpr u32 kFadeColorBlack = 0;
 constexpr u32 kFadeTimeoutPolls = 600;
 
-// The fourth argument of bdFieldSceneLoadMap, which places the player itself
-// when nonzero. The camp warp places the player in a call of its own.
+// The fourth argument of ScriptManTask__CreateScript, which places the
+// player itself when nonzero. The camp warp places the player in a call of
+// its own.
 constexpr u32 kLoadMapNoPlacement = 0;
 
 // The placement type the camp warp passes to bdFieldPlacePlayerAtSpawn.
@@ -212,8 +213,8 @@ struct WarpState {
     if (AreaChanges(script, target.category, target.combinedNum))
       sm.ClearAreaState();
     script.SetNextStage(target.category, target.combinedNum);
-    FieldSceneLoadMap(task, target.category, target.combinedNum,
-                      kLoadMapNoPlacement);
+    CreateScript(task, target.category, target.combinedNum,
+                 kLoadMapNoPlacement);
     FieldPlacePlayerAtSpawn(task, kPlaceAtSpawnEntry, target.spawn);
     ScriptLoadAreaSounds(task, kAreaSoundsDefault);
     script.EnterWarpedState();

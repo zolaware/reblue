@@ -19,6 +19,8 @@
 
 #include <rex/ppc/hook.h>
 
+REX_IMPORT(__imp__bdTaskTreeIsInitialized, TaskTreeIsInitialized, u32(u32));
+
 namespace bd::engine {
 
 namespace {
@@ -30,8 +32,6 @@ constexpr const char *kMenuMount = "ui:achievements-menu";
 constexpr size_t kTransitionScreen = 0;
 constexpr size_t kListScreen = 1;
 constexpr size_t kListMenu = 0;
-
-constexpr int kDescFontW = 15;
 
 // Last resort only: the wait is on the transition's own anime frame, so this
 // bounds the case where the anime is not advancing at all, which means it is
@@ -98,12 +98,9 @@ void AchievementsMenu::Preload(const Task &parent) {
     HostMainTask::Close();
 
   if (!Intro()) {
-    // Before the CSVs are generated: the row count is baked into the menu
-    // widget, and the transition names our own strip row.
+    // Before the CSVs are generated: the transition names our own strip row.
     i18n::SyncLocale();
-
-    const auto &rows = Achievements::Get().Reload();
-    AchievementsLayout::Get().SetRowCount(rows.size());
+    Achievements::Get().Reload();
 
     auto &intro = AchievementsTransitionLayout::Get();
     intro.Title.set(i18n::Text("achv.title"));
@@ -148,6 +145,7 @@ void AchievementsMenu::ResetViewer() {
   Cursor().Reset();
   intro_frames_ = 0;
   fade_ = 0.0f;
+  filled_ = false;
 }
 
 void AchievementsMenu::Create(const Task &parent) {
@@ -246,23 +244,25 @@ bool AchievementsMenu::OutroFinished() {
   return ++intro_frames_ >= kIntroFrameBudget;
 }
 
+// The entries are rebuilt on every visit. The config menu can reload the
+// catalog while the list stays loaded.
 bool AchievementsMenu::DiscoverMenu() {
-  if (IsReady())
-    return true;
-  if (Init() != InitStatus::Ready)
+  if (!IsReady() && Init() != InitStatus::Ready)
     return false;
+  if (filled_)
+    return true;
 
-  // Seeded a row at a time rather than through SeedEntries, because the
-  // enabled flag has to be right here and not only in RefreshVisuals:
-  // RebuildVisibleItems and UpdateTemplateVisuals both run later in the same
-  // engine pass, so a row scrolled into view would draw one frame in
-  // EnableColor first.
+  // AnimeMenu_UpdateTemplateVisuals applies item variables only once the row
+  // templates have run their Init (0x8217EBAC). RebuildVisibleItems clears
+  // needsRebuild either way, and a fill before then leaves the rows blank.
   AnimeMenu list = Menu(kListMenu);
-  const auto &rows = Achievements::Get().Rows();
-  for (size_t i = 0; i < rows.size(); ++i)
-    list.AddEntryData(static_cast<int>(i), rows[i].unlocked);
+  const Task rows = list.FirstChild();
+  if (rows && !TaskTreeIsInitialized(rows.Address()))
+    return false;
+  AchievementRowTemplate::FillEntries(list);
+  filled_ = true;
 
-  REXBD_DEBUG("achv discovered list at 0x{:08X}", list.Address());
+  REXBD_DEBUG("achv filled list at 0x{:08X}", list.Address());
   return true;
 }
 
@@ -287,17 +287,6 @@ void AchievementsMenu::Transition(State next) {
   }
 }
 
-void AchievementsMenu::PopulateNames() {
-  AchievementRowTemplate::PopulateNames(Menu(kListMenu));
-}
-
-void AchievementsMenu::RefreshVisuals() {
-  auto &layout = AchievementsLayout::Get();
-  layout.ListAlpha.set(255.0 * fade_);
-  layout.DescAlpha.set(200.0 * fade_);
-  AchievementRowTemplate::RefreshVisuals(Menu(kListMenu), fade_);
-}
-
 void AchievementsMenu::UpdateRowDesc(int cursor) {
   const auto &rows = Achievements::Get().Rows();
   auto &layout = AchievementsLayout::Get();
@@ -305,7 +294,7 @@ void AchievementsMenu::UpdateRowDesc(int cursor) {
   const auto lines = AnimeData::WrapText(
       cursor >= 0 && cursor < static_cast<int>(rows.size()) ? rows[cursor].desc
                                                             : std::string(),
-      kDescFontW, f32(AchievementRowTemplate::kScreenRowW), 2);
+      kDescLine.fontW, f32(AchievementRowTemplate::kScreenRowW), 2);
   layout.RowDesc0.set(lines.empty() ? std::string() : lines[0]);
   layout.RowDesc1.set(lines.size() > 1 ? lines[1] : std::string());
 }
@@ -320,10 +309,11 @@ void AchievementsMenu::HandleList() {
   StartOutro();
 }
 
-// Runs before the engine drives the task tree, so flag writes reach
-// AnimeMenu_Update the same frame. The cursor then reads one frame stale,
-// invisible on a read-only list, and this class stays off the title task that
-// ConfigMenu::Update is welded to.
+// Runs from the Diary task's own update (0x822F7670), off the title task that
+// ConfigMenu::Update is welded to. The walk (0x8212A380) updates a task before
+// its children and a parent's children in creation order. A list preloaded
+// under the Items task updates before the Diary task, and one loaded under
+// the Diary task after it.
 void AchievementsMenu::Update() { HostMainTask::Update(); }
 
 void AchievementsMenu::Step() {
@@ -368,6 +358,11 @@ void AchievementsMenu::Step() {
   if (Current() == State::CLOSING)
     return;
 
+  // Engine async init resets the active flag. It is re-applied every frame.
+  AnimeMenu list = Menu(kListMenu);
+  list.SetActive(true);
+  Achievements::Get().SyncIconAtlas();
+
   // FADE_IN and LIST keep the same screen up. Only the alpha ramp and whether
   // input is read differ. There is no ramp the other way: the stock record
   // screens are hidden outright on the frame their reverse transition starts.
@@ -378,14 +373,11 @@ void AchievementsMenu::Step() {
       SetState(State::LIST);
       REXBD_DEBUG("achv state -> LIST");
     }
+    auto &layout = AchievementsLayout::Get();
+    layout.ListAlpha.set(255.0 * fade_);
+    layout.DescAlpha.set(200.0 * fade_);
+    AchievementRowTemplate::SetFade(list, fade_);
   }
-
-  // Engine async init resets template vars and active flags, so both are
-  // re-applied every frame.
-  AnimeMenu list = Menu(kListMenu);
-  list.SetActive(true);
-  PopulateNames();
-  RefreshVisuals();
 
   Cursor().Poll(list, [&](int c) { UpdateRowDesc(c); });
 

@@ -83,8 +83,6 @@ private:
   bool IntroFinished();
   bool OutroFinished();
   bool DiscoverMenu();
-  void PopulateNames();
-  void RefreshVisuals();
   void UpdateRowDesc(int cursor);
   void HandleList();
 
@@ -94,6 +92,8 @@ private:
   // 0 while the strip is still walking, 1 once the list is fully up. Every
   // alpha on the right-hand pane is scaled by it.
   float fade_ = 0.0f;
+  // Whether this visit has built the list's entries.
+  bool filled_ = false;
 };
 
 } // namespace bd::engine

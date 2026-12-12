@@ -6,6 +6,8 @@
  */
 #include "engine/d2anime/host_ftr_task.h"
 
+#include <string>
+
 #include "engine/glyph_set.h"
 
 namespace bd::engine {
@@ -16,6 +18,10 @@ void HostFtrTask::DeclareVars(CsvBuilder &b) const {
 }
 
 void HostFtrTask::Build(CsvBuilder &b) const {
+  const auto shown = [](const Prompt &p) {
+    return p.visVar ? p.visVar : "start";
+  };
+
   b.comment("footer cap rects, written by HostFtrTask");
   for (const Prompt &p : prompts_) {
     b.pos(vPos{p.glyph.posVar, 0, 0, 0, 0});
@@ -25,27 +31,31 @@ void HostFtrTask::Build(CsvBuilder &b) const {
   b.blank().comment("footer button icons").comment(kColsTex);
   for (const Prompt &p : prompts_)
     Glyphs::EmitChordCap(b,
-                         AnimeTexAbs{.frameStart = "start",
-                                     .x = p.iconX,
-                                     .y = band_.iconY,
-                                     .w = band_.iconSize,
-                                     .h = band_.iconSize,
-                                     .priority = 0,
-                                     .alpha = 255,
-                                     .uv = {},
-                                     .file = kHelpSheetTex,
-                                     .helpUv = &p.glyph.uv},
-                         p.glyph.posVar);
+                         TexOrg{.frameStart = shown(p),
+                                .x = p.iconX,
+                                .y = band_.iconY,
+                                .w = band_.iconSize,
+                                .h = band_.iconSize,
+                                .priority = 0,
+                                .alpha = 255,
+                                .uv = {},
+                                .file = kHelpSheetTex,
+                                .helpUv = &p.glyph.uv},
+                         p.glyph.posVar, p.xVar);
 
   b.blank().comment("footer labels").comment(kColsMessage);
-  for (const Prompt &p : prompts_)
-    b.message(AnimeMessageAbs{.frameStart = "start",
-                              .x = p.labelX,
-                              .y = band_.labelY,
-                              .fontW = band_.fontW,
-                              .fontH = band_.fontH,
-                              .contentVar = p.label,
-                              .ruby = true});
+  for (const Prompt &p : prompts_) {
+    const std::string labelX =
+        p.xVar ? AnimeExpr::Offset(p.xVar, p.labelX) : std::string();
+    b.message(MsgOrg{.frameStart = shown(p),
+                     .x = p.labelX,
+                     .y = band_.labelY,
+                     .fontW = band_.fontW,
+                     .fontH = band_.fontH,
+                     .contentVar = p.label,
+                     .ruby = band_.ruby,
+                     .xExpr = AnimeExpr(p.xVar ? labelX.c_str() : nullptr)});
+  }
 }
 
 void HostFtrTask::Update(D2AnimeTask layout) {
@@ -56,6 +66,13 @@ void HostFtrTask::Update(D2AnimeTask layout) {
   for (const Prompt &p : prompts_)
     Glyphs::Get().PushChordCap(layout, p.glyph.posVar, p.glyph.uv,
                                p.glyph.action);
+}
+
+void HostFtrTask::SetAction(size_t prompt, Action action) {
+  if (prompt >= prompts_.size() || prompts_[prompt].glyph.action == action)
+    return;
+  prompts_[prompt].glyph.action = action;
+  Reset();
 }
 
 void HostFtrTask::SetLabel(AnimeData bag, size_t prompt,

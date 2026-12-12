@@ -6,18 +6,21 @@
  */
 #include "engine/d2anime/anime_menu.h"
 
+#include <algorithm>
 #include <cstddef>
 #include <optional>
 #include <unordered_set>
 
 #include <rex/ppc/hook.h>
 #include <rex/ppc/stack.h>
+#include <rex/string/text.h>
 #include <rex/types.h>
 
 #include "core/guest_global.h"
 #include "core/memory_helpers.h"
 #include "engine/d2anime/anime_data.h"
 #include "engine/d2anime/anime_mouse.h"
+#include "engine/d2anime/anime_var.h"
 #include "engine/d2anime/d2anime_task.h"
 
 REX_IMPORT(__imp__AnimeMenu_attachToParent, MenuAttachToParent, void(u32));
@@ -26,10 +29,23 @@ REX_IMPORT(__imp__AnimeMenu_SetVisibleAndPlay, MenuSetVisibleAndPlay,
 REX_IMPORT(__imp__AnimeMenu_AddEntryData, MenuAddEntryData, u32(u32, u32, u32));
 REX_IMPORT(__imp__AnimeMenu_AnimateCursor, MenuAnimateCursor, void(u32, u32));
 REX_IMPORT(__imp__AnimeMenu_ResetAndRebuild, MenuResetAndRebuild, void(u32));
+REX_IMPORT(__imp__AnimeMenu_RebuildVisibleItems, MenuRebuildVisibleItems,
+           void(u32));
 // The last argument points at a pointer to the wide string, which the engine
 // copies.
 REX_IMPORT(__imp__AnimeMenu_SetItemWStringPtrVar, MenuSetItemWStringPtrVar,
            u32(u32, u32, u32, u32));
+// The last argument points at the float. The engine copies it.
+REX_IMPORT(__imp__AnimeMenu_SetItemFloatVar, MenuSetItemFloatVar,
+           u32(u32, u32, u32, u32));
+// The last argument points at an AnimeVar::Pos, whose x, y, w, h and depth
+// follow its vtable. The engine copies them.
+REX_IMPORT(__imp__AnimeMenu_SetItemPosVar, MenuSetItemPosVar,
+           u32(u32, u32, u32, u32));
+// The last argument points at an AnimeVar::Color. The engine copies it.
+REX_IMPORT(__imp__AnimeMenu_SetItemColorVar, MenuSetItemColorVar,
+           u32(u32, u32, u32, u32));
+REX_IMPORT(__imp__bdTaskTreeIsInitialized, TaskTreeIsInitialized, u32(u32));
 
 namespace bd::engine {
 
@@ -328,12 +344,28 @@ D2AnimeTask AnimeMenu::TemplateAt(size_t i) const {
 
 u32 AnimeMenu::EnableColor() const {
   const auto *self = Self<AnimeMenu_t>();
-  return self ? static_cast<u32>(self->enableColor) : 0xFFFFFFFF;
+  return self ? static_cast<u32>(self->enableColor) : 0;
 }
 
 u32 AnimeMenu::DisableColor() const {
   const auto *self = Self<AnimeMenu_t>();
-  return self ? static_cast<u32>(self->disableColor) : 0x7F7F7FFF;
+  return self ? static_cast<u32>(self->disableColor) : 0;
+}
+
+void AnimeMenu::SetEnableColor(u32 argb) {
+  auto *self = Self<AnimeMenu_t>();
+  if (!self)
+    return;
+  self->enableColor = argb;
+  self->needsRebuild = 1u;
+}
+
+void AnimeMenu::SetDisableColor(u32 argb) {
+  auto *self = Self<AnimeMenu_t>();
+  if (!self)
+    return;
+  self->disableColor = argb;
+  self->needsRebuild = 1u;
 }
 
 u32 AnimeMenu::NeedsRebuild() const {
@@ -610,30 +642,16 @@ void AnimeMenu::ForEachSlot(const RowFn &fn) const {
       [&](int slot, AnimeData vb) { fn(slot, ItemDataIndex(slot), vb); });
 }
 
-void AnimeMenu::ForEachRow(size_t count, const RowFn &fn) const {
-  ForEachSlot([&](int slot, int index, AnimeData vb) {
-    if (index >= 0 && index < static_cast<int>(count))
-      fn(slot, index, vb);
-  });
-}
-
-void AnimeMenu::SetItemEnabled(int index, bool enabled) {
+void AnimeMenu::SetEntryEnabled(int index, bool enabled) {
   auto *self = Self<AnimeMenu_t>();
   if (!self)
     return;
   auto *item =
-      mem::at<AnimeItemData_t>(mem::vec_at(self->itemData, size_t(index)));
+      mem::at<AnimeItemData_t>(mem::vec_at(self->entryData, size_t(index)));
   if (!item)
     return;
   item->enabled = enabled ? 1 : 0;
-}
-
-void AnimeMenu::SetToggleRow(int slot, AnimeData varBag, bool enabled,
-                             u32 color) {
-  SetItemEnabled(slot, enabled);
-  varBag.SetColor("Color", color);
-  varBag.SetFloat("ChkOn", enabled ? 1.0 : -1.0);
-  varBag.SetFloat("ChkOff", enabled ? -1.0 : 1.0);
+  self->needsRebuild = 1u;
 }
 
 void AnimeMenu::AddEntryData(int index, bool enabled) {
@@ -641,6 +659,13 @@ void AnimeMenu::AddEntryData(int index, bool enabled) {
   if (!addr)
     return;
   MenuAddEntryData(addr, static_cast<u32>(index), enabled ? 1 : 0);
+}
+
+void AnimeMenu::RebuildVisibleItems() {
+  const u32 addr = Address();
+  if (!addr || EntryCount() == 0)
+    return;
+  MenuRebuildVisibleItems(addr);
 }
 
 void AnimeMenu::ResetAndRebuild() {
@@ -660,6 +685,70 @@ void AnimeMenu::SetItemString(int index, const char *name,
   const u32 textAddr = frame.PushWideString(text).GetGuestAddress();
   const u32 textPtr = frame.Push<u32>(textAddr).GetGuestAddress();
   MenuSetItemWStringPtrVar(addr, static_cast<u32>(index), nameAddr, textPtr);
+}
+
+void AnimeMenu::SetItemFloat(int index, const char *name, f32 value) {
+  const u32 addr = Address();
+  if (!addr || index < 0)
+    return;
+  rex::ppc::StackFrame frame;
+  const u32 nameAddr = frame.PushString(name).GetGuestAddress();
+  const u32 valueAddr = frame.Push<f32>(value).GetGuestAddress();
+  MenuSetItemFloatVar(addr, static_cast<u32>(index), nameAddr, valueAddr);
+}
+
+void AnimeMenu::SetItemPos(int index, const char *name, f32 x, f32 y, f32 w,
+                           f32 h) {
+  const u32 addr = Address();
+  if (!addr || index < 0)
+    return;
+  AnimeVarPos_t pos{};
+  pos.x = x;
+  pos.y = y;
+  pos.w = w;
+  pos.h = h;
+  pos.pri = 0.0f;
+  rex::ppc::StackFrame frame;
+  const u32 nameAddr = frame.PushString(name).GetGuestAddress();
+  const u32 posAddr = frame.Push(pos).GetGuestAddress();
+  MenuSetItemPosVar(addr, static_cast<u32>(index), nameAddr, posAddr);
+}
+
+void AnimeMenu::SetItemColor(int index, const char *name, u32 argb) {
+  const u32 addr = Address();
+  if (!addr || index < 0)
+    return;
+  AnimeVarColor_t color{};
+  color.a = static_cast<f32>((argb >> 24) & 0xFF);
+  color.r = static_cast<f32>((argb >> 16) & 0xFF);
+  color.g = static_cast<f32>((argb >> 8) & 0xFF);
+  color.b = static_cast<f32>(argb & 0xFF);
+  rex::ppc::StackFrame frame;
+  const u32 nameAddr = frame.PushString(name).GetGuestAddress();
+  const u32 colorAddr = frame.Push(color).GetGuestAddress();
+  MenuSetItemColorVar(addr, static_cast<u32>(index), nameAddr, colorAddr);
+}
+
+bool AnimeMenu::RowsInitialized() const {
+  const Task rows = FirstChild();
+  return !rows || TaskTreeIsInitialized(rows.Address()) != 0;
+}
+
+void AnimeMenu::SetCursorAndScroll(int cursor, int scroll) {
+  const int count = EntryCount();
+  const int perLine = RowLength();
+  const int window = WindowRows();
+  if (count <= 0 || perLine <= 0 || window <= 0)
+    return;
+
+  cursor = std::clamp(cursor, 0, count - 1);
+  const int lines = (count + perLine - 1) / perLine;
+  const int line = cursor / perLine;
+  scroll = std::clamp(scroll, 0, std::max(0, lines - window));
+  scroll = std::clamp(scroll, line - window + 1, line);
+
+  SetScrollOffset(static_cast<u16>(scroll));
+  SetCursorIndex(cursor);
 }
 
 int AnimeMenu::EntryCount() const {
@@ -682,11 +771,6 @@ void AnimeMenu::GrowGridByOneRow() {
              gap * static_cast<f32>(newRows - 1));
 }
 
-void AnimeMenu::SeedEntries(size_t count, bool enabled) {
-  for (size_t i = 0; i < count; ++i)
-    AddEntryData(static_cast<int>(i), enabled);
-}
-
 void D2AnimeCursor::Poll(const AnimeMenu &menu, size_t count,
                          const std::function<void(int index)> &fn) {
   const int cursor = menu.CursorIndex();
@@ -696,6 +780,75 @@ void D2AnimeCursor::Poll(const AnimeMenu &menu, size_t count,
     return;
   last_ = cursor;
   fn(cursor);
+}
+
+void MenuEntries::Resize(AnimeMenu menu, int count) {
+  if (!menu) {
+    Reset();
+    return;
+  }
+  count = std::max(count, 0);
+  if (menu.Address() == menu_.Address() && menu.EntryCount() == count &&
+      Count() == count)
+    return;
+
+  const int cursor = menu.CursorIndex();
+  const int scroll = int(menu.ScrollOffset());
+  menu_ = menu;
+  entries_.assign(static_cast<size_t>(count), Entry{});
+  menu.ResetAndRebuild();
+  for (int i = 0; i < count; ++i)
+    menu.AddEntryData(i, true);
+  menu.SetCursorAndScroll(cursor, scroll);
+}
+
+bool MenuEntries::Update(int index, const char *name, Value value) {
+  if (index < 0 || index >= Count())
+    return false;
+  auto &vars = entries_[static_cast<size_t>(index)].vars;
+  const auto it = vars.find(name);
+  if (it != vars.end() && it->second == value)
+    return false;
+  vars.insert_or_assign(name, std::move(value));
+  return true;
+}
+
+void MenuEntries::SetEnabled(int index, bool enabled) {
+  if (index < 0 || index >= Count())
+    return;
+  Entry &entry = entries_[static_cast<size_t>(index)];
+  if (entry.enabled == enabled)
+    return;
+  entry.enabled = enabled;
+  menu_.SetEntryEnabled(index, enabled);
+}
+
+void MenuEntries::SetString(int index, const char *name,
+                            std::string_view utf8) {
+  std::u16string text = rex::string::ToUTF16(utf8);
+  if (Update(index, name, text))
+    menu_.SetItemString(index, name, text);
+}
+
+void MenuEntries::SetFloat(int index, const char *name, f32 value) {
+  if (Update(index, name, value))
+    menu_.SetItemFloat(index, name, value);
+}
+
+void MenuEntries::SetColor(int index, const char *name, u32 argb) {
+  if (Update(index, name, argb))
+    menu_.SetItemColor(index, name, argb);
+}
+
+void MenuEntries::SetPos(int index, const char *name, f32 x, f32 y, f32 w,
+                         f32 h) {
+  if (Update(index, name, std::array<f32, 4>{x, y, w, h}))
+    menu_.SetItemPos(index, name, x, y, w, h);
+}
+
+void MenuEntries::Reset() {
+  menu_ = AnimeMenu();
+  entries_.clear();
 }
 
 } // namespace bd::engine

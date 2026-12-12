@@ -20,9 +20,9 @@
 
 namespace bd::engine {
 
-// The stock Camp::Config task keeps running: it owns the header, the exit path
-// and the four Type A-D controller diagrams, which are already built and
-// already indexed by control type. reblue takes over only the two row pages.
+// The stock Camp::Config task keeps running. It holds the header, the exit
+// path and the four Type A-D controller diagrams, built and indexed by
+// control type. reblue takes over only the two row pages.
 class CampSettings : public rex::NonCopyable {
 public:
   static CampSettings &Get();

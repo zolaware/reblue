@@ -128,9 +128,6 @@ void UpdateBattleTargetHover(u32 taskVA) {
   const auto *screen = mem::try_at<const Vec3_t>(scratchScreen);
   if (!scratchSel || !world || !screen)
     return;
-  const auto view = mem::view();
-  if (!view)
-    return;
 
   const auto accepts = [&](u32 actor, u32 g, u32 m, i32 part) {
     *scratchSel = *selection;
@@ -166,9 +163,9 @@ void UpdateBattleTargetHover(u32 taskVA) {
           continue;
 
         const auto *slot =
-            p == kPartBody ? nullptr : actor->parts.TryAt(size_t(p), *view);
+            p == kPartBody ? nullptr : actor->parts.TryAt(size_t(p));
         const auto *object =
-            p == kPartBody ? actor : (slot ? slot->TryGetHost(*view) : nullptr);
+            p == kPartBody ? actor : (slot ? slot->TryGetHost() : nullptr);
         if (!object)
           continue;
         *world = object->worldPos;

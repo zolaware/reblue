@@ -43,7 +43,6 @@ ConfigLayout s_config_layout;
 SectionTemplate s_section_tpl;
 TableItemTemplate s_table_item_tpl;
 AchievementTableTemplate s_achv_table_tpl;
-NodataTemplate s_nodata_tpl;
 DetailTemplate s_detail_tpl;
 DlcDetailTemplate s_dlc_detail_tpl;
 SettingItemTemplate s_setting_item_tpl;
@@ -127,21 +126,9 @@ void ConfigMenu::Mount() {
   s_config_layout.SetStandalone(!inGame);
 
   auto &mods = vfs::VFS::Get().Mods();
-
-  size_t modCount = mods.Count();
-  s_config_layout.SetModCount(modCount);
-  s_config_layout.SetAchievementCount(Achievements::Get().Reload().size());
+  Achievements::Get().Reload();
   RefreshLanguages();
-  s_config_layout.SetLanguageCount(LanguageCount());
   RefreshPacks();
-  s_config_layout.SetContentCount(ContentRowCount());
-  // SettingsPage 0..kSettingsPageCount-1 are the sidebar pages, in order.
-  // Slots, not rows: a page's section titles are drawn as list entries of
-  // their own.
-  size_t pageSlots[kSettingsPageCount];
-  for (int p = 0; p < kSettingsPageCount; ++p)
-    pageSlots[p] = model.SlotCount(static_cast<SettingsPage>(p));
-  s_config_layout.SetSettingsCounts(pageSlots, BindEntry::Count());
 
   // Providers run per read, so each CSV reflects the layout state at that
   // moment. Nothing here needs re-registering when the data behind it changes.
@@ -151,7 +138,6 @@ void ConfigMenu::Mount() {
       .Add(ConfigLayout::kTableTemplate, &s_table_item_tpl)
       .Add("l_modmgr_detail.csv", &s_detail_tpl)
       .Add("l_modmgr_section.csv", &s_section_tpl)
-      .Add("l_modmgr_nodata.csv", &s_nodata_tpl)
       .Add("l_modmgr_dlcdetail.csv", &s_dlc_detail_tpl)
       .Add("l_modmgr_setting.csv", &s_setting_item_tpl)
       .Add("l_modmgr_keybind.csv", &s_keybind_item_tpl)
@@ -162,6 +148,18 @@ void ConfigMenu::Mount() {
 
   mount.Publish(kMenuMount);
   mods.MountPreviews();
+}
+
+void ConfigMenu::ReloadContent() {
+  if (dirty_) {
+    SaveAndReload();
+    dirty_ = false;
+  }
+  auto &mods = vfs::VFS::Get().Mods();
+  mods.UnmountPreviews();
+  mods.MountPreviews();
+  RefreshLanguages();
+  RefreshPacks();
 }
 
 void ConfigMenu::Unmount() {
@@ -185,7 +183,11 @@ void FlipMod(int index) {
 }
 
 void ReorderMod(int a, int b) {
-  vfs::VFS::Get().Mods().Swap(static_cast<size_t>(a), static_cast<size_t>(b));
+  auto &mods = vfs::VFS::Get().Mods();
+  mods.Swap(static_cast<size_t>(a), static_cast<size_t>(b));
+  // Previews are named by index. The remount moves each image with its mod.
+  mods.UnmountPreviews();
+  mods.MountPreviews();
   s_mods_changed = true;
 }
 

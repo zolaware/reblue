@@ -13,7 +13,6 @@
 
 #include "core/build_info.h"
 #include "engine/achievements/achievements.h"
-#include "engine/glyph_set.h"
 #include "gpu/gpu.h"
 
 namespace bd::engine {
@@ -87,6 +86,12 @@ constexpr int kPanelTextPri = 1, kPanelImagePri = 2;
 constexpr const char *kPanelRuleAlpha = "alpha-127";
 
 constexpr int kTableTextPri = 1;
+// The notice of an empty list inside Extras, inset from the list's left edge
+// and centered in a band under its top.
+constexpr int kNoDataX = 100, kNoDataBandH = 45;
+constexpr int kNoDataFontW = 24, kNoDataFontH = 30;
+constexpr int kNoDataY = (kNoDataBandH - kNoDataFontH) / 2;
+constexpr int kNoDataGray = 150;
 constexpr int kTableLightPri = 2;
 constexpr ColorFields kTableStateColor = BD_VAR_COLOR("StCol");
 // The lit and the dark sun of mark_config.
@@ -118,27 +123,26 @@ constexpr int kCaptionGray = 190;
 // the rule under it.
 void EmitSectionTitle(CsvBuilder &b, int rowH, int ruleY, int ruleW) {
   b.comment("section title, in place of the row on a header slot")
-      .message(AnimeMessage{.frameStart = kTableHdrVisVar,
-                            .posRef = "pos",
-                            .offsetX = kSectionTitleX,
-                            .offsetY =
-                                rowH - kSectionFontH - kSectionTitleLiftY,
-                            .fontW = kSectionFontW,
-                            .fontH = kSectionFontH,
-                            .priority = kTableTextPri,
-                            .alphaRef = "alpha",
-                            .colorR = kSectionTitleRText,
-                            .colorG = kSectionTitleGText,
-                            .colorB = kSectionTitleBText,
-                            .contentVar = kTableHdrVar})
-      .frame(AnimeFrameRel{.frameStart = kTableHdrVisVar,
-                           .posRef = "pos",
-                           .offsetX = kSectionRuleX,
-                           .offsetY = ruleY,
-                           .w = ruleW,
-                           .h = kRuleH,
-                           .priority = kSectionRulePri,
-                           .alphaRef = kPanelRuleAlpha})
+      .message(MsgOrg{.frameStart = kTableHdrVisVar,
+                      .posRef = "pos",
+                      .offsetX = kSectionTitleX,
+                      .offsetY = rowH - kSectionFontH - kSectionTitleLiftY,
+                      .fontW = kSectionFontW,
+                      .fontH = kSectionFontH,
+                      .priority = kTableTextPri,
+                      .contentVar = kTableHdrVar,
+                      .alphaExpr = "alpha",
+                      .rExpr = AnimeExpr(kSectionTitleRText),
+                      .gExpr = AnimeExpr(kSectionTitleGText),
+                      .bExpr = AnimeExpr(kSectionTitleBText)})
+      .frame(FrameOrg{.frameStart = kTableHdrVisVar,
+                      .posRef = "pos",
+                      .offsetX = kSectionRuleX,
+                      .offsetY = ruleY,
+                      .w = ruleW,
+                      .h = kRuleH,
+                      .priority = kSectionRulePri,
+                      .alphaRef = kPanelRuleAlpha})
       .blank();
 }
 
@@ -157,8 +161,8 @@ WndOrg SectionTemplate::rowWindow() const {
   return w;
 }
 
-AnimeMessage SectionTemplate::rowLabel() const {
-  AnimeMessage m = RowTemplate::rowLabel();
+MsgOrg SectionTemplate::rowLabel() const {
+  MsgOrg m = RowTemplate::rowLabel();
   m.offsetX = kSideListW / 2;
   m.priority = 1;
   m.font = "meiryo";
@@ -190,8 +194,8 @@ WndOrg TableItemTemplate::rowWindow() const {
   return w;
 }
 
-AnimeMessage TableItemTemplate::rowLabel() const {
-  AnimeMessage m = ToggleRowTemplate::rowLabel();
+MsgOrg TableItemTemplate::rowLabel() const {
+  MsgOrg m = ToggleRowTemplate::rowLabel();
   m.offsetX = kTableLabelX;
   m.fontW = SettingItemTemplate::kLabelFontW;
   m.fontWExpr = AnimeExpr(kTableLabelFontWVar);
@@ -210,19 +214,20 @@ void TableItemTemplate::buildValue(CsvBuilder &b) {
       .comment(kColsMessage);
   for (int col = 0; col < kTableColumns; ++col) {
     const bool state = col == kTableStateColumn;
-    b.message(AnimeMessage{.frameStart = "start",
-                           .posRef = "pos",
-                           .offsetX = kTableColCenter[col],
-                           .offsetY = CenterY(kFontH),
-                           .fontW = kFontW,
-                           .fontH = kFontH,
-                           .priority = kTableTextPri,
-                           .alphaRef = state ? kTableStateColor.a : "alpha",
-                           .colorR = state ? kTableStateColor.r : "255",
-                           .colorG = state ? kTableStateColor.g : "255",
-                           .colorB = state ? kTableStateColor.b : "255",
-                           .contentVar = kTableColVars[col],
-                           .posType = "center"});
+    b.message(
+        MsgOrg{.frameStart = "start",
+               .posRef = "pos",
+               .offsetX = kTableColCenter[col],
+               .offsetY = CenterY(kFontH),
+               .fontW = kFontW,
+               .fontH = kFontH,
+               .priority = kTableTextPri,
+               .contentVar = kTableColVars[col],
+               .posType = "center",
+               .alphaExpr = AnimeExpr(state ? kTableStateColor.a : "alpha"),
+               .rExpr = AnimeExpr(state ? kTableStateColor.r : "255"),
+               .gExpr = AnimeExpr(state ? kTableStateColor.g : "255"),
+               .bExpr = AnimeExpr(state ? kTableStateColor.b : "255")});
   }
 
   // In the state column of a row that is on or off.
@@ -230,17 +235,17 @@ void TableItemTemplate::buildValue(CsvBuilder &b) {
   static_assert(std::size(kLightUV) == std::size(kCheckStates));
   b.blank().comment("state light").comment(kColsTex);
   for (size_t i = 0; i < std::size(kCheckStates); ++i)
-    b.tex(AnimeTex{.frameStart = kCheckStates[i].gate,
-                   .posRef = "pos",
-                   .offsetX = kTableColCenter[kTableStateColumn] -
-                              kTableLightSize / 2,
-                   .offsetY = CenterY(kTableLightSize),
-                   .w = kTableLightSize,
-                   .h = kTableLightSize,
-                   .priority = kTableLightPri,
-                   .uv = kLightUV[i],
-                   .file = kMarkConfigTex,
-                   .tag = kCheckStates[i].tag});
+    b.tex(TexOrg{.frameStart = kCheckStates[i].gate,
+                 .posRef = "pos",
+                 .offsetX = kTableColCenter[kTableStateColumn] -
+                            kTableLightSize / 2,
+                 .offsetY = CenterY(kTableLightSize),
+                 .w = kTableLightSize,
+                 .h = kTableLightSize,
+                 .priority = kTableLightPri,
+                 .uv = kLightUV[i],
+                 .file = kMarkConfigTex,
+                 .tag = kCheckStates[i].tag});
 }
 
 void AchievementTableTemplate::declareVars(CsvBuilder &b) {
@@ -248,8 +253,8 @@ void AchievementTableTemplate::declareVars(CsvBuilder &b) {
   b.vars(iconU0, iconV0, iconU1, iconV1, iconAlpha);
 }
 
-AnimeMessage AchievementTableTemplate::rowLabel() const {
-  AnimeMessage m = TableItemTemplate::rowLabel();
+MsgOrg AchievementTableTemplate::rowLabel() const {
+  MsgOrg m = TableItemTemplate::rowLabel();
   m.offsetX = kLabelX;
   return m;
 }
@@ -257,19 +262,19 @@ AnimeMessage AchievementTableTemplate::rowLabel() const {
 void AchievementTableTemplate::buildValue(CsvBuilder &b) {
   TableItemTemplate::buildValue(b);
   b.blank().comment("achievement icon").comment(kColsTex);
-  b.tex(AnimeTex{.frameStart = "start",
-                 .posRef = "pos",
-                 .offsetX = kTableLabelX,
-                 .offsetY = CenterY(kIconSize),
-                 .w = kIconSize,
-                 .h = kIconSize,
-                 .priority = kTableLightPri,
-                 .file = Achievements::kIconAtlasRef,
-                 .u0Expr = iconU0,
-                 .v0Expr = iconV0,
-                 .u1Expr = iconU1,
-                 .v1Expr = iconV1,
-                 .alphaExpr = iconAlpha});
+  b.tex(TexOrg{.frameStart = "start",
+               .posRef = "pos",
+               .offsetX = kTableLabelX,
+               .offsetY = CenterY(kIconSize),
+               .w = kIconSize,
+               .h = kIconSize,
+               .priority = kTableLightPri,
+               .file = Achievements::kIconAtlasRef,
+               .u0Expr = iconU0,
+               .v0Expr = iconV0,
+               .u1Expr = iconU1,
+               .v1Expr = iconV1,
+               .alphaExpr = iconAlpha});
 }
 
 void DetailPaneTemplate::EmitPane(CsvBuilder &b, const char *shiftVar) {
@@ -284,57 +289,56 @@ void DetailPaneTemplate::EmitPane(CsvBuilder &b, const char *shiftVar) {
 
   b.comment("rules under the name and over the facts").comment(kColsFrame);
   for (int y : {kPanelHeadRuleY, kPanelInfoRuleY})
-    b.frame(AnimeFrame{.frameStart = "start",
-                       .x = kPanelTextX,
-                       .y = y,
-                       .w = kPanelTextW,
-                       .h = kRuleH,
-                       .priority = kPanelRulePri,
-                       .alphaRef = kPanelRuleAlpha});
+    b.frame(FrameOrg{.frameStart = "start",
+                     .x = kPanelTextX,
+                     .y = y,
+                     .w = kPanelTextW,
+                     .h = kRuleH,
+                     .priority = kPanelRulePri,
+                     .alphaRef = kPanelRuleAlpha});
   b.blank();
 
   const int x = kPanelTextX;
   b.comment("name, description and facts").comment(kColsMessage);
   for (int i = 0; i < kPanelHeadLines; ++i)
-    b.message(AnimeMessageAbs{.frameStart = "start",
-                              .x = x,
-                              .y = kPanelHeadY + i * kPanelHeadPitch,
-                              .fontW = kPanelHeadFontW,
-                              .fontH = kPanelHeadFontH,
-                              .priority = kPanelTextPri,
-                              .r = kPanelHeadR,
-                              .g = kPanelHeadG,
-                              .b = kPanelHeadB,
-                              .contentVar = headLines[i].name(),
-                              .fontWExpr = headFontW[i]});
+    b.message(MsgOrg{.frameStart = "start",
+                     .x = x,
+                     .y = kPanelHeadY + i * kPanelHeadPitch,
+                     .fontW = kPanelHeadFontW,
+                     .fontH = kPanelHeadFontH,
+                     .priority = kPanelTextPri,
+                     .r = kPanelHeadR,
+                     .g = kPanelHeadG,
+                     .b = kPanelHeadB,
+                     .contentVar = headLines[i].name(),
+                     .fontWExpr = headFontW[i]});
   for (int i = 0; i < kDescLines; ++i) {
     const int y = kPanelDescY + i * kPanelTextPitch;
     const std::string yExpr =
         shiftVar ? AnimeExpr::Offset(shiftVar, y) : std::string();
-    b.message(
-        AnimeMessageAbs{.frameStart = "start",
-                        .x = x,
-                        .y = y,
-                        .fontW = kPanelTextFontW,
-                        .fontH = kPanelTextFontH,
-                        .priority = kPanelTextPri,
-                        .r = kPanelTextR,
-                        .g = kPanelTextG,
-                        .b = kPanelTextB,
-                        .contentVar = descLines[i].name(),
-                        .yExpr = shiftVar ? AnimeExpr(yExpr) : AnimeExpr()});
+    b.message(MsgOrg{.frameStart = "start",
+                     .x = x,
+                     .y = y,
+                     .fontW = kPanelTextFontW,
+                     .fontH = kPanelTextFontH,
+                     .priority = kPanelTextPri,
+                     .r = kPanelTextR,
+                     .g = kPanelTextG,
+                     .b = kPanelTextB,
+                     .contentVar = descLines[i].name(),
+                     .yExpr = shiftVar ? AnimeExpr(yExpr) : AnimeExpr()});
   }
   for (int i = 0; i < kPanelInfoLines; ++i)
-    b.message(AnimeMessageAbs{.frameStart = "start",
-                              .x = x,
-                              .y = kPanelInfoY + i * kPanelInfoPitch,
-                              .fontW = kPanelInfoFontW,
-                              .fontH = kPanelInfoFontH,
-                              .priority = kPanelTextPri,
-                              .r = kPanelInfoR,
-                              .g = kPanelInfoG,
-                              .b = kPanelInfoB,
-                              .contentVar = infoLines[i].name()});
+    b.message(MsgOrg{.frameStart = "start",
+                     .x = x,
+                     .y = kPanelInfoY + i * kPanelInfoPitch,
+                     .fontW = kPanelInfoFontW,
+                     .fontH = kPanelInfoFontH,
+                     .priority = kPanelTextPri,
+                     .r = kPanelInfoR,
+                     .g = kPanelInfoG,
+                     .b = kPanelInfoB,
+                     .contentVar = infoLines[i].name()});
   b.blank();
 }
 
@@ -355,63 +359,52 @@ void DlcDetailTemplate::build(CsvBuilder &b) {
     } kLights[] = {{kFeatureOnVars[i], kLightOnUV},
                    {kFeatureOffVars[i], kLightOffUV}};
     for (const auto &light : kLights)
-      b.tex(AnimeTexAbs{.frameStart = light.gate,
-                        .x = kPanelTextX,
-                        .y = y,
-                        .w = kTableLightSize,
-                        .h = kTableLightSize,
-                        .priority = kPanelImagePri,
-                        .uv = light.uv,
-                        .file = kMarkConfigTex});
+      b.tex(TexOrg{.frameStart = light.gate,
+                   .x = kPanelTextX,
+                   .y = y,
+                   .w = kTableLightSize,
+                   .h = kTableLightSize,
+                   .priority = kPanelImagePri,
+                   .uv = light.uv,
+                   .file = kMarkConfigTex});
   }
   b.comment(kColsMessage);
   for (int i = 0; i < kFeatureCount; ++i)
-    b.message(AnimeMessageAbs{
-        .frameStart = "start",
-        .x = kFeatureTextX,
-        .y = kPanelDescY + i * kFeaturePitch +
-             (kTableLightSize - kPanelTextFontH) / 2,
-        .fontW = kPanelTextFontW,
-        .fontH = kPanelTextFontH,
-        .priority = kPanelTextPri,
-        .r = kPanelTextR,
-        .g = kPanelTextG,
-        .b = kPanelTextB,
-        .contentVar = kFeatureNameVars[i]});
-  b.message(AnimeMessageAbs{.frameStart = "start",
-                            .x = kPanelTextX,
-                            .y = kProgressY,
-                            .fontW = kPanelTextFontW,
-                            .fontH = kPanelTextFontH,
-                            .priority = kPanelTextPri,
-                            .r = kPanelHeadR,
-                            .g = kPanelHeadG,
-                            .b = kPanelHeadB,
-                            .contentVar = kProgressVar});
+    b.message(MsgOrg{.frameStart = "start",
+                     .x = kFeatureTextX,
+                     .y = kPanelDescY + i * kFeaturePitch +
+                          (kTableLightSize - kPanelTextFontH) / 2,
+                     .fontW = kPanelTextFontW,
+                     .fontH = kPanelTextFontH,
+                     .priority = kPanelTextPri,
+                     .r = kPanelTextR,
+                     .g = kPanelTextG,
+                     .b = kPanelTextB,
+                     .contentVar = kFeatureNameVars[i]});
+  b.message(MsgOrg{.frameStart = "start",
+                   .x = kPanelTextX,
+                   .y = kProgressY,
+                   .fontW = kPanelTextFontW,
+                   .fontH = kPanelTextFontH,
+                   .priority = kPanelTextPri,
+                   .r = kPanelHeadR,
+                   .g = kPanelHeadG,
+                   .b = kPanelHeadB,
+                   .contentVar = kProgressVar});
   b.blank();
 }
 
 void DetailTemplate::build(CsvBuilder &b) {
   b.comment("preview").vars(hasPreview, previewFile, descDrop).blank();
   EmitPane(b, descDrop.name());
-  b.comment(kColsTex).tex(AnimeTexAbs{.frameStart = hasPreview.name(),
-                                      .x = kPanelTextX,
-                                      .y = kPanelDescY,
-                                      .w = kPreviewW,
-                                      .h = kPreviewH,
-                                      .priority = kPanelImagePri,
-                                      .uv = {0.0f, 0.0f, 1.0f, 1.0f},
-                                      .file = previewFile.name()});
-}
-
-AnimeMessage NodataTemplate::rowLabel() const {
-  AnimeMessage m = RowTemplate::rowLabel();
-  m.offsetX = 100;
-  m.fontW = 24;
-  m.fontH = 30;
-  m.offsetY = CenterY(m.fontH);
-  m.colorR = m.colorG = m.colorB = "150";
-  return m;
+  b.comment(kColsTex).tex(TexOrg{.frameStart = hasPreview.name(),
+                                 .x = kPanelTextX,
+                                 .y = kPanelDescY,
+                                 .w = kPreviewW,
+                                 .h = kPreviewH,
+                                 .priority = kPanelImagePri,
+                                 .uv = {0.0f, 0.0f, 1.0f, 1.0f},
+                                 .file = previewFile.name()});
 }
 
 void SettingItemTemplate::declareVars(CsvBuilder &b) {
@@ -437,8 +430,8 @@ WndOrg SettingItemTemplate::rowWindow() const {
   return w;
 }
 
-AnimeMessage SettingItemTemplate::rowLabel() const {
-  AnimeMessage m = RowTemplate::rowLabel();
+MsgOrg SettingItemTemplate::rowLabel() const {
+  MsgOrg m = RowTemplate::rowLabel();
   m.frameStart = "RowVis";
   m.offsetX = kLabelX;
   m.fontW = kLabelFontW;
@@ -446,23 +439,23 @@ AnimeMessage SettingItemTemplate::rowLabel() const {
   m.fontH = kLabelFontH;
   m.offsetY = CenterY(m.fontH);
   m.priority = 1;
-  m.alphaRef = "Dim";
-  m.colorR = kLblCol.r;
-  m.colorG = kLblCol.g;
-  m.colorB = kLblCol.b;
+  m.alphaExpr = "Dim";
+  m.rExpr = AnimeExpr(kLblCol.r);
+  m.gExpr = AnimeExpr(kLblCol.g);
+  m.bExpr = AnimeExpr(kLblCol.b);
   return m;
 }
 
 void SettingItemTemplate::buildValue(CsvBuilder &b) {
   b.comment("camp-style divider line under the row")
-      .frame(AnimeFrameRel{.frameStart = "RowVis",
-                           .posRef = "pos",
-                           .offsetX = kDividerX,
-                           .offsetY = kSettingRowH - 1,
-                           .w = kRowContentW,
-                           .h = 1,
-                           .priority = 4,
-                           .alphaRef = "alpha-191"})
+      .frame(FrameOrg{.frameStart = "RowVis",
+                      .posRef = "pos",
+                      .offsetX = kDividerX,
+                      .offsetY = kSettingRowH - 1,
+                      .w = kRowContentW,
+                      .h = 1,
+                      .priority = 4,
+                      .alphaRef = "alpha-191"})
       .blank();
 
   EmitSectionTitle(b, kSettingRowH, kSettingRowH - 1, kRowContentW);
@@ -479,21 +472,18 @@ void SettingItemTemplate::buildValue(CsvBuilder &b) {
                     .offsetY = kBtnY,
                     .relW = kBtnW,
                     .relH = kBtnH});
-    b.message(AnimeMessage{.frameStart = opt.vis,
-                           .posRef = "pos",
-                           .offsetX = bx + kBtnW / 2,
-                           .offsetY = kBtnY + (kBtnH - kValueFontH) / 2,
-                           .fontW = kValueFontW,
-                           .fontH = kValueFontH,
-                           .priority = 1,
-                           .alphaRef = opt.dim,
-                           .colorR = "255",
-                           .colorG = "255",
-                           .colorB = "255",
-                           .contentVar = opt.name,
-                           .font = "meiryo",
-                           .posType = "center",
-                           .fontWExpr = AnimeExpr(opt.fontW)});
+    b.message(MsgOrg{.frameStart = opt.vis,
+                     .posRef = "pos",
+                     .offsetX = bx + kBtnW / 2,
+                     .offsetY = kBtnY + (kBtnH - kValueFontH) / 2,
+                     .fontW = kValueFontW,
+                     .fontH = kValueFontH,
+                     .priority = 1,
+                     .contentVar = opt.name,
+                     .posType = "center",
+                     .font = "meiryo",
+                     .alphaExpr = AnimeExpr(opt.dim),
+                     .fontWExpr = AnimeExpr(opt.fontW)});
   }
   b.blank();
 
@@ -509,51 +499,48 @@ void SettingItemTemplate::buildValue(CsvBuilder &b) {
                      .offsetY = kSldY,
                      .relW = kSldW,
                      .relH = kSldH})
-      .tex(AnimeTex{.frameStart = "SldVis",
-                    .posRef = "pos",
-                    .offsetX = kTrackX,
-                    .offsetY = kSldY,
-                    .w = kTrackW,
-                    .h = kSldH,
-                    .priority = 2,
-                    .alpha = 255,
-                    .uv = {0, 0, 0, 0},
-                    .file = kBarConfig01Tex})
-      .tex(AnimeTex{.frameStart = "SldVis",
-                    .posRef = "pos",
-                    .offsetX = kTrackX + kFillInsetX,
-                    .offsetY = kSldY,
-                    .h = kSldH,
-                    .priority = 1,
-                    .alpha = 255,
-                    .uv = {0, 0, 0, 0},
-                    .file = kBarConfig02Tex,
-                    .wExpr = "SldFill",
-                    .u1Expr = "SldRate"})
-      .tex(AnimeTexAbs{.frameStart = "SldVis",
-                       .x = 0,
-                       .y = 0,
-                       .w = kThumbSize,
-                       .h = kThumbSize,
-                       .priority = 0,
-                       .alpha = 255,
-                       .uv = {0, 0, 0, 0},
-                       .file = kSlideConfigTex,
-                       .xExpr = AnimeExpr(thumbX),
-                       .yExpr = AnimeExpr(thumbY)})
-      .message(AnimeMessage{.frameStart = "SldVis",
-                            .posRef = "pos",
-                            .offsetX = kSldValX,
-                            .offsetY = kSldY + (kSldH - kValueFontH) / 2,
-                            .fontW = kValueFontW,
-                            .fontH = kValueFontH,
-                            .priority = 1,
-                            .alphaRef = "Dim",
-                            .colorR = "255",
-                            .colorG = "255",
-                            .colorB = "255",
-                            .contentVar = "SldVal",
-                            .fontWExpr = "SldValFW"});
+      .tex(TexOrg{.frameStart = "SldVis",
+                  .posRef = "pos",
+                  .offsetX = kTrackX,
+                  .offsetY = kSldY,
+                  .w = kTrackW,
+                  .h = kSldH,
+                  .priority = 2,
+                  .alpha = 255,
+                  .uv = {0, 0, 0, 0},
+                  .file = kBarConfig01Tex})
+      .tex(TexOrg{.frameStart = "SldVis",
+                  .posRef = "pos",
+                  .offsetX = kTrackX + kFillInsetX,
+                  .offsetY = kSldY,
+                  .h = kSldH,
+                  .priority = 1,
+                  .alpha = 255,
+                  .uv = {0, 0, 0, 0},
+                  .file = kBarConfig02Tex,
+                  .wExpr = "SldFill",
+                  .u1Expr = "SldRate"})
+      .tex(TexOrg{.frameStart = "SldVis",
+                  .x = 0,
+                  .y = 0,
+                  .w = kThumbSize,
+                  .h = kThumbSize,
+                  .priority = 0,
+                  .alpha = 255,
+                  .uv = {0, 0, 0, 0},
+                  .file = kSlideConfigTex,
+                  .xExpr = AnimeExpr(thumbX),
+                  .yExpr = AnimeExpr(thumbY)})
+      .message(MsgOrg{.frameStart = "SldVis",
+                      .posRef = "pos",
+                      .offsetX = kSldValX,
+                      .offsetY = kSldY + (kSldH - kValueFontH) / 2,
+                      .fontW = kValueFontW,
+                      .fontH = kValueFontH,
+                      .priority = 1,
+                      .contentVar = "SldVal",
+                      .alphaExpr = "Dim",
+                      .fontWExpr = "SldValFW"});
 }
 
 int SettingItemTemplate::ButtonAt(f32 x, int optCount) {
@@ -606,8 +593,8 @@ WndOrg KeybindItemTemplate::rowWindow() const {
   return w;
 }
 
-AnimeMessage KeybindItemTemplate::rowLabel() const {
-  AnimeMessage m = RowTemplate::rowLabel();
+MsgOrg KeybindItemTemplate::rowLabel() const {
+  MsgOrg m = RowTemplate::rowLabel();
   m.frameStart = "RowVis";
   m.offsetX = kKeybindLabelX;
   m.fontW = SettingItemTemplate::kLabelFontW;
@@ -615,7 +602,7 @@ AnimeMessage KeybindItemTemplate::rowLabel() const {
   m.fontH = SettingItemTemplate::kLabelFontH;
   m.offsetY = CenterY(m.fontH);
   m.priority = 1;
-  m.alphaRef = "Dim";
+  m.alphaExpr = "Dim";
   return m;
 }
 
@@ -633,19 +620,19 @@ void KeybindItemTemplate::buildValue(CsvBuilder &b) {
     const int padCapX = x + (kChipW - kPadCapW) / 2;
     const auto cap = [&](const char *visVar, int capX0, int w, int h, int y,
                          const HelpUv &uv) {
-      return AnimeTex{.frameStart = visVar,
-                      .posRef = "pos",
-                      .offsetX = capX0,
-                      .offsetY = y,
-                      .w = w,
-                      .h = h,
-                      .priority = 1,
-                      .file = kHelpSheetTex,
-                      .u0Expr = AnimeExpr(uv.u0),
-                      .v0Expr = AnimeExpr(uv.v0),
-                      .u1Expr = AnimeExpr(uv.u1),
-                      .v1Expr = AnimeExpr(uv.v1),
-                      .alphaExpr = "Dim"};
+      return TexOrg{.frameStart = visVar,
+                    .posRef = "pos",
+                    .offsetX = capX0,
+                    .offsetY = y,
+                    .w = w,
+                    .h = h,
+                    .priority = 1,
+                    .file = kHelpSheetTex,
+                    .u0Expr = AnimeExpr(uv.u0),
+                    .v0Expr = AnimeExpr(uv.v0),
+                    .u1Expr = AnimeExpr(uv.u1),
+                    .v1Expr = AnimeExpr(uv.v1),
+                    .alphaExpr = "Dim"};
     };
     b.comment(slot.comment)
         .window(WndOrg{.frameStart = "RowVis",
@@ -658,20 +645,20 @@ void KeybindItemTemplate::buildValue(CsvBuilder &b) {
                        .relH = kChipH})
         // The centered text carries only what a cap cannot: the capture
         // marker, an empty chip's mark, and a key with no art.
-        .message(AnimeMessage{.frameStart = "RowVis",
-                              .posRef = "pos",
-                              .offsetX = x + kChipW / 2,
-                              .offsetY = kChipY + (kChipH - kChipFontH) / 2,
-                              .fontW = kChipFontW,
-                              .fontH = kChipFontH,
-                              .priority = 1,
-                              .alphaRef = "Dim",
-                              .colorR = slot.colorFields.r,
-                              .colorG = slot.colorFields.g,
-                              .colorB = slot.colorFields.b,
-                              .contentVar = slot.textVar,
-                              .font = "meiryo",
-                              .posType = "center"})
+        .message(MsgOrg{.frameStart = "RowVis",
+                        .posRef = "pos",
+                        .offsetX = x + kChipW / 2,
+                        .offsetY = kChipY + (kChipH - kChipFontH) / 2,
+                        .fontW = kChipFontW,
+                        .fontH = kChipFontH,
+                        .priority = 1,
+                        .contentVar = slot.textVar,
+                        .posType = "center",
+                        .font = "meiryo",
+                        .alphaExpr = "Dim",
+                        .rExpr = AnimeExpr(slot.colorFields.r),
+                        .gExpr = AnimeExpr(slot.colorFields.g),
+                        .bExpr = AnimeExpr(slot.colorFields.b)})
         .tex(
             cap(slot.capVar, capX, kKeyCapW, kKeyCapH, kKeyCapY, slot.uvFields))
         .tex(cap(slot.pairVar, modX, kKeyModCapW, kKeyCapH, kKeyCapY,
@@ -702,74 +689,6 @@ int ConfigLayout::BindGroupAt(f32 x, f32 y) {
 
 void ConfigLayout::SetSectionCount(int count) {
   sectionCount_ = std::clamp(count, 1, kSectionCount);
-  sectionMenu.rows = sectionCount_;
-  sectionMenu.defaultItem = sectionCount_;
-  sectionMenu.h =
-      sectionCount_ * kSectionRowH + (sectionCount_ - 1) * kSectionRowGap;
-}
-
-void ConfigLayout::SetListCount(MenuOrg &list, size_t count) {
-  if (count == 0) {
-    list.h = 65;
-    list.rows = 1;
-    list.defaultItem = 1;
-    list.itemOnType = "NOFRAME03";
-    list.itemOffType = "NOFRAME03";
-    list.templateCSV = "l_modmgr_nodata.csv";
-    return;
-  }
-
-  const int rows = static_cast<int>(
-      std::min(count, static_cast<size_t>(kExtrasRowsInView)));
-  list.h = SettingsListH(rows);
-  list.rows = rows;
-  list.defaultItem = 0;
-  list.itemOnType = kWndFrame;
-  list.itemOffType = kWndBtnOff;
-  list.templateCSV = kTableTemplate;
-}
-
-void ConfigLayout::SetModCount(size_t count) {
-  SetListCount(modList, count);
-}
-
-void ConfigLayout::SetContentCount(size_t count) {
-  SetListCount(dlcList, count);
-}
-
-void ConfigLayout::SetLanguageCount(size_t count) {
-  SetListCount(langList, count);
-}
-
-// The catalog is never empty (the title's XDBF ships 43), so unlike the mod and
-// DLC lists there is no no-data branch.
-void ConfigLayout::SetAchievementCount(size_t count) {
-  const int rows = static_cast<int>(
-      std::min(count, static_cast<size_t>(kExtrasRowsInView)));
-  achvList.h = SettingsListH(rows);
-  achvList.rows = rows;
-  achvList.defaultItem = 0;
-}
-
-void ConfigLayout::SetSettingsCounts(
-    const size_t (&pageCounts)[kSettingsPageCount], int bindEntries) {
-  for (int p = 0; p < kSettingsPageCount; ++p) {
-    // At least one row. In game, Extras lists nothing and the page is never
-    // reached, but its widget loads.
-    const int n = static_cast<int>(
-        std::clamp(pageCounts[p], size_t{1}, kSettingsRowsInView));
-    settingsList[p].h = SettingsListH(n);
-    settingsList[p].rows = n;
-    // Entry data is added per row at discovery, so a page longer than the
-    // window scrolls the way the mod list does.
-    settingsList[p].defaultItem = 0;
-  }
-
-  // The list holds every entry and scrolls through them.
-  const int rows = std::clamp(bindEntries, 1, kKeybindRowsInView);
-  bindList.h = SettingsListH(rows);
-  bindList.rows = rows;
-  bindList.defaultItem = 0;
 }
 
 void ConfigLayout::build(CsvBuilder &b) {
@@ -787,19 +706,6 @@ void ConfigLayout::build(CsvBuilder &b) {
 
   // The two rules bracketing the content area.
   constexpr int kRuleY[] = {kHeaderRuleY, kFooterRuleY};
-
-  // One footer prompt, with its icon cell in res\cmn_help_menue and the vars
-  // driving its visibility, its label and its place.
-  const struct {
-    const char *visVar, *labelVar, *xVar;
-    const FooterCap &cap;
-  } kFooter[] = {
-      {ftrAVis.name(), ftrA.name(), ftrAX.name(), kFooterGlyphs[0]},
-      {ftrXVis.name(), ftrX.name(), ftrXX.name(), kFooterGlyphs[2]},
-      {ftrBVis.name(), ftrB.name(), ftrBX.name(), kFooterGlyphs[1]},
-      {ftrYVis.name(), ftrY.name(), ftrYX.name(), kFooterGlyphs[3]},
-      {ftrBackVis.name(), ftrBack.name(), ftrBackX.name(), kFooterGlyphs[4]},
-  };
 
   // Each content list, in the order the CSV declares them. The two side lists
   // close blocks they share with no other list, hence the second gap.
@@ -831,7 +737,8 @@ void ConfigLayout::build(CsvBuilder &b) {
   for (int group = 0; group < kBindGroupCount; ++group)
     Declare(b, kbGroupLabel[group], kbGroupWnd[group]);
   Declare(b, kbCaptionAction);
-  Declare(b, extrasVis, extrasPanelVis, captionVis, captionName);
+  Declare(b, extrasVis, extrasPanelVis, captionVis, captionName, noDataVis,
+          noData);
   for (auto &caption : captionCols)
     Declare(b, caption);
   for (int tile = 0; tile < kExtrasCount; ++tile)
@@ -858,26 +765,26 @@ void ConfigLayout::build(CsvBuilder &b) {
 
   b.comment("breadcrumb").comment(kColsMessage);
   for (const auto &part : kCrumbParts)
-    b.message(AnimeMessageAbs{.frameStart = "start",
-                              .x = kCrumbX,
-                              .y = kCrumbY,
-                              .fontW = kCrumbFontW,
-                              .fontH = kCrumbFontH,
-                              .priority = kHeaderPri,
-                              .alpha = part.alpha,
-                              .r = kCrumbR,
-                              .g = kCrumbG,
-                              .b = kCrumbB,
-                              .contentVar = part.var,
-                              .xExpr = part.xExpr});
-  b.message(AnimeMessageAbs{.frameStart = "start",
-                            .x = kConfigListX + kSettingsPageW,
-                            .y = kDetailsHeaderY,
-                            .fontW = kDetailsHeaderFontW,
-                            .fontH = kDetailsHeaderFontH,
-                            .priority = kHeaderPri,
-                            .contentVar = hdrDetails.name(),
-                            .posType = "right"});
+    b.message(MsgOrg{.frameStart = "start",
+                     .x = kCrumbX,
+                     .y = kCrumbY,
+                     .fontW = kCrumbFontW,
+                     .fontH = kCrumbFontH,
+                     .priority = kHeaderPri,
+                     .alpha = part.alpha,
+                     .r = kCrumbR,
+                     .g = kCrumbG,
+                     .b = kCrumbB,
+                     .contentVar = part.var,
+                     .xExpr = part.xExpr});
+  b.message(MsgOrg{.frameStart = "start",
+                   .x = kConfigListX + kSettingsPageW,
+                   .y = kDetailsHeaderY,
+                   .fontW = kDetailsHeaderFontW,
+                   .fontH = kDetailsHeaderFontH,
+                   .priority = kHeaderPri,
+                   .contentVar = hdrDetails.name(),
+                   .posType = "right"});
 
   b.blank().comment("extras overview tiles").comment(kColsWindow);
   for (int tile = 0; tile < kExtrasCount; ++tile)
@@ -896,33 +803,33 @@ void ConfigLayout::build(CsvBuilder &b) {
     const int nameY = TileY(tile) + kTilePadY;
     const int countY = nameY + kTileNameFontH + kTileLineGap;
     const int noteY = countY + kTileCountFontH + kTileLineGap;
-    b.message(AnimeMessageAbs{.frameStart = extrasVis.name(),
-                              .x = x,
-                              .y = nameY,
-                              .fontW = kTileNameFontW,
-                              .fontH = kTileNameFontH,
-                              .priority = kTileTextPri,
-                              .contentVar = extrasName[tile].name()})
-        .message(AnimeMessageAbs{.frameStart = extrasVis.name(),
-                                 .x = x,
-                                 .y = countY,
-                                 .fontW = kTileCountFontW,
-                                 .fontH = kTileCountFontH,
-                                 .priority = kTileTextPri,
-                                 .r = kCrumbR,
-                                 .g = kCrumbG,
-                                 .b = kCrumbB,
-                                 .contentVar = extrasCount[tile].name()})
-        .message(AnimeMessageAbs{.frameStart = extrasVis.name(),
-                                 .x = x,
-                                 .y = noteY,
-                                 .fontW = kTileNoteFontW,
-                                 .fontH = kTileNoteFontH,
-                                 .priority = kTileTextPri,
-                                 .r = kTileNoteR,
-                                 .g = kTileNoteG,
-                                 .b = kTileNoteB,
-                                 .contentVar = extrasNote[tile].name()});
+    b.message(MsgOrg{.frameStart = extrasVis.name(),
+                     .x = x,
+                     .y = nameY,
+                     .fontW = kTileNameFontW,
+                     .fontH = kTileNameFontH,
+                     .priority = kTileTextPri,
+                     .contentVar = extrasName[tile].name()})
+        .message(MsgOrg{.frameStart = extrasVis.name(),
+                        .x = x,
+                        .y = countY,
+                        .fontW = kTileCountFontW,
+                        .fontH = kTileCountFontH,
+                        .priority = kTileTextPri,
+                        .r = kCrumbR,
+                        .g = kCrumbG,
+                        .b = kCrumbB,
+                        .contentVar = extrasCount[tile].name()})
+        .message(MsgOrg{.frameStart = extrasVis.name(),
+                        .x = x,
+                        .y = noteY,
+                        .fontW = kTileNoteFontW,
+                        .fontH = kTileNoteFontH,
+                        .priority = kTileTextPri,
+                        .r = kTileNoteR,
+                        .g = kTileNoteG,
+                        .b = kTileNoteB,
+                        .contentVar = extrasNote[tile].name()});
   }
 
   const struct {
@@ -941,32 +848,42 @@ void ConfigLayout::build(CsvBuilder &b) {
                     .wndTypeVar = nullptr,
                     .wndTypeLiteral = kWndBtnOff,
                     .alpha = kPanelAlpha});
-  b.comment(kColsFrame).frame(AnimeFrame{.frameStart = captionVis.name(),
-                                         .x = kConfigListX,
-                                         .y = kExtrasCaptionRuleY,
-                                         .w = kExtrasListW,
-                                         .h = kRuleH,
-                                         .priority = kPanelRulePri,
-                                         .alphaRef = kPanelRuleAlpha});
+  b.comment(kColsFrame).frame(FrameOrg{.frameStart = captionVis.name(),
+                                       .x = kConfigListX,
+                                       .y = kExtrasCaptionRuleY,
+                                       .w = kExtrasListW,
+                                       .h = kRuleH,
+                                       .priority = kPanelRulePri,
+                                       .alphaRef = kPanelRuleAlpha});
 
   b.blank().comment("captions over a list inside Extras").comment(kColsMessage);
   const auto caption = [this](int x, const char *var, const char *posType) {
-    return AnimeMessageAbs{.frameStart = captionVis.name(),
-                           .x = x,
-                           .y = kExtrasCaptionY,
-                           .fontW = kExtrasCaptionFontW,
-                           .fontH = kExtrasCaptionFontH,
-                           .priority = kTableTextPri,
-                           .r = kPanelInfoR,
-                           .g = kPanelInfoG,
-                           .b = kPanelInfoB,
-                           .contentVar = var,
-                           .posType = posType};
+    return MsgOrg{.frameStart = captionVis.name(),
+                  .x = x,
+                  .y = kExtrasCaptionY,
+                  .fontW = kExtrasCaptionFontW,
+                  .fontH = kExtrasCaptionFontH,
+                  .priority = kTableTextPri,
+                  .r = kPanelInfoR,
+                  .g = kPanelInfoG,
+                  .b = kPanelInfoB,
+                  .contentVar = var,
+                  .posType = posType};
   };
   b.message(caption(kConfigListX + kTableLabelX, captionName.name(), nullptr));
   for (int col = 0; col < kTableColumns; ++col)
     b.message(caption(kConfigListX + kTableColCenter[col],
                       captionCols[col].name(), "center"));
+  b.message(MsgOrg{.frameStart = noDataVis.name(),
+                   .x = kConfigListX + kNoDataX,
+                   .y = kExtrasListY + kNoDataY,
+                   .fontW = kNoDataFontW,
+                   .fontH = kNoDataFontH,
+                   .priority = kTableTextPri,
+                   .r = kNoDataGray,
+                   .g = kNoDataGray,
+                   .b = kNoDataGray,
+                   .contentVar = noData.name()});
 
   b.blank()
       .comment("binding list panel and the rule under its captions")
@@ -981,27 +898,27 @@ void ConfigLayout::build(CsvBuilder &b) {
                      .wndTypeLiteral = kWndBtnOff,
                      .alpha = kPanelAlpha})
       .comment(kColsFrame)
-      .frame(AnimeFrame{.frameStart = kbChromeVis.name(),
-                        .x = kKeybindListX,
-                        .y = kExtrasCaptionRuleY,
-                        .w = kKeybindListW,
-                        .h = kRuleH,
-                        .priority = kPanelRulePri,
-                        .alphaRef = kPanelRuleAlpha});
+      .frame(FrameOrg{.frameStart = kbChromeVis.name(),
+                      .x = kKeybindListX,
+                      .y = kExtrasCaptionRuleY,
+                      .w = kKeybindListW,
+                      .h = kRuleH,
+                      .priority = kPanelRulePri,
+                      .alphaRef = kPanelRuleAlpha});
 
   b.blank().comment(kColsMessage);
   const auto keybindLine = [this](int y, const char *var) {
-    return AnimeMessageAbs{.frameStart = kbChromeVis.name(),
-                           .x = kKeybindHintX,
-                           .y = y,
-                           .fontW = kKeybindHintFontW,
-                           .fontH = kKeybindHintFontH,
-                           .alpha = kNoteAlpha,
-                           .r = kCaptionGray,
-                           .g = kCaptionGray,
-                           .b = kCaptionGray,
-                           .contentVar = var,
-                           .posType = "center"};
+    return MsgOrg{.frameStart = kbChromeVis.name(),
+                  .x = kKeybindHintX,
+                  .y = y,
+                  .fontW = kKeybindHintFontW,
+                  .fontH = kKeybindHintFontH,
+                  .alpha = kNoteAlpha,
+                  .r = kCaptionGray,
+                  .g = kCaptionGray,
+                  .b = kCaptionGray,
+                  .contentVar = var,
+                  .posType = "center"};
   };
   b.message(keybindLine(kKeybindNoticeY, kbNotice.name()));
   b.message(keybindLine(kKeybindCaptureY, kbHint.name()));
@@ -1029,18 +946,18 @@ void ConfigLayout::build(CsvBuilder &b) {
   };
   b.comment("binding list captions");
   for (const auto &c : kCaptions)
-    b.message(AnimeMessageAbs{.frameStart = kbChromeVis.name(),
-                              .x = c.x,
-                              .y = kKeybindCaptionY,
-                              .fontW = kKeybindCaptionFontW,
-                              .fontH = kKeybindCaptionFontH,
-                              .priority = kBindChromePri,
-                              .alpha = kNoteAlpha,
-                              .r = kCaptionGray,
-                              .g = kCaptionGray,
-                              .b = kCaptionGray,
-                              .contentVar = c.var,
-                              .posType = c.posType});
+    b.message(MsgOrg{.frameStart = kbChromeVis.name(),
+                     .x = c.x,
+                     .y = kKeybindCaptionY,
+                     .fontW = kKeybindCaptionFontW,
+                     .fontH = kKeybindCaptionFontH,
+                     .priority = kBindChromePri,
+                     .alpha = kNoteAlpha,
+                     .r = kCaptionGray,
+                     .g = kCaptionGray,
+                     .b = kCaptionGray,
+                     .contentVar = c.var,
+                     .posType = c.posType});
 
   b.blank().comment("binding jump entries").comment(kColsWindow);
   for (int group = 0; group < kBindGroupCount; ++group)
@@ -1054,16 +971,16 @@ void ConfigLayout::build(CsvBuilder &b) {
                     .alpha = kSideListAlpha});
   b.comment(kColsMessage);
   for (int group = 0; group < kBindGroupCount; ++group)
-    b.message(AnimeMessageAbs{
-        .frameStart = kbChromeVis.name(),
-        .x = kSideListX + kSideListW / 2,
-        .y = KeybindGroupY(group) + (kSectionRowH - kGroupFontH) / 2,
-        .fontW = kGroupFontW,
-        .fontH = kGroupFontH,
-        .priority = 1,
-        .contentVar = kbGroupLabel[group].name(),
-        .posType = "center",
-        .font = "meiryo"});
+    b.message(
+        MsgOrg{.frameStart = kbChromeVis.name(),
+               .x = kSideListX + kSideListW / 2,
+               .y = KeybindGroupY(group) + (kSectionRowH - kGroupFontH) / 2,
+               .fontW = kGroupFontW,
+               .fontH = kGroupFontH,
+               .priority = 1,
+               .contentVar = kbGroupLabel[group].name(),
+               .posType = "center",
+               .font = "meiryo"});
   b.blank().blank();
 
   for (const auto &l : kLists) {
@@ -1082,71 +999,71 @@ void ConfigLayout::build(CsvBuilder &b) {
   if (standalone_) {
     b.comment(kColsFrame);
     for (int y : kRuleY)
-      b.frame(AnimeFrame{.frameStart = "start",
-                         .x = 0,
-                         .y = y,
-                         .w = kScreenW,
-                         .h = kRuleH,
-                         .priority = 4,
-                         .alphaRef = "alpha-127",
-                         .tag = "#line"});
+      b.frame(FrameOrg{.frameStart = "start",
+                       .x = 0,
+                       .y = y,
+                       .w = kScreenW,
+                       .h = kRuleH,
+                       .priority = 4,
+                       .alphaRef = "alpha-127",
+                       .tag = "#line"});
   }
   b.blank();
 
   b.comment(kColsMessage)
       // Where the game rests its own screen title, in L_cfg01 and at the end
       // of M_top_cfg's fly-in alike: clear of the icon at 115,35.
-      .message(AnimeMessageAbs{.frameStart = "start",
-                               .x = kCampTitleX,
-                               .y = kCampTitleY,
-                               .fontW = 43,
-                               .fontH = 48,
-                               .priority = 0,
-                               .contentVar = title.name()})
-      .message(AnimeMessageAbs{.frameStart = restartVis.name(),
-                               .x = kDescNoteRightX,
-                               .y = kDescNoteY,
-                               .fontW = kDescNoteFontW,
-                               .fontH = kDescNoteFontH,
-                               .priority = kPanelTextPri,
-                               .alpha = kNoteAlpha,
-                               .r = kRestartR,
-                               .g = kRestartG,
-                               .b = kRestartB,
-                               .contentVar = restartNote.name(),
-                               .posType = "right"})
-      .message(AnimeMessageAbs{.frameStart = pendingVis.name(),
-                               .x = kDescX,
-                               .y = kDescNoteY,
-                               .fontW = kDescNoteFontW,
-                               .fontH = kDescNoteFontH,
-                               .priority = kPanelTextPri,
-                               .alpha = kNoteAlpha,
-                               .r = kPendingR,
-                               .g = kPendingG,
-                               .b = kPendingB,
-                               .contentVar = pendingNote.name()})
-      .message(AnimeMessageAbs{.frameStart = promptNoteVis.name(),
-                               .x = kScreenW / 2,
-                               .y = kPromptNoteY,
-                               .fontW = kPromptNoteFontW,
-                               .fontH = kPromptNoteFontH,
-                               .priority = 0,
-                               .contentVar = promptNote.name(),
-                               .posType = "center"})
+      .message(MsgOrg{.frameStart = "start",
+                      .x = kCampTitleX,
+                      .y = kCampTitleY,
+                      .fontW = 43,
+                      .fontH = 48,
+                      .priority = 0,
+                      .contentVar = title.name()})
+      .message(MsgOrg{.frameStart = restartVis.name(),
+                      .x = kDescNoteRightX,
+                      .y = kDescNoteY,
+                      .fontW = kDescNoteFontW,
+                      .fontH = kDescNoteFontH,
+                      .priority = kPanelTextPri,
+                      .alpha = kNoteAlpha,
+                      .r = kRestartR,
+                      .g = kRestartG,
+                      .b = kRestartB,
+                      .contentVar = restartNote.name(),
+                      .posType = "right"})
+      .message(MsgOrg{.frameStart = pendingVis.name(),
+                      .x = kDescX,
+                      .y = kDescNoteY,
+                      .fontW = kDescNoteFontW,
+                      .fontH = kDescNoteFontH,
+                      .priority = kPanelTextPri,
+                      .alpha = kNoteAlpha,
+                      .r = kPendingR,
+                      .g = kPendingG,
+                      .b = kPendingB,
+                      .contentVar = pendingNote.name()})
+      .message(MsgOrg{.frameStart = promptNoteVis.name(),
+                      .x = kScreenW / 2,
+                      .y = kPromptNoteY,
+                      .fontW = kPromptNoteFontW,
+                      .fontH = kPromptNoteFontH,
+                      .priority = 0,
+                      .contentVar = promptNote.name(),
+                      .posType = "center"})
       .blank()
       .comment("description panel")
-      .message(AnimeMessageAbs{.frameStart = descVis.name(),
-                               .x = kDescX,
-                               .y = kDescLineY,
-                               .fontW = kDescFontW,
-                               .fontH = kDescFontH,
-                               .priority = kPanelTextPri,
-                               .r = kDescGray,
-                               .g = kDescGray,
-                               .b = kDescGray,
-                               .contentVar = rowDesc.name(),
-                               .fontWExpr = rowDescFontW})
+      .message(MsgOrg{.frameStart = descVis.name(),
+                      .x = kDescX,
+                      .y = kDescLineY,
+                      .fontW = kDescFontW,
+                      .fontH = kDescFontH,
+                      .priority = kPanelTextPri,
+                      .r = kDescGray,
+                      .g = kDescGray,
+                      .b = kDescGray,
+                      .contentVar = rowDesc.name(),
+                      .fontWExpr = rowDescFontW})
       .comment(kColsWindow)
       .window(WndOrg{.frameStart = descVis.name(),
                      .x = kPanelLeftX,
@@ -1160,13 +1077,13 @@ void ConfigLayout::build(CsvBuilder &b) {
       .blank()
       .comment("divider between the left column and the page area")
       .comment(kColsFrame)
-      .frame(AnimeFrame{.frameStart = "start",
-                        .x = kSideDividerX,
-                        .y = kSideDividerY,
-                        .w = kRuleH,
-                        .h = kSideDividerH,
-                        .priority = kPanelRulePri,
-                        .alphaRef = kPanelRuleAlpha})
+      .frame(FrameOrg{.frameStart = "start",
+                      .x = kSideDividerX,
+                      .y = kSideDividerY,
+                      .w = kRuleH,
+                      .h = kSideDividerH,
+                      .priority = kPanelRulePri,
+                      .alphaRef = kPanelRuleAlpha})
       .blank()
       .setVal("cfg_icon.pos",
               std::format("{},{},{},{},0", kCampIconX, kCampIconY,
@@ -1176,39 +1093,8 @@ void ConfigLayout::build(CsvBuilder &b) {
   // Both surfaces draw the same five prompts. The camp screen's own band
   // (d2anime\L_ftr.csv) has slots for two, so CampSettings blanks them and
   // this takes over the band it already ruled off.
-  b.blank().comment("footer cap rects, written by ConfigMenu");
-  for (const FooterCap &g : kFooterGlyphs) {
-    b.pos(vPos{g.posVar, 0, 0, 0, 0});
-    Glyphs::DeclareChordCap(b, g.posVar);
-  }
-  b.blank().comment("footer button icons").comment(kColsTex);
-  for (const auto &f : kFooter)
-    Glyphs::EmitChordCap(b,
-                         AnimeTexAbs{.frameStart = f.visVar,
-                                     .x = kFooterStartX,
-                                     .y = kFooterIconY,
-                                     .w = kFooterIconSize,
-                                     .h = kFooterIconSize,
-                                     .priority = 0,
-                                     .alpha = 255,
-                                     .uv = {},
-                                     .file = kHelpSheetTex,
-                                     .helpUv = &f.cap.uv},
-                         f.cap.posVar, f.xVar);
   b.blank();
-
-  b.comment("footer labels").comment(kColsMessage);
-  for (const auto &f : kFooter) {
-    const std::string labelX =
-        AnimeExpr::Offset(f.xVar, kFooterStartX + kFooterLabelStep);
-    b.message(AnimeMessageAbs{.frameStart = f.visVar,
-                              .x = kFooterStartX + kFooterLabelStep,
-                              .y = kFooterLabelY,
-                              .fontW = kFooterFontW,
-                              .fontH = kFooterFontH,
-                              .contentVar = f.labelVar,
-                              .xExpr = AnimeExpr(labelX)});
-  }
+  footer.Build(b);
   b.blank();
 
   // start=-1 hides panels until a row is selected.
@@ -1217,6 +1103,19 @@ void ConfigLayout::build(CsvBuilder &b) {
 
   footnote.Emit(*this, b);
   sysmes.Emit(b);
+}
+
+HostFtrTask::Prompt ConfigLayout::FooterPrompt(const vString &label,
+                                               const vFloat &vis,
+                                               const vFloat &x,
+                                               const char *posVar,
+                                               HelpUv uv) {
+  return {.glyph = {posVar, uv, Action::Count},
+          .label = label.name(),
+          .iconX = kFooterStartX,
+          .labelX = kFooterStartX + kFooterLabelStep,
+          .visVar = vis.name(),
+          .xVar = x.name()};
 }
 
 VersionFootnote::VersionFootnote() { text.set(Text()); }
@@ -1229,18 +1128,18 @@ void VersionFootnote::Emit(AnimeLayout &owner, CsvBuilder &b) {
   b.blank().comment("version footnote");
   owner.Declare(b, text);
   b.comment(kColsMessage)
-      .message(AnimeMessageAbs{.frameStart = "1",
-                               .x = kFootnoteRightX,
-                               .y = kFootnoteY,
-                               .fontW = kFootnoteFontW,
-                               .fontH = kFootnoteFontH,
-                               .priority = kFootnotePri,
-                               .alpha = kFootnoteAlpha,
-                               .r = kFootnoteGray,
-                               .g = kFootnoteGray,
-                               .b = kFootnoteGray,
-                               .contentVar = text.name(),
-                               .posType = "right"});
+      .message(MsgOrg{.frameStart = "1",
+                      .x = kFootnoteRightX,
+                      .y = kFootnoteY,
+                      .fontW = kFootnoteFontW,
+                      .fontH = kFootnoteFontH,
+                      .priority = kFootnotePri,
+                      .alpha = kFootnoteAlpha,
+                      .r = kFootnoteGray,
+                      .g = kFootnoteGray,
+                      .b = kFootnoteGray,
+                      .contentVar = text.name(),
+                      .posType = "right"});
 }
 
 void VersionFootnote::Load(const Task &parent) {

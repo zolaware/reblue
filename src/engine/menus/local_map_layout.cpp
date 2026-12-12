@@ -16,20 +16,62 @@ namespace bd::engine {
 
 namespace {
 
-// The stock footer band, from d2anime\wrmap\L_wrmap_ftr.csv: its pos is
-// 0,606,1280,85, icons sit 16 into it and their labels 18, so a prompt of ours
-// only reads as one of the row's when it sits on the same two lines.
-constexpr HostFtrTask::Band kBand = {
-    .iconY = 622, .iconSize = 64, .labelY = 639, .fontW = 27, .fontH = 30};
-constexpr int kLabelGap = 51;
+// The area view's geometry and style, each group under its source.
+struct LocalMapDefaults {
+  // Disc, d2anime\wrmap\L_wrmap_ftr.csv over its pos y 606: caps at pos.y+16
+  // in 64x64, labels in 27x30 51 right of the RB cap (669 to 720), and the
+  // LB and RB caps at 629 and 669, which the area map takes over once it
+  // hides them.
+  int iconY = 622, iconSize = 64, fontW = 27, fontH = 30;
+  int labelGap = 51;
+  int zoomIconX = 629, zoomIconX2 = 669;
 
-// Free slots in that row. The stock prompts hold 201 (B) and 629/669 (LB/RB),
-// and the area map takes the pair over once it hides them.
-constexpr int kOpenIconX = 860;
-constexpr int kBackIconX = 400;
-constexpr int kZoomIconX = 629;
-constexpr int kZoomIconX2 = 669;
-constexpr int kFloorIconX = 900;
+  // Disc, d2anime\wrmap\L_wrmap_hdr.csv: the underline at pos.y+95, 2 tall
+  // at pri 4 and alpha-127. Hiding the stock header takes it with it, so the
+  // area view draws the same line itself.
+  int headerLineY = 95, headerLineH = 2, headerLinePri = 4;
+  const char *headerLineAlpha = "128";
+
+  // Disc, d2anime\wrmap\L_wrmap.csv at posx -160 and alpha 255: the legend
+  // labels in 14x18 at 128, the compass at posx+1090,490 in 128x128 at
+  // alpha-127, and the graph paper at DispPos.pri+1 and alpha-204.
+  int legendLabelFontW = 14, legendLabelFontH = 18, legendLabelAlpha = 128;
+  int compassRoseX = 930, compassRoseY = 490;
+  int compassRoseSize = 128, compassRoseAlpha = 128;
+  int overlayPri = 11, overlayAlpha = 51;
+  // The grid at posx+413, the top ticks at posx+453 and the side ticks at
+  // posx+418.
+  int gridX = 253, gridStartY = 97, gridStepY = 40, gridCount = 13;
+  int gridW = 896, gridH = 64;
+  int hTickStartX = 293, hTickY = 95, hTickStepX = 40, hTickCount = 19;
+  int hTickW = 64, hTickH = 32;
+  int vTickX = 258, vTickStartY = 135, vTickStepY = 40, vTickCount = 12;
+  int vTickW = 32, vTickH = 64;
+  // Disc, d2anime\uv.csv WrpHoganUv, WrpMemoriYokoUv and WrpMemoriTateUv.
+  UVRect uvHogan = {0.0f, 0.0f, 0.875f, 0.5f};
+  UVRect uvMemoriYoko = {0.0f, 0.75f, 0.0625f, 1.0f};
+  UVRect uvMemoriTate = {0.96875f, 0.0f, 1.0f, 0.5f};
+
+  // reblue's own: the footer slots the stock prompts leave free, and the
+  // label line.
+  int openIconX = 860, backIconX = 400, floorIconX = 900;
+  int labelY = 639;
+  // The header title's bottom edge sits at 93, two above its underline. Two
+  // lines take the same anchor: the count line's bottom at 93, the title's
+  // ten above it. The longest name the game ships is 36 characters ("Nene's
+  // Fortress - 4F Machine Chamber"), so fontW 26 puts its right edge near x
+  // 1120.
+  int titleY = 27, titleFontW = 26, titleFontH = 30;
+  int countY = 67, countFontW = 22, countFontH = 26;
+  int legendLabelYOffset = 9;
+};
+constexpr LocalMapDefaults kMap{};
+
+constexpr HostFtrTask::Band kBand = {.iconY = kMap.iconY,
+                                     .iconSize = kMap.iconSize,
+                                     .labelY = kMap.labelY,
+                                     .fontW = kMap.fontW,
+                                     .fontH = kMap.fontH};
 
 // This layout lives a whole field scene, past any rebind or device switch, so
 // its caps sit in its own vars rather than a uv. snapshot. The zoom pair shares
@@ -37,164 +79,106 @@ constexpr int kFloorIconX = 900;
 constexpr HostFtrTask::Prompt kPrompts[] = {
     {{BD_UV_VAR("OpenUv"), Action::AreaMap},
      "OpenLabel",
-     kOpenIconX,
-     kOpenIconX + kLabelGap},
+     kMap.openIconX,
+     kMap.openIconX + kMap.labelGap},
     {{BD_UV_VAR("BackUv"), Action::AreaMap},
      "BackLabel",
-     kBackIconX,
-     kBackIconX + kLabelGap},
-    {{BD_UV_VAR("ZoomOutUv"), Action::ZoomOut}, nullptr, kZoomIconX, 0},
+     kMap.backIconX,
+     kMap.backIconX + kMap.labelGap},
+    {{BD_UV_VAR("ZoomOutUv"), Action::ZoomOut}, nullptr, kMap.zoomIconX, 0},
     {{BD_UV_VAR("ZoomInUv"), Action::ZoomIn},
      "ZoomLabel",
-     kZoomIconX2,
-     kZoomIconX2 + kLabelGap},
+     kMap.zoomIconX2,
+     kMap.zoomIconX2 + kMap.labelGap},
     {{BD_UV_VAR("FloorUv"), Action::Count},
      "FloorLabel",
-     kFloorIconX,
-     kFloorIconX + kLabelGap},
+     kMap.floorIconX,
+     kMap.floorIconX + kMap.labelGap},
 };
 static_assert(std::size(kPrompts) == kPromptFloor + 1);
 
-// The stock header title sits at 180,45 with font 43x48, so its bottom edge
-// sits at 93, two above its underline at 95. Two lines take the same anchor:
-// the count line's bottom at 93, the title's ten above it. The longest name
-// the game ships is 36 characters ("Nene's Fortress - 4F Machine Chamber"),
-// so fontW 26 puts its right edge near x 1120.
-constexpr int kTitleY = 27;
-constexpr int kTitleFontW = 26;
-constexpr int kTitleFontH = 30;
-constexpr int kCountY = 67;
-constexpr int kCountFontW = 22;
-constexpr int kCountFontH = 26;
-
-// Hiding the stock header takes its underline at y 95 with it, so the area
-// view draws the same line itself.
-constexpr int kHeaderLineY = 95;
-constexpr int kHeaderLineH = 2;
-constexpr int kHeaderLinePri = 4;
-constexpr const char *kHeaderLineAlpha = "128";
-
-constexpr int kLegendLabelFontW = 14;
-constexpr int kLegendLabelFontH = 18;
-constexpr int kLegendLabelYOffset = 9;
-constexpr int kLegendLabelAlpha = 128; // the stock column's gray
-
 constexpr const char *kCompassTex = ":d2anime\\res\\wrp_direct";
-constexpr int kCompassRoseX = 930; // posx(-160) + 1090
-constexpr int kCompassRoseY = 490;
-constexpr int kCompassRoseSize = 128;
-constexpr int kCompassRoseAlpha = 128; // alpha(255) - 127
-
 constexpr const char *kBackdropTex = ":d2anime\\res\\wrp_sozai";
-
-// Matching L_wrmap's own graph paper: MapPos.pri + 1, alpha - 204.
-constexpr int kOverlayPri = 11;
-constexpr int kOverlayAlpha = 51;
-
-constexpr int kGridX = 253; // posx(-160) + 413
-constexpr int kGridStartY = 97;
-constexpr int kGridStepY = 40;
-constexpr int kGridCount = 13;
-constexpr int kGridW = 896;
-constexpr int kGridH = 64;
-
-constexpr int kHTickStartX = 293; // posx(-160) + 453
-constexpr int kHTickY = 95;
-constexpr int kHTickStepX = 40;
-constexpr int kHTickCount = 19;
-constexpr int kHTickW = 64;
-constexpr int kHTickH = 32;
-
-constexpr int kVTickX = 258; // posx(-160) + 418
-constexpr int kVTickStartY = 135;
-constexpr int kVTickStepY = 40;
-constexpr int kVTickCount = 12;
-constexpr int kVTickW = 32;
-constexpr int kVTickH = 64;
-
-constexpr UVRect kUvWrpHogan = {0.0f, 0.0f, 0.875f, 0.5f};
-constexpr UVRect kUvWrpMemoriYoko = {0.0f, 0.75f, 0.0625f, 1.0f};
-constexpr UVRect kUvWrpMemoriTate = {0.96875f, 0.0f, 1.0f, 0.5f};
 
 void Icon(CsvBuilder &b, const char *flag, size_t prompt) {
   const HostFtrTask::Prompt &p = kPrompts[prompt];
   Glyphs::EmitChordCap(b,
-                       AnimeTexAbs{.frameStart = flag,
-                                   .x = p.iconX,
-                                   .y = kBand.iconY,
-                                   .w = kBand.iconSize,
-                                   .h = kBand.iconSize,
-                                   .priority = 0,
-                                   .file = kHelpSheetTex,
-                                   .helpUv = &p.glyph.uv},
+                       TexOrg{.frameStart = flag,
+                              .x = p.iconX,
+                              .y = kBand.iconY,
+                              .w = kBand.iconSize,
+                              .h = kBand.iconSize,
+                              .priority = 0,
+                              .file = kHelpSheetTex,
+                              .helpUv = &p.glyph.uv},
                        p.glyph.posVar);
 }
 
 void LegendRow(CsvBuilder &b, int row) {
-  // No .font, so the row keeps the engine's own drop shadowed one.
-  b.message(AnimeMessageAbs{.frameStart = kPromptLegendFlg[row],
-                            .x = kLegendLabelX,
-                            .y = LegendRowY(row) + kLegendLabelYOffset,
-                            .fontW = kLegendLabelFontW,
-                            .fontH = kLegendLabelFontH,
-                            .priority = 0,
-                            .alpha = kLegendLabelAlpha,
-                            .r = 255,
-                            .g = 255,
-                            .b = 255,
-                            .contentVar = kPromptLegendLabel[row]});
+  // No .font, so the row keeps the engine's own shadowed one.
+  b.message(MsgOrg{.frameStart = kPromptLegendFlg[row],
+                   .x = kLegendLabelX,
+                   .y = LegendRowY(row) + kMap.legendLabelYOffset,
+                   .fontW = kMap.legendLabelFontW,
+                   .fontH = kMap.legendLabelFontH,
+                   .priority = 0,
+                   .alpha = kMap.legendLabelAlpha,
+                   .r = 255,
+                   .g = 255,
+                   .b = 255,
+                   .contentVar = kPromptLegendLabel[row]});
 }
 
 void Label(CsvBuilder &b, const char *flag, size_t prompt) {
   const HostFtrTask::Prompt &p = kPrompts[prompt];
-  b.message(AnimeMessageAbs{.frameStart = flag,
-                            .x = p.labelX,
-                            .y = kBand.labelY,
-                            .fontW = kBand.fontW,
-                            .fontH = kBand.fontH,
-                            .priority = 0,
-                            .contentVar = p.label,
-                            .posType = "left",
-                            .font = "meiryo"});
+  b.message(MsgOrg{.frameStart = flag,
+                   .x = p.labelX,
+                   .y = kBand.labelY,
+                   .fontW = kBand.fontW,
+                   .fontH = kBand.fontH,
+                   .priority = 0,
+                   .contentVar = p.label,
+                   .posType = "left",
+                   .font = "meiryo"});
 }
 
 void BuildGridAndTicks(CsvBuilder &b) {
-  for (int i = 0; i < kGridCount; ++i) {
-    b.tex(AnimeTexAbs{.frameStart = kPromptAreaFlg,
-                      .x = kGridX,
-                      .y = kGridStartY + i * kGridStepY,
-                      .w = kGridW,
-                      .h = kGridH,
-                      .priority = kOverlayPri,
-                      .alpha = kOverlayAlpha,
-                      .uv = kUvWrpHogan,
-                      .file = kBackdropTex});
+  for (int i = 0; i < kMap.gridCount; ++i) {
+    b.tex(TexOrg{.frameStart = kPromptAreaFlg,
+                 .x = kMap.gridX,
+                 .y = kMap.gridStartY + i * kMap.gridStepY,
+                 .w = kMap.gridW,
+                 .h = kMap.gridH,
+                 .priority = kMap.overlayPri,
+                 .alpha = kMap.overlayAlpha,
+                 .uv = kMap.uvHogan,
+                 .file = kBackdropTex});
   }
   b.blank();
 
-  for (int i = 0; i < kHTickCount; ++i) {
-    b.tex(AnimeTexAbs{.frameStart = kPromptAreaFlg,
-                      .x = kHTickStartX + i * kHTickStepX,
-                      .y = kHTickY,
-                      .w = kHTickW,
-                      .h = kHTickH,
-                      .priority = kOverlayPri,
-                      .alpha = kOverlayAlpha,
-                      .uv = kUvWrpMemoriYoko,
-                      .file = kBackdropTex});
+  for (int i = 0; i < kMap.hTickCount; ++i) {
+    b.tex(TexOrg{.frameStart = kPromptAreaFlg,
+                 .x = kMap.hTickStartX + i * kMap.hTickStepX,
+                 .y = kMap.hTickY,
+                 .w = kMap.hTickW,
+                 .h = kMap.hTickH,
+                 .priority = kMap.overlayPri,
+                 .alpha = kMap.overlayAlpha,
+                 .uv = kMap.uvMemoriYoko,
+                 .file = kBackdropTex});
   }
   b.blank();
 
-  for (int i = 0; i < kVTickCount; ++i) {
-    b.tex(AnimeTexAbs{.frameStart = kPromptAreaFlg,
-                      .x = kVTickX,
-                      .y = kVTickStartY + i * kVTickStepY,
-                      .w = kVTickW,
-                      .h = kVTickH,
-                      .priority = kOverlayPri,
-                      .alpha = kOverlayAlpha,
-                      .uv = kUvWrpMemoriTate,
-                      .file = kBackdropTex});
+  for (int i = 0; i < kMap.vTickCount; ++i) {
+    b.tex(TexOrg{.frameStart = kPromptAreaFlg,
+                 .x = kMap.vTickX,
+                 .y = kMap.vTickStartY + i * kMap.vTickStepY,
+                 .w = kMap.vTickW,
+                 .h = kMap.vTickH,
+                 .priority = kMap.overlayPri,
+                 .alpha = kMap.overlayAlpha,
+                 .uv = kMap.uvMemoriTate,
+                 .file = kBackdropTex});
   }
   b.blank();
 }
@@ -241,14 +225,14 @@ void LocalMapLayout::build(CsvBuilder &b) {
 
   BuildGridAndTicks(b);
 
-  b.tex(AnimeTexAbs{.frameStart = kPromptAreaFlg,
-                    .x = kCompassRoseX,
-                    .y = kCompassRoseY,
-                    .w = kCompassRoseSize,
-                    .h = kCompassRoseSize,
-                    .priority = 0,
-                    .alpha = kCompassRoseAlpha,
-                    .file = kCompassTex});
+  b.tex(TexOrg{.frameStart = kPromptAreaFlg,
+               .x = kMap.compassRoseX,
+               .y = kMap.compassRoseY,
+               .w = kMap.compassRoseSize,
+               .h = kMap.compassRoseSize,
+               .priority = 0,
+               .alpha = kMap.compassRoseAlpha,
+               .file = kCompassTex});
   b.blank();
 
   Icon(b, kPromptAreaFlg, kPromptBack);
@@ -265,26 +249,26 @@ void LocalMapLayout::build(CsvBuilder &b) {
   b.blank();
 
   // Stands in for the stock header title, which the area map hides.
-  b.frame(AnimeFrame{.frameStart = kPromptAreaFlg,
-                     .y = kHeaderLineY,
-                     .h = kHeaderLineH,
-                     .priority = kHeaderLinePri,
-                     .alphaRef = kHeaderLineAlpha});
-  b.message(AnimeMessageAbs{.frameStart = kPromptAreaFlg,
-                            .x = AnimeLayout::kCampTitleX,
-                            .y = kTitleY,
-                            .fontW = kTitleFontW,
-                            .fontH = kTitleFontH,
-                            .priority = 0,
-                            .contentVar = kPromptTitleLabel});
-  b.message(AnimeMessageAbs{.frameStart = kPromptAreaFlg,
-                            .x = AnimeLayout::kCampTitleX,
-                            .y = kCountY,
-                            .fontW = kCountFontW,
-                            .fontH = kCountFontH,
-                            .priority = 0,
-                            .contentVar = kPromptCountLabel,
-                            .font = "meiryo"});
+  b.frame(FrameOrg{.frameStart = kPromptAreaFlg,
+                   .y = kMap.headerLineY,
+                   .h = kMap.headerLineH,
+                   .priority = kMap.headerLinePri,
+                   .alphaRef = kMap.headerLineAlpha});
+  b.message(MsgOrg{.frameStart = kPromptAreaFlg,
+                   .x = AnimeLayout::kCampTitleX,
+                   .y = kMap.titleY,
+                   .fontW = kMap.titleFontW,
+                   .fontH = kMap.titleFontH,
+                   .priority = 0,
+                   .contentVar = kPromptTitleLabel});
+  b.message(MsgOrg{.frameStart = kPromptAreaFlg,
+                   .x = AnimeLayout::kCampTitleX,
+                   .y = kMap.countY,
+                   .fontW = kMap.countFontW,
+                   .fontH = kMap.countFontH,
+                   .priority = 0,
+                   .contentVar = kPromptCountLabel,
+                   .font = "meiryo"});
 }
 
 } // namespace bd::engine

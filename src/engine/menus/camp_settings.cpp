@@ -16,7 +16,8 @@
 #include "engine/menus/config_menu_data.h"
 #include "engine/sfx.h"
 
-REX_IMPORT(__imp__Camp__Config__MainTask__Update, CampConfigMainTaskUpdate, void(u32));
+REX_IMPORT(__imp__Camp__Config__MainTask__Update, CampConfigMainTaskUpdate,
+           void(u32));
 REX_IMPORT(__imp__bdCampConfigSetState, CampConfigSetState, u32(u32, u32));
 
 namespace bd::engine {
@@ -27,16 +28,10 @@ namespace {
 // time.
 constexpr size_t kCampHeaderSlot = 1;
 
-// Full opacity for one of the band's prompt slots.
-constexpr double kPromptShown = 255.0;
-constexpr double kPromptHidden = 0.0;
-
 // The Config screen hides that band so its own page can draw a header there.
 // reblue draws no header of its own on this surface, so the game's own goes
 // back up rather than leaving the band empty.
 D2AnimeTask CampHeader() { return CampMainTask::Get().Layout(kCampHeaderSlot); }
-
-D2AnimeTask CampFooter() { return CampMainTask::Get().Ftr().Layout(); }
 
 } // namespace
 
@@ -46,22 +41,14 @@ CampSettings &CampSettings::Get() {
 }
 
 // The band has two prompt slots and the menu shows up to five, so the two go
-// dark and the menu draws the whole set into the band the game already ruled
-// off. The band itself keeps drawing, rule included.
+// dark and the menu draws the whole set into the band the game ruled off. The
+// band itself keeps drawing, rule included.
 void CampSettings::HidePrompts() {
-  D2AnimeTask band = CampFooter();
-  if (!band)
-    return;
-  band.SetFloat("alpha_A", kPromptHidden);
-  band.SetFloat("alpha_B", kPromptHidden);
+  CampMainTask::Get().Ftr().SetConfirmCancelShown(false);
 }
 
 void CampSettings::RestorePrompts() {
-  D2AnimeTask band = CampFooter();
-  if (!band)
-    return;
-  band.SetFloat("alpha_A", kPromptShown);
-  band.SetFloat("alpha_B", kPromptShown);
+  CampMainTask::Get().Ftr().SetConfirmCancelShown(true);
 }
 
 void CampSettings::Reset() {
@@ -118,7 +105,7 @@ void CampSettings::Open(const CampConfigMainTask &config) {
     return;
   }
   // Up before the stock pages go down, so the swap finishes whole inside one
-  // frame. Parking first drew one frame with the stock screen already gone and
+  // frame. Parking first drew one frame with the stock screen gone and
   // this one not yet found, which is the flash. Not ready yet leaves the stock
   // page up for another frame rather than blanking the screen to wait.
   if (!menu_.Prime())
@@ -131,7 +118,7 @@ void CampSettings::Open(const CampConfigMainTask &config) {
 // The stock page CSVs stay as the disc ships them:
 // Camp__Config__MainTask__BuildRows looks up named menus inside them during
 // setup, and a stub without those menus faults it.
-// They are simply hidden instead, which the inert state does not do on its own
+// They are hidden instead, which the inert state does not do on its own
 // because bdCampConfigSetState only hides pages on its way to the exit state.
 void CampSettings::Park(const CampConfigMainTask &config) {
   if (!config)
@@ -161,7 +148,7 @@ void CampSettings::Close() {
   Dismiss();
   // Handed back exactly as the stock screen left it, so its own exit path sees
   // the state it expects. Close alone does this: a screen that went on its own
-  // has already put the header back, and hiding it again blanks the band.
+  // has put the header back, and hiding it again blanks the band.
   if (D2AnimeTask header = CampHeader())
     header.SetVisibleAndPlay(false);
 }
@@ -204,8 +191,8 @@ bool CampSettings::Update(PPCContext &ctx, u32 taskAddr) {
     // The screen's own outro - seek the transition page to its end and play it
     // at a negative rate - hangs off the exit request, but only when the task
     // is on one of its stock page states. Parked in the inert state the
-    // request drops straight to the teardown and the screen just vanishes, so
-    // the page state goes back first.
+    // request goes straight to the teardown and the screen vanishes, so the
+    // page state goes back first.
     config.SetState(CampConfigState::Page1);
     CampConfigSetState(config.Address(),
                        static_cast<u32>(CampConfigState::Exit));

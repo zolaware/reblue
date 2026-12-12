@@ -47,10 +47,17 @@ struct HeaderRect {
   }
 };
 
-// The ItmBtn and MgcBtn headers L_rvr_top.csv draws above the two lists, at
-// the size of the window L_rvr_itm_btn.csv and L_rvr_mgc_btn.csv give each.
-constexpr HeaderRect kUseItemHeader = {240.0f, 101.0f, 180.0f, 32.0f};
-constexpr HeaderRect kCastSpellHeader = {763.0f, 101.0f, 175.0f, 32.0f};
+// The ItmBtn and MgcBtn headers L_rvr_top.csv draws above the two lists.
+struct CampRecoverDefaults {
+  // Copied from d2anime\camp\rvr\L_rvr_itm_btn.csv, pos line 2 and window
+  // line 9.
+  HeaderRect useItemHeader = {240.0f, 101.0f, 180.0f, 32.0f};
+  // Copied from d2anime\camp\rvr\L_rvr_mgc_btn.csv, pos line 2 and window
+  // line 8.
+  HeaderRect castSpellHeader = {763.0f, 101.0f, 175.0f, 32.0f};
+};
+
+constexpr CampRecoverDefaults kDefaults{};
 
 // The stock switch is a Right press while the item list holds the pad and a
 // Left press while the caster list does. Camp__Recover__MainTask__Update
@@ -89,12 +96,12 @@ void ClickInactiveSide(const CampRecoverMainTask &task) {
   case CampRecoverState::UseItem:
     to = CampRecoverState::CastSpell;
     press = Action::NavRight;
-    header = &kCastSpellHeader;
+    header = &kDefaults.castSpellHeader;
     break;
   case CampRecoverState::CastSpell:
     to = CampRecoverState::UseItem;
     press = Action::NavLeft;
-    header = &kUseItemHeader;
+    header = &kDefaults.useItemHeader;
     break;
   default:
     return;

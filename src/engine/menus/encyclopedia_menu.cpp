@@ -151,8 +151,6 @@ public:
       }
     }
 
-    // Runs before the engine drives the task tree, so flag writes reach our
-    // child task's AnimeMenu_Update the same frame.
     menu_.Update();
 
     if (menu_.IsClosing()) {

@@ -29,7 +29,9 @@ struct PPCContext;
 
 namespace bd::engine {
 
-class ConfigMenu {
+// The host counterpart of Camp::Config::MainTask. One layout holds every list,
+// and each screen the menu shows is a state.
+class ConfigMenu final : public HostMainTask {
 public:
   // Which host is showing the menu. The in-game surface drops the sections that
   // only make sense before a save is loaded, and every restart-bound row with
@@ -76,15 +78,14 @@ public:
   // something else do it on the same frame this one appears.
   bool Prime();
   bool IsActive() const { return active_; }
-  bool IsClosing() const { return state_ == State::Closing; }
+  bool IsClosing() const { return Current() == State::Closing; }
   // True once the screen is up and drawing, which is when a fade held over
   // the load can start lifting.
-  bool IsOnScreen() const { return active_ && task_ && task_.IsVisible(); }
-  bool WantsRestart() const { return wants_restart_; }
+  bool IsOnScreen() const {
+    return active_ && Screen() && Screen().IsVisible();
+  }
 
-  u32 TaskAddr() const { return task_.Address(); }
-
-  static constexpr size_t kFooterCaps = 5;
+  u32 TaskAddr() const { return Screen().Address(); }
 
   // Releases every value a settings page holds and reverts a display change
   // that waits on its prompt. Touches no engine memory, so a host whose task
@@ -96,8 +97,18 @@ public:
   void Reset();
 
 private:
+  State Current() const { return static_cast<State>(CurrentState()); }
+  D2AnimeTask Screen() const { return Layout(0); }
+
+  void PreUpdate() override;
+  void Step() override;
+
   void Mount();
   static void Unmount();
+  // Reads again what the menu reads when it opens, after content was
+  // installed or removed: the mod catalog, the mod previews, the languages
+  // and the content packs.
+  void ReloadContent();
   // True when a restart-bound row differs from the value the run started
   // with.
   bool RestartPending() const;
@@ -118,11 +129,26 @@ private:
     bool prompts = true;
   };
 
+  // The lists of the layout, in the order of the menu table Create loads.
+  // kNoMenu names none.
+  enum MenuId : size_t {
+    kSectionMenu,
+    kExtrasMenu,
+    kModMenu,
+    kDLCMenu,
+    kLangMenu,
+    kAchvMenu,
+    kBindMenu,
+    kSettingsMenu,
+    kMenuCount = kSettingsMenu + kSettingsPageCount,
+    kNoMenu = kMenuCount,
+  };
+
   void Transition(State next);
   void EnforceActiveFlags();
-  void ActivateOnly(AnimeMenu *target);
+  void ActivateOnly(MenuId target);
   // Shows exactly the named lists and hides every other one.
-  void ShowOnly(std::initializer_list<AnimeMenu *> visible);
+  void ShowOnly(std::initializer_list<MenuId> visible);
   // Shows the lists the current state calls for.
   void ApplyVisibility();
   void SetDetailsHeader(const std::string &details);
@@ -138,15 +164,14 @@ private:
   void PlaceFooter();
   // The state a sidebar row leads to.
   State SectionState(int cursor) const;
-  // The list an Extras side list row leads to, and the row a list sits on.
+  // The list an Extras side list row leads to.
   static State ExtrasState(int cursor);
-  static int ExtrasRow(State list);
   // The state whose list is on screen: the one this menu is in, or, from the
   // sidebar, the one the highlighted row previews.
   State ContentState() const;
   // The list that state shows, which the sidebar puts up beside itself so the
   // highlighted section can be read before it is entered.
-  AnimeMenu *ContentMenu();
+  MenuId ContentMenu();
   // Points the preview at a sidebar row, on every cursor move.
   void SyncPreview(int cursor);
   // A click on the sidebar or the list beside it, whichever is not focused,
@@ -199,18 +224,18 @@ private:
   void LeaveSettings(int slot);
   void FinishLeave();
 
-  AnimeMenu *SectionMenu();
-  AnimeMenu *ExtrasMenu();
-  AnimeMenu *ModsMenu();
-  AnimeMenu *DLCMenu();
-  AnimeMenu *LanguagesMenu();
-  AnimeMenu *AchvMenu();
-  AnimeMenu *SettingsMenu();
-  AnimeMenu *BindsMenu();
-  AnimeMenu *ModsIfAny();
-  AnimeMenu *DLCIfAny();
-  AnimeMenu *LanguagesIfAny();
-  AnimeMenu *NoMenu();
+  MenuId SectionMenu();
+  MenuId ExtrasMenu();
+  MenuId ModsMenu();
+  MenuId DLCMenu();
+  MenuId LanguagesMenu();
+  MenuId AchvMenu();
+  MenuId SettingsMenu();
+  MenuId BindsMenu();
+  MenuId ModsIfAny();
+  MenuId DLCIfAny();
+  MenuId LanguagesIfAny();
+  MenuId NoMenu();
 
   void ExitSection();
   void ExitExtras();
@@ -263,10 +288,10 @@ private:
   struct StateRow {
     State state;
     InputOwner owner;
-    AnimeMenu *(ConfigMenu::*shown)();
+    MenuId (ConfigMenu::*shown)();
     bool sidebar;
     bool keepShown;
-    AnimeMenu *(ConfigMenu::*active)();
+    MenuId (ConfigMenu::*active)();
     void (ConfigMenu::*exit)();
     void (ConfigMenu::*enter)();
     void (ConfigMenu::*refresh)();
@@ -289,7 +314,8 @@ private:
                 std::initializer_list<std::string> info);
   // The detail panel of the list on show, for the row its cursor holds.
   void ShowListDetail(State list);
-  // The caption row over the list on show, hidden for a list without one.
+  // The caption row over the list on show, hidden for a list without one, and
+  // the notice in place of the rows of an empty list.
   void UpdateCaptions();
   void UpdateLanguageDetail(int index);
   // The feature lines of a language in the DLC panel, hidden for -1.
@@ -301,8 +327,6 @@ private:
   static bool OpensFromExtras(State state);
   // The states that show the Extras side list in the sidebar's place.
   static bool UnderExtras(State state);
-  // Puts the sidebar on Extras and the side list on the list's row.
-  void HoldExtras(State list);
   // Fills the Extras overview tiles with the live counts and shows them, or
   // hides them.
   void ShowExtrasOverview(bool show);
@@ -318,46 +342,29 @@ private:
   void SetRowDesc(const std::string &text);
   void UpdateAchvDetail(int cursor);
   void UpdateSettingsRowDesc(int slot);
-  void PopulateNames();
+  // Names the entries of the sidebar and the Extras side list.
+  void FillSideLists();
   void RefreshModVisuals();
   void RefreshDLCVisuals();
   void RefreshLangVisuals();
   void RefreshAchvVisuals();
+  // Puts a settings page's rows into its list's entries.
+  void FillSettingsPage(SettingsPage page);
   void RefreshSettingsVisuals();
   void RefreshKeybindVisuals();
   bool DiscoverMenus();
-  bool MenusReady();
   void ResetMenus();
   void ResetInteraction();
-  AnimeMenu &CurrentSettingsList();
+  AnimeMenu CurrentSettingsList();
 
-  static constexpr size_t kFixedMenus = 7;
-  static constexpr size_t kMenuCount = kSettingsPageCount + kFixedMenus;
-  std::array<AnimeMenu *, kMenuCount> Menus();
-
-  State state_ = State::Init;
   Surface surface_ = Surface::Title;
   PPCFunc *parent_update_ = nullptr;
   bool active_ = false;
+  // Whether the lists hold their entries.
+  bool filled_ = false;
+  std::array<MenuEntries, kMenuCount> entries_;
   bool dirty_ = false;
-  bool wants_restart_ = false;
   bool reboot_accepted_ = false;
-  // Survives the Destroy/Create menu restart cycle, consumed on first
-  // transition of the rebuilt task.
-  State resume_state_ = State::Section;
-
-  D2AnimeTask task_;
-  // Last glyph generation pushed into the cap vars (see kFooterGlyphs).
-  u32 glyph_gen_ = 0;
-  std::array<Action, kFooterCaps> footer_binds_{};
-  AnimeMenu section_menu_;
-  AnimeMenu extras_menu_;
-  AnimeMenu modlist_menu_;
-  AnimeMenu dlclist_menu_;
-  AnimeMenu langlist_menu_;
-  AnimeMenu achvlist_menu_;
-  AnimeMenu bind_menu_;
-  AnimeMenu settings_menus_[kSettingsPageCount];
 
   SettingsPage settings_page_ = SettingsPage::Game;
   int capture_slot_ = -1;
@@ -385,9 +392,6 @@ private:
   int held_frames_ = 0;
   // List slot a pointer drag has latched onto, or -1.
   int drag_row_ = -1;
-  // Shared by every list: a transition resets it, so the panels below the
-  // cursor always rebuild for the list being entered.
-  D2AnimeCursor cursor_;
   int reorder_origin_ = -1;
   int delete_index_ = -1;
   enum class DeleteKind { Mod, DLC, Language };
@@ -397,8 +401,6 @@ private:
   std::string lang_notice_;
   int lang_pick_ = 0;
   std::vector<bool> lang_accept_;
-  SelMesWinTask confirm_popup_;
-  NormMesWinTask notice_popup_;
   std::string notice_source_;
   std::vector<std::string> notice_wrapped_;
 };

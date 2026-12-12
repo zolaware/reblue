@@ -132,8 +132,7 @@ void TakeMechatAim(bool aiming) {
   const auto now = std::chrono::steady_clock::now();
   const bool stale = now - g_mechatAim.taken > kStaleLook;
   g_mechatAim.taken = now;
-  const rex::PointerDelta motion =
-      REX_INTERFACE(rex::hid::IInputSystem)->TakeMotion();
+  const rex::PointerDelta motion = REX_INPUT()->TakeMotion();
   g_mechatAim.yaw = 0.0f;
   g_mechatAim.pitch = 0.0f;
   const MenuMouse &mouse = MenuMouse::Get();
@@ -235,7 +234,7 @@ void MenuMouse::PlayCursorMove() const {
 }
 
 bool MenuMouse::CursorInMenuSpace(f32 &x, f32 &y) {
-  const auto pointer = REX_INTERFACE(rex::hid::IInputSystem)->GetPointer();
+  const auto pointer = REX_INPUT()->GetPointer();
   if (!pointer.has_position)
     return false;
   const f32 wx = pointer.x;
@@ -451,8 +450,7 @@ bool MenuMouse::Clicked() const {
     return false;
   const InputActions &actions = InputActions::Get();
   return actions.Pressed(Action::Confirm) && !actions.Forced() &&
-         REX_INTERFACE(rex::hid::IInputSystem)->IsButtonDown(
-             rex::MouseButton::kLeft);
+         REX_INPUT()->IsButtonDown(rex::MouseButton::kLeft);
 }
 
 void MenuMouse::SpendClick() {
@@ -466,7 +464,7 @@ void MenuMouse::Select(const AnimeMenu &menu, int index) {
 
 void MenuMouse::ArmWheelGuard() {
   mouseHasCursor_ = false;
-  const auto pointer = REX_INTERFACE(rex::hid::IInputSystem)->GetPointer();
+  const auto pointer = REX_INPUT()->GetPointer();
   wheelGuard_ = pointer.has_position;
   wheelGuardX_ = pointer.x;
   wheelGuardY_ = pointer.y;
@@ -493,8 +491,7 @@ int MenuMouse::SelectableNear(u32 va, int index, int lo, int hi) const {
 void MenuMouse::ScrollbarDrag(u32 va) {
   const bool down =
       InputSources::Get().MouseEnabled() &&
-      REX_INTERFACE(rex::hid::IInputSystem)->IsButtonDown(
-          rex::MouseButton::kLeft) &&
+      REX_INPUT()->IsButtonDown(rex::MouseButton::kLeft) &&
       !HostPointerClaim::Held();
   const bool pressed = down && !buttonWasDown_;
   buttonWasDown_ = down;
@@ -615,7 +612,7 @@ void MenuMouse::Apply(u32 va, int index, bool commandSelect) {
 }
 
 void MenuMouse::BeginFrame() {
-  auto &hid = *REX_INTERFACE(rex::hid::IInputSystem);
+  auto &hid = *REX_INPUT();
   clickSpent_ = false;
   PublishOwner(owned_);
   owned_ = 0;

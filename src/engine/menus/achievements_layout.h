@@ -86,8 +86,8 @@ public:
     wndType.set(kWndBtnOff);
   }
 
-  // What a fully faded-in row draws at. RefreshVisuals scales all three by the
-  // caller's fade, so the CSV defaults and the runtime values are one set.
+  // What a fully faded-in row draws at. SetFade scales them by the caller's
+  // fade. The CSV defaults and the runtime values are one set.
   static constexpr double kRowAlpha = 128.0;
   static constexpr double kIconAlpha = 255.0;
   static constexpr double kIconDimAlpha = 96.0;
@@ -112,16 +112,19 @@ public:
   // between it and the screen edge.
   static constexpr int kScreenRowW = 600, kScreenRowH = 42;
   static constexpr int kScreenScoreX = 505;
-  // Writes a list's visible rows from the achievement catalog. 'fade' scales
-  // the alphas so a list can arrive behind a transition rather than pop in
-  // whole.
-  static void PopulateNames(const AnimeMenu &menu);
-  static void RefreshVisuals(AnimeMenu menu, f32 fade = 1.0f);
+  // Rebuilds the list's entries from the achievement catalog, each carrying
+  // its own label, score, icon cell and lock state as item variables.
+  static void FillEntries(AnimeMenu menu);
+  // Scales the alphas and the tint of every slot to fade a list in behind a
+  // transition. The values are the same for every row and change each frame.
+  // An item variable applies only on a rebuild, and each setter call forces
+  // one.
+  static void SetFade(AnimeMenu menu, f32 fade);
 
 protected:
   void declareVars(CsvBuilder &b) override;
   WndOrg rowWindow() const override;
-  AnimeMessage rowLabel() const override;
+  MsgOrg rowLabel() const override;
   void buildValue(CsvBuilder &b) override;
 
 private:
@@ -169,14 +172,21 @@ public:
   BD_ANIME_VAR(vFloat, ListAlpha, 255.0);
   BD_ANIME_VAR(vFloat, DescAlpha, 200.0);
 
+  // AnimeMenu_CalcItemPosition spreads h over the row count, so nine 42px rows
+  // from y=149 stride 44.5 and the last one ends at 547, clear of the
+  // description lines at 560 and of the divider's own end at 595.
+  static constexpr int kMaxVisibleRows = 9;
+
   // pri 3 puts the rows on the same layer the stock record lists use
   // (L_dia_mon.csv), the layer the row template's pos.pri-relative depths are
-  // measured against.
+  // measured against. The +20 is the window's own padding, and defaultItem 0
+  // leaves the entries to FillEntries.
   BD_ANIME_MENU(AchvList,
                 .x = kListX,
                 .y = kListY,
                 .w = AchievementRowTemplate::kScreenRowW,
-                .h = 0,
+                .h = kMaxVisibleRows * AchievementRowTemplate::kScreenRowH +
+                     20,
                 .priority = 3,
                 .startCurX = kListX - 10,
                 .startCurY = kListY + 20,
@@ -186,17 +196,10 @@ public:
                 .itemAlpha = 128,
                 .itemOnType = kWndBtnOn,
                 .itemOffType = kWndBtnOff,
-                .rows = 0,
+                .rows = kMaxVisibleRows,
                 .cols = 1,
                 .defaultItem = 0,
                 .templateCSV = "L_dia_ach_row.csv");
-
-  // AnimeMenu_CalcItemPosition spreads h over the row count, so nine 42px rows
-  // from y=149 stride 44.5 and the last one ends at 547, clear of the
-  // description lines at 560 and of the divider's own end at 595.
-  static constexpr size_t kMaxVisibleRows = 9;
-
-  void SetRowCount(size_t count);
 
   void build(CsvBuilder &b) override;
 

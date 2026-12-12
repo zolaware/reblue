@@ -26,27 +26,36 @@ constexpr const char *kListCSV = "l_list.csv";
 constexpr const char *kRowCSV = "l_list_row.csv";
 constexpr const char *kMenuName = "ListMenu";
 
-// The camp item list's own geometry: 40px rows on a 45px stride, and the
-// cursor sitting 5px left of the rows.
-constexpr int kListX = 230, kListY = 125;
-constexpr int kRowW = 800, kRowH = 40, kRowStride = 45;
-constexpr int kLabelX = 16, kLabelY = 7, kLabelFontW = 21, kLabelFontH = 27;
-constexpr int kValueY = 10, kValueFont = 18, kValueInset = 12;
-constexpr int kRowPri = 2;
+// The list screen's geometry and style. The disc values are the camp item
+// list's.
+struct ListDefaults {
+  // Disc, d2anime\L_itm_itmbtn.csv: the row pos is 40 tall at pri 2, Name
+  // sits at pos.y+7 in 21x27, and Count at pos.x+370 (w-12), pos.y+10 in
+  // 18x18.
+  int rowH = 40, rowPri = 2;
+  int labelY = 7, labelFontW = 21, labelFontH = 27;
+  int valueY = 10, valueFont = 18, valueInset = 12;
+  // Disc, d2anime\camp\itm\L_itm_slt.csv SltItem: 445 spread over 10 rows,
+  // and the cursor 5 left of the rows (235 against 240).
+  int rowStride = 45, cursorInset = 5;
+  // Disc, d2anime\L_ftr.csv over its pos y 606: caps at pos.y+14 in 64x64,
+  // labels at pos.y+16 in 27x30, each 44 (A) and 45 (B) right of its cap.
+  int footerIconY = 620, footerIconSize = 64;
+  int footerLabelY = 622, footerFontW = 27, footerFontH = 30;
+  int footerALabelGap = 44, footerBLabelGap = 45;
 
-constexpr int kPanelX = 190, kPanelY = 20, kPanelW = 900, kPanelH = 700;
-constexpr int kTitleX = 230, kTitleY = 45;
-constexpr int kRuleX = 210, kRuleY = 105, kRuleW = 860;
-constexpr int kDescX = 230, kDescY = 548, kDescW = 800, kDescH = 64;
-constexpr int kDescLineX = 245, kDescLine0Y = 553, kDescLine1Y = 579;
-constexpr int kDescFontW = 20, kDescFontH = 24;
-static_assert(kListX + kRowW + 25 <= kPanelX + kPanelW);
-
-// The stock footer's own cells, offset into this panel.
-constexpr int kFooterIconY = 620, kFooterIconSize = 64;
-constexpr int kFooterLabelY = 622, kFooterFontW = 27, kFooterFontH = 30;
-constexpr int kFooterAIconX = 250, kFooterALabelX = 294;
-constexpr int kFooterBIconX = 450, kFooterBLabelX = 495;
+  // reblue's own.
+  int listX = 230, listY = 125, rowW = 800, labelX = 16;
+  int panelX = 190, panelY = 20, panelW = 900, panelH = 700;
+  int titleX = 230, titleY = 45;
+  int ruleX = 210, ruleY = 105, ruleW = 860;
+  int descX = 230, descY = 548, descW = 800, descH = 64;
+  int descLineX = 245, descLine0Y = 553, descLine1Y = 579;
+  int descFontW = 20, descFontH = 24;
+  int footerAIconX = 250, footerBIconX = 450;
+};
+constexpr ListDefaults kList{};
+static_assert(kList.listX + kList.rowW + 25 <= kList.panelX + kList.panelW);
 
 // The A press that opened the list may still read as down.
 constexpr int kConfirmIgnoreFrames = 12;
@@ -61,7 +70,8 @@ constexpr size_t kFooterConfirm = 0, kFooterCancel = 1;
 class ListRowTemplate final : public ToggleRowTemplate {
 public:
   ListRowTemplate()
-      : ToggleRowTemplate(kListX, kListY, kRowW, kRowH, kRowPri) {
+      : ToggleRowTemplate(kList.listX, kList.listY, kList.rowW, kList.rowH,
+                          kList.rowPri) {
     wndType.set("BTN01_OF");
   }
 
@@ -73,22 +83,22 @@ protected:
     ToggleRowTemplate::declareVars(b);
   }
 
-  AnimeMessage rowLabel() const override {
-    AnimeMessage m = ToggleRowTemplate::rowLabel();
-    m.offsetX = kLabelX;
-    m.offsetY = kLabelY;
-    m.fontW = kLabelFontW;
-    m.fontH = kLabelFontH;
+  MsgOrg rowLabel() const override {
+    MsgOrg m = ToggleRowTemplate::rowLabel();
+    m.offsetX = kList.labelX;
+    m.offsetY = kList.labelY;
+    m.fontW = kList.labelFontW;
+    m.fontH = kList.labelFontH;
     m.priorityExpr = "pos.pri-0.5";
     return m;
   }
 
   void buildValue(CsvBuilder &b) override {
-    AnimeMessage m = rowLabel();
-    m.offsetX = kRowW - kValueInset;
-    m.offsetY = kValueY;
-    m.fontW = kValueFont;
-    m.fontH = kValueFont;
+    MsgOrg m = rowLabel();
+    m.offsetX = kList.rowW - kList.valueInset;
+    m.offsetY = kList.valueY;
+    m.fontW = kList.valueFont;
+    m.fontH = kList.valueFont;
     m.contentVar = Value.name();
     m.font = "highway";
     m.posType = "right";
@@ -105,26 +115,28 @@ public:
   BD_ANIME_VAR(vString, Desc1, "");
   HostFtrTask footer{{{{BD_UV_VAR("FtrAUv"), Action::Confirm},
                        "FtrA",
-                       kFooterAIconX,
-                       kFooterALabelX},
+                       kList.footerAIconX,
+                       kList.footerAIconX + kList.footerALabelGap},
                       {{BD_UV_VAR("FtrBUv"), Action::Cancel},
                        "FtrB",
-                       kFooterBIconX,
-                       kFooterBLabelX}},
-                     {kFooterIconY, kFooterIconSize, kFooterLabelY,
-                      kFooterFontW, kFooterFontH}};
+                       kList.footerBIconX,
+                       kList.footerBIconX + kList.footerBLabelGap}},
+                     {kList.footerIconY, kList.footerIconSize,
+                      kList.footerLabelY, kList.footerFontW,
+                      kList.footerFontH}};
 
   MenuOrg list{.name = kMenuName,
-               .x = kListX,
-               .y = kListY,
-               .w = kRowW,
-               .h = (int(ListMenu::kWindowRows) - 1) * kRowStride + kRowH,
+               .x = kList.listX,
+               .y = kList.listY,
+               .w = kList.rowW,
+               .h = (int(ListMenu::kWindowRows) - 1) * kList.rowStride +
+                    kList.rowH,
                .priority = 3,
-               .startCurX = kListX - 5,
-               .startCurY = kListY + kRowH / 2,
+               .startCurX = kList.listX - kList.cursorInset,
+               .startCurY = kList.listY + kList.rowH / 2,
                .curDir = "RIGHT",
-               .itemW = kRowW,
-               .itemH = kRowH,
+               .itemW = kList.rowW,
+               .itemH = kList.rowH,
                .itemAlpha = 128,
                .itemOnType = "BTN01_ON",
                .itemOffType = "BTN01_OF",
@@ -135,13 +147,13 @@ public:
 
   void build(CsvBuilder &b) override {
     const auto desc = [](int y, const char *var) {
-      return AnimeMessageAbs{.frameStart = "start",
-                             .x = kDescLineX,
-                             .y = y,
-                             .fontW = kDescFontW,
-                             .fontH = kDescFontH,
-                             .priority = 1,
-                             .contentVar = var};
+      return MsgOrg{.frameStart = "start",
+                    .x = kList.descLineX,
+                    .y = y,
+                    .fontW = kList.descFontW,
+                    .fontH = kList.descFontH,
+                    .priority = 1,
+                    .contentVar = var};
     };
 
     b.comment("variable definitions").vars(start, alpha);
@@ -151,10 +163,10 @@ public:
 
     b.comment("panel behind the whole screen").comment(kColsWindow);
     b.window(WndOrg{.frameStart = "start",
-                    .x = kPanelX,
-                    .y = kPanelY,
-                    .w = kPanelW,
-                    .h = kPanelH,
+                    .x = kList.panelX,
+                    .y = kList.panelY,
+                    .w = kList.panelW,
+                    .h = kList.panelH,
                     .priority = 5,
                     .wndTypeVar = nullptr,
                     .wndTypeLiteral = "BTN01_OF",
@@ -164,36 +176,36 @@ public:
                     .b = 120});
     b.blank().comment("description box");
     b.window(WndOrg{.frameStart = "start",
-                    .x = kDescX,
-                    .y = kDescY,
-                    .w = kDescW,
-                    .h = kDescH,
+                    .x = kList.descX,
+                    .y = kList.descY,
+                    .w = kList.descW,
+                    .h = kList.descH,
                     .priority = 2,
                     .wndTypeVar = nullptr,
                     .wndTypeLiteral = "BTN01_OF",
                     .alpha = 125});
     b.blank().comment("thin rule under the title").comment(kColsFrame);
-    b.frame(AnimeFrame{.frameStart = "start",
-                       .x = kRuleX,
-                       .y = kRuleY,
-                       .w = kRuleW,
-                       .h = 2,
-                       .priority = 4,
-                       .alphaRef = "alpha-127"});
+    b.frame(FrameOrg{.frameStart = "start",
+                     .x = kList.ruleX,
+                     .y = kList.ruleY,
+                     .w = kList.ruleW,
+                     .h = 2,
+                     .priority = 4,
+                     .alphaRef = "alpha-127"});
     b.blank();
 
     b.comment("list").comment(kColsMenu).menu(list).blank();
 
     b.comment(kColsMessage)
-        .message(AnimeMessageAbs{.frameStart = "start",
-                                 .x = kTitleX,
-                                 .y = kTitleY,
-                                 .fontW = 43,
-                                 .fontH = 48,
-                                 .priority = 0,
-                                 .contentVar = Title.name()})
-        .message(desc(kDescLine0Y, Desc0.name()))
-        .message(desc(kDescLine1Y, Desc1.name()))
+        .message(MsgOrg{.frameStart = "start",
+                        .x = kList.titleX,
+                        .y = kList.titleY,
+                        .fontW = 43,
+                        .fontH = 48,
+                        .priority = 0,
+                        .contentVar = Title.name()})
+        .message(desc(kList.descLine0Y, Desc0.name()))
+        .message(desc(kList.descLine1Y, Desc1.name()))
         .blank();
 
     footer.Build(b);
@@ -385,7 +397,8 @@ void ListMenu::Describe(int index) {
   const std::string text =
       spec_.description ? spec_.description(index) : std::string();
   const auto lines = AnimeData::WrapText(
-      text, kDescFontW, f32(kDescW - 2 * (kDescLineX - kDescX)), 2);
+      text, kList.descFontW,
+      f32(kList.descW - 2 * (kList.descLineX - kList.descX)), 2);
   descriptions_[index] = {
       MessageRecord::DrawableText(lines.empty() ? std::string() : lines[0],
                                   false),

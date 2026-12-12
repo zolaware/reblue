@@ -31,11 +31,18 @@ public:
     PromptGlyph glyph;
     const char *label; // the string var the label draws
     int iconX, labelX;
+    // The float var that shows the prompt, or null for "start".
+    const char *visVar = nullptr;
+    // A float var the host sets to move the prompt that far right of iconX and
+    // labelX, or null for a fixed place.
+    const char *xVar = nullptr;
   };
 
   struct Band {
     int iconY, iconSize;
     int labelY, fontW, fontH;
+    // Labels placed as the stock footer places its own (MsgOrg::ruby).
+    bool ruby = true;
   };
 
   HostFtrTask(std::initializer_list<Prompt> prompts, const Band &band)
@@ -55,6 +62,10 @@ public:
 
   // The next Update rewrites the caps whatever the glyph set.
   void Invalidate() { generation_ = kNoGeneration; }
+
+  // Points a prompt's cap at another action. A change resets the footer, so
+  // the next Update rewrites the caps.
+  void SetAction(size_t prompt, Action action);
 
   void Reset() { generation_ = 0; }
 

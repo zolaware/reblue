@@ -31,9 +31,9 @@ public:
 
   MechattMapState State() const;
 
-  // WorldMapScreen_LoadLayouts fills both with the same variables. The fade
-  // one carries the open and the close, the other the settled map, so the area
-  // view has to veil both.
+  // MechattMap__MainTask__LoadLayouts fills both with the same variables.
+  // The fade one carries the open and the close, the other the settled map,
+  // so the area view has to veil both.
   D2AnimeTask Fade() const;
   D2AnimeTask Layout() const;
 

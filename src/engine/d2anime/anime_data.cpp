@@ -162,22 +162,19 @@ void AnimeData::SyncActiveChain() {
   auto *self = Self<AnimeData_t>();
   if (!self || self->activeChain.size() > kMaxChainEntries)
     return;
-  const auto view = mem::view();
-  if (!view)
-    return;
   const f32 clock = self->frame;
   for (u32 i = 0; i < self->activeChain.size(); ++i) {
-    const auto *nodeSlot = self->activeChain.TryAt(i, *view);
-    auto *node = nodeSlot ? nodeSlot->TryGetHost(*view) : nullptr;
+    const auto *nodeSlot = self->activeChain.TryAt(i);
+    auto *node = nodeSlot ? nodeSlot->TryGetHost() : nullptr;
     if (!node || node->elements.size() > kMaxChainEntries)
       continue;
     for (u32 j = 0; j < node->elements.size(); ++j) {
-      const auto *elementSlot = node->elements.TryAt(j, *view);
-      auto *element = elementSlot ? elementSlot->TryGetHost(*view) : nullptr;
+      const auto *elementSlot = node->elements.TryAt(j);
+      auto *element = elementSlot ? elementSlot->TryGetHost() : nullptr;
       if (!element)
         continue;
       element->timer = clock;
-      if (auto *child = element->childAnime.TryGetHost(*view))
+      if (auto *child = element->childAnime.TryGetHost())
         child->childEnabled = 1;
     }
   }

@@ -582,12 +582,12 @@ void Glyphs::DeclareChordCap(CsvBuilder &b, const char *posVar) {
   b.pos(vPos{n.key.c_str(), 0, 0, 0, 0});
 }
 
-void Glyphs::EmitChordCap(CsvBuilder &b, const AnimeTexAbs &single,
+void Glyphs::EmitChordCap(CsvBuilder &b, const TexOrg &single,
                           const char *posVar, const char *xOffsetVar) {
   const auto at = [xOffsetVar](int x) {
     return xOffsetVar ? AnimeExpr::Offset(xOffsetVar, x) : std::string();
   };
-  const auto place = [xOffsetVar](AnimeTexAbs &tex, const std::string &x) {
+  const auto place = [xOffsetVar](TexOrg &tex, const std::string &x) {
     if (xOffsetVar)
       tex.xExpr = AnimeExpr(x);
   };
@@ -609,14 +609,14 @@ void Glyphs::EmitChordCap(CsvBuilder &b, const AnimeTexAbs &single,
   const int top = bandY + (bandH - h) / 2;
   const std::string singleX = at(single.x);
   if (h < kMinPairCapPx) {
-    AnimeTexAbs alone = single;
+    TexOrg alone = single;
     place(alone, singleX);
     b.tex(alone);
     return;
   }
 
   const ChordVarNames n = ChordVarNames::Of(posVar);
-  AnimeTexAbs one = single;
+  TexOrg one = single;
   one.alphaExpr = AnimeExpr(n.one);
   place(one, singleX);
   b.tex(one);
@@ -625,7 +625,7 @@ void Glyphs::EmitChordCap(CsvBuilder &b, const AnimeTexAbs &single,
                         n.modH.c_str()};
   const HelpUv keyUv = {n.keyX.c_str(), n.keyY.c_str(), n.keyW.c_str(),
                         n.keyH.c_str()};
-  AnimeTexAbs mod = single;
+  TexOrg mod = single;
   mod.x = left;
   mod.y = top;
   mod.w = modW;
@@ -635,7 +635,7 @@ void Glyphs::EmitChordCap(CsvBuilder &b, const AnimeTexAbs &single,
   const std::string modX = at(mod.x);
   place(mod, modX);
   b.tex(mod);
-  AnimeTexAbs key = mod;
+  TexOrg key = mod;
   key.x = left + modW;
   key.w = keyW;
   key.helpUv = &keyUv;

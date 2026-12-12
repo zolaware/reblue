@@ -779,7 +779,7 @@ REX_DETOUR(MechattMap__MainTask__Draw, void, (u32 screenVA)) {
   bd::engine::AreaMap::Get().Draw(screen);
 }
 
-REX_DETOUR(WorldMapScreen_ApplyReduceLayout, void, (u32 screenVA)) {
+REX_DETOUR(MechattMap__MainTask__ApplyReduceLayout, void, (u32 screenVA)) {
   const bd::engine::MechattMapMainTask screen(screenVA);
   original(screenVA);
   bd::engine::RestoreMapCrossfade(screen);
