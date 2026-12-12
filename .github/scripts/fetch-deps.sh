@@ -18,7 +18,12 @@ if [ -z "${url}" ]; then
 fi
 
 curl -fsSL -o sdk.zip "${url}"
-unzip -q sdk.zip -d sdk
+# Git Bash on the Windows runner has no unzip. The runner image has 7-Zip.
+if command -v unzip >/dev/null; then
+  unzip -q sdk.zip -d sdk
+else
+  7z x -y -osdk sdk.zip >/dev/null
+fi
 if [ ! -d "sdk/${SDK_SLICE}" ]; then
   echo "::error::SDK archive has no ${SDK_SLICE}/ directory"
   exit 1
