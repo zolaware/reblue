@@ -7,6 +7,7 @@
  */
 #include "gpu/host_heap.h"
 
+#include <atomic>
 #include <memory>
 #include <mutex>
 
@@ -39,6 +40,10 @@ HeapState &state() {
   static HeapState s;
   return s;
 }
+
+// Shutdown leaves these set. A VA registered before Shutdown tests as inside.
+std::atomic<u32> g_block_base{0};
+std::atomic<u32> g_block_size{0};
 
 #if defined(REXGLUE_ENABLE_PROFILING)
 // Caller holds state().mutex.
@@ -82,6 +87,8 @@ bool HostHeap::Init() {
     return false;
   }
   s.allocator = std::move(*allocator);
+  g_block_base.store(s.allocator->GetBase(), std::memory_order_relaxed);
+  g_block_size.store(s.allocator->GetSize(), std::memory_order_relaxed);
 
   REX_PROFILE_PLOT_CONFIG("HostHeap Live Bytes", kMemory);
   REX_PROFILE_PLOT_CONFIG("HostHeap Peak Bytes", kMemory);
@@ -170,6 +177,11 @@ u32 HostHeap::AllocGuest(std::size_t size, std::size_t alignment) {
   if (!guest_va)
     Free(host);
   return guest_va;
+}
+
+bool HostHeap::Contains(u32 guest_va) const {
+  const u32 base = g_block_base.load(std::memory_order_relaxed);
+  return guest_va - base < g_block_size.load(std::memory_order_relaxed);
 }
 
 void HostHeap::FreeGuest(u32 guest_va) {

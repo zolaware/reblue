@@ -108,7 +108,7 @@ void TransitionSources(VideoState &s, const GuestTexture *rt,
       continue;
     sampled[sampled_count++] = plume::RenderTextureBarrier(
         src->texture, plume::RenderTextureLayout::SHADER_READ);
-    src->layout = plume::RenderTextureLayout::SHADER_READ;
+    src->SetLayout(plume::RenderTextureLayout::SHADER_READ);
   }
   if (!sampled_count)
     return;
@@ -126,13 +126,13 @@ void TransitionTargets(VideoState &s, GuestTexture *rt, GuestTexture *ds,
     discard_rt = (rt->layout == plume::RenderTextureLayout::UNKNOWN);
     barriers[barrier_count++] = plume::RenderTextureBarrier(
         rt->texture, plume::RenderTextureLayout::COLOR_WRITE);
-    rt->layout = plume::RenderTextureLayout::COLOR_WRITE;
+    rt->SetLayout(plume::RenderTextureLayout::COLOR_WRITE);
   }
   if (ds && ds->layout != plume::RenderTextureLayout::DEPTH_WRITE) {
     discard_ds = (ds->layout == plume::RenderTextureLayout::UNKNOWN);
     barriers[barrier_count++] = plume::RenderTextureBarrier(
         ds->texture, plume::RenderTextureLayout::DEPTH_WRITE);
-    ds->layout = plume::RenderTextureLayout::DEPTH_WRITE;
+    ds->SetLayout(plume::RenderTextureLayout::DEPTH_WRITE);
   }
   if (!barrier_count)
     return;
@@ -168,7 +168,7 @@ void SeedFreshColorTarget(VideoState &s, GuestTexture *rt, bool full_screen) {
       plume::RenderTextureBarrier b(rt->texture,
                                     plume::RenderTextureLayout::COLOR_WRITE);
       s.command_list->barriers(plume::RenderBarrierStage::GRAPHICS, &b, 1);
-      rt->layout = plume::RenderTextureLayout::COLOR_WRITE;
+      rt->SetLayout(plume::RenderTextureLayout::COLOR_WRITE);
     }
     return;
   }
@@ -203,7 +203,16 @@ bool Video::BindDrawFramebufferLocked(bool color_clear_follows) {
     MaterializeOutboundLocked(s, t);
   }
 
-  TransitionSources(s, rt, ds);
+  // Read before the walk. A change made during the walk forces the next one.
+  const u64 generation = GuestTexture::StateGeneration();
+  if (!s.sources_transitioned || rt != s.sources_rt || ds != s.sources_ds ||
+      generation != s.sources_generation) {
+    TransitionSources(s, rt, ds);
+    s.sources_transitioned = true;
+    s.sources_generation = generation;
+    s.sources_rt = rt;
+    s.sources_ds = ds;
+  }
 
   if (s.draw_framebuffer_bound && rt == s.bound_fb_rt && ds == s.bound_fb_ds) {
     return true;

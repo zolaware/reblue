@@ -130,7 +130,7 @@ bd::gpu::GuestTexture *D3DDevice_CreateTexture_hook(u32 width, u32 height,
   // Set before the SRV block: BindTextureSRV reads viewDimension to pick the
   // SRV dimension. A cube must be TEXTURE_CUBE here or it builds a degenerate
   // 2D SRV.
-  texture->viewDimension = view_dimension;
+  texture->SetViewDimension(view_dimension);
 
   auto *device = bd::gpu::Video::HostDevice();
   if (device) {
@@ -139,7 +139,7 @@ bd::gpu::GuestTexture *D3DDevice_CreateTexture_hook(u32 width, u32 height,
             device, desc,
             std::format("texture {}x{}", texture->hostWidth,
                         texture->hostHeight));
-    texture->texture = texture->textureHolder.get();
+    texture->SetTexture(texture->textureHolder.get());
     // Sampleable view + bindless registration for 2D non-depth textures.
     // Without a descriptorIndex the copy_color path in Present can't sample an
     // RT and falls back to clear-only (black). Bindless set is Texture2D-only.

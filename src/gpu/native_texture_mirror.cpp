@@ -216,7 +216,7 @@ GuestTexture *BuildVolumeMirror(const MirrorLayout &L, const u8 *src,
       L.width, L.height, u32(L.format), staging.data(), slice_size,
       L.row_width_texels);
   if (slice0) {
-    tex->companion2D.reset(slice0);
+    tex->SetCompanion2D(std::unique_ptr<GuestTexture>(slice0));
   } else {
     REXBD_WARN("native texture va=0x{:08X}: slice-0 2D companion build failed "
             "({}x{} fmt=0x{:X}), 3D-as-2D fetch will read null",
@@ -354,7 +354,7 @@ void SliceCubeAtlas(const MirrorLayout &L, GuestTexture *tex,
       L.height, L.height, u32(L.format), face_ptrs, face_size,
       face_row_width_texels);
   if (cube) {
-    tex->companionCube.reset(cube);
+    tex->SetCompanionCube(std::unique_ptr<GuestTexture>(cube));
   } else {
     REXBD_WARN("native texture va=0x{:08X}: cube_* atlas companion build failed "
             "({}x{} fmt=0x{:X}), water/glass cube fetch reads null",

@@ -11,6 +11,7 @@
 0x82406E08 = { name = "issObject__Draw" }
 0x821621C8 = { name = "VisualPBone__BuildBoneMatrices" }
 0x82168180 = { name = "PBoneVO__Simulate" }
+0x822D3598 = { name = "CharaVO__vf01" }
 0x822D3F28 = { name = "CharaVO__BindConstantsAndTexture", size = 0x14 }
 0x822BA360 = { name = "Enemy__BuildTransformMatrix" }
 0x82411610 = { name = "issEffect__Update" }
@@ -968,6 +969,7 @@
 0x822857C8 = { name = "bdCreateTextureFromMemory", size = 0x114 }
 0x82285AB0 = { name = "bdInitRenderTargets", size = 0x404 }
 0x82285EB8 = { name = "bdRenderSystemInit", size = 0x36C }
+0x82286370 = { name = "bdRestoreDefaultSamplerState" }
 0x82286630 = { name = "hcgVertexShaderCreateByHlsl", size = 0x13C }
 0x82286770 = { name = "hcgPixelShaderCreateByHlsl", size = 0x140 }
 0x822868B0 = { name = "hcgVertexShaderCreateByFXO", size = 0xBC }

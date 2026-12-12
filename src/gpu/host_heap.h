@@ -42,6 +42,10 @@ public:
   // D3DTexture_GetSurfaceLevel). Returns a vA0000000 VA, or 0 on OOM.
   u32 AllocGuest(std::size_t size, std::size_t alignment);
   void FreeGuest(u32 guest_va);
+
+  // Whether a VA lies in the block the last Init reserved. Every VA Alloc
+  // returns does.
+  bool Contains(u32 guest_va) const;
 };
 
 } // namespace bd::gpu

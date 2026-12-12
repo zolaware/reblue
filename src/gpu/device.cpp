@@ -230,15 +230,14 @@ bool CreateBackBufferTexture(VideoState &s, GuestTexture *bb, u32 w, u32 h) {
   // Destroy the view while its texture is alive.
   bb->textureView.reset();
   bb->textureHolder = std::move(texture);
-  bb->texture = bb->textureHolder.get();
+  bb->SetTexture(bb->textureHolder.get());
   bb->textureView = std::move(view);
-  bb->scaleX = scale_x;
-  bb->scaleY = scale_y;
+  bb->SetScale(scale_x, scale_y);
   bb->SetSize(w, h);
   bb->format = desc.format;
   bb->mipLevels = desc.mipLevels;
-  bb->viewDimension = view_desc.dimension;
-  bb->layout = plume::RenderTextureLayout::UNKNOWN;
+  bb->SetViewDimension(view_desc.dimension);
+  bb->SetLayout(plume::RenderTextureLayout::UNKNOWN);
   return true;
 }
 
@@ -496,7 +495,7 @@ bool Video::CreateHostDevice(const rex::NativeWindow &window, u32 window_w,
     s.texture_descriptor_set->setTexture(
         slot, bb->texture, plume::RenderTextureLayout::SHADER_READ,
         bb->textureView.get());
-    bb->descriptorIndex = slot;
+    bb->SetDescriptorIndex(slot);
 
     s.back_buffer_surface = bb;
   }
@@ -595,8 +594,7 @@ void Video::ApplyHostScaleChange() {
       ++cpu_written;
       continue;
     }
-    tex->scaleX = kx;
-    tex->scaleY = ky;
+    tex->SetScale(kx, ky);
     RecreateTexture(tex);
     // A reflection texture is seeded opaque when created, since it can be
     // sampled before it is ever rendered.
@@ -641,8 +639,7 @@ void Video::PromoteForGPUWrite(GuestTexture *tex) {
   }
   if (kx == 1.0f && ky == 1.0f)
     return;
-  tex->scaleX = kx;
-  tex->scaleY = ky;
+  tex->SetScale(kx, ky);
   RecreateTexture(tex);
 }
 
@@ -651,8 +648,7 @@ void Video::DemoteForCPUWrite(GuestTexture *tex) {
     return;
   if (tex->scaleX == 1.0f && tex->scaleY == 1.0f)
     return;
-  tex->scaleX = 1.0f;
-  tex->scaleY = 1.0f;
+  tex->SetScale(1.0f, 1.0f);
   ForgetPromoted(tex);
   RecreateTexture(tex);
 }
@@ -681,14 +677,14 @@ void Video::RecreateTexture(GuestTexture *tex) {
   desc.multisampling.sampleCount = tex->sampleCount;
 
   tex->textureHolder = CreateHostTexture(device, desc, "resized-texture");
-  tex->texture = tex->textureHolder.get();
+  tex->SetTexture(tex->textureHolder.get());
   tex->roleNamed = false;
   if (!tex->texture) {
     REXBD_ERROR("Texture resize to {}x{} failed", width, height);
     return;
   }
   tex->SetSize(width, height);
-  tex->layout = plume::RenderTextureLayout::UNKNOWN;
+  tex->SetLayout(plume::RenderTextureLayout::UNKNOWN);
   tex->framebufferAttached = false;
   if (!is_depth)
     BindTextureSRV(tex);
@@ -831,8 +827,9 @@ void ResetVideoStateLocked(VideoState &s) {
   s.bound_fb_rt = nullptr;
   s.bound_fb_ds = nullptr;
   s.draw_framebuffer_bound = false;
-  for (GuestTexture *&slot : s.textures)
-    slot = nullptr;
+  s.sources_transitioned = false;
+  for (u32 i = 0; i < 16; ++i)
+    s.BindTextureSlot(i, nullptr);
   s.vertex_shader = nullptr;
   s.pixel_shader = nullptr;
   s.vertex_declaration = nullptr;
@@ -912,7 +909,7 @@ GuestTexture *GetOrCreateDebugTexture() {
   t->SetSize(4, 4);
   t->format = plume::RenderFormat::R8G8B8A8_UNORM;
   t->mipLevels = 1;
-  t->viewDimension = plume::RenderTextureViewDimension::TEXTURE_2D;
+  t->SetViewDimension(plume::RenderTextureViewDimension::TEXTURE_2D);
 
   const plume::RenderTextureDesc desc = plume::RenderTextureDesc::ColorTarget(
       t->hostWidth, t->hostHeight, t->format);
@@ -923,7 +920,7 @@ GuestTexture *GetOrCreateDebugTexture() {
     delete t;
     return nullptr;
   }
-  t->texture = t->textureHolder.get();
+  t->SetTexture(t->textureHolder.get());
 
   plume::RenderTextureViewDesc view_desc =
       plume::RenderTextureViewDesc::Texture2D(t->format);
@@ -940,7 +937,7 @@ GuestTexture *GetOrCreateDebugTexture() {
   s.texture_descriptor_set->setTexture(slot, t->texture,
                                        plume::RenderTextureLayout::SHADER_READ,
                                        t->textureView.get());
-  t->descriptorIndex = slot;
+  t->SetDescriptorIndex(slot);
 
   plume::RenderTextureBarrier to_rt(t->texture,
                                     plume::RenderTextureLayout::COLOR_WRITE);
@@ -953,7 +950,7 @@ GuestTexture *GetOrCreateDebugTexture() {
   plume::RenderTextureBarrier to_read(t->texture,
                                       plume::RenderTextureLayout::SHADER_READ);
   s.command_list->barriers(plume::RenderBarrierStage::GRAPHICS, &to_read, 1);
-  t->layout = plume::RenderTextureLayout::SHADER_READ;
+  t->SetLayout(plume::RenderTextureLayout::SHADER_READ);
 
   g_debug_texture = t;
   return g_debug_texture;

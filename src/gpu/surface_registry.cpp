@@ -96,8 +96,7 @@ GuestTexture *CreateSurface(u32 width, u32 height, u32 guest_format,
   InitResourceHeader(surface->x360.as_surface.resource,
                      D3DResourceType::kSurface);
 
-  surface->scaleX = scale_x;
-  surface->scaleY = scale_y;
+  surface->SetScale(scale_x, scale_y);
   surface->scaleExempt = exempt;
   surface->SetSize(width, height);
   const plume::RenderMultisampling multisampling(
@@ -121,7 +120,7 @@ GuestTexture *CreateSurface(u32 width, u32 height, u32 guest_format,
         std::format("surface {}x{} x{} {}", surface->hostWidth,
                     surface->hostHeight, sample_count,
                     is_depth ? "depth" : "color"));
-    surface->texture = surface->textureHolder.get();
+    surface->SetTexture(surface->textureHolder.get());
     if (surface->texture && !is_depth) {
       plume::RenderTextureViewDesc view_desc =
           plume::RenderTextureViewDesc::Texture2D(plume_format);
@@ -134,16 +133,15 @@ GuestTexture *CreateSurface(u32 width, u32 height, u32 guest_format,
   }
   surface->format = plume_format;
   surface->guestFormat = guest_format;
-  surface->viewDimension = plume::RenderTextureViewDimension::TEXTURE_2D;
-  surface->sampleCount = desc.multisampling.sampleCount;
+  surface->SetViewDimension(plume::RenderTextureViewDimension::TEXTURE_2D);
+  surface->SetSampleCount(desc.multisampling.sampleCount);
   surface->registered = true;
   return surface;
 }
 
 // Same GuestTexture, new host resource at the new scale. Contents are dropped.
 void RecreateSurface(GuestTexture *surface, float scale_x, float scale_y) {
-  surface->scaleX = scale_x;
-  surface->scaleY = scale_y;
+  surface->SetScale(scale_x, scale_y);
   Video::RecreateTexture(surface);
   if (!surface->texture) {
     REXBD_ERROR("surface rescale failed for {:08X}",
@@ -171,7 +169,7 @@ void ResetIssuedSurface(GuestTexture *surface, u32 guest_format,
   surface->pendingDestroy = false;
   surface->pendingGPURead = false;
   surface->reflection = false;
-  surface->layout = plume::RenderTextureLayout::UNKNOWN;
+  surface->SetLayout(plume::RenderTextureLayout::UNKNOWN);
   surface->guestFormat = guest_format;
   if (surface->texture && !is_depth)
     Video::BindTextureSRV(surface);

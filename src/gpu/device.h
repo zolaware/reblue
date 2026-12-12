@@ -232,6 +232,11 @@ struct VideoState {
       {}; // per-slot: submitted, fence not yet awaited at reuse
 
   bool draw_framebuffer_bound = false;
+  // What the last sampled texture transition walk ran against.
+  bool sources_transitioned = false;
+  u64 sources_generation = 0;
+  GuestTexture *sources_rt = nullptr;
+  GuestTexture *sources_ds = nullptr;
   GuestTexture *bound_fb_rt = nullptr;
   GuestTexture *bound_fb_ds = nullptr;
 
@@ -263,6 +268,7 @@ struct VideoState {
   // prepared it for.
   GuestTexture *prefiltered_slot0 = nullptr;
 
+  // Written only through BindTextureSlot.
   GuestTexture *textures[16] = {};
   GuestShader *vertex_shader = nullptr;
   GuestShader *pixel_shader = nullptr;
@@ -306,6 +312,13 @@ struct VideoState {
     u32 null_index; // dimension-matched null sentinel to install
   };
   std::vector<RetiredDescriptorSlot> descriptor_graveyard[kNumFrames];
+
+  void BindTextureSlot(u32 index, GuestTexture *texture) {
+    if (textures[index] == texture)
+      return;
+    textures[index] = texture;
+    GuestTexture::MarkStateChanged();
+  }
 };
 
 // Reference stable for program lifetime.

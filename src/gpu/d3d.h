@@ -209,6 +209,9 @@ struct DeviceFetchConstant {
 };
 REX_STATIC_ASSERT_SIZE(DeviceFetchConstant, 0x18);
 
+// Fetch constant N's pending bit in D3DDevice::m_Mask[2] is bit 43 - N.
+constexpr u32 kFetchPendingSlot0Bit = 43;
+
 // Shared guest memory: the recompiled engine, reblue's hooks and the draw path
 // all read and write it. Only the fields reblue reads are named. Verified
 // against the recovered D3DDevice / _D3DConstants types and BD's own code. Each
@@ -217,8 +220,11 @@ struct D3DDevice {
   // m_Pending (_D3DTAGCOLLECTION): 5 dirty mask u64s. [0] and [1] are the VS and
   // PS float constant groups (group g = register / 4, bit 1 << (63 - g)), set by
   // the Set*ShaderConstantF setters and by every inlined copy of them. Set*
-  // render state setters OR into [2] (byte +0x10), SetSamplerStateInline and
-  // the I and B constant setters into [3].
+  // render state setters OR into [2] (byte +0x10), and so do SetTexture, the
+  // SetSamplerState_* setters and their inlined copies, one bit per fetch
+  // constant at kFetchPendingSlot0Bit - slot. The I and B constant setters OR
+  // into [3]. The original draw prologue clears [2] after
+  // D3DDevice_CommitTextureFetchConstants.
   be_u64 m_Mask[5];        // +0x000
   be_u32 m_pRing;          // +0x028
   be_u32 m_pRingLimit;     // +0x02C

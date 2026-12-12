@@ -72,7 +72,7 @@ void DetachSourceSurfaceLocked(VideoState &s, GuestTexture *texture) {
     return;
   GuestTexture *source = texture->sourceSurface;
   source->destinationTextures.erase(texture);
-  texture->sourceSurface = nullptr;
+  texture->SetSourceSurface(nullptr);
 }
 
 GuestTexture *SampledTexture(const VideoState &s, GuestTexture *tex) {
@@ -131,8 +131,8 @@ bool CopySurfaceToTextureLocked(VideoState &s, GuestTexture *src,
     };
     s.command_list->barriers(plume::RenderBarrierStage::COPY, pre,
                              std::size(pre));
-    src->layout = plume::RenderTextureLayout::COPY_SOURCE;
-    dst->layout = plume::RenderTextureLayout::COPY_DEST;
+    src->SetLayout(plume::RenderTextureLayout::COPY_SOURCE);
+    dst->SetLayout(plume::RenderTextureLayout::COPY_DEST);
     if (dst_is_cube) {
       s.command_list->copyTextureRegion(
           plume::RenderTextureCopyLocation::Subresource(
@@ -186,8 +186,8 @@ bool CopySurfaceToTextureLocked(VideoState &s, GuestTexture *src,
     };
     s.command_list->barriers(plume::RenderBarrierStage::GRAPHICS, pre,
                              std::size(pre));
-    src->layout = plume::RenderTextureLayout::SHADER_READ;
-    dst->layout = dst_write_layout;
+    src->SetLayout(plume::RenderTextureLayout::SHADER_READ);
+    dst->SetLayout(dst_write_layout);
     if (discard_dst)
       s.command_list->discardTexture(dst->texture);
 
@@ -240,7 +240,7 @@ bool CopySurfaceToTextureLocked(VideoState &s, GuestTexture *src,
   plume::RenderTextureBarrier post(dst->texture,
                                    plume::RenderTextureLayout::SHADER_READ);
   s.command_list->barriers(plume::RenderBarrierStage::GRAPHICS, &post, 1);
-  dst->layout = plume::RenderTextureLayout::SHADER_READ;
+  dst->SetLayout(plume::RenderTextureLayout::SHADER_READ);
   return true;
 }
 
@@ -265,7 +265,7 @@ bool ClearColorTargetLocked(VideoState &s, GuestTexture *dst,
   plume::RenderTextureBarrier pre(dst->texture,
                                   plume::RenderTextureLayout::COLOR_WRITE);
   s.command_list->barriers(plume::RenderBarrierStage::GRAPHICS, &pre, 1);
-  dst->layout = plume::RenderTextureLayout::COLOR_WRITE;
+  dst->SetLayout(plume::RenderTextureLayout::COLOR_WRITE);
   s.command_list->setFramebuffer(dst_fb);
   SetFullViewport(s, dst);
   s.command_list->clearColor(0, color);
@@ -275,7 +275,7 @@ bool ClearColorTargetLocked(VideoState &s, GuestTexture *dst,
   plume::RenderTextureBarrier post(dst->texture,
                                    plume::RenderTextureLayout::SHADER_READ);
   s.command_list->barriers(plume::RenderBarrierStage::GRAPHICS, &post, 1);
-  dst->layout = plume::RenderTextureLayout::SHADER_READ;
+  dst->SetLayout(plume::RenderTextureLayout::SHADER_READ);
   return true;
 }
 
@@ -299,7 +299,7 @@ void InitializeTargetLocked(VideoState &s, GuestTexture *t) {
   plume::RenderTextureBarrier b(t->texture, write_layout);
   s.command_list->barriers(plume::RenderBarrierStage::GRAPHICS, &b, 1);
   s.command_list->discardTexture(t->texture);
-  t->layout = write_layout;
+  t->SetLayout(write_layout);
   // The discard satisfies D3D12 but leaves heap garbage. A target read before
   // BD ever wrote it should read zero, as it did from a zeroed heap.
   if (!depth && t->sampleCount == plume::RenderSampleCount::COUNT_1 &&
@@ -409,7 +409,7 @@ void Video::TrackResolveSource(u32 flags, GuestTexture *dst, u32 level,
   }
   if (dst->sourceSurface && dst->sourceSurface != src)
     dst->sourceSurface->destinationTextures.erase(dst);
-  dst->sourceSurface = src;
+  dst->SetSourceSurface(src);
   src->destinationTextures.insert(dst);
   BindTextureSRVLocked(s, src);
 }
@@ -511,14 +511,14 @@ GuestTexture *GetOrCreateBlurScratchLocked(VideoState &s, u32 width, u32 height,
   t->SetSize(width, height);
   t->format = format;
   t->mipLevels = 1;
-  t->viewDimension = plume::RenderTextureViewDimension::TEXTURE_2D;
+  t->SetViewDimension(plume::RenderTextureViewDimension::TEXTURE_2D);
 
   const plume::RenderTextureDesc desc =
       plume::RenderTextureDesc::ColorTarget(width, height, format);
   t->textureHolder = CreateHostTexture(s.device.get(), desc, "blur-prefilter");
   if (!t->textureHolder)
     return nullptr;
-  t->texture = t->textureHolder.get();
+  t->SetTexture(t->textureHolder.get());
   if (BindTextureSRVLocked(s, t.get()) == kInvalidDescriptorIndex)
     return nullptr;
   return cache.textures.emplace_back(std::move(t)).get();
@@ -649,14 +649,14 @@ std::unique_ptr<GuestTexture> CreateAOTargetLocked(VideoState &s, u32 width,
   t->SetSize(width, height);
   t->format = kAOFormat;
   t->mipLevels = 1;
-  t->viewDimension = plume::RenderTextureViewDimension::TEXTURE_2D;
+  t->SetViewDimension(plume::RenderTextureViewDimension::TEXTURE_2D);
 
   const plume::RenderTextureDesc desc =
       plume::RenderTextureDesc::ColorTarget(width, height, kAOFormat);
   t->textureHolder = CreateHostTexture(s.device.get(), desc, tag);
   if (!t->textureHolder)
     return nullptr;
-  t->texture = t->textureHolder.get();
+  t->SetTexture(t->textureHolder.get());
   if (BindTextureSRVLocked(s, t.get()) == kInvalidDescriptorIndex)
     return nullptr;
   return t;
@@ -706,7 +706,7 @@ void TransitionLocked(VideoState &s, GuestTexture *t,
                       plume::RenderTextureLayout layout) {
   plume::RenderTextureBarrier b(t->texture, layout);
   s.command_list->barriers(plume::RenderBarrierStage::GRAPHICS, &b, 1);
-  t->layout = layout;
+  t->SetLayout(layout);
 }
 
 } // namespace
@@ -827,8 +827,8 @@ void Video::DrawAmbientOcclusion(u32 depth_texture_va, const f32 *projection) {
   };
   s.command_list->barriers(plume::RenderBarrierStage::GRAPHICS, pre,
                            std::size(pre));
-  depth_src->layout = plume::RenderTextureLayout::SHADER_READ;
-  occlusion->layout = plume::RenderTextureLayout::COLOR_WRITE;
+  depth_src->SetLayout(plume::RenderTextureLayout::SHADER_READ);
+  occlusion->SetLayout(plume::RenderTextureLayout::COLOR_WRITE);
   if (discard_occlusion)
     s.command_list->discardTexture(occlusion->texture);
   DrawAOPassLocked(s, occlusion_fb, occlusion, occlusion_pipeline, push);

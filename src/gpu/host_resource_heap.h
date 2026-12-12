@@ -76,8 +76,11 @@ public:
 
   // Resolve a guest VA to its host struct, or nullptr if not Alloc'd here.
   // Caller must pass the correct T (no runtime type info in the header).
+  // The range test skips the registry lock for a VA outside the block.
+  // Engine-owned structs never lie in it.
   template <typename T> static T *FromGuest(u32 guest_va) {
-    if (!guest_va || !IsRegistered(guest_va))
+    if (!guest_va || !HostHeap::Get().Contains(guest_va) ||
+        !IsRegistered(guest_va))
       return nullptr;
     return bd::mem::at<T>(guest_va);
   }

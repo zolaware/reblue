@@ -67,7 +67,7 @@ void ReleaseTextureSRVLocked(VideoState &s, GuestTexture *tex) {
   if (!tex || tex->descriptorIndex == kInvalidDescriptorIndex)
     return;
   const u32 slot = tex->descriptorIndex;
-  tex->descriptorIndex = kInvalidDescriptorIndex;
+  tex->SetDescriptorIndex(kInvalidDescriptorIndex);
   u32 null_index = kNullTexture2DDescriptorIndex;
   switch (tex->viewDimension) {
   case plume::RenderTextureViewDimension::TEXTURE_3D:
@@ -115,7 +115,7 @@ u32 BindTextureSRVLocked(VideoState &s, GuestTexture *tex) {
   s.texture_descriptor_set->setTexture(slot, tex->texture,
                                        plume::RenderTextureLayout::SHADER_READ,
                                        tex->textureView.get());
-  tex->descriptorIndex = slot;
+  tex->SetDescriptorIndex(slot);
   return slot;
 }
 

@@ -42,9 +42,9 @@ void DetachMirrorsLocked(VideoState &s, GuestTexture *dead) {
     s.scene_depth = nullptr;
   if (s.last_resolved_dst == dead)
     s.last_resolved_dst = nullptr;
-  for (auto &slot : s.textures) {
-    if (slot == dead)
-      slot = nullptr;
+  for (u32 i = 0; i < 16; ++i) {
+    if (s.textures[i] == dead)
+      s.BindTextureSlot(i, nullptr);
   }
   if (dead->mappedMemory) {
     bd::mem::SystemFree(dead->mappedMemory);
@@ -64,7 +64,7 @@ bool DrainResolveLinksLocked(VideoState &s, GuestTexture *tex,
                             "(content lost)",
                          dst->width, dst->height, u32(dst->format));
       }
-      dst->sourceSurface = nullptr;
+      dst->SetSourceSurface(nullptr);
     }
   }
   tex->destinationTextures.clear();
@@ -79,7 +79,7 @@ void ParkTextureGPUObjects(GuestTexture *tex) {
   if (tex->textureHolder) {
     Video::ParkTextureUntilFence(std::move(tex->textureHolder));
   }
-  tex->texture = nullptr;
+  tex->SetTexture(nullptr);
   if (tex->textureView) {
     Video::ParkTextureUntilFence(std::move(tex->textureView));
   }

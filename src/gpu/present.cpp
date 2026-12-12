@@ -156,7 +156,7 @@ void RecordPresentPass(VideoState &s, GuestTexture *rt,
         plume::RenderBarrierStage::GRAPHICS,
         plume::RenderTextureBarrier(rt->texture,
                                     plume::RenderTextureLayout::SHADER_READ));
-    rt->layout = plume::RenderTextureLayout::SHADER_READ;
+    rt->SetLayout(plume::RenderTextureLayout::SHADER_READ);
   }
 
   const u32 swap_w = s.swap_chain->getWidth();

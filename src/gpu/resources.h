@@ -14,12 +14,14 @@
 #pragma once
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <memory>
 #include <rex/types.h>
 #include <rex/utility.h>
 #include <unordered_map>
 #include <unordered_set>
+#include <utility>
 
 #include <plume_render_interface.h>
 
@@ -54,6 +56,7 @@ struct GuestTexture : rex::NonCopyable {
   u32 selfVa = 0;
 
   std::unique_ptr<plume::RenderTexture> textureHolder;
+  // Written only through SetTexture.
   plume::RenderTexture *texture = nullptr;
   std::unique_ptr<plume::RenderTextureView> textureView;
   // width and height are what the engine asked for and what it reads back
@@ -61,6 +64,7 @@ struct GuestTexture : rex::NonCopyable {
   // the logical size times the per-axis scale.
   u32 width = 0;
   u32 height = 0;
+  // Written only through SetScale.
   float scaleX = 1.0f;
   float scaleY = 1.0f;
   u32 hostWidth = 0;
@@ -69,11 +73,16 @@ struct GuestTexture : rex::NonCopyable {
   u32 mipLevels = 1;
   plume::RenderFormat format = plume::RenderFormat::UNKNOWN;
   u32 guestFormat = 0;
+  // Written only through SetDescriptorIndex.
   u32 descriptorIndex = ~u32{0};
+  // Written only through SetLayout.
   plume::RenderTextureLayout layout = plume::RenderTextureLayout::UNKNOWN;
+  // Written only through SetViewDimension.
   plume::RenderTextureViewDimension viewDimension =
       plume::RenderTextureViewDimension::UNKNOWN;
+  // Written only through SetSampleCount.
   plume::RenderSampleCounts sampleCount = plume::RenderSampleCount::COUNT_1;
+  // Written only through SetSourceSurface.
   GuestTexture *sourceSurface = nullptr;
   std::unordered_set<GuestTexture *> destinationTextures;
   float resolveExpScale = 1.0f;
@@ -95,6 +104,7 @@ struct GuestTexture : rex::NonCopyable {
                      std::unique_ptr<plume::RenderFramebuffer>>
       framebuffers;
   u32 mappedMemory = 0;
+  // Written only through SetCompanion2D and SetCompanionCube.
   std::unique_ptr<GuestTexture> companion2D;
   std::unique_ptr<GuestTexture> companionCube;
 
@@ -110,8 +120,73 @@ struct GuestTexture : rex::NonCopyable {
     hostHeight = HostExtent(h, scaleY);
   }
 
+  // Steps on every change to any texture's host resource, layout, resolve
+  // link, descriptor, view dimension, sample count, scale or companions, on
+  // every texture destroyed and on every texture slot bind. The draw path
+  // skips its sampled texture transitions while the value is unchanged.
+  static u64 StateGeneration() {
+    return stateGeneration.load(std::memory_order_relaxed);
+  }
+  static void MarkStateChanged() {
+    stateGeneration.fetch_add(1, std::memory_order_relaxed);
+  }
+  // Steps with StateGeneration on every change except a layout change and a
+  // slot bind. The shared constants reuse their per-slot results while the
+  // value is unchanged.
+  static u64 SampleGeneration() {
+    return sampleGeneration.load(std::memory_order_relaxed);
+  }
+  static void MarkSampleChanged() {
+    sampleGeneration.fetch_add(1, std::memory_order_relaxed);
+    MarkStateChanged();
+  }
+  void SetTexture(plume::RenderTexture *t) {
+    texture = t;
+    MarkSampleChanged();
+  }
+  void SetLayout(plume::RenderTextureLayout l) {
+    layout = l;
+    MarkStateChanged();
+  }
+  void SetSourceSurface(GuestTexture *src) {
+    sourceSurface = src;
+    MarkSampleChanged();
+  }
+  void SetDescriptorIndex(u32 index) {
+    descriptorIndex = index;
+    MarkSampleChanged();
+  }
+  void SetViewDimension(plume::RenderTextureViewDimension d) {
+    viewDimension = d;
+    MarkSampleChanged();
+  }
+  void SetSampleCount(plume::RenderSampleCounts c) {
+    sampleCount = c;
+    MarkSampleChanged();
+  }
+  // Leaves hostWidth and hostHeight as they are. Callers follow with SetSize
+  // or RecreateTexture.
+  void SetScale(float x, float y) {
+    scaleX = x;
+    scaleY = y;
+    MarkSampleChanged();
+  }
+  void SetCompanion2D(std::unique_ptr<GuestTexture> t) {
+    companion2D = std::move(t);
+    MarkSampleChanged();
+  }
+  void SetCompanionCube(std::unique_ptr<GuestTexture> t) {
+    companionCube = std::move(t);
+    MarkSampleChanged();
+  }
+
   GuestTexture() = default;
   explicit GuestTexture(ResourceType t) : type(t) {}
+  ~GuestTexture() { MarkSampleChanged(); }
+
+private:
+  static inline std::atomic<u64> stateGeneration{0};
+  static inline std::atomic<u64> sampleGeneration{0};
 };
 
 union GuestBufferX360 {

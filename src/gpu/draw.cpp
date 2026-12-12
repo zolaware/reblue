@@ -299,10 +299,9 @@ bool Video::FlushRenderStateLocked(u32 device_guest) {
       }
     }
 
-    // SharedConstants rebuilds from live guest state every draw: the sampler
-    // fetch constants are written by unhooked recompiled code, so there is no
-    // dirty signal. The upload is skipped internally when the built block is
-    // byte-identical to the one already bound on this list.
+    // SharedConstants rebuilds every draw. The upload is skipped internally
+    // when the built block is byte-identical to the one already bound on this
+    // list.
     auto sc_alloc = UploadSharedConstants(device_guest);
     if (sc_alloc.size) {
 #if defined(REBLUE_D3D12)

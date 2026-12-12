@@ -50,7 +50,7 @@ void Video::SetTexture(u32 index, GuestTexture *texture) {
       BindTextureSRVLocked(s, texture->sourceSurface);
     }
   }
-  s.textures[index] = texture;
+  s.BindTextureSlot(index, texture);
 }
 
 void Video::SetVertexShader(GuestShader *shader) {

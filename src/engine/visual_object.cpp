@@ -454,6 +454,16 @@ REX_DETOUR(bdCameraRender, void, (u32 visualObject)) {
       outer ? 0 : bd::engine::g_host.NextCameraPass();
 }
 
+// The hips acquires ahead of bdCameraRender share one palette check. A pass
+// that was open on entry is renewed on exit, as after a nested bdCameraRender.
+REX_DETOUR(CharaVO__vf01, void, (u32 visualObject)) {
+  const u64 entered = bd::engine::t_cameraPass;
+  bd::engine::t_cameraPass = bd::engine::g_host.NextCameraPass();
+  original(visualObject);
+  bd::engine::t_cameraPass =
+      entered ? bd::engine::g_host.NextCameraPass() : 0;
+}
+
 REX_DETOUR(bdVisualObjectInitBones, void, (u32 visualObject)) {
   bd::engine::t_boneWriter = true;
   original(visualObject);

@@ -11,6 +11,7 @@
 #include <bit>
 #include <cstddef>
 #include <cstring>
+#include <iterator>
 #include <memory>
 #include <vector>
 
@@ -66,16 +67,38 @@ struct FrameUpload {
   u32 peakChunkCount = 0;
 };
 
-// DecodeFromFetch + ResolveSlotLocked (mutex + hash lookup) run per bound slot
-// on EVERY draw, and the fetch constants almost never change between draws, so
-// a 24-byte compare replaces them on the hot path. Sampler heap slots are never
-// reclaimed, so a cached index stays valid until device teardown.
+// A slot is decoded again only when its fetch constant was flagged and its
+// bytes differ. The setters flag a slot on every call, changed or not.
+// Sampler heap slots are never reclaimed, so a cached index stays valid until
+// device teardown.
 struct SamplerSlotCache {
   u8 fc[sizeof(DeviceFetchConstant)]{};
   u32 sampler = 0;
   i32 aniso = -1;
   bool clamp3d = false;
   bool valid = false;
+};
+
+// Per-slot results of the texture walk. A slot is recomputed when its binding
+// changes, and every slot is recomputed when the render or depth target changes
+// or any texture changes what it samples (GuestTexture::SampleGeneration).
+struct TextureSlotCache {
+  const GuestTexture *bound[16]{};
+  u32 texture2D[16]{};
+  u32 texture3D[16]{};
+  u32 textureCube[16]{};
+  float scaleX[16]{};
+  float scaleY[16]{};
+  // Slots whose sampled texture has a descriptor. Only these take a sampler.
+  u32 sampledSlots = 0;
+  u32 clamp3DSlots = 0;
+  u32 scaledSlots = 0;
+  u64 generation = 0;
+  const GuestTexture *renderTarget = nullptr;
+  const GuestTexture *depthStencil = nullptr;
+  bool valid = false;
+
+  void Recompute(const VideoState &vs, u32 i);
 };
 
 // Byte-swapped copy of one guest constant block, so a flush swaps only the
@@ -93,6 +116,9 @@ struct UploadState {
   SharedConstants shared{};
   SharedConstants lastUploaded{};
   SamplerSlotCache samplerSlots[16];
+  // m_Mask[2] fetch bits, kept until that slot is next sampled.
+  u64 fetchPending = 0;
+  TextureSlotCache textureSlots;
   float shadowPcfScale = 1.0f;
   bool sharedBound = false;
   bool ready = false;
@@ -225,6 +251,7 @@ bool TryInit() {
   }
   for (auto &slot : s.samplerSlots)
     slot.valid = false;
+  s.textureSlots.valid = false;
   s.sharedBound = false;
   RecomputeShadowPcfScale(s);
   s.ready = true;
@@ -248,6 +275,9 @@ void ResetConstantShadows() {
   auto &s = upload_state();
   s.vsShadow.valid = false;
   s.psShadow.valid = false;
+  for (auto &slot : s.samplerSlots)
+    slot.valid = false;
+  s.textureSlots.valid = false;
   s.sharedBound = false;
 }
 
@@ -275,6 +305,11 @@ void PinScreenUVScaleReg(u8 *block) {
 // The pending masks hold one bit per 4-register group, c0 to c3 in the top bit.
 constexpr u32 kGroupBytes = 4 * 16;
 
+constexpr u32 kSamplerSlotCount = 16;
+constexpr u64 kSampledFetchPendingBits =
+    ((1ull << kSamplerSlotCount) - 1)
+    << (kFetchPendingSlot0Bit + 1 - kSamplerSlotCount);
+
 void RefreshShadow(ConstantShadow &shadow, u32 block_guest, u64 groups) {
   if (!shadow.valid) {
     CopyByteSwap32FlushNaN(shadow.bytes, block_guest, kConstantBlockBytes);
@@ -286,6 +321,58 @@ void RefreshShadow(ConstantShadow &shadow, u32 block_guest, u64 groups) {
     CopyByteSwap32FlushNaN(shadow.bytes + group * kGroupBytes,
                            block_guest + group * kGroupBytes, kGroupBytes);
     groups &= ~(1ull << (63 - group));
+  }
+}
+
+void TextureSlotCache::Recompute(const VideoState &vs, u32 i) {
+  GuestTexture *bound_texture = vs.textures[i];
+  const u32 bit = 1u << i;
+  bound[i] = bound_texture;
+  texture2D[i] = kNullTexture2DDescriptorIndex;
+  texture3D[i] = kNullTexture3DDescriptorIndex;
+  textureCube[i] = kNullTextureCubeDescriptorIndex;
+  sampledSlots &= ~bit;
+  clamp3DSlots &= ~bit;
+  scaledSlots &= ~bit;
+
+  const GuestTexture *tex = SampledTexture(vs, bound_texture);
+  if (tex && tex->descriptorIndex != kInvalidDescriptorIndex) {
+    switch (tex->viewDimension) {
+    case plume::RenderTextureViewDimension::TEXTURE_3D:
+      texture3D[i] = tex->descriptorIndex;
+      // X360: a 2D fetch on a 3D resource reads slice 0, so publish the
+      // volume as its slice-0 2D view too so tfetch2D samples the base layer.
+      if (tex->companion2D &&
+          tex->companion2D->descriptorIndex != kInvalidDescriptorIndex) {
+        texture2D[i] = tex->companion2D->descriptorIndex;
+      }
+      break;
+    case plume::RenderTextureViewDimension::TEXTURE_CUBE:
+      textureCube[i] = tex->descriptorIndex;
+      break;
+    case plume::RenderTextureViewDimension::TEXTURE_2D:
+    case plume::RenderTextureViewDimension::UNKNOWN:
+    default:
+      texture2D[i] = tex->descriptorIndex;
+      // BD static reflection cubes bind as a 2D atlas yet the water/glass
+      // shader cube-fetches the slot, so publish the sliced TextureCube
+      // companion so tfetchCube resolves a real cube, not the null cube.
+      if (tex->companionCube &&
+          tex->companionCube->descriptorIndex != kInvalidDescriptorIndex) {
+        textureCube[i] = tex->companionCube->descriptorIndex;
+      }
+      break;
+    }
+    sampledSlots |= bit;
+    if (tex->viewDimension == plume::RenderTextureViewDimension::TEXTURE_3D)
+      clamp3DSlots |= bit;
+  }
+
+  if (bound_texture &&
+      !(bound_texture->scaleX == 1.0f && bound_texture->scaleY == 1.0f)) {
+    scaledSlots |= bit;
+    scaleX[i] = bound_texture->scaleX;
+    scaleY[i] = bound_texture->scaleY;
   }
 }
 
@@ -336,74 +423,75 @@ ConstantAllocation UploadSharedConstants(u32 device_guest) {
   // hardware it does not rebuild the fetch constant), so vs.textures holds the
   // last real texture per slot, exactly what the GPU would still be sampling.
   auto &vs = bd::gpu::state();
-  const auto *device_p = bd::mem::at<const D3DDevice>(device_guest);
-  for (u32 i = 0; i < 16; ++i) {
-    s.shared.samplerIndices[i] = 0;
-    s.shared.texture2DIndices[i] = bd::gpu::kNullTexture2DDescriptorIndex;
-    s.shared.texture3DIndices[i] = bd::gpu::kNullTexture3DDescriptorIndex;
-    s.shared.textureCubeIndices[i] = bd::gpu::kNullTextureCubeDescriptorIndex;
+  auto *device_p = bd::mem::at<D3DDevice>(device_guest);
 
-    bd::gpu::GuestTexture *tex = SampledTexture(vs, vs.textures[i]);
-    if (tex && tex->descriptorIndex != bd::gpu::kInvalidDescriptorIndex) {
-      switch (tex->viewDimension) {
-      case plume::RenderTextureViewDimension::TEXTURE_3D:
-        s.shared.texture3DIndices[i] = tex->descriptorIndex;
-        // X360: a 2D fetch on a 3D resource reads slice 0, so publish the
-        // volume as its slice-0 2D view too so tfetch2D samples the base layer.
-        if (tex->companion2D && tex->companion2D->descriptorIndex !=
-                                    bd::gpu::kInvalidDescriptorIndex) {
-          s.shared.texture2DIndices[i] = tex->companion2D->descriptorIndex;
-        }
-        break;
-      case plume::RenderTextureViewDimension::TEXTURE_CUBE:
-        s.shared.textureCubeIndices[i] = tex->descriptorIndex;
-        break;
-      case plume::RenderTextureViewDimension::TEXTURE_2D:
-      case plume::RenderTextureViewDimension::UNKNOWN:
-      default:
-        s.shared.texture2DIndices[i] = tex->descriptorIndex;
-        // BD static reflection cubes bind as a 2D atlas yet the water/glass
-        // shader cube-fetches the slot, so publish the sliced TextureCube
-        // companion so tfetchCube resolves a real cube, not the null cube.
-        if (tex->companionCube && tex->companionCube->descriptorIndex !=
-                                      bd::gpu::kInvalidDescriptorIndex) {
-          s.shared.textureCubeIndices[i] = tex->companionCube->descriptorIndex;
-        }
-        break;
-      }
+  const u64 generation = GuestTexture::SampleGeneration();
+  auto &c = s.textureSlots;
+  u32 dirty = 0;
+  if (!c.valid || c.generation != generation ||
+      c.renderTarget != vs.render_target || c.depthStencil != vs.depth_stencil) {
+    dirty = 0xFFFFu;
+  } else {
+    for (u32 i = 0; i < 16; ++i) {
+      if (c.bound[i] != vs.textures[i])
+        dirty |= 1u << i;
+    }
+  }
+  for (u32 slots = dirty; slots; slots &= slots - 1)
+    c.Recompute(vs, static_cast<u32>(std::countr_zero(slots)));
+  c.generation = generation;
+  c.renderTarget = vs.render_target;
+  c.depthStencil = vs.depth_stencil;
+  c.valid = true;
 
-      // X360 stores sampler state in fetchConstants[N].dword[*]. The
-      // SetSamplerState_* setters are unhooked and run their recompiled bodies,
-      // so the address mode bits there are valid.
-      if (device_p) {
-        const auto &fc_be = device_p->fetchConstants[i];
-        const bool clamp3d =
-            tex->viewDimension == plume::RenderTextureViewDimension::TEXTURE_3D;
-        auto &sc = s.samplerSlots[i];
-        if (sc.valid && sc.clamp3d == clamp3d && sc.aniso == aniso_now &&
-            std::memcmp(sc.fc, &fc_be, sizeof(sc.fc)) == 0) {
-          s.shared.samplerIndices[i] = sc.sampler;
-        } else {
-          const u32 fc[6] = {
-              u32(fc_be.dword[0]), u32(fc_be.dword[1]), u32(fc_be.dword[2]),
-              u32(fc_be.dword[3]), u32(fc_be.dword[4]), u32(fc_be.dword[5]),
-          };
-          auto desc = DecodeFromFetch(fc);
+  std::memcpy(s.shared.texture2DIndices, c.texture2D, sizeof(c.texture2D));
+  std::memcpy(s.shared.texture3DIndices, c.texture3D, sizeof(c.texture3D));
+  std::memcpy(s.shared.textureCubeIndices, c.textureCube,
+              sizeof(c.textureCube));
+  std::fill(std::begin(s.shared.samplerIndices),
+            std::end(s.shared.samplerIndices), 0u);
 
-          // Shell fur volumes encode shell depth in W, and X360-default WRAP
-          // wraps a z=0 fetch's second tap to the tip slice and halves density,
-          // so force CLAMP to keep both taps on the dense base slice.
-          if (clamp3d) {
-            desc.addressW = plume::RenderTextureAddressMode::CLAMP;
-          }
-          const u32 resolved = ResolveSlotLocked(desc);
-          std::memcpy(sc.fc, &fc_be, sizeof(sc.fc));
-          sc.sampler = resolved;
-          sc.aniso = aniso_now;
-          sc.clamp3d = clamp3d;
-          sc.valid = true;
-          s.shared.samplerIndices[i] = resolved;
+  // X360 stores sampler state in fetchConstants[N].dword[*]. The
+  // SetSamplerState_* setters and their inlined copies run their recompiled
+  // bodies and flag each write in m_Mask[2]. The hooked draws replace the
+  // draw prologue that cleared those bits, so they are consumed here.
+  if (device_p) {
+    const u64 guest_pending = u64(device_p->m_Mask[2]);
+    if (const u64 fetch = guest_pending & kSampledFetchPendingBits) {
+      s.fetchPending |= fetch;
+      device_p->m_Mask[2] = guest_pending & ~kSampledFetchPendingBits;
+    }
+    for (u32 slots = c.sampledSlots; slots; slots &= slots - 1) {
+      const u32 i = static_cast<u32>(std::countr_zero(slots));
+      const u64 pending_bit = 1ull << (kFetchPendingSlot0Bit - i);
+      const auto &fc_be = device_p->fetchConstants[i];
+      const bool clamp3d = (c.clamp3DSlots >> i) & 1u;
+      auto &sc = s.samplerSlots[i];
+      const bool flagged = (s.fetchPending & pending_bit) != 0;
+      s.fetchPending &= ~pending_bit;
+      if (sc.valid && sc.clamp3d == clamp3d && sc.aniso == aniso_now &&
+          (!flagged || std::memcmp(sc.fc, &fc_be, sizeof(sc.fc)) == 0)) {
+        s.shared.samplerIndices[i] = sc.sampler;
+      } else {
+        const u32 fc[6] = {
+            u32(fc_be.dword[0]), u32(fc_be.dword[1]), u32(fc_be.dword[2]),
+            u32(fc_be.dword[3]), u32(fc_be.dword[4]), u32(fc_be.dword[5]),
+        };
+        auto desc = DecodeFromFetch(fc);
+
+        // Shell fur volumes encode shell depth in W, and X360-default WRAP
+        // wraps a z=0 fetch's second tap to the tip slice and halves density,
+        // so force CLAMP to keep both taps on the dense base slice.
+        if (clamp3d) {
+          desc.addressW = plume::RenderTextureAddressMode::CLAMP;
         }
+        const u32 resolved = ResolveSlotLocked(desc);
+        std::memcpy(sc.fc, &fc_be, sizeof(sc.fc));
+        sc.sampler = resolved;
+        sc.aniso = aniso_now;
+        sc.clamp3d = clamp3d;
+        sc.valid = true;
+        s.shared.samplerIndices[i] = resolved;
       }
     }
   }
@@ -427,16 +515,14 @@ ConstantAllocation UploadSharedConstants(u32 device_guest) {
   bd::gpu::BoundTargetScale(vs, target_kx, target_ky);
   s.shared.pixelScaleInvX = 1.0f / target_kx;
   s.shared.pixelScaleInvY = 1.0f / target_ky;
-  s.shared.scaledFetchSlots = 0;
+  // The highest scaled slot sets the fetch scale.
+  s.shared.scaledFetchSlots = c.scaledSlots;
   s.shared.fetchScaleX = 1.0f;
   s.shared.fetchScaleY = 1.0f;
-  for (u32 i = 0; i < 16; ++i) {
-    const bd::gpu::GuestTexture *tex = vs.textures[i];
-    if (!tex || (tex->scaleX == 1.0f && tex->scaleY == 1.0f))
-      continue;
-    s.shared.scaledFetchSlots |= 1u << i;
-    s.shared.fetchScaleX = tex->scaleX;
-    s.shared.fetchScaleY = tex->scaleY;
+  if (c.scaledSlots) {
+    const u32 last = 31u - static_cast<u32>(std::countl_zero(c.scaledSlots));
+    s.shared.fetchScaleX = c.scaleX[last];
+    s.shared.fetchScaleY = c.scaleY[last];
   }
 
   s.shared.alphaThreshold = bd::gpu::Video::AlphaThreshold();

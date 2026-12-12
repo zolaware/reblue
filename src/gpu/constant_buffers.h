@@ -88,10 +88,10 @@ void ResetFrame(u32 slot);
 ConstantAllocation UploadVSConstants(u32 device_guest, u64 groups);
 ConstantAllocation UploadPSConstants(u32 device_guest, u64 groups);
 
-// Rebuilt from live guest state every draw: sampler fetch constants and bool
-// constants come from unhooked recompiled code, so there is no dirty signal.
-// size == 0 means byte-identical to what is already bound on this command list
-// and the caller can skip the upload + root rebind.
+// Rebuilt every draw. A sampled slot's fetch constant is reread only when the
+// engine flagged it in the device's pending mask, and the bool constants are
+// read every draw. size == 0 means byte-identical to what is already bound on
+// this command list and the caller can skip the upload + root rebind.
 ConstantAllocation UploadSharedConstants(u32 device_guest);
 
 // Root bindings do not survive begin(), so this drops the 'shared CB still

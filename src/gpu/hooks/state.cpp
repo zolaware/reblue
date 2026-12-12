@@ -247,9 +247,10 @@ void D3DDevice_SetIndices_hook(u32 /*device*/, u32 indices_guest) {
 } // namespace
 
 // SetSamplerState is deliberately NOT hooked: its recompiled body writes the
-// sampler state table at device+0x1BC, which FlushRenderState reads directly.
-// Constant uploads are gated by the engine's own m_Mask[0] and m_Mask[1], which
-// FlushDirtyConstantMasks consumes at draw time.
+// device fetch constants and flags them in m_Mask[2], which
+// UploadSharedConstants consumes. Constant uploads are gated by the engine's
+// own m_Mask[0] and m_Mask[1], which FlushDirtyConstantMasks consumes at draw
+// time.
 
 namespace {
 
