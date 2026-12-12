@@ -11,13 +11,19 @@
 
 #include "core/i18n.h"
 #include "core/logging.h"
+#include "embedded.h"
 #include <rex/app/app.h>
 #include "engine/d2anime/anime_input.h"
+#include "engine/d2anime/anime_mount.h"
 #include "engine/d2anime/anime_mouse.h"
 #include "engine/d2anime/d2anime.h"
 #include "engine/game/game.h"
 #include "engine/game/sequence_control.h"
-#include "engine/graphics/visual_render.h"
+#include "engine/graphics/font_raster.h"
+#include "engine/graphics/guest_prim.h"
+#include "engine/graphics/guest_texlist.h"
+#include "engine/graphics/guest_texture.h"
+#include "engine/graphics/live_texture_stamp.h"
 #include "engine/menus/config_layout.h"
 #include "engine/menus/config_menu.h"
 #include "engine/menus/screen_fade.h"
@@ -34,9 +40,10 @@
 #include <algorithm>
 #include <chrono>
 #include <cstring>
-#include <map>
+#include <format>
 #include <optional>
 #include <string>
+#include <vector>
 
 #include <rex/ppc/hook.h>
 #include <rex/logging/log_category.h>
@@ -70,17 +77,19 @@ inline constexpr u32 kDebugMenuName = 0x82065130; // "DebugMenu" string
 } // namespace addr
 
 // The rows reblue adds to the title menu, on the grid and in the style of the
-// disc settings and voice rows TitleTask_Draw draws.
+// rows TitleTask_Draw draws.
 struct TitleRowDefaults {
   // Copied from TitleTask_Draw, which puts the top of row i's cursor strip at
-  // cursorBaseY + i * entrySpacing and the top of its text textCursorOffset
-  // above that.
+  // cursorBaseY + i * entrySpacing and draws a stock row's texture with its
+  // top left corner at (textureX, textureTop + i * entrySpacing).
   float cursorBaseY = 528.0f;
   float entrySpacing = 32.0f;
-  float textCursorOffset = 16.0f;
+  f64 textureX = 128.0;
+  f64 textureTop = 461.0;
+  f64 textureZ = 1.0;
+  // The disc settings and voice rows' text.
   f32 textGray = 0.7f;
   f64 textZ = 0.0;
-  f64 rowFontSize = 24.0;
   // reblue's own.
   f64 footnoteFontSize = 16.0;
   float rowBandHalfWidth = 320.0f;
@@ -117,20 +126,117 @@ struct HostState {
 
 std::optional<HostState> g_host;
 
-// Drawn every frame, so the lookup and its UTF-16 conversion are cached.
-const std::u16string &RowLabel(const char *key) {
-  static std::map<std::string, std::u16string> cache;
-  static u32 cachedLocale = ~0u;
-  if (cachedLocale != bd::I18N::Get().Locale()) {
-    cachedLocale = bd::I18N::Get().Locale();
-    cache.clear();
+// The stock rows' type, measured off sequence\title\conti_logo_us and the
+// rest of the set. Helvetica Neue Roman at a 27 px em with 2.625 px tracking
+// and no kerning, the baseline on y 70 and the ink centered on x 511.5.
+constexpr u32 kRowTextureW = 1024;
+constexpr u32 kRowTextureH = 128;
+constexpr bd::engine::FontRaster::Style kRowType = {27.0f, 2.625f};
+constexpr f32 kRowInkCenterX = 511.5f;
+constexpr f32 kRowBaselineY = 70.0f;
+constexpr std::array<u8, 3> kRowInk = {180, 174, 180};
+// Where the coverage is zero the stock texels are white at zero alpha.
+constexpr std::array<u8, 4> kRowClear = {255, 255, 255, 0};
+// TitleTask_Draw draws every stock row untinted.
+constexpr u32 kRowColor = 0xFFFFFFFF;
+
+struct AddedRow {
+  const char *texture;
+  const char *label;
+};
+
+// In TitleRowTextures::Row order. A texlist entry holds a name of 19
+// characters at most.
+constexpr AddedRow kAddedRows[] = {
+    {"rb_config_logo", "title.config"},
+    {"rb_debug_logo", "title.debug_menu"},
+    {"rb_exit_logo", "title.exit"},
+};
+constexpr const char *kRowDir = "sequence\\title\\";
+constexpr const char *kRowMount = "ui:title-rows";
+
+// The rows reblue adds, drawn the way TitleTask_Draw draws the stock ones.
+// Each is a texture under sequence\title\, composed from the [title] labels.
+// They load once per run and are restamped when the language changes.
+class TitleRowTextures {
+public:
+  enum class Row : u32 { Config, DebugMenu, Exit };
+
+  static TitleRowTextures &Get() {
+    static TitleRowTextures s;
+    return s;
   }
-  auto it = cache.find(key);
-  if (it == cache.end())
-    it = cache.emplace(key, rex::string::ToUTF16(bd::I18N::Get().Text(key)))
-             .first;
-  return it->second;
-}
+
+  // Every title update from the press start screen on. The textures load
+  // before the menu shows.
+  void Update() {
+    bd::engine::GameText::Get().SyncLocale();
+    const u32 locale = bd::I18N::Get().Locale();
+    if (!published_) {
+      published_ = true;
+      locale_ = locale;
+      bd::engine::LayoutMount mount;
+      for (const AddedRow &row : kAddedRows)
+        mount.AddRaw(std::format("{}{}.dds", kRowDir, row.texture),
+                     [label = row.label] { return Compose(label); });
+      mount.Publish(kRowMount);
+    }
+
+    if (!list_.Poll() || locale == locale_)
+      return;
+    locale_ = locale;
+    for (size_t i = 0; i < std::size(kAddedRows); ++i) {
+      stamps_[i].Sync(kAddedRows[i].texture, locale,
+                      [label = kAddedRows[i].label] { return Compose(label); });
+    }
+  }
+
+  void Draw(Row row, u32 index) const {
+    if (!list_.Ready())
+      return;
+    list_.Select(static_cast<u32>(row));
+    PrimDrawRect2D(kRows.textureX,
+                   kRows.textureTop + kRows.entrySpacing * index,
+                   kRows.textureZ, kRowTextureW, kRowTextureH, kRowColor);
+  }
+
+  // After the title unloaded.
+  void Reset() {
+    list_.Reset();
+    for (bd::engine::LiveTextureStamp &stamp : stamps_)
+      stamp = {};
+    published_ = false;
+  }
+
+private:
+  // Runs on whichever thread reads the file, as well as the title's.
+  static std::vector<u8> Compose(const char *label) {
+    constexpr auto kFont = bd::Embedded("fonts/HelveticaNeueRoman.otf");
+    static const bd::engine::FontRaster raster(kFont.bytes());
+    const std::vector<u8> coverage = raster.Coverage(
+        rex::string::ToUTF16(bd::I18N::Get().Text(label)), kRowType,
+        kRowTextureW, kRowTextureH, kRowInkCenterX, kRowBaselineY);
+
+    std::vector<u8> rgba(coverage.size() * 4);
+    for (size_t i = 0; i < coverage.size(); ++i) {
+      u8 *texel = rgba.data() + i * 4;
+      if (!coverage[i]) {
+        std::memcpy(texel, kRowClear.data(), kRowClear.size());
+        continue;
+      }
+      std::memcpy(texel, kRowInk.data(), kRowInk.size());
+      texel[3] = coverage[i];
+    }
+    return bd::engine::BuildGuestTexture(rgba, kRowTextureW, kRowTextureH);
+  }
+
+  bd::engine::Texlist list_{kRowDir,
+                            {kAddedRows[0].texture, kAddedRows[1].texture,
+                             kAddedRows[2].texture}};
+  bd::engine::LiveTextureStamp stamps_[std::size(kAddedRows)];
+  u32 locale_ = 0;
+  bool published_ = false;
+};
 
 bool DebugMenuAvailable() {
   return g_host->debugSeqId != kSequenceNotRegistered;
@@ -268,11 +374,6 @@ void HoverTitleRows(bd::engine::TitleTask title) {
     bd::engine::MenuMouse::Get().PlayCursorMove();
 }
 
-float TitleRowTextY(u32 index) {
-  return kRows.cursorBaseY + index * kRows.entrySpacing -
-         kRows.textCursorOffset;
-}
-
 // A d2anime message row always draws a drop shadow. Text pushed through
 // bdPushTextPrim, like the stock copyright lines, has none.
 void PushTitleText(f32 x, f32 y, f64 size, std::u16string_view text) {
@@ -288,23 +389,8 @@ void PushTitleText(f32 x, f32 y, f64 size, std::u16string_view text) {
            kTitleFont);
 }
 
-// Draw a centered custom menu label at the given cursor row.
-void DrawTitleLabel(u32 index, std::u16string_view text) {
-  char16_t str[24];
-  const size_t len = rex::string::CopyTruncating(str, text, std::size(str));
-  const std::u16string_view label(str, len);
-
-  const bd::engine::VisualRender visual = bd::engine::VisualRender::Get();
-  if (!visual)
-    return;
-  const f32 textW =
-      bd::engine::AnimeData::TextWidth(label, kRows.rowFontSize);
-  PushTitleText(visual.ScreenW() * 0.5f - textW * 0.5f, TitleRowTextY(index),
-                kRows.rowFontSize, label);
-}
-
-// The rows' style a size down, right-aligned in the bottom right corner, below
-// and right of the copyright lines.
+// The disc settings rows' gray at a smaller size, right-aligned in the bottom
+// right corner, below and right of the copyright lines.
 void DrawVersionFootnote() {
   using bd::engine::VersionFootnote;
   static const std::u16string text =
@@ -432,6 +518,7 @@ void bd::engine::TitleTask::AttachTitle() { g_host.emplace(); }
 
 void bd::engine::TitleTask::DetachTitle() {
   TitleSettings::Get().Reset();
+  TitleRowTextures::Get().Reset();
   g_host.reset();
 }
 
@@ -503,13 +590,12 @@ REX_DETOUR(TitleTask_Draw, void, (u32 titleVA)) {
   if (state != TitleTaskState::Menu)
     return;
 
-  // bd_boot.ini is parsed by now.
-  bd::engine::GameText::Get().SyncLocale();
-
-  DrawTitleLabel(ConfigIndex(title), RowLabel("title.config"));
+  using Row = TitleRowTextures::Row;
+  const TitleRowTextures &rows = TitleRowTextures::Get();
+  rows.Draw(Row::Config, ConfigIndex(title));
   if (DebugMenuAvailable())
-    DrawTitleLabel(DebugMenuIndex(title), RowLabel("title.debug_menu"));
-  DrawTitleLabel(ExitIndex(title), RowLabel("title.exit"));
+    rows.Draw(Row::DebugMenu, DebugMenuIndex(title));
+  rows.Draw(Row::Exit, ExitIndex(title));
 }
 
 // A-button dispatch. "config" flags deferred creation and sets state 4
@@ -559,6 +645,8 @@ void TitleTaskUpdate_hook(u32 titleVA) {
       g_host->debugSeqId = FindSequenceByName(seqCtrl, addr::kDebugMenuName);
     }
   }
+
+  TitleRowTextures::Get().Update();
 
   auto &settings = TitleSettings::Get();
   settings.Update(title);
