@@ -9,7 +9,7 @@
 
 > [!IMPORTANT]
 > re:Blue is an unofficial project and contains NO ASSETS from the original game.
-> This project is useless unless you have a legal backup of the ISO images from the Global release (US/EU, Asia/JP support coming soon).
+> This project is useless unless you have a legal backup of the ISO images from the Global release (JP support coming soon).
 
 
 # re:Blue
