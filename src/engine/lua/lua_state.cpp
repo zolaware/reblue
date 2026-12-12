@@ -30,11 +30,11 @@
 #include <rex/ppc/hook.h>
 
 #include "core/logging.h"
-#include "engine/battle_task.h"
-#include "engine/ene_task.h"
-#include "engine/field_player_entity.h"
+#include "engine/battle/battle_task.h"
+#include "engine/battle/ene_task.h"
+#include "engine/chara/field_player_entity.h"
 #include "engine/game.h"
-#include "engine/game_tables.h"
+#include "engine/db/game_tables.h"
 #include "engine/lua/lua_events.h"
 #include "engine/lua/lua_map.h"
 #include "engine/lua/lua_mirror.h"
@@ -44,10 +44,11 @@
 #include "engine/lua/lua_runner.h"
 #include "engine/lua/lua_script_op.h"
 #include "engine/play_record.h"
-#include "engine/player.h"
-#include "engine/ply_task.h"
+#include "engine/chara/player.h"
+#include "engine/chara/ply_task.h"
 #include "engine/save/save.h"
-#include "engine/script_man_task.h"
+#include "engine/script/script_man_task.h"
+#include "engine/script/stage_record.h"
 #include "engine/task.h"
 #include "engine/sfx.h"
 
@@ -5559,7 +5560,7 @@ sol::object SkillRowScript(lua_State *L, const MirrorRecord &row) {
 
 sol::table MapTable(sol::state_view lua, u32 category, u32 combinedNum) {
   sol::table t = lua.create_table();
-  t["name"] = Script::Name(category, combinedNum);
+  t["name"] = StageRecord::Name(category, combinedNum);
   t["category"] = Value(category);
   t["area"] = Value(combinedNum / 100u);
   t["sub"] = Value(combinedNum % 100u);
@@ -5600,7 +5601,8 @@ void PushSaveInfo(lua_State *L) {
   sol::table map =
       MapTable(lua, session->mapCategory, session->mapCombinedNum);
   map["display_name"] =
-      Script::DisplayName(session->mapCategory, session->mapCombinedNum);
+      StageRecord::Find(session->mapCategory, session->mapCombinedNum)
+          .DisplayName();
   t["map"] = map;
   if (const std::optional<SaveFile> &file = SaveStore::Get().File()) {
     sol::table entry = lua.create_table();

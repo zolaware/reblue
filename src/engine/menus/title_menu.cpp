@@ -26,7 +26,7 @@
 #include "engine/sequence_control.h"
 #include "engine/settings.h"
 #include "engine/sfx.h"
-#include "engine/visual_render.h"
+#include "engine/gfx/visual_render.h"
 #include "gpu/gpu.h"
 #include "ui/ui.h"
 

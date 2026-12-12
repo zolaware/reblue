@@ -40,9 +40,9 @@
 #include "engine/lua/lua_runner.h"
 #include "engine/lua/lua_map.h"
 #include "engine/lua/lua_state.h"
-#include "engine/player.h"
-#include "engine/script.h"
-#include "engine/script_man_task.h"
+#include "engine/chara/player.h"
+#include "engine/script/script.h"
+#include "engine/script/script_man_task.h"
 
 namespace bd::engine {
 

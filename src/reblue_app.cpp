@@ -40,9 +40,7 @@
 #include <rex/kernel/title_runtime.h>
 #include <rex/ui/ui_system.h>
 #include <rex/version.h>
-#include <rex/xam/language.h>
 
-#include <rex/string/text.h>
 #include <rex/module.h>
 
 #include "audio/audio.h"
@@ -63,66 +61,29 @@
 
 namespace {
 
-// The profile dir IS user_data_root. Saves sit in a sibling subtree of
-// achievements/ and any XAM content, so there is no content manager contention.
-std::filesystem::path
-ResolveSavesRoot(const std::filesystem::path &profile_root) {
-  const auto &override_path = bd::cvars::Get().saves_path.Get();
-  if (!override_path.empty())
-    return std::filesystem::path(override_path);
-  return profile_root / "saves";
-}
-
 constexpr u64 kLogDirBudget = u64(50) << 20;
 
-constexpr bool kOfficialBuild = REBLUE_OFFICIAL_BUILD != 0;
-
-// Created if absent so PSO capture can write into it.
-std::filesystem::path ResolveCacheRoot() {
-  std::filesystem::path root = bd::CacheRootFor(bd::AppRootFolder());
-  std::error_code ec;
-  std::filesystem::create_directories(root, ec);
-  return root;
-}
-
-struct EarlyInstallInfo {
+// The install found without the wizard.
+struct EarlyInstall {
   std::filesystem::path root;
   std::filesystem::path game_root;
-};
 
-// Resolve the install without the wizard: --game_data_root's parent if set, else
-// a schema-matched install record. nullopt on a fresh, unregistered install
-// (the installer wires the profile later, then restarts into it).
-std::optional<EarlyInstallInfo>
-EarlyInstall(const std::filesystem::path &game_data_root) {
-  if (!game_data_root.empty())
-    return EarlyInstallInfo{
-        .root = std::filesystem::absolute(game_data_root).parent_path(),
-        .game_root = {}};
-  if (auto cfg = bd::installer::InstallConfig::Read())
-    if (cfg->schema_version == bd::installer::kInstallSchemaVersion)
-      return EarlyInstallInfo{.root = cfg->install_root,
-                              .game_root = cfg->game_data_path()};
-  return std::nullopt;
-}
-
-// BD reads XCONFIG_USER_LANGUAGE once at boot. bd.language is a code from the
-// install's own bd_boot.ini Language Set, or 'auto' to follow the host display
-// language. Returns 0 through unknown_code when the code names no language.
-u32 ResolveUserLanguage(std::string code, bool &autodetect,
-                        std::string &unknown_code) {
-  code = rex::string::utf8_lower_ascii(code);
-  autodetect = code.empty() || code == "auto";
-  u32 lang = autodetect ? bd::platform::DetectOsXLanguage()
-                        : bd::platform::XLanguageFromCode(code);
-  if (!autodetect && lang == 0) {
-    unknown_code = code;
-    lang = 1;
+  // --game_data_root's parent if set, else a schema-matched install record.
+  // nullopt on a fresh, unregistered install (the installer wires the profile
+  // later, then restarts into it).
+  static std::optional<EarlyInstall>
+  Find(const std::filesystem::path &game_data_root) {
+    if (!game_data_root.empty())
+      return EarlyInstall{
+          .root = std::filesystem::absolute(game_data_root).parent_path(),
+          .game_root = {}};
+    if (auto cfg = bd::installer::InstallConfig::Read())
+      if (cfg->schema_version == bd::installer::kInstallSchemaVersion)
+        return EarlyInstall{.root = cfg->install_root,
+                            .game_root = cfg->game_data_path()};
+    return std::nullopt;
   }
-  if (lang < 1 || lang > 10)
-    lang = 1;
-  return lang;
-}
+};
 
 template <typename T>
 std::unique_ptr<rex::ui::IDialog> CreateOverlay(rex::ui::IUISystem &ui) {
@@ -182,7 +143,7 @@ rex::Result<void> ReblueApp::OnInit() {
           "] " REBLUE_BUILD_PLATFORM);
   REXBD_INFO("  commit:  " REBLUE_GIT_COMMIT " on " REBLUE_GIT_BRANCH "{}{}",
           REBLUE_GIT_DIRTY ? " (local modifications)" : "",
-          kOfficialBuild ? "" : " (development build)");
+          REBLUE_OFFICIAL_BUILD ? "" : " (development build)");
   REXBD_INFO("  built:   " REBLUE_BUILD_TIMESTAMP " with " REBLUE_BUILD_COMPILER);
   REXBD_INFO("  sdk:     {}", rex::GetBuildStamp());
 
@@ -211,12 +172,10 @@ rex::Result<void> ReblueApp::OnInit() {
 // The runtime reads these when LaunchTitle loads the title, and they stay
 // locked until it unloads.
 void ReblueApp::ApplyLaunchSettings() {
-  unknown_language_code_.clear();
-  const u32 language = ResolveUserLanguage(bd::cvars::Get().language.Get(),
-                                           language_autodetected_,
-                                           unknown_language_code_);
+  language_ =
+      bd::platform::UserLanguage::FromSetting(bd::cvars::Get().language.Get());
   auto &user_language = GetTitleRuntime().GetKernelSettings().user_language;
-  if (auto set = user_language.Set(language); !set)
+  if (auto set = user_language.Set(language_.xLanguage); !set)
     REXBD_WARN("{}", set.error().message);
 
   const bool devmode = bd::cvars::Get().devmode.Get();
@@ -390,7 +349,7 @@ rex::Result<void> ReblueApp::OnConfigure(rex::SettingsRegistry &settings) {
 
   const std::filesystem::path game_root_arg(
       args.Get("game_data_root").value_or(""));
-  const auto install = EarlyInstall(game_root_arg);
+  const auto install = EarlyInstall::Find(game_root_arg);
   if (!install)
     return rex::Ok(); // fresh install: the installer restarts into the profile
 
@@ -405,7 +364,7 @@ rex::Result<void> ReblueApp::OnConfigure(rex::SettingsRegistry &settings) {
   title("app.user_root", profile_root_.string());
   title("app.config_file", profile_cfg.string());
   bd::cvars::Get().SetProfile(profile_cfg);
-  title("app.cache_root", ResolveCacheRoot().string());
+  title("app.cache_root", CacheRoot().string());
   if (!install->game_root.empty()) {
     if (auto set = GetTitleRuntime().GetTitlePaths().game_root.Set(install->game_root); !set)
       REXBD_WARN("default title.game_root not applied: {}", set.error().message);
@@ -447,327 +406,11 @@ rex::Result<void> ReblueApp::OnConfigure(rex::SettingsRegistry &settings) {
   return rex::Ok();
 }
 
-bool ReblueApp::NeedsUpgradePrompt(
-    const bd::installer::InstallConfig &cfg) const {
-#if REX_PLATFORM_WIN32 && defined(REBLUE_BUILD_INSTALLER)
-  return !cfg.Portable() && rex::platform::GetExecutableFolder() != cfg.install_root;
-#else
-  (void)cfg;
-  return false;
-#endif
-}
-
-void ReblueApp::RestampInstall(const bd::installer::InstallConfig &cfg) {
-  if (!cfg.Write())
-    REXBD_WARN("Install record restamp failed, this upgrade will be offered again");
-}
-
-#if REX_PLATFORM_WIN32 && defined(REBLUE_BUILD_INSTALLER)
-void ReblueApp::BeginUpgrade(const bd::installer::InstallConfig &cfg) {
-  constexpr u32 kAcceptButton = 0;
-  bd::i18n::SyncLocale();
-  const std::string body =
-      cfg.app_version.empty()
-          ? bd::i18n::Fmt("upgrade.body_unknown", cfg.install_root.string(),
-                      REBLUE_VERSION_STRING)
-          : bd::i18n::Fmt("upgrade.body", cfg.install_root.string(),
-                      cfg.app_version, REBLUE_VERSION_STRING);
-  upgrade_prompt_pending_ = true;
-  GetUI().ShowPrompt(
-      {.title = bd::i18n::Text("upgrade.title"),
-       .body = body + "\n\n" + bd::i18n::Text("upgrade.notice"),
-       .buttons = {bd::i18n::Text("upgrade.accept"),
-                   bd::i18n::Text("upgrade.decline")}},
-      [this, cfg](rex::ui::PromptResult result) {
-        upgrade_prompt_pending_ = false;
-        if (result.canceled || result.button != kAcceptButton) {
-          REXBD_INFO("Upgrade declined, booting the install as it stands");
-          return;
-        }
-        GetUI().PostTask([this, cfg] { FinishUpgrade(cfg); });
-      });
-}
-
-void ReblueApp::FinishUpgrade(const bd::installer::InstallConfig &cfg) {
-  std::string copy_error;
-  if (!bd::installer::CopyProgramTo(cfg.install_root, copy_error)) {
-    bd::platform::ShowFatal(
-        "Upgrade failed", "Could not copy " + copy_error + " into " +
-                              cfg.install_root.string() +
-                              "\n\nThe installed version is untouched.");
-    rex::app::RequestShutdown(1);
-    return;
-  }
-  RestampInstall(cfg);
-  handoff_exe_ = cfg.install_root / "reblue.exe";
-  rex::app::RequestShutdown(0);
-}
-#endif
-
-bool ReblueApp::PrepareSetup() {
-  const bool user_supplied_path = GetCommandLine().Has("game_data_root");
-
-  if (user_supplied_path) {
-    const std::filesystem::path game_root =
-        GetTitleRuntime().GetTitlePaths().game_root.Get();
-    if (!std::filesystem::exists(game_root / "default.xex")) {
-      bd::platform::ShowFatal(
-          "reblue - invalid game directory",
-          "Path '" + game_root.string() +
-              "' does not contain default.xex. "
-              "Pass the directory that contains default.xex (typically the "
-              "'base' subdirectory of an installed copy).");
-      rex::app::RequestShutdown(1);
-      return false;
-    }
-    return false;
-  }
-
-  // A stale entry is kept rather than dropped, so the wizard opens in repair
-  // mode against the install it names.
-  bool repair_requested = false;
-#ifdef REBLUE_BUILD_INSTALLER
-  repair_requested = repair_requested_;
-#endif
-
-  std::optional<bd::installer::InstallConfig> existing_install;
-  if (auto cfg = bd::installer::InstallConfig::Read()) {
-    if (cfg->schema_version == bd::installer::kInstallSchemaVersion &&
-        !repair_requested) {
-      if (cfg->app_version != REBLUE_VERSION_STRING) {
-        REXBD_INFO("Install at {} records version '{}', running '{}'",
-                cfg->install_root.string(), cfg->app_version,
-                REBLUE_VERSION_STRING);
-        const bool newer = bd::platform::Version::Compare(
-                               REBLUE_VERSION_STRING, cfg->app_version) > 0;
-        if (kOfficialBuild && newer) {
-#if REX_PLATFORM_WIN32 && defined(REBLUE_BUILD_INSTALLER)
-          if (NeedsUpgradePrompt(*cfg)) {
-            // The prompt draws through the setup frames, so the renderer has
-            // to be up before it is raised. From here FinishUpgrade owns the
-            // boot.
-            if (!BeginPreTitleUI())
-              return false;
-            BeginUpgrade(*cfg);
-            return true;
-          }
-#endif
-          RestampInstall(*cfg);
-        }
-      }
-      REXBD_INFO("Resolved install from {}",
-              bd::installer::ToString(cfg->connector));
-      REXBD_INFO("  install root:   {}", cfg->install_root.string());
-      REXBD_INFO("  game data:      {}", cfg->game_data_path().string());
-      REXBD_INFO("  user data:      {}", cfg->user_data_path().string());
-      for (int i = 0; i < bd::installer::kDiscCount; ++i)
-        REXBD_DEBUG("  disc{} hash:     {}", i + 1, cfg->iso_fingerprints[i]);
-      return false;
-    }
-    if (repair_requested)
-      REXBD_INFO("--repair: opening wizard in repair mode on existing install");
-    else
-      REXBD_DEBUG("Install schema {} != current {}, opening wizard in repair mode",
-               cfg->schema_version, bd::installer::kInstallSchemaVersion);
-    existing_install = std::move(cfg);
-  }
-
-#ifdef REBLUE_BUILD_INSTALLER
-  if (bd::cvars::Get().no_installer.Get()) {
-    bd::platform::ShowFatal(
-        "reblue - game not installed",
-        "Game not installed. Either run without --no-installer to launch the "
-        "installer, or pass the installed game directory as the first "
-        "argument.");
-    rex::app::RequestShutdown(1);
-    return false;
-  }
-
-  // No Runtime yet, so the wizard renders through the overlay hook in the
-  // setup frames until the title launches.
-  if (!BeginPreTitleUI())
-    return false;
-
-  const bool repair = existing_install.has_value();
-  // Setup already put the executable in the directory the user picked.
-  const auto default_install_dir =
-      repair ? existing_install->install_root : bd::AppRootFolder();
-  installer_wizard_ = std::make_unique<bd::installer::InstallerWizard>(
-      default_install_dir, repair,
-      existing_install ? &*existing_install : nullptr,
-      [this](bool completed, const auto &cfg, const auto &choices) {
-        FinishInstaller(completed, cfg, choices);
-      });
-  installer_wizard_guard_ = GetUI().AddDialog(*installer_wizard_);
-  return true;
-#else
-  // No built-in installer: the external reBlue launcher performs the install,
-  // writing the install record that InstallConfig::Read consumes above.
-  bd::platform::ShowFatal(
-      "reblue - game not installed",
-      "No installed game was found. Install reblue with the reBlue launcher, "
-      "or pass the installed game directory as the first argument.");
-  rex::app::RequestShutdown(1);
-  return false;
-#endif
-}
-
-bool ReblueApp::SetupActive() const {
-#if REX_PLATFORM_WIN32 && defined(REBLUE_BUILD_INSTALLER)
-  return installer_wizard_ != nullptr || upgrade_prompt_pending_;
-#elif defined(REBLUE_BUILD_INSTALLER)
-  return installer_wizard_ != nullptr;
-#else
-  return false;
-#endif
-}
-
-void ReblueApp::PresentSetupFrame() { bd::gpu::Video::PresentOverlayFrame(); }
-
-void ReblueApp::RunHandoff() {
-  if (!handoff_exe_)
-    return;
-  std::vector<std::string> args;
-  if (!bd::platform::WarmReboot::Get().Profile().empty())
-    args = bd::platform::WarmReboot::Get().Args();
-  if (auto launched = rex::platform::Relaunch(*handoff_exe_, args,
-                                              handoff_exe_->parent_path());
-      !launched) {
-    REXBD_ERROR("handoff relaunch failed: {}", launched.error().message);
-    bd::platform::ShowFatal("Could not start re:Blue",
-                            "Run " + handoff_exe_->string() + " by hand.");
-  }
-}
-
-bool ReblueApp::BeginPreTitleUI() {
-  if (!CreateDevice()) {
-    bd::platform::ShowFatal("reblue - renderer init failed",
-                            "Failed to initialize the renderer.");
-    rex::app::RequestShutdown(1);
-    return false;
-  }
-  return true;
-}
-
-#ifdef REBLUE_BUILD_INSTALLER
-void ReblueApp::FinishInstaller(bool completed,
-                                const bd::installer::InstallConfig &cfg,
-                                const bd::installer::WizardChoices &choices) {
-  installer_wizard_guard_.Reset();
-  installer_wizard_.reset();
-
-  if (!completed) {
-    rex::app::RequestShutdown(1);
-    return;
-  }
-
-  install_root_ = cfg.install_root;
-  bd::SetAppRoot(install_root_);
-
-#if REX_PLATFORM_WIN32
-  std::string copy_error;
-  if (!bd::installer::CopyProgramTo(install_root_, copy_error)) {
-    const auto answer = REX_INTERFACE(rex::ui::IUISystem)->ShowChoice(
-        {.type = rex::MessageType::kError,
-         .title = "Install failed",
-         .body = "Could not copy " + copy_error + " into " +
-                 install_root_.string() +
-                 "\n\nNothing was recorded, so a retry starts over.",
-         .buttons = {"Retry", "Quit"}});
-    if (answer && *answer == 0) {
-      rex::app::RequestRestart(bd::platform::WarmReboot::Get().Args());
-      return;
-    }
-    rex::app::RequestShutdown(1);
-    return;
-  }
-#endif
-
-  if (!cfg.Write())
-    REXBD_WARN("Install record write failed, continuing into game for this session");
-  REXBD_INFO("Installed to {}", cfg.install_root.string());
-  for (int i = 0; i < bd::installer::kDiscCount; ++i)
-    REXBD_INFO("  disc{} hash:     {}", i + 1, cfg.iso_fingerprints[i]);
-
-  profile_root_ = bd::ProfileRootFor(install_root_, active_profile_);
-  std::error_code ec;
-  std::filesystem::create_directories(profile_root_, ec);
-  bd::platform::WarmReboot::Get().SetProfile(active_profile_);
-
-  // Nothing else writes this file before the guest boots. A profile config that
-  // was not the one loaded this session is read back first, so saving keeps the
-  // settings it already held.
-  if (choices.reset_config || !choices.settings.empty() ||
-      choices.update_check.has_value()) {
-    const auto profile_cfg = profile_root_ / bd::kConfigFileName;
-    if (choices.reset_config) {
-      for (rex::SettingBase *setting : REX_SETTINGS().Enumerate()) {
-        const std::string &name = setting->GetName();
-        if (name.starts_with("app.") || name.starts_with("title."))
-          continue;
-        (void)setting->Reset();
-      }
-    } else if (std::filesystem::exists(profile_cfg, ec)) {
-      if (auto loaded = REX_SETTINGS().Load(profile_cfg); !loaded)
-        REXBD_WARN("config read back failed: {}", loaded.error().message);
-    }
-    // After the load, not before: it would otherwise put back whatever the
-    // rows held when the wizard opened.
-    bd::engine::SettingsModel &model = bd::engine::SettingsModel::Get();
-    for (const auto &pick : choices.settings) {
-      const int row = model.FindRow(pick.page, pick.label);
-      if (row >= 0 && model.SetSelectedOption(pick.page, row, pick.option))
-        (void)model.Apply(pick.page);
-    }
-    if (choices.update_check.has_value())
-      (void)bd::cvars::Get().update_check.Set(rex::SettingLayer::kRuntime,
-                                              *choices.update_check);
-    bd::cvars::Get().SetProfile(profile_cfg);
-    bd::cvars::Get().Flush();
-  }
-
-#if REX_PLATFORM_WIN32
-  if (choices.create_shortcut) {
-    std::string shortcut_error;
-    if (!bd::platform::CreateDesktopShortcut(
-            install_root_ / bd::installer::kGameExecutable, "re:Blue",
-            shortcut_error))
-      REXBD_WARN("Could not create the desktop shortcut: {}", shortcut_error);
-  }
-
-  // What boots the game is the exe sitting in the install directory, which is
-  // not always here. Everything above has to be written before the hand-off:
-  // what starts next reads it back.
-  if (rex::platform::GetExecutableFolder() != install_root_) {
-    handoff_exe_ = install_root_ / bd::installer::kGameExecutable;
-    rex::app::RequestShutdown(0);
-    return;
-  }
-#endif
-
-  // The roots below the profile are startup settings, so the boot that follows
-  // reads them from the install record instead of this one patching them in.
-  rex::app::RequestRestart(bd::platform::WarmReboot::Get().Args());
-}
-#endif // REBLUE_BUILD_INSTALLER
-
 rex::Result<void> ReblueApp::OnTitleLaunch(rex::kernel::TitleRuntime &title) {
   bd::mem::Init();
   title.GetDebugOutput().SetCategory(rex::log::engine);
 
-  {
-    const u32 lang = title.GetKernelSettings().user_language.Get();
-    if (!unknown_language_code_.empty()) {
-      std::string valid = "auto";
-      for (const bd::i18n::LocaleInfo &locale : bd::i18n::kLocales)
-        valid.append(", ").append(locale.lower);
-      REXBD_WARN("Unknown bd.language '{}', using English. Valid: {}",
-              unknown_language_code_, valid);
-    }
-    REXBD_INFO("UI language: {} (XLanguage {}, {})",
-            rex::xam::GetLanguageName(bd::i18n::KernelLanguage(lang)), lang,
-            language_autodetected_ ? "auto-detected" : "config override");
-  }
+  language_.Log(title.GetKernelSettings().user_language.Get());
 
   const std::filesystem::path profile_root(REX_PATHS().user_root.Get());
   REXBD_INFO("profile active '{}' (user data: {})", active_profile_,
@@ -782,7 +425,7 @@ rex::Result<void> ReblueApp::OnTitleLaunch(rex::kernel::TitleRuntime &title) {
   bd::platform::Updates::Get().Init(install_root_);
 
   bd::engine::SaveStore::Get().Init(&title.GetFileSystem(),
-                                    ResolveSavesRoot(profile_root));
+                                    SavesRoot(profile_root));
 
   if (bd::cvars::Get().devmode.Get())
     bd::vfs::VFS::Get().PrepareDevWriteDirs();
@@ -835,12 +478,11 @@ void ReblueApp::InstallOverlayDrawHook() {
       return;
     // Draw would return having done nothing, and the round trip parks this
     // thread for as long as the UI thread takes to wake.
-    if (!GetUI().HasDialogs() && !PendingOverlayWork())
+    if (!GetUI().HasDialogs() && !update_offer_.Pending())
       return;
     auto draw = [this, cmd, fb, w, h] {
       REX_PROFILE_SCOPE("OverlayDraw");
-      MaybeShowUpdatePrompt();
-      UpdateCheckStatus();
+      update_offer_.Show(GetUI());
       overlay_drawer_->SetTarget(cmd, fb, w, h);
       GetUI().DrawOverlays(*overlay_drawer_);
     };
@@ -856,60 +498,22 @@ void ReblueApp::InstallOverlayDrawHook() {
   });
 }
 
-bool ReblueApp::PendingOverlayWork() const {
-  using Sync = bd::platform::ContentSync;
-  using Updates = bd::platform::Updates;
-
-  auto &updates = Updates::Get();
-  if (updates.State() == Updates::Stage::kChecking)
-    return true;
-  if (updates.CanApply() && updates.HasNewer() &&
-      updates.Generation() != update_prompt_generation_)
-    return true;
-  const auto sync = Sync::Get().State();
-  return sync == Sync::Stage::kChecking || sync == Sync::Stage::kFetching;
+// Created if absent so PSO capture can write into it.
+std::filesystem::path ReblueApp::CacheRoot() {
+  std::filesystem::path root = bd::CacheRootFor(bd::AppRootFolder());
+  std::error_code ec;
+  std::filesystem::create_directories(root, ec);
+  return root;
 }
 
-void ReblueApp::UpdateCheckStatus() {
-  const bool finished = bd::ui::UpdateStatusOverlay::Finished();
-  if (!update_status_ && !finished) {
-    update_status_ = std::make_unique<bd::ui::UpdateStatusOverlay>();
-    update_status_guard_ = GetUI().AddDialog(*update_status_);
-  } else if (update_status_ && finished) {
-    update_status_guard_.Reset();
-    update_status_.reset();
-  }
-}
-
-void ReblueApp::MaybeShowUpdatePrompt() {
-  if (update_prompt_ && update_prompt_->IsClosed()) {
-    update_prompt_guard_.Reset();
-    update_prompt_.reset();
-  }
-  if (!bd::platform::Updates::Get().CanApply())
-    return;
-  const u32 generation = bd::platform::Updates::Get().Generation();
-  if (generation == update_prompt_generation_)
-    return;
-  // The title puts this answer to the player in the engine's own windows.
-  if (bd::engine::UpdatePrompt::Get().Active()) {
-    update_prompt_generation_ = generation;
-    return;
-  }
-  const auto newer = bd::platform::Updates::Get().Newer();
-  if (!newer)
-    return;
-  update_prompt_generation_ = generation;
-
-  bd::ui::UpdatePromptContext ctx;
-  ctx.version = newer->version;
-  if (const auto manifest = bd::platform::Updates::Get().Current()) {
-    if (const auto *artifact = manifest->ArtifactForThisPlatform())
-      ctx.size = artifact->size;
-  }
-
-  update_prompt_ = std::make_unique<bd::ui::UpdatePromptDialog>(std::move(ctx));
-  update_prompt_guard_ = GetUI().AddDialog(*update_prompt_);
+// The profile dir IS user_data_root. Saves sit in a sibling subtree of
+// achievements/ and any XAM content, so there is no content manager contention.
+std::filesystem::path
+ReblueApp::SavesRoot(const std::filesystem::path &profile_root) {
+  const auto &override_path = bd::cvars::Get().saves_path.Get();
+  if (!override_path.empty())
+    return std::filesystem::path(override_path);
+  return profile_root / "saves";
 }
 
 void ReblueApp::OnInputEvent(rex::InputEvent &event) {
@@ -920,10 +524,7 @@ void ReblueApp::OnInputEvent(rex::InputEvent &event) {
 void ReblueApp::OnUIEvent(const rex::ui::UIEvent &event) {
   using Type = rex::ui::UIEvent::Type;
   if (event.GetType() == Type::kClosing) {
-    update_prompt_guard_.Reset();
-    update_prompt_.reset();
-    update_status_guard_.Reset();
-    update_status_.reset();
+    update_offer_.Close();
 #ifdef REBLUE_BUILD_INSTALLER
     installer_wizard_guard_.Reset();
   installer_wizard_.reset();

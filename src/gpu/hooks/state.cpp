@@ -291,7 +291,7 @@ REX_DETOUR(bdSetRenderState, void, (u32 offset, u32 value)) {
   // only a changed value reaches the device and retires the override.
   if (offset == bd::gpu::kRsColorWriteEnable) {
     const auto *cached = bd::mem::at<const be_u32>(
-        bd::gpu::kRenderStateCacheVa + bd::gpu::kRsColorWriteEnable);
+        bd::gpu::addr::kRenderStateCache + bd::gpu::kRsColorWriteEnable);
     if (!cached || u32(*cached) != value)
       bd::gpu::Video::SetColorWriteOverride(-1);
   }

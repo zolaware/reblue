@@ -20,19 +20,19 @@
 
 #include "core/logging.h"
 #include "core/memory_helpers.h"
-#include "engine/battle_task.h"
-#include "engine/chara.h"
-#include "engine/ene_task.h"
+#include "engine/battle/battle_task.h"
+#include "engine/chara/chara.h"
+#include "engine/battle/ene_task.h"
 #include "engine/events.h"
 #include "engine/game.h"
-#include "engine/gimmicks.h"
-#include "engine/gmk_window.h"
+#include "engine/gmk/gimmicks.h"
+#include "engine/gmk/gmk_window.h"
 #include "engine/lua/lua_events.h"
 #include "engine/lua/lua_mods.h"
-#include "engine/react_gim.h"
-#include "engine/scene_file.h"
-#include "engine/script_man_task.h"
-#include "engine/script_vars.h"
+#include "engine/gmk/react_gim.h"
+#include "engine/script/scene_file.h"
+#include "engine/script/script_man_task.h"
+#include "engine/script/script_vars.h"
 
 namespace bd::engine {
 

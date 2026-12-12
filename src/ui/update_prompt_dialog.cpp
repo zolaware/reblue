@@ -8,6 +8,8 @@
 #include "ui/update_prompt_dialog.h"
 
 #include <cfloat>
+#include <memory>
+#include <utility>
 
 #include <imgui.h>
 
@@ -110,6 +112,74 @@ bool UpdatePromptDialog::Draw(ImGuiIO &) {
   }
   ImGui::End();
   return true;
+}
+
+void UpdateOffer::Show(rex::ui::IUISystem &ui) {
+  ShowPrompt(ui);
+  ShowStatus(ui);
+}
+
+bool UpdateOffer::Pending() const {
+  using Sync = bd::platform::ContentSync;
+  using Updates = bd::platform::Updates;
+
+  auto &updates = Updates::Get();
+  if (updates.State() == Updates::Stage::kChecking)
+    return true;
+  if (updates.CanApply() && updates.HasNewer() &&
+      updates.Generation() != prompt_generation_)
+    return true;
+  const auto sync = Sync::Get().State();
+  return sync == Sync::Stage::kChecking || sync == Sync::Stage::kFetching;
+}
+
+void UpdateOffer::Close() {
+  prompt_guard_.Reset();
+  prompt_.reset();
+  status_guard_.Reset();
+  status_.reset();
+}
+
+void UpdateOffer::ShowStatus(rex::ui::IUISystem &ui) {
+  const bool finished = UpdateStatusOverlay::Finished();
+  if (!status_ && !finished) {
+    status_ = std::make_unique<UpdateStatusOverlay>();
+    status_guard_ = ui.AddDialog(*status_);
+  } else if (status_ && finished) {
+    status_guard_.Reset();
+    status_.reset();
+  }
+}
+
+void UpdateOffer::ShowPrompt(rex::ui::IUISystem &ui) {
+  if (prompt_ && prompt_->IsClosed()) {
+    prompt_guard_.Reset();
+    prompt_.reset();
+  }
+  if (!bd::platform::Updates::Get().CanApply())
+    return;
+  const u32 generation = bd::platform::Updates::Get().Generation();
+  if (generation == prompt_generation_)
+    return;
+  // The title puts this answer to the player in the engine's own windows.
+  if (bd::engine::UpdatePrompt::Get().Active()) {
+    prompt_generation_ = generation;
+    return;
+  }
+  const auto newer = bd::platform::Updates::Get().Newer();
+  if (!newer)
+    return;
+  prompt_generation_ = generation;
+
+  UpdatePromptContext ctx;
+  ctx.version = newer->version;
+  if (const auto manifest = bd::platform::Updates::Get().Current()) {
+    if (const auto *artifact = manifest->ArtifactForThisPlatform())
+      ctx.size = artifact->size;
+  }
+
+  prompt_ = std::make_unique<UpdatePromptDialog>(std::move(ctx));
+  prompt_guard_ = ui.AddDialog(*prompt_);
 }
 
 } // namespace bd::ui

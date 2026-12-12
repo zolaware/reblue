@@ -16,7 +16,7 @@
 #include <rex/types.h>
 #include <toml++/toml.h>
 
-#include "engine/game_tables.h"
+#include "engine/db/game_tables.h"
 #include "engine/mirror.h"
 #include "engine/save/save_manager.h"
 

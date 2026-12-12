@@ -35,7 +35,9 @@
 
 namespace {
 constexpr u32 kScreenUVScaleReg = 50;
-constexpr u32 kSsScatterBlurEA = 0x82DF4344;
+namespace addr {
+constexpr u32 kSsScatterBlur = 0x82DF4344;
+} // namespace addr
 constexpr u32 kSsScatterPrepassWidth = 320;
 constexpr u32 kSsScatterPrepassHeight = 180;
 constexpr f64 kSsScatterStockTextureDim = 256.0;
@@ -381,7 +383,7 @@ REX_MIDASM_HOOK(bdDOFStrengthScaleHook, (ShaderConstant_t * constant)) {
 REX_MIDASM_AT(bdDOFStrengthScaleHook, 0x82217224, after, r11);
 
 REX_MIDASM_HOOK(bdGaussianBlurTapStepHook, (PPCRegister &f0, PPCRegister &f13, u32 blur)) {
-  if (blur == kSsScatterBlurEA)
+  if (blur == addr::kSsScatterBlur)
     PinScatterBlurTapStep(f0, f13);
   else
     ScaleBlurTapStep(f0, f13, 1.0);

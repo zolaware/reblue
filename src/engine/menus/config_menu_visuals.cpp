@@ -929,7 +929,7 @@ void ConfigMenu::RefreshKeybindVisuals() {
         continue;
       }
 
-      int key = source ? KeyIndex(*source) : -1;
+      int key = source ? Glyphs::KeyIndex(*source) : -1;
       int mod = -1;
       if (key >= 0 && source->modifiers != rex::KeyModifiers::kNone) {
         mod = Glyphs::ModifierIndex(source->modifiers);

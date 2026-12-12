@@ -24,7 +24,7 @@
 #include "engine/config.h"
 #include "engine/game.h"
 #include "engine/save/save_types.h"
-#include "engine/visual_render.h"
+#include "engine/gfx/visual_render.h"
 #include "platform/platform.h"
 
 REX_IMPORT(__imp__bdSoundStartWithVolume, SoundStartWithVolume, u32(u32, f64));

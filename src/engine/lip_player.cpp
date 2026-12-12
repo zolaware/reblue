@@ -16,7 +16,7 @@
 #include <rex/types.h>
 
 #include "engine/frame_clock.h"
-#include "engine/iss_event.h"
+#include "engine/iss/iss_event.h"
 
 namespace bd::engine {
 

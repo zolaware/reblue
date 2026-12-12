@@ -13,7 +13,7 @@
 #include <rex/ppc/midasm.h>
 
 #include "core/frame_meter.h"
-#include "engine/battle_task.h"
+#include "engine/battle/battle_task.h"
 #include "engine/cutscene_pause.h"
 #include "engine/d2anime/anime_mouse.h"
 #include "engine/d2anime/d2anime_task.h"
@@ -22,7 +22,7 @@
 #include "engine/frame_interp.h"
 #include "engine/game.h"
 #include "engine/glyph_set.h"
-#include "engine/gmk_window.h"
+#include "engine/gmk/gmk_window.h"
 #include "engine/hud_fade.h"
 #include "engine/input/dispatch.h"
 #include "engine/lua/lua_models.h"
@@ -30,7 +30,8 @@
 #include "engine/menus/camp_settings.h"
 #include "engine/menus/map_markers.h"
 #include "engine/mouse_cursor.h"
-#include "engine/script_man_task.h"
+#include "engine/script/imp_item_skill.h"
+#include "engine/script/script_man_task.h"
 #include "engine/task.h"
 
 REX_DETOUR(bdMainGameStep, void, (u32 step)) {
@@ -49,7 +50,7 @@ REX_DETOUR(bdMainGameStep, void, (u32 step)) {
   bd::engine::LuaMods::Get().Step();
   bd::engine::GmkWindow::Get().Step();
   bd::engine::Game::Get().RunTasks(bd::engine::StepPhase::After);
-  bd::engine::ScriptManTask::PollTablesReload();
+  bd::engine::ImpItemSkill::PollTablesReload();
   bd::engine::RunDispatch();
 }
 

@@ -16,7 +16,7 @@
 #include <rex/types.h>
 
 #include "engine/d2anime/d2anime_task.h"
-#include "engine/ply_task.h"
+#include "engine/chara/ply_task.h"
 #include "engine/task.h"
 
 namespace bd::engine {

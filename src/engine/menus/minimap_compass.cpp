@@ -15,15 +15,16 @@
 #include <rex/types.h>
 
 #include "core/memory_helpers.h"
-#include "engine/field_player_entity.h"
+#include "engine/chara/field_player_entity.h"
 #include "engine/game.h"
-#include "engine/gimmicks.h"
+#include "engine/gmk/gimmicks.h"
 #include "engine/hud_fade.h"
 #include "engine/menus/map_markers.h"
-#include "engine/mini_map_task.h"
+#include "engine/map/mini_map_task.h"
 #include "core/cvar_table.h"
-#include "engine/script.h"
-#include "engine/script_man_task.h"
+#include "engine/script/script.h"
+#include "engine/script/script_man_task.h"
+#include "engine/script/stage_record.h"
 #include "engine/settings.h"
 #include "gpu/gpu.h"
 

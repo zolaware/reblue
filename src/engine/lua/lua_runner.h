@@ -21,7 +21,8 @@
 #include "engine/lua/lua_mod.h"
 #include "engine/lua/lua_map.h"
 #include "engine/menus/list_menu.h"
-#include "engine/script.h"
+#include "engine/script/message_record.h"
+#include "engine/script/script.h"
 
 struct lua_State;
 
@@ -55,7 +56,7 @@ public:
     u32 doneOffset = 0;   // bytes in where the counter means it is finished
     u32 choiceOffset = 0; // bytes in of the choice record, when there is one
     u32 choiceCount = 0;
-    Script::Text text; // host text the records name by reserved id
+    MessageRecord::Text text; // host text the records name by reserved id
     std::optional<EntrySpeaker> speaker; // of the host text, when one is named
     bool blankPlate = false; // speaker = false, a plate with no name
     std::shared_ptr<ListRequest> list; // set when a list is the wait

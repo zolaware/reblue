@@ -24,10 +24,10 @@
 #include "engine/d2anime/anime_input.h"
 #include "engine/d2anime/anime_mount.h"
 #include "engine/glyph_set.h"
-#include "engine/guest_texture.h"
+#include "engine/gfx/guest_texture.h"
 #include "engine/input/actions.h"
 #include "engine/input/binding_registry.h"
-#include "engine/live_texture_stamp.h"
+#include "engine/gfx/live_texture_stamp.h"
 #include "embedded.h"
 #include "platform/platform.h"
 
@@ -243,10 +243,10 @@ const CapLibrary *Sheet() {
     REXBD_ERROR("[prompts] the glyph sheet did not decode");
     return nullptr;
   }
-  s_sheet.cellPx = Glyphs::kSheetCellPx;
-  s_sheet.cols = Glyphs::kSheetCols;
-  s_sheet.width = Glyphs::kSheetCols * Glyphs::kSheetCellPx;
-  s_sheet.height = Glyphs::kSheetRows * Glyphs::kSheetCellPx;
+  s_sheet.cellPx = GlyphSheet::kCellPx;
+  s_sheet.cols = GlyphSheet::kCols;
+  s_sheet.width = GlyphSheet::kCols * GlyphSheet::kCellPx;
+  s_sheet.height = GlyphSheet::kRows * GlyphSheet::kCellPx;
   ScanCells(s_sheet);
   return &s_sheet;
 }
@@ -300,8 +300,8 @@ void DrawCaps(std::vector<u8> &dst, u32 dstW,
               std::span<const CapImage> caps, const InkBox &box,
               bool pressed) {
   const f32 dim = pressed ? kPressedDim : 1.0f;
-  if (!DrawCapRow(caps, dst.data(), dstW, box, dim))
-    DrawCapRow(caps.last(1), dst.data(), dstW, box, dim);
+  if (!CapImage::DrawRow(caps, dst.data(), dstW, box, dim))
+    CapImage::DrawRow(caps.last(1), dst.data(), dstW, box, dim);
 }
 
 const std::vector<u8> &ShippedPixels(const PromptTex &tex) {
@@ -358,7 +358,7 @@ std::vector<u8> Compose(const PromptTex &tex) {
                         tex.ink.h};
     const bool pressed = tex.cells[i].pressed;
     if (keyboard) {
-      const ChordCaps chord = BoundChord(tex.cells[i].action);
+      const ChordCaps chord = ChordCaps::Bound(tex.cells[i].action);
       if (chord.key < 0 || u32(chord.key) >= lib->ink.size())
         continue;
       CapImage caps[kMaxChordModifiers + 1];

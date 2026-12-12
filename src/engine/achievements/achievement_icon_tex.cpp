@@ -21,8 +21,8 @@
 #include <stb_image.h>
 
 #include "core/logging.h"
-#include "engine/guest_texture.h"
-#include "engine/live_texture_stamp.h"
+#include "engine/gfx/guest_texture.h"
+#include "engine/gfx/live_texture_stamp.h"
 #include "platform/platform.h"
 
 namespace bd::engine {

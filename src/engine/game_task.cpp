@@ -10,7 +10,7 @@
 
 #include <rex/ppc/hook.h>
 
-#include "engine/chara.h"
+#include "engine/chara/chara.h"
 #include "engine/lua/lua_mods.h"
 
 namespace bd::engine {

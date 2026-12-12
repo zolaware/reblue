@@ -106,8 +106,10 @@ u32 D3DQuery_GetData_hook(u32 /*pThis*/, rex::memory::MappedPtr<u8> pData, u32 s
 // BD's real D3DDevice allocation size (D3D_AllocAlignedZeroed at
 // Direct3D_CreateDevice 0x8246B710), which is also sizeof(D3DDevice).
 constexpr u32 kGuestDeviceSize = bd::gpu::kD3DDeviceAllocSize;
-constexpr u32 kRenderStateTableGuestAddr = 0x82751D68;
-constexpr u32 kSamplerStateTableGuestAddr = 0x827521F8;
+namespace addr {
+constexpr u32 kRenderStateTable = 0x82751D68;
+constexpr u32 kSamplerStateTable = 0x827521F8;
+} // namespace addr
 
 template <size_t N>
 void CopyDispatchTable(u32 table_addr, be_u32 (&getCall)[N],
@@ -141,9 +143,9 @@ u32 Direct3D_CreateDevice_hook(u32 /*adapter*/, u32 /*deviceType*/,
   bd::mem::Zero(device_guest, kGuestDeviceSize);
   auto *device = bd::mem::at<bd::gpu::D3DDevice>(device_guest);
   if (device) {
-    CopyDispatchTable(kRenderStateTableGuestAddr, device->m_GetRenderStateCall,
+    CopyDispatchTable(addr::kRenderStateTable, device->m_GetRenderStateCall,
                       device->m_SetRenderStateCall);
-    CopyDispatchTable(kSamplerStateTableGuestAddr,
+    CopyDispatchTable(addr::kSamplerStateTable,
                       device->m_GetSamplerStateCall,
                       device->m_SetSamplerStateCall);
   }

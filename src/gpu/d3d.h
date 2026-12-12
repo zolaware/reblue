@@ -349,7 +349,9 @@ constexpr u32 kCommonFlagTextureBackedSurface = 0x40000000u;
 
 // BD g_renderStateCache: a DWORD array indexed by D3DRS byte offset. Written
 // only by bdSetRenderState, read by the draw flush.
-constexpr u32 kRenderStateCacheVa = 0x82DBE1A8;
+namespace addr {
+constexpr u32 kRenderStateCache = 0x82DBE1A8;
+} // namespace addr
 constexpr u32 kRsColorWriteEnable = 0xD4;
 
 constexpr u32 kClearTarget = 0x1u;

@@ -17,8 +17,9 @@
 #include <rex/types.h>
 
 #include "engine/d2anime/anime_layout.h"
+#include "engine/gfx/glyph_sheet.h"
+#include "engine/gfx/live_texture_stamp.h"
 #include "engine/input/actions.h"
-#include "engine/live_texture_stamp.h"
 
 namespace bd::engine {
 
@@ -34,6 +35,7 @@ enum class GlyphSet : i32 {
 
 // Which controller's art the prompts wear whenever they are wearing a
 // controller's. Auto follows the pad the host has connected, and falls back to
+// the Xbox 360 art.
 enum class PadSet : i32 {
   Auto = -1,
   Xbox360 = 0,
@@ -54,25 +56,10 @@ struct ChordCaps {
   int key = -1;
   int mods[kMaxChordModifiers] = {};
   int modCount = 0;
+
+  // The first key bound to the action, with its modifiers.
+  static ChordCaps Bound(Action action);
 };
-
-ChordCaps BoundChord(Action action);
-
-struct CapBox {
-  u32 x, y, w, h;
-};
-
-struct CapImage {
-  const u8 *rgba;
-  u32 pitchPx;
-  CapBox ink;
-};
-
-bool DrawCapRow(std::span<const CapImage> caps, u8 *dst, u32 dstPitchPx,
-                const CapBox &box, f32 dim);
-
-// The same lookup for one source, ignoring its modifiers.
-int KeyIndex(const rex::InputSource &source);
 
 // Publishes the button glyph set. The eleven Help_*_Uv globals are pinned to
 // the sheet's pad cells once per bag, since the shipped rects assume the
@@ -147,10 +134,6 @@ public:
 
   static std::vector<u8> SheetPixels();
 
-  static constexpr u32 kSheetCols = 8;
-  static constexpr u32 kSheetRows = 32;
-  static constexpr u32 kSheetCellPx = 64;
-
   static constexpr u32 kKeyInkX0Px = 6;
   static constexpr u32 kKeyInkX1Px = 44;
   static constexpr u32 kInkY0Px = 12;
@@ -159,6 +142,9 @@ public:
   static constexpr u32 kModInkX1Px = 60;
 
   static int ModifierIndex(rex::KeyModifiers mods);
+
+  // The kBindableKeys position of a key source, ignoring its modifiers, or -1.
+  static int KeyIndex(const rex::InputSource &source);
 
   // The ink band of one modifier cap. The modifier cells ink wider than the
   // key cells, so this is not KeyArtUV over a different index.
@@ -176,9 +162,10 @@ private:
   GlyphSet Wanted() const;
   PadSet WantedPad() const;
 
-  // a keyboard. Serves fresh loads and restamps live instances alike.
+  // The sheet with every help cell redrawn for the pad set or the keyboard.
+  // Serves fresh loads and restamps live instances alike.
   std::vector<u8> ComposeSheet() const;
-  void ComposeChordCell(u8 *payload, size_t bytes, int cell,
+  void ComposeChordCell(GlyphSheet &sheet, int cell,
                         const ChordCaps &chord) const;
 
   u32 vars_[kHelpCells] = {};

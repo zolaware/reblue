@@ -14,8 +14,8 @@
 #include <rex/ppc/midasm.h>
 
 #include "engine/d2anime/anime_mouse.h"
-#include "engine/guest_prim.h"
-#include "engine/guest_texlist.h"
+#include "engine/gfx/guest_prim.h"
+#include "engine/gfx/guest_texlist.h"
 #include "engine/input/input_sources.h"
 #include "engine/mouse_cursor.h"
 #include "core/cvar_table.h"

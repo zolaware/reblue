@@ -14,7 +14,8 @@
 #include "core/logging.h"
 #include "engine/glyph_set.h"
 #include "engine/input/actions.h"
-#include "engine/script.h"
+#include "engine/script/message_record.h"
+#include "engine/script/script.h"
 #include "engine/sfx.h"
 
 namespace bd::engine {
@@ -285,7 +286,7 @@ void ListMenu::Open(const Task &parent, Spec spec) {
 
   bool altered = false;
   const auto clean = [&](std::string_view text) {
-    return Script::DrawableText(text, false, &altered);
+    return MessageRecord::DrawableText(text, false, &altered);
   };
   title_ = clean(spec_.title);
   i18n::SyncLocale();
@@ -456,8 +457,10 @@ void ListMenu::Describe(int index) {
   const auto lines = AnimeData::WrapText(
       text, kDescFontW, f32(kDescW - 2 * (kDescLineX - kDescX)), 2);
   descriptions_[index] = {
-      Script::DrawableText(lines.empty() ? std::string() : lines[0], false),
-      Script::DrawableText(lines.size() > 1 ? lines[1] : std::string(), false)};
+      MessageRecord::DrawableText(lines.empty() ? std::string() : lines[0],
+                                  false),
+      MessageRecord::DrawableText(lines.size() > 1 ? lines[1] : std::string(),
+                                  false)};
 }
 
 void ListMenu::Run() {

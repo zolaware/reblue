@@ -16,7 +16,8 @@
 #include "engine/game.h"
 #include "engine/game_task.h"
 #include "engine/save/save_types.h"
-#include "engine/script.h"
+#include "engine/script/script.h"
+#include "engine/script/stage_record.h"
 
 #include <rex/filesystem/file_system.h>
 #include <rex/hash.h>

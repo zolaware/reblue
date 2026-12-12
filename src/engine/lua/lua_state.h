@@ -19,9 +19,9 @@
 #include <rex/types.h>
 #include <sol/sol.hpp>
 
-#include "engine/chara.h"
+#include "engine/chara/chara.h"
 #include "engine/mirror.h"
-#include "engine/script.h"
+#include "engine/script/script.h"
 
 namespace bd::engine {
 

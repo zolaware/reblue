@@ -36,7 +36,9 @@ namespace {
 
 #include "gpu/pipeline/cache/pso_state_templates.h"
 
-constexpr u32 kShaderTableVa = 0x82DDBA90;
+namespace addr {
+constexpr u32 kShaderTable = 0x82DDBA90;
+} // namespace addr
 constexpr u32 kTechniqueCount = 32;
 constexpr u32 kColumnCount = 6;
 constexpr u32 kSkinCount = 2;
@@ -124,7 +126,7 @@ bool SnapshotTableLocked() {
       for (u32 skin = 0; skin < kSkinCount; ++skin) {
         const u32 index = (tech * kColumnCount + col) * kSkinCount + skin;
         const u32 entryVa =
-            kShaderTableVa + index * u32(sizeof(ShaderTableEntry_t));
+            addr::kShaderTable + index * u32(sizeof(ShaderTableEntry_t));
         GuestShader *vs = ShaderFromHandle(bd::mem::try_field<u32>(
             entryVa, offsetof(ShaderTableEntry_t, vsHandle)));
         const u64 vsHash = ShaderHash(vs);

@@ -12,16 +12,16 @@
 #include <rex/platform/perf.h>
 #include <rex/types.h>
 
-#include "engine/camera_view.h"
+#include "engine/gfx/camera_view.h"
 #include "engine/d2anime/d2anime_task.h"
 #include "engine/frame_clock.h"
 #include "engine/interp_track.h"
-#include "engine/iss_event.h"
-#include "engine/ply_task.h"
-#include "engine/visual/light_system.h"
-#include "engine/visual/scene_node.h"
-#include "engine/visual_object.h"
-#include "engine/visual_render.h"
+#include "engine/iss/iss_event.h"
+#include "engine/chara/ply_task.h"
+#include "engine/gfx/light_system.h"
+#include "engine/gfx/scene_node.h"
+#include "engine/gfx/visual_object.h"
+#include "engine/gfx/visual_render.h"
 
 namespace bd::engine {
 

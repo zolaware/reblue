@@ -29,8 +29,8 @@
 #include <rex/types.h>
 
 #include "engine/mirror.h"
-#include "engine/scene_file.h"
-#include "engine/script.h"
+#include "engine/script/scene_file.h"
+#include "engine/script/script.h"
 
 namespace bd::engine {
 

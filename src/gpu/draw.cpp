@@ -101,7 +101,7 @@ void ReadDeviceRenderState(VideoState &s, u32 device_guest) {
 
   // Depth/cull/fill/color-write come from BD's own render state cache, not the
   // register shadow, whose enable bits BD suppresses behind regs[3046]==0.
-  const auto *rs = bd::mem::at<const BdRenderStateCache>(kRenderStateCacheVa);
+  const auto *rs = bd::mem::at<const BdRenderStateCache>(addr::kRenderStateCache);
   if (rs) {
     Video::SetDirtyValue(dirty, ps.zEnable, rs->zEnable != 0u);
     // bdEngineInit seeds the cache from device getters reblue never fills, so

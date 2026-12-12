@@ -13,6 +13,7 @@
 #include <rex/xam/language.h>
 
 #include "core/i18n.h"
+#include "core/logging.h"
 
 namespace bd::platform {
 namespace {
@@ -53,5 +54,34 @@ u32 XLanguageFromCode(std::string_view code) {
     if (locale.lower == s)
       return locale.xLanguage;
   return 0;
+}
+
+UserLanguage UserLanguage::FromSetting(std::string code) {
+  UserLanguage language;
+  code = rex::string::utf8_lower_ascii(code);
+  language.autodetected = code.empty() || code == "auto";
+  u32 lang = language.autodetected ? DetectOsXLanguage()
+                                   : XLanguageFromCode(code);
+  if (!language.autodetected && lang == 0) {
+    language.unknownCode = code;
+    lang = 1;
+  }
+  if (lang < 1 || lang > 10)
+    lang = 1;
+  language.xLanguage = lang;
+  return language;
+}
+
+void UserLanguage::Log(u32 booted) const {
+  if (!unknownCode.empty()) {
+    std::string valid = "auto";
+    for (const i18n::LocaleInfo &locale : i18n::kLocales)
+      valid.append(", ").append(locale.lower);
+    REXBD_WARN("Unknown bd.language '{}', using English. Valid: {}",
+               unknownCode, valid);
+  }
+  REXBD_INFO("UI language: {} (XLanguage {}, {})",
+             rex::xam::GetLanguageName(i18n::KernelLanguage(booted)), booted,
+             autodetected ? "auto-detected" : "config override");
 }
 } // namespace bd::platform

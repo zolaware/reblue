@@ -9,7 +9,7 @@
 
 #include "audio/audio.h"
 #include "engine/game.h"
-#include "engine/iss_event.h"
+#include "engine/iss/iss_event.h"
 
 namespace bd::engine {
 

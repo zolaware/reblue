@@ -158,7 +158,9 @@ void DispatchDraw(u32 device_guest, u32 primitive_type, const char *name,
 // bdBuildQuadVertices assembles every glyph into this one buffer, and unlike
 // bdPrim it divides each position by the 2D basis on the way in, so text
 // arrives in the unit square while sprites arrive in canvas pixels.
-constexpr u32 kTextQuadBatchEA = 0x82DBECF0;
+namespace addr {
+constexpr u32 kTextQuadBatch = 0x82DBECF0;
+} // namespace addr
 
 // Set while bdRenderDebugText or bdMindowsDraw runs. Their glyph and rect
 // builders also divide by the 2D basis, so those draws arrive in the unit
@@ -204,7 +206,7 @@ bool UploadAndBindUpVertices(u32 primitiveType, u32 pVertexData,
   thread_local std::vector<u8> t_verts;
   t_verts.resize(totalSize);
   bd::gpu::ByteSwap32ToHost(t_verts.data(), pVertexData, totalSize);
-  const bool text_batch = pVertexData == kTextQuadBatchEA;
+  const bool text_batch = pVertexData == addr::kTextQuadBatch;
   FitDesignCanvasVertices(t_verts.data(), primitiveType, vertexCount,
                           vertexStride, text_batch || g_debugOverlayDraw);
   if (text_batch)

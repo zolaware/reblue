@@ -16,14 +16,14 @@
 #include "core/memory_helpers.h"
 #include "engine/d2anime/anime_mouse.h"
 #include "engine/d2anime/anime_var.h"
-#include "engine/field_player_entity.h"
+#include "engine/chara/field_player_entity.h"
 #include "engine/game.h"
-#include "engine/game_tables.h"
+#include "engine/db/game_tables.h"
 #include "engine/input/action_state.h"
 #include "engine/input/actions.h"
 #include "engine/menus/config_layout.h"
 #include "engine/play_record.h"
-#include "engine/script_man_task.h"
+#include "engine/script/script_man_task.h"
 
 namespace bd::engine {
 

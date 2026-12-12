@@ -19,10 +19,10 @@
 
 #include <rex/types.h>
 
-#include "engine/battle_camera_task.h"
-#include "engine/ene_task.h"
-#include "engine/ply_task.h"
-#include "engine/script.h"
+#include "engine/battle/battle_camera_task.h"
+#include "engine/battle/ene_task.h"
+#include "engine/chara/ply_task.h"
+#include "engine/script/script.h"
 
 namespace bd::engine {
 

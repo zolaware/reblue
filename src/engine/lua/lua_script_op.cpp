@@ -22,15 +22,15 @@
 #include "core/memory_helpers.h"
 #include "engine/events.h"
 #include "engine/game.h"
-#include "engine/gimmicks.h"
+#include "engine/gmk/gimmicks.h"
 #include "engine/item_save_data.h"
 #include "engine/lua/lua_events.h"
 #include "engine/lua/lua_mods.h"
 #include "engine/lua/lua_runner.h"
-#include "engine/scene_file.h"
-#include "engine/script.h"
-#include "engine/script_man_task.h"
-#include "engine/script_opcodes.h"
+#include "engine/script/scene_file.h"
+#include "engine/script/script.h"
+#include "engine/script/script_man_task.h"
+#include "engine/script/script_opcodes.h"
 
 namespace bd::engine {
 

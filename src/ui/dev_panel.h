@@ -12,13 +12,9 @@
  */
 #pragma once
 
-#include <array>
-#include <cstddef>
 #include <memory>
-#include <optional>
 #include <string>
 #include <string_view>
-#include <vector>
 
 #include <rex/types.h>
 #include <rex/ui/ui_system.h>
@@ -28,6 +24,9 @@
 struct ImGuiIO;
 
 namespace bd::ui {
+
+class RowList;
+class SkillEditor;
 
 // Everything here runs on the UI thread. The rows come from snapshots the
 // engine thread takes when a tab is opened or Refresh is pressed, and the
@@ -57,28 +56,9 @@ public:
 private:
   static inline DevPanel *instance_ = nullptr;
 
-  struct Editor;
-
-  struct RowView {
-    std::string id;
-    std::string name;
-    std::string search;
-    u32 number = 0;
-    u32 file = 0;
-    bool added = false;
-    bool changed = false;
-  };
-
-  enum class Filter : u8 { All, Added, Changed };
-
   void SetOpen(bool open);
   void SelectTab(std::string_view collection);
-  void Rebuild();
-  void Refilter();
-  void Sort(u32 column, bool ascending);
   void DrawBody();
-  void DrawList(float width, float height);
-  void DrawRow(float height);
   void DrawStatus();
 
   rex::ui::IUISystem &ui_;
@@ -87,21 +67,9 @@ private:
   std::unique_ptr<engine::HostKeyboardClaim> keyboard_;
 
   std::string tab_;
-  std::shared_ptr<const engine::BrowseSnapshot> snapshot_;
-  u64 viewSerial_ = 0;
   u64 filesHash_ = 0;
-  std::vector<RowView> views_;
-  std::vector<u32> visible_;
-  std::array<char, 128> search_{};
-  std::string searchApplied_;
-  Filter filter_ = Filter::All;
-  Filter filterApplied_ = Filter::All;
-  u32 sortColumn_ = 0;
-  bool sortAscending_ = true;
-  std::optional<u32> selected_;
-  std::string selectedId_;
-  bool selectionChanged_ = false;
-  std::unique_ptr<Editor> editor_;
+  std::unique_ptr<RowList> rows_;
+  std::unique_ptr<SkillEditor> editor_;
 };
 
 } // namespace bd::ui

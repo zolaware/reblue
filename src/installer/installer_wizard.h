@@ -29,6 +29,7 @@ struct ImTextureData;
 #include "installer/install_registry.h"
 #include "vfs/vfs.h"
 
+struct ImFont;
 struct ImFontAtlas;
 
 namespace bd::engine {
@@ -111,6 +112,18 @@ private:
 
   void InitDLCCatalog();
   void PickAndInstallDLC();
+
+  static void DrawTitle(const char *text);
+  static void SectionHeader(const char *text);
+  static void PathLine(const std::string &text, bool dim);
+  static void DirectoryRow(const char *heading, const char *sublabel,
+                           const std::filesystem::path &path, const char *id,
+                           const std::function<void()> &on_change);
+
+  // Pushed only while the wizard draws, so other overlays keep the default font.
+  static inline ImFont *body_font_ = nullptr;
+  static inline ImFont *title_font_ = nullptr;
+  static inline ImFont *path_font_ = nullptr;
 
   CompletionCallback on_done_;
   bool finished_ = false;

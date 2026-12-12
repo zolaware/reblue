@@ -17,7 +17,7 @@
 #include <rex/module.h>
 #include <rex/hid/input_system.h>
 
-#include "engine/battle_camera_task.h"
+#include "engine/battle/battle_camera_task.h"
 #include "engine/d2anime/anime_input.h"
 #include "engine/d2anime/anime_menu.h"
 #include "engine/d2anime/command_select_task.h"
@@ -26,9 +26,9 @@
 #include "engine/input/action_state.h"
 #include "engine/input/binding_registry.h"
 #include "engine/input/input_sources.h"
-#include "engine/iss_event.h"
+#include "engine/iss/iss_event.h"
 #include "engine/menus/camp_main_task.h"
-#include "engine/script_window.h"
+#include "engine/script/script_window.h"
 #include "engine/sfx.h"
 #include "core/cvar_table.h"
 #include "engine/settings.h"

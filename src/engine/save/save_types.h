@@ -16,7 +16,7 @@
 #include <rex/kernel/types/content.h>
 #include <rex/types.h>
 
-#include "engine/chara.h"
+#include "engine/chara/chara.h"
 
 namespace bd::engine {
 

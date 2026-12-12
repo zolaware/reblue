@@ -14,11 +14,11 @@
 #include "core/settings.h"
 #include "engine/config.h"
 #include "engine/cutscene_pause.h"
-#include "engine/field_player_entity.h"
+#include "engine/chara/field_player_entity.h"
 #include "engine/frame_clock.h"
 #include "engine/game.h"
 #include "engine/game_options.h"
-#include "engine/script_man_task.h"
+#include "engine/script/script_man_task.h"
 #include "engine/settings.h"
 #include "platform/platform.h"
 

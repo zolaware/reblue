@@ -19,9 +19,9 @@
 #include <rex/types.h>
 
 #include "engine/d2anime/anime_layout.h"
-#include "engine/gimmicks.h"
-#include "engine/guest_prim.h"
-#include "engine/guest_texlist.h"
+#include "engine/gmk/gimmicks.h"
+#include "engine/gfx/guest_prim.h"
+#include "engine/gfx/guest_texlist.h"
 
 namespace bd::engine {
 

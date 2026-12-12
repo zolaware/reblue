@@ -10,7 +10,7 @@
  */
 #include "core/memory_helpers.h"
 #include "engine/d2anime/d2anime_task.h"
-#include "engine/free_dfs_task.h"
+#include "engine/gfx/free_dfs_task.h"
 #include "engine/loader.h"
 #include "gpu/gpu.h"
 

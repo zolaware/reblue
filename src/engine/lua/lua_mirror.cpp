@@ -19,11 +19,11 @@
 #include <sol/sol.hpp>
 
 #include "core/logging.h"
-#include "engine/game_tables.h"
+#include "engine/db/game_tables.h"
 #include "engine/lua/lua_state.h"
-#include "engine/player.h"
+#include "engine/chara/player.h"
 #include "engine/save/save.h"
-#include "engine/script_man_task.h"
+#include "engine/script/script_man_task.h"
 
 namespace bd::engine {
 

@@ -24,12 +24,12 @@
 #include "core/logging.h"
 #include "core/parse.h"
 #include "core/memory_helpers.h"
-#include "engine/battle_task.h"
+#include "engine/battle/battle_task.h"
 #include "engine/frame_clock.h"
-#include "engine/field_player_entity.h"
-#include "engine/game_tables.h"
+#include "engine/chara/field_player_entity.h"
+#include "engine/db/game_tables.h"
 #include "engine/game.h"
-#include "engine/gimmicks.h"
+#include "engine/gmk/gimmicks.h"
 #include "engine/lua/lua_docs.h"
 #include "engine/lua/lua_events.h"
 #include "engine/lua/lua_mod.h"
@@ -38,12 +38,13 @@
 #include "engine/lua/lua_script_op.h"
 #include "engine/lua/lua_state.h"
 #include "engine/lua/lua_map.h"
-#include "engine/player.h"
-#include "engine/ply_task.h"
+#include "engine/chara/player.h"
+#include "engine/chara/ply_task.h"
 #include "engine/save/save.h"
-#include "engine/scene_file.h"
-#include "engine/script.h"
-#include "engine/script_man_task.h"
+#include "engine/script/imp_item_skill.h"
+#include "engine/script/scene_file.h"
+#include "engine/script/script.h"
+#include "engine/script/script_man_task.h"
 #include "vfs/vfs.h"
 
 namespace bd::engine {
@@ -774,7 +775,7 @@ void LuaMods::SetBrowsing(bool on) {
       panel_.reset();
     }
   }
-  ScriptManTask::WatchTablesReload(on);
+  ImpItemSkill::WatchTablesReload(on);
 }
 
 void LuaMods::TakeBrowse(std::string_view name, const std::string &map) {
@@ -1085,7 +1086,7 @@ void LuaMods::BeginPanelJob(const PanelJob &job) {
     FinishPanelJob(PanelOutcome::kDone, what);
     return;
   }
-  const std::string blocker = ScriptManTask::TablesReloadBlocker();
+  const std::string blocker = ImpItemSkill::TablesReloadBlocker();
   if (!blocker.empty()) {
     FinishPanelJob(PanelOutcome::kRefused,
                    std::format("{}, not applied: {}", what, blocker));
@@ -1115,14 +1116,14 @@ void LuaMods::StepApply() {
                      "the dev_panel mod did not load, see the log");
       return;
     }
-    apply_.reload = ScriptManTask::ReloadTables();
+    apply_.reload = ImpItemSkill::ReloadTables();
     apply_.phase = ApplyPhase::kRebuilding;
     return;
   }
 
-  const ScriptManTask::TablesReloadOutcome outcome =
-      ScriptManTask::TablesReload(apply_.reload);
-  using State = ScriptManTask::TablesReloadOutcome::State;
+  const ImpItemSkill::TablesReloadOutcome outcome =
+      ImpItemSkill::TablesReload(apply_.reload);
+  using State = ImpItemSkill::TablesReloadOutcome::State;
   switch (outcome.state) {
   case State::Idle:
   case State::Running:
@@ -1278,7 +1279,7 @@ void LuaMods::StepPanel() {
     PublishPanel([](PanelSnapshot &snapshot) { snapshot.choices.reset(); });
   }
 
-  std::string blocker = ScriptManTask::TablesReloadBlocker();
+  std::string blocker = ImpItemSkill::TablesReloadBlocker();
   std::vector<PanelMember> members;
   const FieldPlayerEntity entity = Game::Get().FieldPlayerEntity();
   if (entity)

@@ -17,16 +17,16 @@
 #include "core/guest_global.h"
 #include "core/logging.h"
 #include "core/memory_helpers.h"
-#include "engine/field_player_entity.h"
+#include "engine/chara/field_player_entity.h"
 #include "engine/game.h"
-#include "engine/game_tables.h"
+#include "engine/db/game_tables.h"
 #include "engine/item_save_data.h"
 #include "engine/lua/lua_mod.h"
 #include "engine/lua/lua_mods.h"
 #include "engine/play_record.h"
-#include "engine/player.h"
+#include "engine/chara/player.h"
 #include "engine/save/save_types.h"
-#include "engine/script_man_task.h"
+#include "engine/script/script_man_task.h"
 
 namespace bd::engine {
 

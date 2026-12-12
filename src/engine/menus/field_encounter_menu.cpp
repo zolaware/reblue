@@ -11,7 +11,7 @@
 #include <iterator>
 
 #include "core/memory_helpers.h"
-#include "engine/ene_pty_task.h"
+#include "engine/battle/ene_pty_task.h"
 #include "gpu/gpu.h"
 
 namespace bd::engine {

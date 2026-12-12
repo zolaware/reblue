@@ -30,6 +30,7 @@
 #include "gpu/gpu.h"
 
 #include "installer/installer.h"
+#include "platform/platform.h"
 #include "ui/ui.h"
 
 class ReblueApp : public rex::app::TitleApp, public rex::ui::IUIEventListener {
@@ -113,18 +114,9 @@ private:
   bool CreateDevice();
   void InstallOverlayDrawHook();
 
-  // Raises the update prompt the first time Updates::Newer() has an answer.
-  // Polled from the per-frame overlay marshal rather than a new pump.
-  void MaybeShowUpdatePrompt();
-
-  // Raises the corner readout while either startup check is still working,
-  // and drops it once neither has anything to report.
-  void UpdateCheckStatus();
-
-  // Whether either startup check still has something to put on screen. The
-  // overlay gate needs this because the calls that raise those dialogs run
-  // behind it, so HasDialogs alone would never let the first one through.
-  bool PendingOverlayWork() const;
+  static std::filesystem::path CacheRoot();
+  static std::filesystem::path
+  SavesRoot(const std::filesystem::path &profile_root);
 
   void ApplyLaunchSettings();
   void RunTitleRestart();
@@ -141,13 +133,8 @@ private:
   rex::ScopeGuard installer_wizard_guard_;
 #endif
 
-  // The check the prompt last answered, so a re-run offers its build instead
-  // of reading as the one already declined.
-  u32 update_prompt_generation_ = 0;
-  std::unique_ptr<bd::ui::UpdateStatusOverlay> update_status_;
-  rex::ScopeGuard update_status_guard_;
-  std::unique_ptr<bd::ui::UpdatePromptDialog> update_prompt_;
-  rex::ScopeGuard update_prompt_guard_;
+  // Polled from the per-frame overlay marshal rather than a new pump.
+  bd::ui::UpdateOffer update_offer_;
 
 #if REX_PLATFORM_WIN32 && defined(REBLUE_BUILD_INSTALLER)
   bool upgrade_prompt_pending_ = false;
@@ -160,8 +147,7 @@ private:
   std::filesystem::path profile_root_;
 
   // How OnInit resolved XCONFIG_USER_LANGUAGE, logged in OnTitleLaunch.
-  bool language_autodetected_ = false;
-  std::string unknown_language_code_;
+  bd::platform::UserLanguage language_;
   std::string location_warning_;
 
   std::unique_ptr<bd::gpu::ImGuiOverlayDrawer> overlay_drawer_;

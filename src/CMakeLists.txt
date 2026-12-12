@@ -5,6 +5,8 @@ set(reblue_backend_only
     gpu/device.cpp
     gpu/device_lost.cpp
     gpu/device_pipelines.cpp
+    gpu/device_resources.cpp
+    gpu/device_shutdown.cpp
     gpu/draw.cpp
     gpu/draw_framebuffer.cpp
     gpu/dred.cpp
@@ -19,7 +21,8 @@ set(reblue_backend_only
     gpu/resolve.cpp
     gpu/shaders/guest_shaders.cpp
     gpu/vertex_declaration.cpp
-    reblue_app.cpp)
+    reblue_app.cpp
+    reblue_app_setup.cpp)
 
 # The runtime DXC shader linker has no Vulkan counterpart.
 set(reblue_d3d12_only
@@ -35,6 +38,9 @@ set(reblue_installer_only
     installer/headless_setup.h
     installer/installer_wizard.cpp
     installer/installer_wizard.h
+    installer/installer_wizard_content.cpp
+    installer/installer_wizard_options.cpp
+    installer/installer_wizard_progress.cpp
     installer/self_install.cpp
     installer/self_install.h)
 

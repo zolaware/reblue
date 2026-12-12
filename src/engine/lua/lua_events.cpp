@@ -20,7 +20,7 @@
 
 #include <sol/sol.hpp>
 
-#include "engine/game_tables.h"
+#include "engine/db/game_tables.h"
 #include "engine/lua/lua_mods.h"
 #include "engine/lua/lua_state.h"
 

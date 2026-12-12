@@ -18,7 +18,7 @@
 
 #include <rex/types.h>
 
-#include "engine/map_task.h"
+#include "engine/map/map_task.h"
 
 struct lua_State;
 

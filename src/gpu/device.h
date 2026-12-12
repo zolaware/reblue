@@ -285,6 +285,14 @@ struct VideoState {
   // by a depth pointer outlives the surface otherwise).
   std::unordered_set<GuestTexture *> framebuffer_owners;
 
+  // Textures PromoteForGPUWrite accepted, rescaled by ApplyHostScaleChange.
+  // Guarded by promoted_mutex, never by mutex.
+  std::mutex promoted_mutex;
+  std::unordered_set<GuestTexture *> promoted;
+
+  // Video::Reset leaves this in place. The texture lives for the whole process.
+  GuestTexture *debug_texture = nullptr;
+
   // A resource released while frame N records is queued here and torn down only
   // after that slot's fence is awaited at reuse. See DrainSlot.
   DeferredDestroyQueue deferred_destroy[kNumFrames];

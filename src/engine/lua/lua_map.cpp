@@ -26,16 +26,19 @@
 #include "core/logging.h"
 #include "core/parse.h"
 #include "engine/game.h"
-#include "engine/game_tables.h"
-#include "engine/gimmicks.h"
-#include "engine/gmk_window.h"
+#include "engine/db/game_tables.h"
+#include "engine/gmk/gimmicks.h"
+#include "engine/gmk/gmk_window.h"
 #include "engine/lua/lua_events.h"
 #include "engine/lua/lua_mods.h"
 #include "engine/lua/lua_runner.h"
 #include "engine/lua/lua_state.h"
-#include "engine/npc_task.h"
-#include "engine/script.h"
-#include "engine/script_man_task.h"
+#include "engine/chara/npc_task.h"
+#include "engine/script/message_record.h"
+#include "engine/script/ene_emit.h"
+#include "engine/script/script.h"
+#include "engine/script/script_man_task.h"
+#include "engine/script/stage_record.h"
 
 namespace bd::engine {
 
@@ -812,7 +815,7 @@ void LuaEntries::Rewrite(
   if (!sceneScript) {
     AreaCategory area = AreaCategory::Bg;
     u32 combined = 0;
-    if (Script::ParseName(stem, area, combined) != StemResult::Ok)
+    if (StageRecord::ParseName(stem, area, combined) != StemResult::Ok)
       return;
   }
   if (!SceneImage::SupportedVersion(image))
@@ -833,7 +836,7 @@ void LuaEntries::Rewrite(
   Discard(script);
   scripts_[script.UID()].stock.assign(image.begin(), image.end());
   const size_t stockCount = parsed->EntryCount();
-  TeamImage teams(script.Teams());
+  TeamImage teams(script.EneEmit().Teams());
   const size_t stockTeams = teams.TeamCount();
   {
     const EditScope scope(*this, script, *parsed, teams);
@@ -841,7 +844,7 @@ void LuaEntries::Rewrite(
   }
 
   if (teams.TeamCount() != stockTeams) {
-    if (Script(script).SetTeams(teams.Write()))
+    if (Script(script).EneEmit().SetTeams(teams.Write()))
       REXBD_DEBUG("lua entries: {} gained {} enemy teams", stem,
                   teams.TeamCount() - stockTeams);
     else
@@ -1256,7 +1259,7 @@ sol::object LuaMap::LuaGetLocations(sol::this_state ts, sol::object stem) {
     const std::string name = stem.as<std::string>();
     AreaCategory category = AreaCategory::Gr;
     u32 combinedNum = 0;
-    if (Script::ParseName(name, category, combinedNum) != StemResult::Ok)
+    if (StageRecord::ParseName(name, category, combinedNum) != StemResult::Ok)
       return Refuse(ts.L, kFieldMapOnly, Nil(ts.L));
     std::optional<std::vector<ItemLocationKey>> stock =
         Gimmicks::Get().StockLocations(name);
@@ -1279,7 +1282,7 @@ sol::table LuaMap::LuaGetNames(sol::this_state ts) {
   lua_Integer n = 0;
   for (const AreaCategory category :
        {AreaCategory::Bg, AreaCategory::Bi, AreaCategory::Dg})
-    for (const std::string &name : Script::Names(category))
+    for (const std::string &name : StageRecord::Names(category))
       if (Gimmicks::Get().StockLocations(name))
         out[++n] = name;
   return out;
@@ -1299,7 +1302,7 @@ bool LuaMap::LuaShowMessage(sol::this_state ts, sol::object message,
       Raise(L, LuaField::Is(function.Call(), "count",
                             "given with an item only"));
     std::vector<std::u16string> pages =
-        Script::TextPages(message.as<std::string>());
+        MessageRecord::TextPages(message.as<std::string>());
     if (pages.empty())
       return Refuse(L, "has no text to show", false);
     if (pages.size() > 1)

@@ -64,10 +64,12 @@ bd::gpu::GuestShader *hcgCreatePixelShaderResource_hook(MappedU32 function) {
 
 namespace {
 
-constexpr u32 kHcgVSTableBase = 0x82DDB290;
+namespace addr {
+constexpr u32 kHcgVSTable = 0x82DDB290;
 constexpr u32 kHcgVSTableEnd = 0x82DDB690; // exclusive
-constexpr u32 kHcgPSTableBase = 0x82DDB690;
+constexpr u32 kHcgPSTable = 0x82DDB690;
 constexpr u32 kHcgPSTableEnd = 0x82DDBA90; // exclusive
+} // namespace addr
 
 bd::gpu::GuestShader *g_blitVs = nullptr;
 bd::gpu::GuestShader *g_blitPs = nullptr;
@@ -136,14 +138,14 @@ u32 HcgCreateByHlslImpl(bd::gpu::ResourceType type, const void *blob,
 u32 hcgVertexShaderCreateByHlsl_hook() {
   const u32 slot = HcgCreateByHlslImpl(
       bd::gpu::ResourceType::VertexShader, REBLUE_SHADER_BLOB(bd_2d_blit_vs),
-      &g_blitVs, kHcgVSTableBase, kHcgVSTableEnd);
+      &g_blitVs, addr::kHcgVSTable, addr::kHcgVSTableEnd);
   return slot;
 }
 
 u32 hcgPixelShaderCreateByHlsl_hook() {
   const u32 slot = HcgCreateByHlslImpl(
       bd::gpu::ResourceType::PixelShader, REBLUE_SHADER_BLOB(bd_2d_blit_ps),
-      &g_blitPs, kHcgPSTableBase, kHcgPSTableEnd);
+      &g_blitPs, addr::kHcgPSTable, addr::kHcgPSTableEnd);
   return slot;
 }
 

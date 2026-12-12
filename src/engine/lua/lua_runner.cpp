@@ -23,17 +23,17 @@
 
 #include "core/logging.h"
 #include "core/memory_helpers.h"
-#include "engine/battle_task.h"
+#include "engine/battle/battle_task.h"
 #include "engine/events.h"
 #include "engine/game.h"
-#include "engine/game_tables.h"
+#include "engine/db/game_tables.h"
 #include "engine/lua/lua_mod.h"
 #include "engine/lua/lua_mods.h"
 #include "engine/lua/lua_script_op.h"
 #include "engine/lua/lua_state.h"
-#include "engine/scene_file.h"
-#include "engine/script_man_task.h"
-#include "engine/script_opcodes.h"
+#include "engine/script/scene_file.h"
+#include "engine/script/script_man_task.h"
+#include "engine/script/script_opcodes.h"
 
 namespace bd::engine {
 
@@ -186,7 +186,7 @@ void AppendMessage(lua_State *L, int index, LuaRunner::Request &request,
   size_t length = 0;
   const char *chars = lua_tolstring(L, index, &length);
   std::vector<std::u16string> pages =
-      Script::TextPages(std::string_view(chars, length), &altered);
+      MessageRecord::TextPages(std::string_view(chars, length), &altered);
   if (pages.empty())
     luaL_error(L, "message text is empty");
   for (std::u16string &page : pages) {
@@ -194,7 +194,7 @@ void AppendMessage(lua_State *L, int index, LuaRunner::Request &request,
       luaL_error(L, "a call shows at most %d message windows",
                  static_cast<int>(kMaxMessageWindows));
     AppendShowMessage(request,
-                      Script::kTextIdFirst +
+                      MessageRecord::kTextIdFirst +
                           static_cast<u32>(request.text.messages.size()));
     request.text.messages.push_back(std::move(page));
   }
@@ -338,7 +338,7 @@ int Prompt(lua_State *L) {
         return luaL_error(L, "prompt option %I must be a string", i);
       size_t size = 0;
       const char *chars = lua_tolstring(L, -1, &size);
-      std::u16string option = Script::OptionText(std::string_view(chars, size), &altered);
+      std::u16string option = MessageRecord::OptionText(std::string_view(chars, size), &altered);
       lua_pop(L, 1);
       if (option.empty())
         return luaL_error(L, "prompt option %I is empty", i);
@@ -360,7 +360,7 @@ int Prompt(lua_State *L) {
   std::array<u32, kChoiceArgs> pairs;
   pairs.fill(kChoiceUnused);
   pairs[kChoiceHasDestination] = texts ? 1 : 0;
-  pairs[kChoiceDestination] = texts ? Script::kChoiceDestination : 0;
+  pairs[kChoiceDestination] = texts ? MessageRecord::kChoiceDestination : 0;
   for (u32 i = 0; i < count; ++i) {
     pairs[kChoiceFirstPair + 2 * i] = kJumpAction;
     pairs[kChoiceFirstPair + 2 * i + 1] = i + 1;
@@ -1001,7 +1001,7 @@ LuaMod *LuaRunner::Owner() const {
 
 void LuaRunner::Reset() {
   EndList();
-  Script::CloseText();
+  MessageRecord::CloseText();
   active_ = Active{};
   staged_.reset();
   phase_ = Phase::Idle;
@@ -1243,7 +1243,7 @@ bool LuaRunner::Write(const Request &request) {
                     : request.speaker  ? request.speaker->model
                                        : active_.speakerModel;
   if ((!request.text.messages.empty() || !request.text.options.empty()) &&
-      !Script::OpenText(request.text,
+      !MessageRecord::OpenText(request.text,
                         gameNamed ? std::nullopt
                                   : std::optional<std::string_view>(name),
                         model))
