@@ -94,9 +94,12 @@ public:
   // had.
   static u32 WritePlate(std::string_view name);
 
+  // Before the title launches.
+  static void AttachTitle();
+
   // After the title unloaded. Clears the host text without touching game
   // memory.
-  static void ResetHostState();
+  static void DetachTitle();
 };
 
 } // namespace bd::engine

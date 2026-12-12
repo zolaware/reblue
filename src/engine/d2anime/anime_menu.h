@@ -176,8 +176,11 @@ public:
   bool IsVerticalOnly() const;
   void SetVerticalOnly(bool on);
 
+  // Before the title launches.
+  static void AttachTitle();
+
   // After the title unloaded. Clears the vertical only menus.
-  static void ResetHostState();
+  static void DetachTitle();
 
   void SetActive(bool active);
 

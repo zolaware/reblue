@@ -115,7 +115,7 @@ struct VisualObject::HostState {
 
 namespace {
 
-std::optional<VisualObject::HostState> g_host{std::in_place};
+std::optional<VisualObject::HostState> g_host;
 
 u32 BoneArray::Serve(double now) {
   if (now - copyTime > kBoneCopyFresh)
@@ -330,9 +330,14 @@ void VisualObject::PruneBones(const FrameInterp::Lock &) {
   }
 }
 
-void VisualObject::ResetHostState() {
+void VisualObject::AttachTitle() {
   FrameInterp::Lock lock;
   g_host.emplace();
+}
+
+void VisualObject::DetachTitle() {
+  FrameInterp::Lock lock;
+  g_host.reset();
 }
 
 } // namespace bd::engine

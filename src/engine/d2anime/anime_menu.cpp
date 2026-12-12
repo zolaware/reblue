@@ -129,7 +129,7 @@ struct HostState {
   std::unordered_set<u32> verticalOnlyMenus;
 };
 
-std::optional<HostState> g_host{std::in_place};
+std::optional<HostState> g_host;
 
 // AnimeMenu_DrawScrollbar's own numbers: the track sits fifteen pixels clear of
 // the list, is ten wide, and never draws a thumb shorter than that.
@@ -351,7 +351,7 @@ bool AnimeMenu::IsVerticalOnly() const {
 
 void AnimeMenu::SetVerticalOnly(bool on) {
   const u32 addr = Address();
-  if (!addr)
+  if (!g_host || !addr)
     return;
   if (on)
     g_host->verticalOnlyMenus.insert(addr);
@@ -359,7 +359,9 @@ void AnimeMenu::SetVerticalOnly(bool on) {
     g_host->verticalOnlyMenus.erase(addr);
 }
 
-void AnimeMenu::ResetHostState() { g_host.emplace(); }
+void AnimeMenu::AttachTitle() { g_host.emplace(); }
+
+void AnimeMenu::DetachTitle() { g_host.reset(); }
 
 void AnimeMenu::SetActive(bool active) {
   auto *self = Self<AnimeMenu_t>();

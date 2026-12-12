@@ -52,6 +52,10 @@ public:
 
   Stage State() const;
 
+  // Calls 'fn' after each change of State, on the thread that made the change.
+  // One watch at a time, and the guard removes it.
+  [[nodiscard]] rex::ScopeGuard OnChange(rex::MoveOnlyFunction<void()> fn);
+
   // What the check found and nothing has answered for yet.
   size_t PendingCount() const;
   u64 PendingBytes() const;
@@ -80,11 +84,14 @@ private:
 
   void Check(const std::string &url);
   void Fetch();
+  void SetStage(Stage stage);
 
   mutable std::mutex mutex_;
   std::string current_;
   std::vector<ContentEntry> pending_;
   std::atomic<Stage> stage_{Stage::kIdle};
+  std::mutex watch_mutex_;
+  rex::MoveOnlyFunction<void()> watch_;
   std::atomic<size_t> done_{0};
   std::atomic<size_t> total_{0};
   std::atomic<u64> pending_bytes_{0};

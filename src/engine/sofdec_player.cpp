@@ -55,7 +55,7 @@ struct HostState {
   std::atomic<u32> held{0};
 };
 
-std::optional<HostState> g_host{std::in_place};
+std::optional<HostState> g_host;
 
 u32 PlayTaskPlayer(u32 address) {
   const auto *task = bd::mem::at<PlayTask_t>(address);
@@ -85,11 +85,15 @@ void OnPresent(u32 address) {
 } // namespace
 
 bool SofdecPlayer::Playing() {
-  return NowNs() < g_host->untilNs.load(std::memory_order_relaxed);
+  return g_host && NowNs() < g_host->untilNs.load(std::memory_order_relaxed);
 }
 
-void SofdecPlayer::ResetHostState() {
+void SofdecPlayer::AttachTitle() {
   g_host.emplace();
+}
+
+void SofdecPlayer::DetachTitle() {
+  g_host.reset();
 }
 
 i32 SofdecPlayer::Status() const {

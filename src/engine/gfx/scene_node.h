@@ -59,9 +59,12 @@ public:
 
   static void Prune(const FrameInterp::Lock &);
 
+  // Before the title launches.
+  static void AttachTitle();
+
   // After the title unloaded. Clears every snapshot without touching game
   // memory.
-  static void ResetHostState();
+  static void DetachTitle();
 };
 
 } // namespace bd::engine

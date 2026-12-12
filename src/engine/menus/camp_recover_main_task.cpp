@@ -75,7 +75,7 @@ struct HostState {
   SideSwitch sideSwitch;
 };
 
-std::optional<HostState> g_host{std::in_place};
+std::optional<HostState> g_host;
 
 void ClickInactiveSide(const CampRecoverMainTask &task) {
   MenuMouse &mouse = MenuMouse::Get();
@@ -143,7 +143,9 @@ void FinishSideSwitch(const CampRecoverMainTask &task) {
 
 } // namespace
 
-void CampRecoverMainTask::ResetHostState() { g_host.emplace(); }
+void CampRecoverMainTask::AttachTitle() { g_host.emplace(); }
+
+void CampRecoverMainTask::DetachTitle() { g_host.reset(); }
 
 CampRecoverState CampRecoverMainTask::State() const {
   const auto *self = Self<CampRecoverMainTask_t>();

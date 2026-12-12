@@ -69,7 +69,7 @@ struct HostState {
 };
 
 std::mutex g_liveCharasMutex;
-std::optional<HostState> g_host{std::in_place};
+std::optional<HostState> g_host;
 
 } // namespace
 
@@ -99,9 +99,14 @@ Chara Chara::FromVisualObject(u32 visualObject) {
   return g_host->liveCharas.contains(chara) ? Chara(chara) : Chara();
 }
 
-void Chara::ResetHostState() {
+void Chara::AttachTitle() {
   std::lock_guard<std::mutex> lock(g_liveCharasMutex);
   g_host.emplace();
+}
+
+void Chara::DetachTitle() {
+  std::lock_guard<std::mutex> lock(g_liveCharasMutex);
+  g_host.reset();
 }
 
 u32 Chara::Kind() const {

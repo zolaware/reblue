@@ -66,7 +66,7 @@ struct HostState {
   CharacterSwitch characterSwitch;
 };
 
-std::optional<HostState> g_host{std::in_place};
+std::optional<HostState> g_host;
 
 void ClickPortrait(const CampShadowMainTask &task) {
   MenuMouse &mouse = MenuMouse::Get();
@@ -129,7 +129,9 @@ void AdvanceCharacterSwitch(const CampShadowMainTask &task) {
 
 } // namespace
 
-void CampShadowMainTask::ResetHostState() { g_host.emplace(); }
+void CampShadowMainTask::AttachTitle() { g_host.emplace(); }
+
+void CampShadowMainTask::DetachTitle() { g_host.reset(); }
 
 CampShadowState CampShadowMainTask::State() const {
   const auto *self = Self<CampShadowMainTask_t>();

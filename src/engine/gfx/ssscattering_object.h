@@ -21,9 +21,12 @@ public:
   // 12.
   static void Bind();
 
+  // Before the title launches.
+  static void AttachTitle();
+
   // After the title unloaded. Resets the constant buffer address without
   // touching game memory.
-  static void ResetHostState();
+  static void DetachTitle();
 };
 
 } // namespace bd::engine

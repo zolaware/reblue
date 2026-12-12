@@ -219,7 +219,7 @@ void LuaMods::Reset() {
     mod->Discard();
   if (scratch_)
     scratch_->Discard();
-  LuaRunner::Get().ResetHostState();
+  LuaRunner::Get().DetachTitle();
   mods_.clear();
   scratch_.reset();
   loaded_revision_ = 0;

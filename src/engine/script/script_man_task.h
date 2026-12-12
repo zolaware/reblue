@@ -290,9 +290,12 @@ public:
   // table and the effect pool from their files. Empty while there is none.
   Task ItemSkill() const;
 
+  // Before the title launches.
+  static void AttachTitle();
+
   // After the title unloaded. Clears the battle tally and a warp under way
   // without touching game memory.
-  static void ResetHostState();
+  static void DetachTitle();
 };
 
 } // namespace bd::engine

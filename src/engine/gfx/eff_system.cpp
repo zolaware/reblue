@@ -183,7 +183,7 @@ struct EffSystem::HostState {
 
 namespace {
 
-std::optional<EffSystem::HostState> g_host{std::in_place};
+std::optional<EffSystem::HostState> g_host;
 
 void PruneHistories() {
   const u64 tick = TickCount();
@@ -376,8 +376,12 @@ void EffSystem_t::BlendParticles() {
   });
 }
 
-void EffSystem::ResetHostState() {
+void EffSystem::AttachTitle() {
   g_host.emplace();
+}
+
+void EffSystem::DetachTitle() {
+  g_host.reset();
 }
 
 } // namespace bd::engine

@@ -54,12 +54,12 @@ using bd::engine::SoundEffect;
 using bd::engine::TitleTaskState;
 
 REX_IMPORT(__imp__bdColor4fToARGB, Color4fToARGB, u32(u32));
-REX_IMPORT(__imp__SequenceHolder_FindSequenceByName, FindSequenceByName,
+REX_IMPORT(__imp__SequenceHolder__FindSequenceByName, FindSequenceByName,
            u32(u32, u32));
 REX_IMPORT(__imp__bdPushTextPrim, PushText,
            void(f64, f64, f64, f64, f64, u32, u32, u32, u32));
 REX_IMPORT(__imp__TitleTask_Update, TitleTaskUpdate, void(u32));
-REX_IMPORT(__imp__TitleTask_OnChildComplete, TitleTaskOnChildComplete,
+REX_IMPORT(__imp__TitleTask__OnChildComplete, TitleTaskOnChildComplete,
            void(u32, u32));
 
 namespace {
@@ -103,7 +103,7 @@ struct HostState {
   bool debugResolved = false;
 };
 
-std::optional<HostState> g_host{std::in_place};
+std::optional<HostState> g_host;
 
 // Drawn every frame, so the lookup and its UTF-16 conversion are cached.
 const std::u16string &RowLabel(const char *key) {
@@ -419,9 +419,11 @@ private:
 
 } // namespace
 
-void bd::engine::TitleTask::ResetHostState() {
+void bd::engine::TitleTask::AttachTitle() { g_host.emplace(); }
+
+void bd::engine::TitleTask::DetachTitle() {
   TitleSettings::Get().Reset();
-  g_host.emplace();
+  g_host.reset();
 }
 
 REX_MIDASM_HOOK(bdTitleActionButtonHook, (PPCRegister &r5)) {
@@ -530,7 +532,7 @@ void TitleTaskOnChildComplete_hook(u32 titleVA, u32 childTask) {
 
   TitleTaskOnChildComplete(titleVA, childTask);
 }
-REX_HOOK(TitleTask_OnChildComplete, TitleTaskOnChildComplete_hook);
+REX_HOOK(TitleTask__OnChildComplete, TitleTaskOnChildComplete_hook);
 
 void TitleTaskUpdate_hook(u32 titleVA) {
   bd::engine::TitleTask title(titleVA);

@@ -518,7 +518,7 @@ void ConfigMenu::Create(Task parent, Surface surface, PPCFunc *parentUpdate) {
   notice_popup_.Drop();
 
   // TaskBase__ctor sets the structural parent. The notification link is what
-  // TitleTask_OnChildComplete fires on, so only the title surface wires it:
+  // TitleTask__OnChildComplete fires on, so only the title surface wires it:
   // in-game the parent is the camp task, whose notify slot is not ours to
   // take.
   if (surface == Surface::Title) {

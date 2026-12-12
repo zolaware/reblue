@@ -28,8 +28,11 @@ public:
   // that starts on a tick holds through every frame until the next tick.
   static bool HoldBlink(bool blinking);
 
+  // Before the title launches.
+  static void AttachTitle();
+
   // After the title unloaded. Clears the blink hold.
-  static void ResetHostState();
+  static void DetachTitle();
 };
 
 } // namespace bd::engine

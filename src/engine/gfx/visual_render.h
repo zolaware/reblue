@@ -67,15 +67,17 @@ public:
   bool SetRenderRate(f32 v);
   bool SetFSAA(bool on);
 
-  // The render group markers and the HUD anchor tracks, defined in
-  // visual_render.cpp.
+  // The HUD anchor tracks, defined in visual_render.cpp.
   struct HostState;
 
   static void PruneAnchors(const FrameInterp::Lock &);
 
+  // Before the title launches.
+  static void AttachTitle();
+
   // After the title unloaded. Clears the HUD anchor tracks without touching
   // game memory.
-  static void ResetHostState();
+  static void DetachTitle();
 };
 
 } // namespace bd::engine

@@ -287,9 +287,12 @@ public:
   // prove liveness across frames.
   static void OnBattleGameStep();
 
+  // Before the title launches.
+  static void AttachTitle();
+
   // After the title unloaded. Clears the captured manager and the skill, item
   // and effect steps under way without touching game memory.
-  static void ResetHostState();
+  static void DetachTitle();
 
   // What an unresolved manager reads as, for the fields where every value the
   // engine writes is a real one.

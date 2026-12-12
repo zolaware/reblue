@@ -25,6 +25,7 @@
 #include "core/cvar_table.h"
 #include "core/logging.h"
 #include "core/memory_helpers.h"
+#include "engine/battle/battle_task.h"
 #include "engine/chara/field_player_entity.h"
 #include "engine/chara/player.h"
 #include "engine/d2anime/anime_mouse.h"
@@ -535,7 +536,7 @@ struct HostState {
   }
 };
 
-std::optional<HostState> g_host{std::in_place};
+std::optional<HostState> g_host;
 
 } // namespace
 
@@ -552,6 +553,8 @@ u64 ImpItemSkill::ReloadTables() {
 
 ImpItemSkill::TablesReloadOutcome ImpItemSkill::TablesReload(u64 request) {
   std::scoped_lock lock(g_reloadMutex);
+  if (!g_host)
+    return TablesReloadOutcome();
   const auto found = g_host->outcomes.find(request);
   return found == g_host->outcomes.end() ? TablesReloadOutcome()
                                          : found->second;
@@ -559,7 +562,7 @@ ImpItemSkill::TablesReloadOutcome ImpItemSkill::TablesReload(u64 request) {
 
 std::string ImpItemSkill::TablesReloadBlocker() {
   std::scoped_lock lock(g_reloadMutex);
-  return g_host->blocker;
+  return g_host ? g_host->blocker : std::string();
 }
 
 void ImpItemSkill::WatchTablesReload(bool on) {
@@ -567,7 +570,8 @@ void ImpItemSkill::WatchTablesReload(bool on) {
   if (on)
     return;
   std::scoped_lock lock(g_reloadMutex);
-  g_host->blocker.clear();
+  if (g_host)
+    g_host->blocker.clear();
 }
 
 void ImpItemSkill::PollTablesReload() {
@@ -587,9 +591,14 @@ void ImpItemSkill::PollTablesReload() {
   reload.Step();
 }
 
-void ImpItemSkill::ResetHostState() {
+void ImpItemSkill::AttachTitle() {
   std::scoped_lock lock(g_reloadMutex);
   g_host.emplace();
+}
+
+void ImpItemSkill::DetachTitle() {
+  std::scoped_lock lock(g_reloadMutex);
+  g_host.reset();
 }
 
 } // namespace bd::engine

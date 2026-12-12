@@ -165,7 +165,7 @@ struct HostState {
   VersionFootnote footnote;
 };
 
-std::optional<HostState> g_host{std::in_place};
+std::optional<HostState> g_host;
 
 void ClickPartyMember(const CampMainTask &camp) {
   MenuMouse &mouse = MenuMouse::Get();
@@ -208,7 +208,9 @@ u32 TakeLeaderClick() {
 
 } // namespace
 
-void CampMainTask::ResetHostState() { g_host.emplace(); }
+void CampMainTask::AttachTitle() { g_host.emplace(); }
+
+void CampMainTask::DetachTitle() { g_host.reset(); }
 
 D2AnimeTask CampFtrTask::Layout() const {
   const auto *self = Self<CampFtrTask_t>();

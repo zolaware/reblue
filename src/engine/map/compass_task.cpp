@@ -24,7 +24,7 @@ struct CompassTask::HostState {
 
 namespace {
 
-std::optional<CompassTask::HostState> g_host{std::in_place};
+std::optional<CompassTask::HostState> g_host;
 
 } // namespace
 
@@ -40,7 +40,9 @@ bool CompassTask::HoldBlink(bool blinking) {
   return g_host->blinkActive;
 }
 
-void CompassTask::ResetHostState() { g_host.emplace(); }
+void CompassTask::AttachTitle() { g_host.emplace(); }
+
+void CompassTask::DetachTitle() { g_host.reset(); }
 
 } // namespace bd::engine
 

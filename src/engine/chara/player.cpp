@@ -149,7 +149,7 @@ struct HostState {
   std::map<u32, std::vector<Player::SkillGrant>> skillGrants; // by slot id
 };
 
-std::optional<HostState> g_host{std::in_place};
+std::optional<HostState> g_host;
 
 // The entry of a class id, zero when the table is not built or lacks it.
 u32 ClassEntryAddress(u32 classId) {
@@ -787,15 +787,19 @@ void Player::Init() {
   });
 }
 
-void Player::ResetHostState() { g_host.emplace(); }
+void Player::AttachTitle() { g_host.emplace(); }
+
+void Player::DetachTitle() { g_host.reset(); }
 
 std::map<u32, std::vector<Player::SkillGrant>> Player::SkillGrants() {
-  return g_host->skillGrants;
+  return g_host ? g_host->skillGrants
+                : std::map<u32, std::vector<Player::SkillGrant>>();
 }
 
 void Player::SetSkillGrants(
     std::map<u32, std::vector<Player::SkillGrant>> grants) {
-  g_host->skillGrants = std::move(grants);
+  if (g_host)
+    g_host->skillGrants = std::move(grants);
 }
 
 void Player::RemoveSkillsOf(std::string_view owner) {

@@ -126,7 +126,7 @@ struct HostState {
   u32 matrixScratch = 0;
 };
 
-std::optional<HostState> g_host{std::in_place};
+std::optional<HostState> g_host;
 
 u32 MatrixScratch() {
   if (!g_host->matrixScratch)
@@ -137,7 +137,9 @@ u32 MatrixScratch() {
 
 } // namespace
 
-void PartsLocate::ResetHostState() { g_host.emplace(); }
+void PartsLocate::AttachTitle() { g_host.emplace(); }
+
+void PartsLocate::DetachTitle() { g_host.reset(); }
 
 bool PartsLocate::IsReady() const {
   return (Flags() & kTaskFlagInitialized) != 0;

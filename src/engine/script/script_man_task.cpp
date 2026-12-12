@@ -246,7 +246,7 @@ struct HostState {
   WarpState warp;
 };
 
-std::optional<HostState> g_host{std::in_place};
+std::optional<HostState> g_host;
 
 MirrorRange EnemyRows(be_u32 ScriptManTask_t::*import) {
   const auto *task = mem::try_at<const ScriptManTask_t>(
@@ -405,7 +405,7 @@ u32 ScriptManTask::BattleMap() const {
   return kFallbackBattleMap;
 }
 
-bool ScriptManTask::BattleLost() { return g_host->battleLost; }
+bool ScriptManTask::BattleLost() { return g_host && g_host->battleLost; }
 
 std::string ScriptManTask::FieldBlocker() {
   const Game &game = Game::Get();
@@ -442,7 +442,9 @@ bool ScriptManTask::IsFieldFree() {
   return task && task->windowOpen == 0 && busy && *busy == 0;
 }
 
-u32 ScriptManTask::BattleReturns() { return g_host->battleReturns; }
+u32 ScriptManTask::BattleReturns() {
+  return g_host ? g_host->battleReturns : 0;
+}
 
 void ScriptManTask::ClearAreaState() {
   auto *self = Self<ScriptManTask_t>();
@@ -498,7 +500,9 @@ void ScriptManTask::PollWarp() {
     warp.Finish();
 }
 
-void ScriptManTask::ResetHostState() { g_host.emplace(); }
+void ScriptManTask::AttachTitle() { g_host.emplace(); }
+
+void ScriptManTask::DetachTitle() { g_host.reset(); }
 
 } // namespace bd::engine
 

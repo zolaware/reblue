@@ -41,8 +41,11 @@ public:
   static bool BuildTransform(const Vec3 &position, const Vec3 &rotation,
                              const Vec3 &scale, ModelMatrix &out);
 
+  // Before the title launches.
+  static void AttachTitle();
+
   // After the title unloaded. Clears the matrix scratch address.
-  static void ResetHostState();
+  static void DetachTitle();
 };
 
 class MapTask : public Task {

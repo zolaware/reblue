@@ -167,9 +167,12 @@ public:
   // Subscribes to PreModUnloaded, once.
   static void Init();
 
+  // Before the title launches.
+  static void AttachTitle();
+
   // After the title unloaded. Clears the added abilities and the skill grants
   // without touching game memory.
-  static void ResetHostState();
+  static void DetachTitle();
 
   // Removes every grant an owner made. The lists lose them at each member's
   // next Player__RecalcParams.

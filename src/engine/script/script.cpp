@@ -361,7 +361,7 @@ struct HostState {
   }
 };
 
-std::optional<HostState> g_host{std::in_place};
+std::optional<HostState> g_host;
 
 bool IssueWalk(Script &script, u32 id, const NpcTask &npc, Walk &walk) {
   const Vec3 from = npc.Position();
@@ -902,7 +902,9 @@ void Script::ClearWalks(const Script &script) {
     g_host->walks.erase(script.UID());
 }
 
-void Script::ResetHostState() { g_host.emplace(); }
+void Script::AttachTitle() { g_host.emplace(); }
+
+void Script::DetachTitle() { g_host.reset(); }
 
 bool Script::HoldEntryForTalk(u32 id) {
   const auto live = Resolve(*this, id);

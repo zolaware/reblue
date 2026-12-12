@@ -39,7 +39,7 @@ public:
 
   // After the title unloaded. Takes the area map view down without touching
   // game memory.
-  static void ResetHostState();
+  static void DetachTitle();
 };
 
 } // namespace bd::engine

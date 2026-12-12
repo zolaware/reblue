@@ -169,7 +169,7 @@ void Updates::BeginCheck() {
     newer_.reset();
   }
   has_newer_.store(false);
-  stage_.store(Stage::kChecking);
+  SetStage(Stage::kChecking);
 
   std::lock_guard lock(thread_mutex_);
   check_thread_ = rex::platform::Spawn("update check", [this, url](std::stop_token) {
@@ -199,6 +199,24 @@ u32 Updates::Generation() const { return generation_.load(); }
 
 Updates::Stage Updates::State() const { return stage_.load(); }
 
+rex::ScopeGuard Updates::OnChange(rex::MoveOnlyFunction<void()> fn) {
+  {
+    std::lock_guard lock(watch_mutex_);
+    watch_ = std::move(fn);
+  }
+  return rex::ScopeGuard([this] {
+    std::lock_guard lock(watch_mutex_);
+    watch_ = nullptr;
+  });
+}
+
+void Updates::SetStage(Stage stage) {
+  stage_.store(stage);
+  std::lock_guard lock(watch_mutex_);
+  if (watch_)
+    watch_();
+}
+
 bool Updates::HasNewer() const { return has_newer_.load(); }
 
 std::optional<Release> Updates::Newer() const {
@@ -217,7 +235,7 @@ void Updates::Check(const std::string &url) {
   if (!manifest) {
     REXBD_WARN("Manifest fetch from {} failed: {}", url, error);
     generation_.fetch_add(1);
-    stage_.store(Stage::kDone);
+    SetStage(Stage::kDone);
     return;
   }
 
@@ -251,7 +269,7 @@ void Updates::Check(const std::string &url) {
   // content one.
   ContentSync::Get().Start(content_url);
 
-  stage_.store(Stage::kDone);
+  SetStage(Stage::kDone);
 }
 
 Updates::ApplyStage Updates::ApplyState() const { return apply_stage_.load(); }

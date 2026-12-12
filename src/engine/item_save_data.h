@@ -50,9 +50,12 @@ public:
 
   static void SetShopTable(std::optional<u32> table);
 
+  // Before the title launches.
+  static void AttachTitle();
+
   // After the title unloaded. Clears the item origin, the shop and the add
   // replacements under way without touching game memory.
-  static void ResetHostState();
+  static void DetachTitle();
 
   static void PublishChange(u32 itemId, u32 before, u32 after,
                             std::optional<ItemSource> source,

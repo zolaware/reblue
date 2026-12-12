@@ -159,9 +159,12 @@ public:
   static void PollWalks();
   static void ClearWalks(const Script &script);
 
+  // Before the title launches.
+  static void AttachTitle();
+
   // After the title unloaded. Clears the hidden and added entries and the
   // walks without touching game memory.
-  static void ResetHostState();
+  static void DetachTitle();
 
   // Stops the NPC entry for the conversation that is starting on it, ending
   // a walk WalkEntry started.

@@ -77,9 +77,12 @@ public:
   // between ticks.
   static void ClearChangedList();
 
+  // Before the title launches.
+  static void AttachTitle();
+
   // After the title unloaded. Clears every history without touching game
   // memory.
-  static void ResetHostState();
+  static void DetachTitle();
 };
 
 } // namespace bd::engine

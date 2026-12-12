@@ -58,7 +58,7 @@ struct PlyTask::HostState {
 
 namespace {
 
-std::optional<PlyTask::HostState> g_host{std::in_place};
+std::optional<PlyTask::HostState> g_host;
 
 } // namespace
 
@@ -162,7 +162,9 @@ void PlyTask::FlushBlinkWindow() {
   }
 }
 
-void PlyTask::ResetHostState() { g_host.emplace(); }
+void PlyTask::AttachTitle() { g_host.emplace(); }
+
+void PlyTask::DetachTitle() { g_host.reset(); }
 
 } // namespace bd::engine
 

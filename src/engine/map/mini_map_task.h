@@ -69,9 +69,12 @@ public:
   u32 AreaHi() const;
   u32 AreaLo() const;
 
+  // Before the title launches.
+  static void AttachTitle();
+
   // After the title unloaded. Clears a floor name redirect a stopped load
   // left set.
-  static void ResetHostState();
+  static void DetachTitle();
 };
 
 } // namespace bd::engine

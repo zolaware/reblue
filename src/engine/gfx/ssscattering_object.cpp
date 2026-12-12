@@ -67,7 +67,7 @@ struct HostState {
   u32 ssScatterConstants = 0;
 };
 
-std::optional<HostState> g_host{std::in_place};
+std::optional<HostState> g_host;
 
 bool SsScatterPass() {
   const auto mode =
@@ -130,7 +130,9 @@ void SsScatteringObject::Bind() {
                    kSsScatterSamplerMask);
 }
 
-void SsScatteringObject::ResetHostState() { g_host.emplace(); }
+void SsScatteringObject::AttachTitle() { g_host.emplace(); }
+
+void SsScatteringObject::DetachTitle() { g_host.reset(); }
 
 } // namespace bd::engine
 

@@ -10,6 +10,7 @@
 #include <string_view>
 #include <vector>
 
+#include "engine/chara/chara.h"
 #include "engine/db/database_file.h"
 #include "engine/script/script_man_task.h"
 

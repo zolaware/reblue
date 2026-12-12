@@ -1504,8 +1504,8 @@ const std::array<LuaField, 1> kInventoryCountArgs{{
      .set = &kItemSet,
      .low = 0,
      .high = kWordMax,
-     .rows = &GameTables::ItemTable(),
      .required = true,
+     .rows = &GameTables::ItemTable(),
      .text = "The item."},
 }};
 
@@ -1515,8 +1515,8 @@ const std::array<LuaField, 2> kInventoryAddArgs{{
      .set = &kItemSet,
      .low = 1,
      .high = kWordMax,
-     .rows = &GameTables::ItemTable(),
      .required = true,
+     .rows = &GameTables::ItemTable(),
      .text = "The item."},
     {.name = "count",
      .low = 1,
@@ -1530,8 +1530,8 @@ const std::array<LuaField, 2> kInventoryRemoveArgs{{
      .set = &kItemSet,
      .low = 1,
      .high = kWordMax,
-     .rows = &GameTables::ItemTable(),
      .required = true,
+     .rows = &GameTables::ItemTable(),
      .text = "The item."},
     {.name = "count",
      .low = 1,
@@ -1690,8 +1690,8 @@ const LuaField kShopItemArg{
     .set = &kItemSet,
     .low = 1,
     .high = kWordMax,
-    .rows = &GameTables::ItemTable(),
     .required = true,
+    .rows = &GameTables::ItemTable(),
     .text = "The item, or the table db.item:Add returns."};
 
 const std::array<LuaField, 3> kShopAddItemArgs{{

@@ -101,7 +101,7 @@ struct CameraViewParams::HostState {
 
 namespace {
 
-std::optional<CameraViewParams::HostState> g_host{std::in_place};
+std::optional<CameraViewParams::HostState> g_host;
 
 bool ProjectorView(u32 va) {
   return va == addr::kCubeShadowLightView.GetAddress() ||
@@ -325,9 +325,14 @@ void CameraViewParams::Prune(const FrameInterp::Lock &lock) {
   PruneStale(g_host->cameraPoints, frame);
 }
 
-void CameraViewParams::ResetHostState() {
+void CameraViewParams::AttachTitle() {
   FrameInterp::Lock lock;
   g_host.emplace();
+}
+
+void CameraViewParams::DetachTitle() {
+  FrameInterp::Lock lock;
+  g_host.reset();
 }
 
 } // namespace bd::engine

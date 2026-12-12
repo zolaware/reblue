@@ -73,6 +73,10 @@ public:
 
   Stage State() const;
 
+  // Calls 'fn' after each change of State and of the answer, on the thread
+  // that made the change. One watch at a time, and the guard removes it.
+  [[nodiscard]] rex::ScopeGuard OnChange(rex::MoveOnlyFunction<void()> fn);
+
   // Set once the check finds a release newer than this build.
   std::optional<Release> Newer() const;
 
@@ -128,6 +132,7 @@ private:
 
   void Check(const std::string &url);
   ApplyResult Apply();
+  void SetStage(Stage stage);
 
   mutable std::mutex mutex_;
   std::optional<Release> newer_;
@@ -138,6 +143,8 @@ private:
   std::atomic<Stage> stage_{Stage::kIdle};
   std::atomic<bool> has_newer_{false};
   std::atomic<u32> generation_{0};
+  std::mutex watch_mutex_;
+  rex::MoveOnlyFunction<void()> watch_;
   std::filesystem::path install_root_;
   bool can_apply_ = false;
 

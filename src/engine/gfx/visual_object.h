@@ -140,9 +140,12 @@ public:
 
   static void PruneBones(const FrameInterp::Lock &);
 
+  // Before the title launches.
+  static void AttachTitle();
+
   // After the title unloaded. Clears every bone track without touching game
   // memory.
-  static void ResetHostState();
+  static void DetachTitle();
 };
 
 } // namespace bd::engine

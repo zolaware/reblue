@@ -114,38 +114,71 @@ void Game::ClearTasks() {
   }
 }
 
-void Game::Reset() {
+void Game::AttachTitle() {
+  CampShadowMainTask::AttachTitle();
+  CampRecoverMainTask::AttachTitle();
+  CampMainTask::AttachTitle();
+  TitleTask::AttachTitle();
+  CompassTask::AttachTitle();
+  ItemDrop::AttachTitle();
+  FreeDfsTask::AttachTitle();
+  VisualRender::AttachTitle();
+  VisualObject::AttachTitle();
+  CameraViewParams::AttachTitle();
+  SceneNode::AttachTitle();
+  LightSystem::AttachTitle();
+  EffSystem::AttachTitle();
+  PlyTask::AttachTitle();
+  D2AnimeTask::AttachTitle();
+  AnimeMenu::AttachTitle();
+  MiniMapTask::AttachTitle();
+  PartsLocate::AttachTitle();
+  SofdecPlayer::AttachTitle();
+  IssEvent::AttachTitle();
+  ItemSaveData::AttachTitle();
+  BattleTask::AttachTitle();
+  ImpItemSkill::AttachTitle();
+  ScriptManTask::AttachTitle();
+  MessageRecord::AttachTitle();
+  Script::AttachTitle();
+  SsScatteringObject::AttachTitle();
+  NpcTask::AttachTitle();
+  Player::AttachTitle();
+  Chara::AttachTitle();
+}
+
+void Game::DetachTitle() {
   ClearTasks();
   GameOptions::Get().ResetPending();
 
-  Chara::ResetHostState();
-  Player::ResetHostState();
-  NpcTask::ResetHostState();
-  SsScatteringObject::ResetHostState();
-  Script::ResetHostState();
-  MessageRecord::ResetHostState();
-  ScriptManTask::ResetHostState();
-  ImpItemSkill::ResetHostState();
-  BattleTask::ResetHostState();
-  ItemSaveData::ResetHostState();
-  IssEvent::ResetHostState();
-  SofdecPlayer::ResetHostState();
-  PartsLocate::ResetHostState();
-  MiniMapTask::ResetHostState();
-  AnimeMenu::ResetHostState();
-  D2AnimeTask::ResetHostState();
+  Chara::DetachTitle();
+  Player::DetachTitle();
+  NpcTask::DetachTitle();
+  SsScatteringObject::DetachTitle();
+  Script::DetachTitle();
+  MessageRecord::DetachTitle();
+  ScriptManTask::DetachTitle();
+  ImpItemSkill::DetachTitle();
+  BattleTask::DetachTitle();
+  ItemSaveData::DetachTitle();
+  IssEvent::DetachTitle();
+  SofdecPlayer::DetachTitle();
+  PartsLocate::DetachTitle();
+  MiniMapTask::DetachTitle();
+  AnimeMenu::DetachTitle();
+  D2AnimeTask::DetachTitle();
   CutscenePause::Get().Reset();
   FrameInterp::Get().Reset();
-  PlyTask::ResetHostState();
-  EffSystem::ResetHostState();
-  LightSystem::ResetHostState();
-  SceneNode::ResetHostState();
-  CameraViewParams::ResetHostState();
-  VisualObject::ResetHostState();
-  VisualRender::ResetHostState();
-  FreeDfsTask::ResetHostState();
-  ItemDrop::ResetHostState();
-  CompassTask::ResetHostState();
+  PlyTask::DetachTitle();
+  EffSystem::DetachTitle();
+  LightSystem::DetachTitle();
+  SceneNode::DetachTitle();
+  CameraViewParams::DetachTitle();
+  VisualObject::DetachTitle();
+  VisualRender::DetachTitle();
+  FreeDfsTask::DetachTitle();
+  ItemDrop::DetachTitle();
+  CompassTask::DetachTitle();
   DebugText::Get().Reset();
   ResetFieldCamera();
   ResetMouseCursor();
@@ -158,13 +191,13 @@ void Game::Reset() {
   Achievements::Get().Reset();
   HudFade::Get().Reset();
 
-  TitleTask::ResetHostState();
+  TitleTask::DetachTitle();
   CampSettings::Get().Reset();
-  CampMainTask::ResetHostState();
-  CampDiaryMainTask::ResetHostState();
-  CampRecoverMainTask::ResetHostState();
-  CampShadowMainTask::ResetHostState();
-  MechattMapMainTask::ResetHostState();
+  CampMainTask::DetachTitle();
+  CampDiaryMainTask::DetachTitle();
+  CampRecoverMainTask::DetachTitle();
+  CampShadowMainTask::DetachTitle();
+  MechattMapMainTask::DetachTitle();
   MapIcons::Get().Reset();
   ListMenu::Get().Reset();
   UpdatePrompt::Get().Reset();

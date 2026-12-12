@@ -1007,7 +1007,7 @@ void LuaRunner::Reset() {
   phase_ = Phase::Idle;
 }
 
-void LuaRunner::ResetHostState() {
+void LuaRunner::DetachTitle() {
   active_ = Active{};
   staged_.reset();
   phase_ = Phase::Idle;

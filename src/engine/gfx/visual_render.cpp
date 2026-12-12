@@ -228,7 +228,7 @@ struct VisualRender::HostState {
 
 namespace {
 
-std::optional<VisualRender::HostState> g_host{std::in_place};
+std::optional<VisualRender::HostState> g_host;
 
 // Points anchor at the world point blended at the frame's alpha, moved to
 // where the blended camera puts it relative to the live one.
@@ -301,9 +301,14 @@ void VisualRender::PruneAnchors(const FrameInterp::Lock &lock) {
   g_host->hudAnchors.BeginFrame(FrameInterp::Get().Frame(lock));
 }
 
-void VisualRender::ResetHostState() {
+void VisualRender::AttachTitle() {
   FrameInterp::Lock lock;
   g_host.emplace();
+}
+
+void VisualRender::DetachTitle() {
+  FrameInterp::Lock lock;
+  g_host.reset();
 }
 
 VisualRender VisualRender::Get() {

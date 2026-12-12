@@ -432,9 +432,12 @@ public:
   // Chara holds.
   static Chara FromVisualObject(u32 visualObject);
 
+  // Before the title launches.
+  static void AttachTitle();
+
   // After the title unloaded. Clears the tracked Charas without touching game
   // memory.
-  static void ResetHostState();
+  static void DetachTitle();
 
   u32 Kind() const;
   bool IsEnemy() const;

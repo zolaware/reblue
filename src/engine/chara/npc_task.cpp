@@ -135,7 +135,7 @@ struct HostState {
   }
 };
 
-std::optional<HostState> g_host{std::in_place};
+std::optional<HostState> g_host;
 
 } // namespace
 
@@ -351,7 +351,9 @@ bool NpcTask::Initialized() const {
 
 void NpcTask::ClearLabels(const Script &script) { g_host->FreeLabels(script); }
 
-void NpcTask::ResetHostState() { g_host.emplace(); }
+void NpcTask::AttachTitle() { g_host.emplace(); }
+
+void NpcTask::DetachTitle() { g_host.reset(); }
 
 } // namespace bd::engine
 

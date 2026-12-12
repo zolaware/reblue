@@ -765,7 +765,7 @@ void RestoreMapCrossfade(const MechattMapMainTask &screen) {
 
 } // namespace
 
-void MechattMapMainTask::ResetHostState() { AreaMap::Get().Reset(); }
+void MechattMapMainTask::DetachTitle() { AreaMap::Get().Reset(); }
 
 } // namespace bd::engine
 

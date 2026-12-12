@@ -249,9 +249,12 @@ public:
 
   static bool AnyPlaying();
 
+  // Before the title launches.
+  static void AttachTitle();
+
   // After the title unloaded. Clears the live events and the pending event
   // ids without touching game memory.
-  static void ResetHostState();
+  static void DetachTitle();
 
   // The host state of the event scene interpolation, defined in
   // iss_event.cpp.

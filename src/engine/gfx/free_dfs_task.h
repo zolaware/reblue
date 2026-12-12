@@ -56,8 +56,11 @@ public:
   // The face frost of the last tick, defined in free_dfs_task.cpp.
   struct HostState;
 
+  // Before the title launches.
+  static void AttachTitle();
+
   // After the title unloaded. Clears the captured frost.
-  static void ResetHostState();
+  static void DetachTitle();
 };
 
 } // namespace bd::engine

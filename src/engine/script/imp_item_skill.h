@@ -53,9 +53,12 @@ public:
   // the reload ReloadTables began and drives it one logic tick at a time.
   static void PollTablesReload();
 
+  // Before the title launches.
+  static void AttachTitle();
+
   // After the title unloaded. Clears a tables reload under way without
   // touching game memory.
-  static void ResetHostState();
+  static void DetachTitle();
 };
 
 } // namespace bd::engine

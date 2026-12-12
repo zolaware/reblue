@@ -74,7 +74,7 @@ public:
   f32 Length() const;
   f32 Frame() const;
 
-  // The plain field write. AnimeData_SetAnimTime recurses into every child
+  // The plain field write. AnimeData__SetAnimTime recurses into every child
   // anime, which a caller seeking the whole tree wants instead.
   bool SetFrame(f32 v);
 

@@ -165,6 +165,7 @@ rex::Result<void> ReblueApp::OnInit() {
   ui.ShowOverlay("perf", true);
   (void)ui.GetSettings().aspect_ratio.Set(bd::gpu::Output::ConfiguredWindowAspect());
   ui_listener_guard_ = ui.AddEventListener(*this);
+  update_offer_.Init(ui);
   bd::platform::TitleRestart::Get().Init([this] { RequestTitleRestart(); });
   return rex::Ok();
 }
@@ -229,12 +230,9 @@ void ReblueApp::RunTitleRestart() {
 
 void ReblueApp::ResetHostState() {
   bd::gpu::Video::Reset();
-  bd::vfs::VFS::Get().ResetPendingReads();
   bd::vfs::VFS::Get().Log().Flush();
   bd::i18n::Reload();
   bd::engine::SettingsModel::Get().Init();
-  bd::engine::LuaMods::Get().Reset();
-  bd::engine::Game::Get().Reset();
   bd::installer::LanguageJob::Get().ResetChanged();
   bd::platform::Mindows::Get().ResetKeys();
   bd::platform::SetGameCursorActive(false);
@@ -410,6 +408,7 @@ rex::Result<void> ReblueApp::OnConfigure(rex::SettingsRegistry &settings) {
 
 rex::Result<void> ReblueApp::OnTitleLaunch(rex::kernel::TitleRuntime &title) {
   bd::mem::Init();
+  bd::engine::Game::Get().AttachTitle();
   title.GetDebugOutput().SetCategory(rex::log::engine);
 
   language_.Log(title.GetKernelSettings().user_language.Get());
@@ -465,38 +464,19 @@ bool ReblueApp::CreateDevice() {
   return true;
 }
 
-// Present runs on the title thread and ImGui on the UI thread, so this marshals
-// synchronously. The guest holds s.mutex while parked, leaving the UI thread
-// sole command list accessor. The setup frames present from the UI thread
-// itself and draw inline.
 void ReblueApp::InstallOverlayDrawHook() {
   bd::gpu::Video::SetOverlayDrawHook([this](plume::RenderCommandList *cmd,
                                             plume::RenderFramebuffer *fb, u32 w,
                                             u32 h) {
     // The UI thread stops pumping once shutdown starts, and while a restart
-    // unloads the title, so a marshal from here would block the title thread
-    // with s.mutex held. Skipping the overlay for those frames costs nothing.
+    // unloads the title, so the frame build DrawOverlays marshals would block
+    // the title thread with s.mutex held. Skipping the overlay for those
+    // frames costs nothing.
     if (rex::app::IsShutdownRequested() || restart_requested_.load())
       return;
-    // Draw would return having done nothing, and the round trip parks this
-    // thread for as long as the UI thread takes to wake.
-    if (!GetUI().HasDialogs() && !update_offer_.Pending())
-      return;
-    auto draw = [this, cmd, fb, w, h] {
-      REX_PROFILE_SCOPE("OverlayDraw");
-      update_offer_.Show(GetUI());
-      overlay_drawer_->SetTarget(cmd, fb, w, h);
-      GetUI().DrawOverlays(*overlay_drawer_);
-    };
-    if (GetUI().IsUIThread()) {
-      draw();
-      return;
-    }
-    // Split so a capture prices the marshal (this zone minus the inner one)
-    // apart from the ImGui work itself.
-    REX_PROFILE_SCOPE("OverlayMarshal");
-    if (!GetUI().RunSynchronous(draw))
-      REXBD_DEBUG("overlay draw skipped, the ui system stopped");
+    REX_PROFILE_SCOPE("OverlayDraw");
+    overlay_drawer_->SetTarget(cmd, fb, w, h);
+    GetUI().DrawOverlays(*overlay_drawer_);
   });
 }
 
@@ -557,6 +537,9 @@ void ReblueApp::OnTitleExit(rex::kernel::TitleExitReason reason) {
 void ReblueApp::OnTitleUnload(rex::kernel::TitleRuntime &) {
   bd::gpu::Video::DetachTitle();
   bd::engine::SaveStore::Get().Shutdown();
+  bd::vfs::VFS::Get().ResetPendingReads();
+  bd::engine::LuaMods::Get().Reset();
+  bd::engine::Game::Get().DetachTitle();
   // Cleared before the title memory is freed, to prevent a late write from
   // another thread.
   bd::mem::Shutdown();

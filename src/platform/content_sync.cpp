@@ -47,6 +47,24 @@ ContentSync &ContentSync::Get() {
 
 ContentSync::Stage ContentSync::State() const { return stage_.load(); }
 
+rex::ScopeGuard ContentSync::OnChange(rex::MoveOnlyFunction<void()> fn) {
+  {
+    std::lock_guard lock(watch_mutex_);
+    watch_ = std::move(fn);
+  }
+  return rex::ScopeGuard([this] {
+    std::lock_guard lock(watch_mutex_);
+    watch_ = nullptr;
+  });
+}
+
+void ContentSync::SetStage(Stage stage) {
+  stage_.store(stage);
+  std::lock_guard lock(watch_mutex_);
+  if (watch_)
+    watch_();
+}
+
 std::string ContentSync::Current() const {
   std::lock_guard lock(mutex_);
   return current_;
@@ -76,7 +94,7 @@ void ContentSync::Start(const std::string &url) {
 
   // Stamped before the thread: what waits on the app check reads this the
   // instant that turns, and kIdle there would pass for serving no content.
-  stage_.store(Stage::kChecking);
+  SetStage(Stage::kChecking);
 
   std::lock_guard lock(thread_mutex_);
   check_thread_ =
@@ -86,7 +104,7 @@ void ContentSync::Start(const std::string &url) {
 void ContentSync::BeginFetch() {
   if (fetching_.exchange(true))
     return;
-  stage_.store(Stage::kFetching);
+  SetStage(Stage::kFetching);
   std::lock_guard lock(thread_mutex_);
   fetch_thread_ = rex::platform::Spawn("content fetch", [this](std::stop_token) { Fetch(); });
 }
@@ -114,7 +132,7 @@ void ContentSync::Decline() {
   }
   pending_bytes_.store(0);
   total_.store(0);
-  stage_.store(Stage::kDone);
+  SetStage(Stage::kDone);
 }
 
 void ContentSync::Check(const std::string &url) {
@@ -122,7 +140,7 @@ void ContentSync::Check(const std::string &url) {
   auto manifest = ContentManifest::Fetch(url, error);
   if (!manifest) {
     REXBD_WARN("content manifest fetch from {} failed: {}", url, error);
-    stage_.store(Stage::kDone);
+    SetStage(Stage::kDone);
     return;
   }
   REXBD_INFO("content manifest names {} pack(s)", manifest->packs.size());
@@ -149,7 +167,7 @@ void ContentSync::Check(const std::string &url) {
 
   if (wanted.empty()) {
     REXBD_INFO("content every pack the manifest names is installed");
-    stage_.store(Stage::kDone);
+    SetStage(Stage::kDone);
     return;
   }
 
@@ -160,7 +178,7 @@ void ContentSync::Check(const std::string &url) {
     total_.store(pending_.size());
   }
   pending_bytes_.store(bytes);
-  stage_.store(Stage::kPending);
+  SetStage(Stage::kPending);
 }
 
 void ContentSync::Fetch() {
@@ -171,7 +189,7 @@ void ContentSync::Fetch() {
     pending_.clear();
   }
   if (wanted.empty()) {
-    stage_.store(Stage::kDone);
+    SetStage(Stage::kDone);
     return;
   }
 
@@ -214,7 +232,7 @@ void ContentSync::Fetch() {
   // and re-mounts once.
   if (!fetched.empty())
     catalog.Commit(fetched);
-  stage_.store(Stage::kDone);
+  SetStage(Stage::kDone);
 }
 
 } // namespace bd::platform

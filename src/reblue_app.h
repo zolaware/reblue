@@ -120,8 +120,7 @@ private:
   void ApplyLaunchSettings();
   void RunTitleRestart();
 
-  // Clears host state bound to the title that unloaded, before the next
-  // launch.
+  // Clears the app state a restart replaces, before the next launch.
   void ResetHostState();
 
   rex::ScopeGuard ui_listener_guard_;

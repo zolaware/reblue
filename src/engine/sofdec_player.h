@@ -22,9 +22,12 @@ public:
 
   static bool Playing();
 
+  // Before the title launches.
+  static void AttachTitle();
+
   // After the title unloaded. Clears the tracked movie and its hold without
   // touching game memory.
-  static void ResetHostState();
+  static void DetachTitle();
 
   i32 Status() const;
   bool Paused() const;

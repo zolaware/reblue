@@ -331,7 +331,7 @@ private:
 
 } // namespace
 
-void CampDiaryMainTask::ResetHostState() { Encyclopedia::Get().Reset(); }
+void CampDiaryMainTask::DetachTitle() { Encyclopedia::Get().Reset(); }
 
 } // namespace bd::engine
 

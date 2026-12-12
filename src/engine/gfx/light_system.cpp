@@ -140,7 +140,7 @@ struct LightSystem::HostState {
 
 namespace {
 
-std::optional<LightSystem::HostState> g_host{std::in_place};
+std::optional<LightSystem::HostState> g_host;
 
 } // namespace
 
@@ -166,8 +166,12 @@ void LightSystem::ClearChangedList() {
   mem::global_store_fast(addr::kLightChangedCount, 0u);
 }
 
-void LightSystem::ResetHostState() {
+void LightSystem::AttachTitle() {
   g_host.emplace();
+}
+
+void LightSystem::DetachTitle() {
+  g_host.reset();
 }
 
 } // namespace bd::engine

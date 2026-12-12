@@ -42,9 +42,12 @@ public:
   // defined in d2anime_task.cpp.
   struct HostState;
 
+  // Before the title launches.
+  static void AttachTitle();
+
   // After the title unloaded. Clears the tasks waiting to be revealed and
   // every anime clock.
-  static void ResetHostState();
+  static void DetachTitle();
 
   // The timeline frame at this frame's alpha, never before the first frame.
   // data is this task's AnimeData. Takes the lock.

@@ -133,7 +133,7 @@ struct SceneNode::HostState {
 
 namespace {
 
-std::optional<SceneNode::HostState> g_host{std::in_place};
+std::optional<SceneNode::HostState> g_host;
 
 u64 NodeIdentity(u32 nodeIdx) {
   const u32 vo = mem::global_load(addr::kCameraRenderVO);
@@ -228,9 +228,14 @@ void SceneNode::Prune(const FrameInterp::Lock &lock) {
   g_host->recordKeys.clear();
 }
 
-void SceneNode::ResetHostState() {
+void SceneNode::AttachTitle() {
   FrameInterp::Lock lock;
   g_host.emplace();
+}
+
+void SceneNode::DetachTitle() {
+  FrameInterp::Lock lock;
+  g_host.reset();
 }
 
 } // namespace bd::engine

@@ -49,7 +49,7 @@ public:
 
   // After the title unloaded. Releases the achievement entry's screens and
   // its rows without touching game memory.
-  static void ResetHostState();
+  static void DetachTitle();
 };
 
 } // namespace bd::engine

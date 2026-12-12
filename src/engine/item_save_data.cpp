@@ -83,7 +83,7 @@ struct HostState {
   std::optional<u32> addReplacement;
 };
 
-std::optional<HostState> g_host{std::in_place};
+std::optional<HostState> g_host;
 
 constexpr u32 kShopKindTableLimit = 3;
 
@@ -413,8 +413,12 @@ void ItemSaveData::PublishChange(u32 itemId, u32 before, u32 after,
     Events::Publish(ItemRemoved{itemId, before - after, source});
 }
 
-void ItemSaveData::ResetHostState() {
+void ItemSaveData::AttachTitle() {
   g_host.emplace();
+}
+
+void ItemSaveData::DetachTitle() {
+  g_host.reset();
 }
 
 size_t ItemSaveData::UsedCount() const {

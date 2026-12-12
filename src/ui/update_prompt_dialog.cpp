@@ -14,6 +14,7 @@
 #include <imgui.h>
 
 #include "core/i18n.h"
+#include <rex/app/app.h>
 #include <rex/ui/style.h>
 #include <rex/module.h>
 #include <rex/ui/ui_system.h>
@@ -24,6 +25,7 @@ namespace bd::ui {
 
 namespace {
 
+using ContentSync = bd::platform::ContentSync;
 using Updates = bd::platform::Updates;
 
 } // namespace
@@ -114,51 +116,43 @@ bool UpdatePromptDialog::Draw(ImGuiIO &) {
   return true;
 }
 
-void UpdateOffer::Show(rex::ui::IUISystem &ui) {
-  ShowPrompt(ui);
-  ShowStatus(ui);
+void UpdateOffer::Init(rex::ui::IUISystem &ui) {
+  ui_ = &ui;
+  const auto post = [this, &ui] { ui.PostTask([this] { Show(); }); };
+  updates_watch_ = Updates::Get().OnChange(post);
+  content_watch_ = ContentSync::Get().OnChange(post);
 }
 
-bool UpdateOffer::Pending() const {
-  using Sync = bd::platform::ContentSync;
-  using Updates = bd::platform::Updates;
-
-  auto &updates = Updates::Get();
-  if (updates.State() == Updates::Stage::kChecking)
-    return true;
-  if (updates.CanApply() && updates.HasNewer() &&
-      updates.Generation() != prompt_generation_)
-    return true;
-  const auto sync = Sync::Get().State();
-  return sync == Sync::Stage::kChecking || sync == Sync::Stage::kFetching;
+void UpdateOffer::Show() {
+  if (!ui_ || rex::app::IsShutdownRequested())
+    return;
+  ShowPrompt();
+  ShowStatus();
 }
 
 void UpdateOffer::Close() {
-  prompt_guard_.Reset();
-  prompt_.reset();
+  updates_watch_.Reset();
+  content_watch_.Reset();
+  ui_ = nullptr;
   status_guard_.Reset();
   status_.reset();
 }
 
-void UpdateOffer::ShowStatus(rex::ui::IUISystem &ui) {
+void UpdateOffer::ShowStatus() {
   const bool finished = UpdateStatusOverlay::Finished();
   if (!status_ && !finished) {
     status_ = std::make_unique<UpdateStatusOverlay>();
-    status_guard_ = ui.AddDialog(*status_);
+    status_guard_ = ui_->AddDialog(*status_);
   } else if (status_ && finished) {
     status_guard_.Reset();
     status_.reset();
   }
 }
 
-void UpdateOffer::ShowPrompt(rex::ui::IUISystem &ui) {
-  if (prompt_ && prompt_->IsClosed()) {
-    prompt_guard_.Reset();
-    prompt_.reset();
-  }
-  if (!bd::platform::Updates::Get().CanApply())
+void UpdateOffer::ShowPrompt() {
+  if (!Updates::Get().CanApply())
     return;
-  const u32 generation = bd::platform::Updates::Get().Generation();
+  const u32 generation = Updates::Get().Generation();
   if (generation == prompt_generation_)
     return;
   // The title puts this answer to the player in the engine's own windows.
@@ -166,20 +160,21 @@ void UpdateOffer::ShowPrompt(rex::ui::IUISystem &ui) {
     prompt_generation_ = generation;
     return;
   }
-  const auto newer = bd::platform::Updates::Get().Newer();
+  const auto newer = Updates::Get().Newer();
   if (!newer)
     return;
   prompt_generation_ = generation;
 
   UpdatePromptContext ctx;
   ctx.version = newer->version;
-  if (const auto manifest = bd::platform::Updates::Get().Current()) {
+  if (const auto manifest = Updates::Get().Current()) {
     if (const auto *artifact = manifest->ArtifactForThisPlatform())
       ctx.size = artifact->size;
   }
 
-  prompt_ = std::make_unique<UpdatePromptDialog>(std::move(ctx));
-  prompt_guard_ = ui.AddDialog(*prompt_);
+  // The host owns the prompt and retires it when it closes, which releases its
+  // pointer claim.
+  ui_->AddDialog(std::make_unique<UpdatePromptDialog>(std::move(ctx)));
 }
 
 } // namespace bd::ui

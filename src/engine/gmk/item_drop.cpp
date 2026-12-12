@@ -124,11 +124,13 @@ struct ItemDrop::HostState {
 
 namespace {
 
-std::optional<ItemDrop::HostState> g_host{std::in_place};
+std::optional<ItemDrop::HostState> g_host;
 
 } // namespace
 
-void ItemDrop::ResetHostState() { g_host.emplace(); }
+void ItemDrop::AttachTitle() { g_host.emplace(); }
+
+void ItemDrop::DetachTitle() { g_host.reset(); }
 
 } // namespace bd::engine
 

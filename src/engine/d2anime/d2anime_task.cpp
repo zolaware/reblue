@@ -25,13 +25,13 @@
 #include "engine/interp_track.h"
 
 REX_IMPORT(__imp__LH_Binary__LoadAsync, LoadAsync_Task, u32(u32, u32, u32));
-REX_IMPORT(__imp__D2AnimeTask_SetVisibleAndPlay, SetVisibleAndPlay_Task,
+REX_IMPORT(__imp__D2AnimeTask__SetVisibleAndPlay, SetVisibleAndPlay_Task,
            void(u32, u32));
 REX_IMPORT(__imp__AnimeMenu_FindChildByName, FindChildByName_Task,
            u32(u32, u32));
 // The engine takes the frame in f1, where single-precision values ride as
 // doubles, matching the stock caller after its own frsp.
-REX_IMPORT(__imp__AnimeData_SetAnimTime, AnimeData_SetAnimTime, void(u32, f64));
+REX_IMPORT(__imp__AnimeData__SetAnimTime, SetAnimTime_Data, void(u32, f64));
 
 namespace bd::engine {
 
@@ -88,7 +88,7 @@ struct D2AnimeTask::HostState {
 
 namespace {
 
-std::optional<D2AnimeTask::HostState> g_host{std::in_place};
+std::optional<D2AnimeTask::HostState> g_host;
 
 } // namespace
 
@@ -114,9 +114,14 @@ D2AnimeTask D2AnimeTask::Load(const Task &parent, const char *csvPath,
   return task;
 }
 
-void D2AnimeTask::ResetHostState() {
+void D2AnimeTask::AttachTitle() {
   FrameInterp::Lock lock;
   g_host.emplace();
+}
+
+void D2AnimeTask::DetachTitle() {
+  FrameInterp::Lock lock;
+  g_host.reset();
 }
 
 f32 D2AnimeTask::LerpedFrame(const engine::AnimeData &data) {
@@ -226,7 +231,7 @@ engine::AnimeData D2AnimeTask::AnimeData() const {
 void D2AnimeTask::SetAnimTime(f32 frame) {
   if (!*this)
     return;
-  AnimeData_SetAnimTime(AnimeData().Address(), static_cast<f64>(frame));
+  SetAnimTime_Data(AnimeData().Address(), static_cast<f64>(frame));
 }
 
 void D2AnimeTask::SetAnimSpeed(f32 speed) { AnimeData().SetSpeed(speed); }
@@ -286,7 +291,7 @@ AnimeMenu D2AnimeTask::FindMenu(const char *name) const {
 
 } // namespace bd::engine
 
-REX_DETOUR(D2AnimeTask_Draw, void, (u32 task)) {
+REX_DETOUR(D2AnimeTask__Draw, void, (u32 task)) {
   bd::engine::D2AnimeTask anime(bd::engine::InterpolationActive() ? task : 0);
   bd::engine::AnimeData data = anime.AnimeData();
   const f32 live = data ? data.Frame() : 0.0f;

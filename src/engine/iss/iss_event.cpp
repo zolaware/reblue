@@ -149,7 +149,7 @@ struct IssEvent::HostState {
 
 namespace {
 
-std::optional<IssEvent::HostState> g_host{std::in_place};
+std::optional<IssEvent::HostState> g_host;
 
 // One writer: event tasks are created and torn down from BD's logic step, so
 // the scan needs no CAS. The release store on the address publishes the prefix.
@@ -282,6 +282,8 @@ bool IssCamera_t::OutputFinite() const {
 }
 
 size_t IssEvent::LiveCount() {
+  if (!g_host)
+    return 0;
   size_t n = 0;
   for (const auto &slot : g_host->liveEvents)
     if (slot.load(std::memory_order_acquire))
@@ -290,6 +292,8 @@ size_t IssEvent::LiveCount() {
 }
 
 IssEvent IssEvent::LiveAt(size_t i) {
+  if (!g_host)
+    return IssEvent();
   for (const auto &slot : g_host->liveEvents) {
     const u32 address = slot.load(std::memory_order_acquire);
     if (!address)
@@ -307,7 +311,9 @@ bool IssEvent::AnyPlaying() {
   return false;
 }
 
-void IssEvent::ResetHostState() { g_host.emplace(); }
+void IssEvent::AttachTitle() { g_host.emplace(); }
+
+void IssEvent::DetachTitle() { g_host.reset(); }
 
 void IssEvent::UpdateEngagement() {
   g_host->engaged.store(
@@ -455,7 +461,7 @@ i32 IssEvent::SceneNumber() const {
 
 std::string IssEvent::Prefix() const {
   const u32 address = Address();
-  if (!address)
+  if (!g_host || !address)
     return {};
   for (size_t i = 0; i < kMaxLiveEvents; ++i) {
     if (g_host->liveEvents[i].load(std::memory_order_acquire) != address)
@@ -563,7 +569,7 @@ REX_DETOUR(issObject__Update, void,
 
 REX_DETOUR(issCamera__Update, void,
            (rex::memory::MappedPtr<bd::engine::IssCamera_t> camera)) {
-  auto &host = bd::engine::g_host;
+  auto &host = *bd::engine::g_host;
   const bool guard =
       bd::engine::InterpolationActive() &&
       host.cameras.find(camera.GetGuestAddress()) != host.cameras.end();

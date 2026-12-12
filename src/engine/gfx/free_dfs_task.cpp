@@ -57,11 +57,13 @@ struct FreeDfsTask::HostState {
 
 namespace {
 
-std::optional<FreeDfsTask::HostState> g_host{std::in_place};
+std::optional<FreeDfsTask::HostState> g_host;
 
 } // namespace
 
-void FreeDfsTask::ResetHostState() { g_host.emplace(); }
+void FreeDfsTask::AttachTitle() { g_host.emplace(); }
+
+void FreeDfsTask::DetachTitle() { g_host.reset(); }
 
 } // namespace bd::engine
 

@@ -29,7 +29,7 @@ struct HostState {
   char stem[16] = {};
 };
 
-std::optional<HostState> g_host{std::in_place};
+std::optional<HostState> g_host;
 
 constexpr u32 kNameCap = 32;
 
@@ -56,7 +56,9 @@ void RewriteName(u32 va, const char *prefix) {
 
 } // namespace
 
-void bd::engine::MiniMapTask::ResetHostState() { g_host.emplace(); }
+void bd::engine::MiniMapTask::AttachTitle() { g_host.emplace(); }
+
+void bd::engine::MiniMapTask::DetachTitle() { g_host.reset(); }
 
 // bdMinimapLoad(db, nameVA, dbNameVA).
 REX_DETOUR(bdMinimapLoad, u32, (u32 db, u32 name, u32 dbName)) {

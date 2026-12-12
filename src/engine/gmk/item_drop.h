@@ -24,9 +24,12 @@ public:
   // The item name text of the last tick, defined in item_drop.cpp.
   struct HostState;
 
+  // Before the title launches.
+  static void AttachTitle();
+
   // After the title unloaded. Clears the captured text without freeing its
   // scratch block.
-  static void ResetHostState();
+  static void DetachTitle();
 };
 
 } // namespace bd::engine

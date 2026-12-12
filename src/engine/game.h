@@ -109,9 +109,12 @@ public:
   // Drops every queued task without running it.
   void ClearTasks();
 
+  // UI thread, before the title launches. Creates the host state for the run.
+  void AttachTitle();
+
   // UI thread, after the title unloaded and before it launches again. Clears
   // the host state bound to the run that ended without touching game memory.
-  void Reset();
+  void DetachTitle();
 
 private:
   Game() = default;

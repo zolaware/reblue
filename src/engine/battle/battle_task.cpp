@@ -199,11 +199,13 @@ struct HostState {
   EffectStep effectStep;
 };
 
-std::optional<HostState> g_host{std::in_place};
+std::optional<HostState> g_host;
 
 constexpr u32 kStepShift = 32;
 
 BattleTask Captured() {
+  if (!g_host)
+    return {};
   // The manager is only valid while the battle view task is live.
   if (!Game::Get().BattleCameraTask()) {
     g_host->captured.store(0, std::memory_order_relaxed);
@@ -516,8 +518,12 @@ void BattleTask::OnBattleGameStep() {
   g_host->gameStep.fetch_add(1, std::memory_order_relaxed);
 }
 
-void BattleTask::ResetHostState() {
+void BattleTask::AttachTitle() {
   g_host.emplace();
+}
+
+void BattleTask::DetachTitle() {
+  g_host.reset();
 }
 
 u32 BattleTask::CombinedNum() const {

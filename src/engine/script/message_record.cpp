@@ -174,7 +174,7 @@ struct HostState {
   }
 };
 
-std::optional<HostState> g_host{std::in_place};
+std::optional<HostState> g_host;
 
 u32 bdScriptFindMessage_hook(u32 script, u32 id, u32 mode) {
   return g_host->FindMessage(script, id, mode);
@@ -401,7 +401,9 @@ u32 MessageRecord::WritePlate(std::string_view name) {
   return at;
 }
 
-void MessageRecord::ResetHostState() { g_host.emplace(); }
+void MessageRecord::AttachTitle() { g_host.emplace(); }
+
+void MessageRecord::DetachTitle() { g_host.reset(); }
 
 } // namespace bd::engine
 

@@ -152,9 +152,12 @@ public:
   // heads, freed with its scene.
   static void ClearLabels(const Script &script);
 
+  // Before the title launches.
+  static void AttachTitle();
+
   // After the title unloaded. Resets the constructor argument block and the
   // labels without touching game memory.
-  static void ResetHostState();
+  static void DetachTitle();
 };
 
 } // namespace bd::engine

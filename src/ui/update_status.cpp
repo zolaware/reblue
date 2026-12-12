@@ -32,7 +32,9 @@ std::string CurrentLine() {
 
 UpdateStatusOverlay::~UpdateStatusOverlay() = default;
 
-bool UpdateStatusOverlay::Finished() { return CurrentLine().empty(); }
+bool UpdateStatusOverlay::Finished() {
+  return bd::platform::Updates::StatusLine().empty();
+}
 
 bool UpdateStatusOverlay::Draw(ImGuiIO &io) {
   const std::string line = CurrentLine();
