@@ -31,7 +31,6 @@
 
 #include "core/logging.h"
 #include "engine/battle_task.h"
-#include "engine/chara.h"
 #include "engine/ene_task.h"
 #include "engine/field_player_entity.h"
 #include "engine/game.h"
@@ -45,6 +44,7 @@
 #include "engine/lua/lua_runner.h"
 #include "engine/lua/lua_script_op.h"
 #include "engine/play_record.h"
+#include "engine/player.h"
 #include "engine/ply_task.h"
 #include "engine/save/save.h"
 #include "engine/script_man_task.h"
@@ -313,7 +313,7 @@ struct AbilityPair {
 std::optional<AbilityPair> AbilityPairOf(const sol::object &x) {
   if (x.is<MirrorRecord>()) {
     const MirrorRecord &record = x.as<MirrorRecord &>();
-    const MirrorCollection &rows = Chara::AbilityTable();
+    const MirrorCollection &rows = Player::AbilityTable();
     const MirrorField *code = rows.Type().Field("ability_id");
     const MirrorField *param = rows.Type().Field("param");
     if (record.Collection() != &rows || !code || !param)
@@ -1938,7 +1938,7 @@ const LuaField &EffectField(std::string_view name) {
   return FieldNamed(GameTables::EffectFields(), name);
 }
 const LuaField &AbilityField(std::string_view name) {
-  return FieldNamed(Chara::AbilityFields(), name);
+  return FieldNamed(Player::AbilityFields(), name);
 }
 const LuaField &ItemField(std::string_view name) {
   return FieldNamed(GameTables::ItemFields(), name);
@@ -2702,7 +2702,7 @@ struct AbilityParamRead {
 std::optional<AbilityParamRead>
 ParseAbilityParam(FieldErrors &issues, std::string_view call, u32 code,
                   const sol::object &param, std::vector<u32> &pending) {
-  const std::string keyword = Chara::AbilityKeyword(code);
+  const std::string keyword = Player::AbilityKeyword(code);
   const auto wrong = [&](std::string_view takes) {
     issues.Report("param", std::format("'param' of {} for {} is {}", call,
                                        keyword, takes));
@@ -3163,7 +3163,7 @@ sol::object EffectRead(lua_State *L, std::string_view name,
   if (!field->set)
     return sol::make_object(L, static_cast<Int>(static_cast<i32>(row.param)));
   if (field->set == &kAbilityCodeSet) {
-    const std::string keyword = Chara::AbilityKeyword(row.param);
+    const std::string keyword = Player::AbilityKeyword(row.param);
     if (keyword.empty())
       return Nil(L);
     return sol::make_object(
@@ -4542,7 +4542,7 @@ struct AbilityParse {
 
 AbilityParse ParseAbility(FieldErrors &issues, lua_State *L,
                           const sol::table &fields) {
-  CheckKeys(issues, kAbilityCall, fields, Chara::AbilityFields());
+  CheckKeys(issues, kAbilityCall, fields, Player::AbilityFields());
   AbilityParse parse;
   AbilityDefinition &definition = parse.definition;
   const auto read = [&](std::string_view name) {
@@ -4554,7 +4554,7 @@ AbilityParse ParseAbility(FieldErrors &issues, lua_State *L,
   std::optional<u32> classId;
   if (cls.is<MirrorRecord>()) {
     const MirrorRecord &row = cls.as<MirrorRecord &>();
-    if (row.Collection() == &Chara::ClassTable() && row)
+    if (row.Collection() == &Player::ClassTable() && row)
       classId = row.Id();
   } else if (const std::optional<u32> member = EnumValue(cls, kClassSet)) {
     classId = *member;
@@ -4624,13 +4624,13 @@ AbilityParse ParseAbility(FieldErrors &issues, lua_State *L,
     if (Given(param))
       issues.Report("param",
                     "'param' of db.ability:Add needs an ability");
-    definition.code = Chara::AbilityCode(kInertAbilityCode);
+    definition.code = Player::AbilityCode(kInertAbilityCode);
     if (definition.code == 0)
       issues.Report("ability", "db.ability:Add: the ability table has "
                                "no GOLD_GATHER");
     else
-      definition.param = Chara::FreeParam(RowOwner(L), definition.classId,
-                                           definition.rank, definition.code);
+      definition.param = Player::FreeParam(RowOwner(L), definition.classId,
+                                            definition.rank, definition.code);
   } else {
     noAbility();
   }
@@ -4647,7 +4647,7 @@ void AddAbilityRow(lua_State *L, int index) {
     definition.param = CommitEffect(L, kAbilityCall, *parse.effect);
 
   if (const std::optional<AbilityRefusal> refusal =
-          Chara::AddAbility(RowOwner(L), definition)) {
+          Player::AddAbility(RowOwner(L), definition)) {
     if (refusal->rankHeld) {
       Refuse(L, refusal->message);
       lua_pushboolean(L, 0);
@@ -4669,7 +4669,7 @@ void AddAbilityRow(lua_State *L, int index) {
   added["rank"] = Value(definition.rank);
   added["name"] = definition.name;
   added["description"] = definition.desc;
-  added["ability"] = Chara::AbilityKeyword(definition.code);
+  added["ability"] = Player::AbilityKeyword(definition.code);
   added["ability_id"] = Value(definition.code);
   added["param"] = Value(definition.param);
   PushAddedRow(L, added, 2);
@@ -4682,7 +4682,7 @@ std::span<const MirrorCollection *const> DBCollections() {
       &GameTables::IdChrTable(),     &GameTables::IdChrModel(),
       &GameTables::NamelistChr(),    &GameTables::BGMTable(),
       &ScriptManTask::EnemyZako(),   &ScriptManTask::EnemyBoss(),
-      &Chara::ClassTable(),          &Chara::AbilityTable(),
+      &Player::ClassTable(),         &Player::AbilityTable(),
   };
   return collections;
 }
@@ -5326,7 +5326,7 @@ std::span<const LuaStruct> LuaStructs() {
   static const std::vector<LuaStruct> all = [] {
     std::vector<LuaStruct> out;
     for (const std::span<const LuaStruct> part :
-         {GameTables::Structs(), Chara::Structs(), LuaMap::Structs(),
+         {GameTables::Structs(), Player::Structs(), LuaMap::Structs(),
           LuaRunner::Structs(), ScriptOpStructs(),
           std::span<const LuaStruct>(kStateStructs)})
       out.insert(out.end(), part.begin(), part.end());
@@ -5488,7 +5488,7 @@ std::string EngineEffectTypeLabel(u32 engineType) {
 
 std::string EngineEffectParamLabel(u32 engineType, u32 engineParam) {
   if (engineType == kEngineEffectAbility)
-    return Chara::AbilityKeyword(engineParam);
+    return Player::AbilityKeyword(engineParam);
   const std::optional<u32> file = FileTypeOf(engineType);
   const LuaField *field = file ? ParamFieldOf(*file) : nullptr;
   if (!field || !field->set || field->set->entries.empty())
@@ -6017,7 +6017,7 @@ std::span<const LuaDB::Addable> LuaDB::Addables() {
       {&GameTables::SkillTable(), kSkillArgs, &AddSkillRow, &CaptureSkillRow},
       {&GameTables::EffectTable(), kEffectArgs, &AddEffectRow,
        &RefuseCapturedRow},
-      {&Chara::AbilityTable(), kAbilityArgs, &AddAbilityRow,
+      {&Player::AbilityTable(), kAbilityArgs, &AddAbilityRow,
        &RefuseCapturedRow},
       {&GameTables::ItemTable(), kItemArgs, &AddItemRow, &RefuseCapturedRow},
       {&ScriptManTask::EnemyZako(), kEnemyZakoArgs, &AddEnemyZakoRow,

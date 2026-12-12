@@ -16,7 +16,7 @@
 
 #include <rex/types.h>
 
-#include "engine/chara.h"
+#include "engine/player.h"
 
 namespace bd::engine {
 

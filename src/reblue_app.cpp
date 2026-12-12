@@ -169,13 +169,12 @@ rex::Result<void> ReblueApp::OnInit() {
   bd::SettingsMigration::Apply();
   bd::engine::Bindings::Get().ReportParseErrors();
   bd::engine::GameOptions::Get().Init();
-  bd::engine::SettingsInit();
+  bd::engine::SettingsModel::Get().Init();
 
   bd::engine::Achievements::Get().Init();
   bd::engine::LuaMods::Get().Init();
   bd::engine::GameTables::Get().Init();
   bd::engine::Player::Init();
-  bd::engine::Chara::Init();
   bd::engine::Gimmicks::Get().Init();
   bd::engine::GmkWindow::Get().Init();
 
@@ -275,7 +274,7 @@ void ReblueApp::ResetHostState() {
   bd::vfs::VFS::Get().ResetPendingReads();
   bd::vfs::VFS::Get().Log().Flush();
   bd::i18n::Reload();
-  bd::engine::SettingsInit();
+  bd::engine::SettingsModel::Get().Init();
   bd::engine::LuaMods::Get().Reset();
   bd::engine::Game::Get().Reset();
   bd::installer::LanguageJob::Get().ResetChanged();
@@ -714,11 +713,11 @@ void ReblueApp::FinishInstaller(bool completed,
     }
     // After the load, not before: it would otherwise put back whatever the
     // rows held when the wizard opened.
+    bd::engine::SettingsModel &model = bd::engine::SettingsModel::Get();
     for (const auto &pick : choices.settings) {
-      const int row = bd::engine::SettingsFindRow(pick.page, pick.label);
-      if (row >= 0 &&
-          bd::engine::SetSelectedOption(pick.page, row, pick.option))
-        (void)bd::engine::SettingsApply(pick.page);
+      const int row = model.FindRow(pick.page, pick.label);
+      if (row >= 0 && model.SetSelectedOption(pick.page, row, pick.option))
+        (void)model.Apply(pick.page);
     }
     if (choices.update_check.has_value())
       (void)bd::cvars::Get().update_check.Set(rex::SettingLayer::kRuntime,

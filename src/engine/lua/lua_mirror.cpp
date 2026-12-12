@@ -19,9 +19,9 @@
 #include <sol/sol.hpp>
 
 #include "core/logging.h"
-#include "engine/chara.h"
 #include "engine/game_tables.h"
 #include "engine/lua/lua_state.h"
+#include "engine/player.h"
 #include "engine/save/save.h"
 #include "engine/script_man_task.h"
 
@@ -35,7 +35,8 @@ constexpr f64 kIdMax = 4294967295.0;
 
 bool HasRowKey(const MirrorCollection *rows) {
   return rows == &GameTables::SkillTable() ||
-         rows == &GameTables::EffectTable() || rows == &Chara::AbilityTable() ||
+         rows == &GameTables::EffectTable() ||
+         rows == &Player::AbilityTable() ||
          rows == &GameTables::ItemTable() ||
          rows == &ScriptManTask::EnemyZako();
 }
@@ -46,8 +47,8 @@ const ModRowKey *RowKeyOf(const MirrorRecord &record) {
     return GameTables::Get().SessionRow(ModTable::kSkill, record.Id());
   if (rows == &GameTables::EffectTable())
     return GameTables::Get().SessionRow(ModTable::kEffect, record.Id());
-  if (rows == &Chara::AbilityTable())
-    return Chara::AbilityRow(record);
+  if (rows == &Player::AbilityTable())
+    return Player::AbilityRow(record);
   if (rows == &GameTables::ItemTable())
     return GameTables::Get().ItemRow(record.Id());
   if (rows == &ScriptManTask::EnemyZako())
@@ -358,8 +359,8 @@ sol::object CollectionGet(const LuaCollection &self, sol::object key,
           ModRowKey::Parse(key.as<std::string>());
       if (!row)
         return Nil(ts.L);
-      if (&rows == &Chara::AbilityTable())
-        return RecordObject(ts.L, Chara::Ability(*row));
+      if (&rows == &Player::AbilityTable())
+        return RecordObject(ts.L, Player::Ability(*row));
       if (&rows == &GameTables::ItemTable()) {
         const std::optional<u32> id = GameTables::Get().FindItemId(*row);
         return id ? RecordObject(ts.L, rows.Get(*id)) : Nil(ts.L);

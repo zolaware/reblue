@@ -96,7 +96,7 @@ StatBreakdown StatBreakdown::For(const Player &c) {
       es.sourceClass = ToClass(slot.classIndex);
       es.rank = slot.rank;
       if (es.sourceClass) {
-        const auto def = Chara::FindClassSkill(*es.sourceClass, slot.rank);
+        const auto def = Player::FindClassSkill(*es.sourceClass, slot.rank);
         if (def) {
           es.effectType = def->effectType;
           es.value = def->value;

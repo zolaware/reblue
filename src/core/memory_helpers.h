@@ -114,6 +114,13 @@ template <typename T> inline bool try_store(u32 va, T value) {
   return v && va % alignof(be<T>) == 0 && v->template TryStore<T>(va, value);
 }
 
+// True when the title could read every byte of the range. The check for a
+// whole object, where try_at validates one address.
+inline bool readable(u32 va, u32 bytes) {
+  rex::kernel::GuestMemory *m = memory();
+  return m && m->GetReadOnlySpan(va, bytes).has_value();
+}
+
 // Separate from try_load(base + off) for the null base guard: a null base would
 // otherwise read the offset as an address.
 template <typename T> inline T try_field(u32 base, u32 off, T fallback = T{}) {

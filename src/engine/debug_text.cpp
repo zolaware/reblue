@@ -52,10 +52,7 @@ DebugTextCtx_t *Ctx() {
 }
 
 u8 *Bytes(u32 va, u32 length) {
-  u8 *first = mem::try_at<u8>(va);
-  const u8 *last = mem::try_at<const u8>(va + length - 1);
-  return first && last && last - first == std::ptrdiff_t(length - 1) ? first
-                                                                    : nullptr;
+  return length && mem::readable(va, length) ? mem::try_at<u8>(va) : nullptr;
 }
 
 } // namespace

@@ -767,21 +767,21 @@ void InstallerWizard::DrawOptions() {
 
 void InstallerWizard::DrawSettingRow(engine::SettingsPage page,
                                      const char *label) {
-  const int row = engine::SettingsFindRow(page, label);
+  engine::SettingsModel &model = engine::SettingsModel::Get();
+  const int row = model.FindRow(page, label);
   if (row < 0)
     return;
   OptionRow(
-      engine::SettingsLabel(page, row).c_str(),
-      engine::SettingsOptionCount(page, row),
-      engine::SettingsSelectedOption(page, row),
-      [page, row](int i) { return engine::SettingsOptionText(page, row, i); },
-      [page, row](int i) {
-        return engine::SettingsOptionDisabled(page, row, i);
+      model.Label(page, row).c_str(), model.OptionCount(page, row),
+      model.SelectedOption(page, row),
+      [&model, page, row](int i) { return model.OptionText(page, row, i); },
+      [&model, page, row](int i) {
+        return model.OptionDisabled(page, row, i);
       },
-      [this, page, row, label](int i) {
-        if (!engine::SetSelectedOption(page, row, i))
+      [this, &model, page, row, label](int i) {
+        if (!model.SetSelectedOption(page, row, i))
           return;
-        (void)engine::SettingsApply(page);
+        (void)model.Apply(page);
         RecordPick(page, label, i);
       });
 }

@@ -29,15 +29,16 @@
 #include "core/guest_global.h"
 #include "core/memory_helpers.h"
 #include "core/parse.h"
-#include "engine/chara.h"
 #include "engine/ene_pty_task.h"
 #include "engine/frame_clock.h"
 #include "engine/game.h"
 #include "engine/gimmicks.h"
+#include "engine/gmk/gimmick_task.h"
 #include "engine/lua/lua_runner.h"
 #include "engine/lua/lua_script_op.h"
 #include "engine/lua/lua_map.h"
 #include "engine/map_task.h"
+#include "engine/npc_task.h"
 #include "engine/script_man_task.h"
 #include "engine/state_layout.h"
 
@@ -177,11 +178,6 @@ void SetBoxDisabled(u32 box, bool disabled) {
                   disabled ? kBoneFlagDisabled : kBoneFlagEnabled);
 }
 
-// The LoadBinary pointer sits at +4 of the LH_Binary the hook is given, and
-// the file size at +0x18 of that.
-constexpr u32 kBinarySlotLoadBinaryOffset = 0x04;
-constexpr u32 kLoadBinarySizeOffset = 0x18;
-
 // The state and next state the camp warp leaves its Script in once the new map
 // is loading.
 constexpr u32 kStateWarped = 3;
@@ -193,6 +189,31 @@ struct ScaOp_t {
   /* 0x10 */ be_u32 group;
 };
 static_assert(offsetof(ScaOp_t, group) == 0x10);
+
+// One file the loader reads, as LoadBinary__ctor builds it.
+struct LoadBinary_t {
+  /* 0x00 */ u8 unk_0x00[0x10];
+  /* 0x10 */ be_u32 flags;
+  /* 0x14 */ be_u32 refCount;
+  /* 0x18 */ be_u32 size;
+  /* 0x1C */ char name[0x80];
+  /* 0x9C */ u8 unk_0x9C[0xAC - 0x9C];
+  /* 0xAC */ be_u32 data;
+};
+static_assert(offsetof(LoadBinary_t, flags) == 0x10);
+static_assert(offsetof(LoadBinary_t, refCount) == 0x14);
+static_assert(offsetof(LoadBinary_t, size) == 0x18);
+static_assert(offsetof(LoadBinary_t, name) == 0x1C);
+static_assert(offsetof(LoadBinary_t, data) == 0xAC);
+
+// A load request, released through bdAsyncRequestRelease.
+struct LH_Binary_t {
+  /* 0x00 */ be_u32 vtable;
+  /* 0x04 */ rex::kernel::be_ptr<LoadBinary_t> binary;
+  /* 0x08 */ u8 unk_0x08[0x14 - 0x08];
+};
+static_assert(offsetof(LH_Binary_t, binary) == 0x04);
+REX_STATIC_ASSERT_SIZE(LH_Binary_t, 0x14);
 
 struct Script_t {
   /* 0x000 */ u8 _pad000[0x6C];
@@ -208,7 +229,7 @@ struct Script_t {
   /* 0x13C */ be_u32 playerHoldPending;
   /* 0x140 */ u8 _pad140[0x148 - 0x140];
   /* 0x148 */ be_u32 cleanedUp;
-  /* 0x14C */ u8 _pad14C[0x160 - 0x14C];
+  /* 0x14C */ LH_Binary_t sceneLoad;
   /* 0x160 */ be_u32 scene;
   /* 0x164 */ char scenePath[kScenePathCap];
   /* 0x1A4 */ u8 _pad1A4[0x474 - (0x164 + kScenePathCap)];
@@ -238,6 +259,7 @@ static_assert(offsetof(Script_t, nextState) == 0x134);
 static_assert(offsetof(Script_t, phase) == 0x138);
 static_assert(offsetof(Script_t, playerHoldPending) == 0x13C);
 static_assert(offsetof(Script_t, cleanedUp) == 0x148);
+static_assert(offsetof(Script_t, sceneLoad) == 0x14C);
 static_assert(offsetof(Script_t, scene) == 0x160);
 static_assert(offsetof(Script_t, scenePath) == 0x164);
 static_assert(offsetof(Script_t, mapTask) == 0x474);
@@ -391,12 +413,13 @@ void SwapSceneImage(u32 scriptAddress, u32 binarySlot) {
   const Script script(scriptAddress);
   const u32 buffer = script.Scene().Address();
   const u32 loadBinary =
-      mem::try_field<u32>(binarySlot, kBinarySlotLoadBinaryOffset);
-  const u32 size = mem::try_field<u32>(loadBinary, kLoadBinarySizeOffset);
+      mem::try_field<u32>(binarySlot, offsetof(LH_Binary_t, binary));
+  const u32 size =
+      mem::try_field<u32>(loadBinary, offsetof(LoadBinary_t, size));
   if (!buffer || size < sizeof(SceneHeader_t))
     return;
   const u8 *bytes = mem::try_at<const u8>(buffer);
-  if (!bytes || !mem::try_at<const u8>(buffer + size - 1))
+  if (!bytes || !mem::readable(buffer, size))
     return;
 
   LuaEntries::Get().Rewrite(
@@ -405,7 +428,7 @@ void SwapSceneImage(u32 scriptAddress, u32 binarySlot) {
         const u32 fresh = mem::TitleAlloc(static_cast<u32>(grown.size()));
         u8 *target = mem::try_at<u8>(fresh);
         if (!target ||
-            !mem::try_at<u8>(fresh + static_cast<u32>(grown.size()) - 1)) {
+            !mem::readable(fresh, static_cast<u32>(grown.size()))) {
           mem::TitleFree(fresh);
           return false;
         }
@@ -1561,7 +1584,7 @@ bool Script::AddNPC(const DefinedEntry &e) {
   const u32 record = mem::TitleAlloc(kBytes);
   const std::vector<u8> bytes = SceneImage::WriteLinkedNPC(e, record);
   u8 *target = mem::try_at<u8>(record);
-  if (!target || !mem::try_at<u8>(record + kBytes - 1) ||
+  if (!target || !mem::readable(record, kBytes) ||
       bytes.size() != kBytes) {
     mem::TitleFree(record);
     return false;
@@ -1692,7 +1715,7 @@ bool Script::SetTeams(std::span<const u8> file) {
   const u32 size = static_cast<u32>(file.size());
   const u32 fresh = mem::TitleAlloc(size);
   u8 *target = mem::try_at<u8>(fresh);
-  if (!target || !mem::try_at<u8>(fresh + size - 1)) {
+  if (!target || !mem::readable(fresh, size)) {
     mem::TitleFree(fresh);
     return false;
   }

@@ -40,6 +40,7 @@
 #include "engine/lua/lua_runner.h"
 #include "engine/lua/lua_map.h"
 #include "engine/lua/lua_state.h"
+#include "engine/player.h"
 #include "engine/script.h"
 #include "engine/script_man_task.h"
 
@@ -720,7 +721,7 @@ bool EncodeRecord(SaveEncode &e, int index, SaveTarget &target) {
   GameTables &tables = GameTables::Get();
   const bool skill = rows == &GameTables::SkillTable();
   const bool effect = rows == &GameTables::EffectTable();
-  const bool ability = rows == &Chara::AbilityTable();
+  const bool ability = rows == &Player::AbilityTable();
   const bool item = rows == &GameTables::ItemTable();
   const bool enemy = rows == &ScriptManTask::EnemyZako();
   if (!skill && !effect && !ability && !item && !enemy)
@@ -744,7 +745,7 @@ bool EncodeRecord(SaveEncode &e, int index, SaveTarget &target) {
   else if (enemy)
     key = tables.EnemyRow(record.Id());
   else
-    key = Chara::AbilityRow(record);
+    key = Player::AbilityRow(record);
   if (key) {
     row.insert("key", key->Text());
   } else if (ability) {
@@ -753,7 +754,7 @@ bool EncodeRecord(SaveEncode &e, int index, SaveTarget &target) {
         rankField ? MirrorCollection::NumberAt(
                         record.Address() + rankField->offset, rankField->kind)
                   : std::nullopt;
-    const std::optional<u32> classId = Chara::AbilityClass(record);
+    const std::optional<u32> classId = Player::AbilityClass(record);
     if (!rank || *rank < 1 || !classId)
       return e.Refuse("an ability row with no rank cannot be saved");
     row.insert("class", static_cast<i64>(*classId));
@@ -837,7 +838,7 @@ bool PushRow(lua_State *L, const toml::table &row, std::string_view kind) {
       : type == 1             ? GameTables::EffectTable()
       : type == kSaveRowItem  ? GameTables::ItemTable()
       : type == kSaveRowEnemy ? ScriptManTask::EnemyZako()
-                              : Chara::AbilityTable();
+                              : Player::AbilityTable();
   const std::optional<std::string> keyText = row["key"].value<std::string>();
   if (!keyText) {
     MirrorRecord record;
@@ -847,8 +848,8 @@ bool PushRow(lua_State *L, const toml::table &row, std::string_view kind) {
     const std::optional<i64> classId = row["class"].value<i64>();
     const std::optional<i64> rank = row["rank"].value<i64>();
     if (type == 2 && classId && rank && *classId >= 0 && *rank >= 0)
-      record = Chara::Ability(static_cast<u32>(*classId),
-                              static_cast<u32>(*rank));
+      record = Player::Ability(static_cast<u32>(*classId),
+                               static_cast<u32>(*rank));
     if (!record)
       return false;
     sol::make_object(L, std::move(record)).push(L);
@@ -861,10 +862,10 @@ bool PushRow(lua_State *L, const toml::table &row, std::string_view kind) {
   sol::table added = sol::state_view(L).create_table();
   added["key"] = *keyText;
   if (type == 2) {
-    if (const auto place = Chara::AddedAbilityPlace(*key)) {
+    if (const auto place = Player::AddedAbilityPlace(*key)) {
       added["class"] = static_cast<lua_Integer>(place->first);
       added["rank"] = static_cast<lua_Integer>(place->second);
-      if (const MirrorRecord record = Chara::Ability(*key)) {
+      if (const MirrorRecord record = Player::Ability(*key)) {
         const sol::object shown = sol::make_object(L, record);
         shown.push(L);
         const int at = lua_gettop(L);

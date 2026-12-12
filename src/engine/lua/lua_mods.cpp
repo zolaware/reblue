@@ -25,7 +25,6 @@
 #include "core/parse.h"
 #include "core/memory_helpers.h"
 #include "engine/battle_task.h"
-#include "engine/chara.h"
 #include "engine/frame_clock.h"
 #include "engine/field_player_entity.h"
 #include "engine/game_tables.h"
@@ -39,6 +38,7 @@
 #include "engine/lua/lua_script_op.h"
 #include "engine/lua/lua_state.h"
 #include "engine/lua/lua_map.h"
+#include "engine/player.h"
 #include "engine/ply_task.h"
 #include "engine/save/save.h"
 #include "engine/scene_file.h"
@@ -705,8 +705,8 @@ void LuaMods::Step() {
 std::span<const MirrorCollection *const> LuaMods::Collections() {
   static const std::array<const MirrorCollection *, 11> collections{
       &GameTables::ItemTable(),    &GameTables::SkillTable(),
-      &GameTables::EffectTable(),  &Chara::AbilityTable(),
-      &Chara::ClassTable(),        &ScriptManTask::EnemyZako(),
+      &GameTables::EffectTable(),  &Player::AbilityTable(),
+      &Player::ClassTable(),       &ScriptManTask::EnemyZako(),
       &ScriptManTask::EnemyBoss(), &GameTables::IdChrTable(),
       &GameTables::IdChrModel(),   &GameTables::NamelistChr(),
       &GameTables::BGMTable(),

@@ -93,7 +93,7 @@ void HudFade::Poll() {
       lastPoll_ > 0.0 ? std::clamp(now - lastPoll_, 0.0, 0.25) : 0.0;
   lastPoll_ = now;
 
-  const HudMode mode = bd::engine::GetHudMode();
+  const auto mode = static_cast<HudMode>(bd::cvars::Get().hud_mode.Get());
   if (mode == HudMode::Hidden) {
     idle_ = 0.0;
     alpha_ = 0.0f;

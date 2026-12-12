@@ -1,6 +1,7 @@
 #include "engine/input/binding_registry.h"
 
 #include <algorithm>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -13,6 +14,7 @@
 #include <rex/hid/input_system.h>
 
 #include "core/cvar_table.h"
+#include "core/i18n.h"
 #include "core/logging.h"
 #include "engine/input/button_map.h"
 #include "platform/platform.h"
@@ -159,6 +161,350 @@ bool AxisKeys(AxisPair pair, std::string &out) {
     out += token;
   }
   return stored;
+}
+
+std::string Localized(const char *key) {
+  return (key && *key) ? i18n::Text(key) : std::string();
+}
+
+// Menu spelling of one bind token. The cvar stores rex's canonical key names
+// (rex::ParseVirtualKey), which read as words rather than as the key legend
+// a player is looking for, so punctuation shows its printed character and the
+// long names shorten to what fits on a keycap.
+struct KeyAlias {
+  const char *name;
+  const char *legend;
+};
+
+constexpr KeyAlias kKeyAliases[] = {
+    {"Backtick", "`"},
+    {"Minus", "-"},
+    {"Plus", "="},
+    {"Comma", ","},
+    {"Period", "."},
+    {"Semicolon", ";"},
+    {"Slash", "/"},
+    {"Backslash", "\\"},
+    {"LBracket", "["},
+    {"RBracket", "]"},
+    {"Quote", "'"},
+    {"Return", "Enter"},
+    {"Backspace", "Bksp"},
+    {"Escape", "Esc"},
+    {"Delete", "Del"},
+    {"Insert", "Ins"},
+    {"PageUp", "PgUp"},
+    {"PageDown", "PgDn"},
+    {"CapsLock", "Caps"},
+    {"NumLock", "NumLk"},
+    {"ScrollLock", "ScrLk"},
+    {"PrintScreen", "PrtSc"},
+    {"Numpad0", "Num 0"},
+    {"Numpad1", "Num 1"},
+    {"Numpad2", "Num 2"},
+    {"Numpad3", "Num 3"},
+    {"Numpad4", "Num 4"},
+    {"Numpad5", "Num 5"},
+    {"Numpad6", "Num 6"},
+    {"Numpad7", "Num 7"},
+    {"Numpad8", "Num 8"},
+    {"Numpad9", "Num 9"},
+    {"NumpadPlus", "Num +"},
+    {"NumpadMinus", "Num -"},
+    {"NumpadStar", "Num *"},
+    {"NumpadSlash", "Num /"},
+    {"NumpadEnter", "Num Enter"},
+    {"PadA", "A"},
+    {"PadB", "B"},
+    {"PadX", "X"},
+    {"PadY", "Y"},
+    {"PadLB", "LB"},
+    {"PadRB", "RB"},
+    {"PadLT", "LT"},
+    {"PadRT", "RT"},
+    {"PadStart", "Start"},
+    {"PadBack", "Back"},
+    {"PadLS", "L3"},
+    {"PadRS", "R3"},
+    {"PadDUp", "Pad Up"},
+    {"PadDDown", "Pad Down"},
+    {"PadDLeft", "Pad Left"},
+    {"PadDRight", "Pad Right"},
+    {"LStick", "L Stick"},
+    {"RStick", "R Stick"},
+    {"LStickUp", "L Up"},
+    {"LStickDown", "L Down"},
+    {"LStickLeft", "L Left"},
+    {"LStickRight", "L Right"},
+    {"RStickUp", "R Up"},
+    {"RStickDown", "R Down"},
+    {"RStickLeft", "R Left"},
+    {"RStickRight", "R Right"},
+    {"WheelUp", "Wheel Up"},
+    {"WheelDown", "Wheel Dn"},
+};
+
+using Ctx = engine::ActionContext;
+
+constexpr Ctx kExploration[] = {Ctx::Field, Ctx::Battle, Ctx::Mechat};
+constexpr Ctx kMenus[] = {Ctx::General, Ctx::CampMenu, Ctx::MapMenu,
+                          Ctx::Config};
+constexpr Ctx kSystem[] = {Ctx::Misc, Ctx::System};
+
+struct BindGroup {
+  const char *labelKey;
+  std::span<const Ctx> sections;
+};
+
+constexpr BindGroup kBindGroups[] = {
+    {"settings.binds.group_exploration", kExploration},
+    {"settings.binds.group_menus", kMenus},
+    {"settings.binds.group_system", kSystem},
+};
+static_assert(std::size(kBindGroups) == kBindGroupCount);
+
+constexpr const char *kBindDeviceKeys[kBindDeviceCount] = {
+    "settings.binds.device_keyboard", "settings.binds.device_controller"};
+
+const char *BindSectionKey(Ctx context) {
+  switch (context) {
+  case Ctx::Field:
+    return "settings.binds.field";
+  case Ctx::General:
+    return "settings.binds.general";
+  case Ctx::CampMenu:
+    return "settings.binds.camp_menu";
+  case Ctx::MapMenu:
+    return "settings.binds.map_menu";
+  case Ctx::Battle:
+    return "settings.binds.battle";
+  case Ctx::Misc:
+    return "settings.binds.misc";
+  case Ctx::Config:
+    return "settings.binds.config";
+  case Ctx::Mechat:
+    return "settings.binds.mechat";
+  case Ctx::System:
+    return "settings.binds.system";
+  }
+  return "";
+}
+
+constexpr const char *kAxisDirectionKeys[rex::hid::kAxisDirections] = {
+    "settings.binds.axis_up", "settings.binds.axis_down",
+    "settings.binds.axis_left", "settings.binds.axis_right"};
+struct AxisKeyLabel {
+  engine::Action action;
+  int direction;
+  const char *key;
+};
+
+constexpr AxisKeyLabel kAxisKeyLabels[] = {
+    {engine::Action::Move, 0, "settings.binds.move_forward"},
+    {engine::Action::Move, 1, "settings.binds.move_backward"},
+};
+
+constexpr const char *kStickDirectionNames[rex::hid::kAxisDirections] = {
+    "Up", "Down", "Left", "Right"};
+
+struct OverlayBind {
+  const char *setting;
+  const char *labelKey;
+};
+
+constexpr OverlayBind kOverlayBinds[] = {
+    {"ui.bind.console", "settings.action.console"},
+    {"ui.bind.settings", "settings.action.settings_overlay"},
+    {"ui.bind.achievements", "settings.action.achievements_overlay"},
+};
+
+constexpr int kOverlayBindCount = static_cast<int>(std::size(kOverlayBinds));
+
+const OverlayBind *OverlayOf(const BindEntry &entry) {
+  if (entry.cell != BindCell::Overlay || entry.overlay < 0 ||
+      entry.overlay >= kOverlayBindCount)
+    return nullptr;
+  return &kOverlayBinds[entry.overlay];
+}
+
+std::optional<engine::Source> OverlaySource(const OverlayBind &bind) {
+  const std::string text = CvarGet(bind.setting);
+  if (text.empty())
+    return std::nullopt;
+  const auto source =
+      REX_INTERFACE(rex::hid::IInputSystem)->ParseInputSource(text);
+  if (!source)
+    return std::nullopt;
+  return *source;
+}
+
+int OverlayHolding(const engine::Source &source, int except) {
+  for (int i = 0; i < kOverlayBindCount; ++i) {
+    if (i == except)
+      continue;
+    const auto held = OverlaySource(kOverlayBinds[i]);
+    if (held && rex::IsSameInput(*held, source))
+      return i;
+  }
+  return -1;
+}
+
+std::string SourceText(const engine::Source *source) {
+  return source ? REX_INTERFACE(rex::hid::IInputSystem)->InputSourceToString(
+                      *source)
+                : std::string();
+}
+
+void AppendBindSection(std::vector<BindEntry> &column, Ctx context) {
+  column.push_back({.cell = BindCell::Header, .context = context});
+  for (int i = 0; i < engine::kActionCount; ++i) {
+    const auto action = static_cast<engine::Action>(i);
+    const engine::ActionDesc &desc = engine::Describe(action);
+    if (desc.context == context && desc.axis == engine::AxisPair::None)
+      column.push_back(
+          {.cell = BindCell::Button, .context = context, .action = action});
+  }
+  for (int i = 0; i < engine::kActionCount; ++i) {
+    const auto action = static_cast<engine::Action>(i);
+    const engine::ActionDesc &desc = engine::Describe(action);
+    if (desc.context != context || desc.axis == engine::AxisPair::None)
+      continue;
+    for (int dir = 0; dir < rex::hid::kAxisDirections; ++dir)
+      column.push_back({.cell = BindCell::AxisKey,
+                        .context = context,
+                        .action = action,
+                        .direction = dir});
+  }
+  if (context != Ctx::System)
+    return;
+  for (int i = 0; i < kOverlayBindCount; ++i)
+    column.push_back(
+        {.cell = BindCell::Overlay, .context = context, .overlay = i});
+}
+
+struct BindList {
+  std::vector<BindEntry> entries;
+  int groupSlot[kBindGroupCount] = {};
+};
+
+const BindList &Binds() {
+  static const BindList list = [] {
+    BindList out;
+    for (int g = 0; g < kBindGroupCount; ++g) {
+      out.groupSlot[g] = static_cast<int>(out.entries.size());
+      for (const Ctx context : kBindGroups[g].sections)
+        AppendBindSection(out.entries, context);
+    }
+    return out;
+  }();
+  return list;
+}
+
+bool PadSource(const engine::Source &source) {
+  return source.type == engine::SourceKind::kPadButton ||
+         source.type == engine::SourceKind::kPadAxes;
+}
+
+void RemoveSource(engine::Action owner, const engine::Source &taken) {
+  engine::Bindings &binds = engine::Bindings::Get();
+  std::vector<engine::Source> kept;
+  for (const engine::Source &held : binds.Sources(owner)) {
+    if (!rex::IsSameInput(held, taken))
+      kept.push_back(held);
+  }
+  binds.SetSources(owner, kept);
+  REXBD_DEBUG("config {} lost {}", engine::ToString(owner), SourceText(&taken));
+}
+
+void NoteRemoved(std::string *notice, std::string_view label) {
+  if (!notice)
+    return;
+  if (!notice->empty())
+    notice->append(", ");
+  notice->append(label);
+}
+
+bool PadChip(int chip) { return chip >= kBindPadChip; }
+
+int ChipSource(const BindEntry &entry, int chip) {
+  const std::vector<engine::Source> sources =
+      engine::Bindings::Get().Sources(entry.action);
+  const int count = static_cast<int>(sources.size());
+  switch (entry.cell) {
+  case BindCell::Button: {
+    const bool pad = PadChip(chip);
+    int nth = pad ? chip - kBindPadChip : chip;
+    for (int i = 0; i < count; ++i) {
+      if (PadSource(sources[i]) == pad && nth-- == 0)
+        return i;
+    }
+    return -1;
+  }
+  case BindCell::AxisKey:
+    if (chip < 0 || chip >= kBindKeyChips)
+      return -1;
+    for (int i = 0; i < count; ++i)
+      if (sources[i].axis_slot ==
+          rex::hid::GetAxisSlot(static_cast<u8>(entry.direction),
+                                static_cast<u8>(chip)))
+        return i;
+    return -1;
+  default:
+    return -1;
+  }
+}
+
+std::string KeyDisplay(const std::string &token) {
+  // A bind on the '+' key is spelled Plus, so a '+' can only be a separator.
+  size_t sep = token.find_last_of('+');
+  std::string key = sep == std::string::npos ? token : token.substr(sep + 1);
+  for (const KeyAlias &a : kKeyAliases) {
+    if (key == a.name)
+      return (sep == std::string::npos ? std::string()
+                                       : token.substr(0, sep + 1)) +
+             a.legend;
+  }
+  return token;
+}
+
+std::string BindRowLabel(engine::Action action) {
+  return Localized(engine::Describe(action).labelKey);
+}
+
+bool SetOverlayBind(const BindEntry &entry, const engine::Source &source,
+                    std::string *removed) {
+  const OverlayBind &bind = *OverlayOf(entry);
+  const int other = OverlayHolding(source, entry.overlay);
+  if (!CvarSet(bind.setting, SourceText(&source))) {
+    REXBD_WARN("config failed to bind {} to {}", SourceText(&source),
+               bind.setting);
+    return false;
+  }
+  REXBD_DEBUG("config {} = {}", bind.setting, SourceText(&source));
+  if (other >= 0) {
+    CvarSet(kOverlayBinds[other].setting, "");
+    NoteRemoved(removed, Localized(kOverlayBinds[other].labelKey));
+  }
+  engine::Bindings &binds = engine::Bindings::Get();
+  for (int i = 0; i < engine::kActionCount; ++i) {
+    const auto action = static_cast<engine::Action>(i);
+    for (const engine::Source &held : binds.Sources(action)) {
+      if (!rex::IsSameInput(held, source))
+        continue;
+      RemoveSource(action, source);
+      NoteRemoved(removed, BindRowLabel(action));
+      break;
+    }
+  }
+  return true;
+}
+
+bool ClearOverlayBind(const BindEntry &entry) {
+  const OverlayBind &bind = *OverlayOf(entry);
+  if (!OverlaySource(bind))
+    return false;
+  REXBD_DEBUG("config {} cleared", bind.setting);
+  return CvarSet(bind.setting, "");
 }
 
 } // namespace
@@ -426,6 +772,199 @@ void Bindings::ReportParseErrors() {
       continue;
     REXBD_WARN("[input] {}", msg);
   }
+}
+
+int BindEntry::Count() {
+  return static_cast<int>(Binds().entries.size());
+}
+
+BindEntry BindEntry::At(int slot) {
+  const auto &entries = Binds().entries;
+  if (slot < 0 || slot >= static_cast<int>(entries.size()))
+    return {};
+  return entries[static_cast<size_t>(slot)];
+}
+
+int BindEntry::GroupCount() { return kBindGroupCount; }
+
+std::string BindEntry::GroupLabel(int group) {
+  if (group < 0 || group >= kBindGroupCount)
+    return {};
+  return Localized(kBindGroups[group].labelKey);
+}
+
+int BindEntry::GroupSlot(int group) {
+  return Binds().groupSlot[std::clamp(group, 0, kBindGroupCount - 1)];
+}
+
+int BindEntry::GroupOf(int slot) {
+  int group = 0;
+  for (int g = 0; g < kBindGroupCount; ++g)
+    if (slot >= Binds().groupSlot[g])
+      group = g;
+  return group;
+}
+
+std::string BindEntry::DeviceLabel(int device) {
+  if (device < 0 || device >= kBindDeviceCount)
+    return {};
+  return Localized(kBindDeviceKeys[device]);
+}
+
+std::string BindEntry::Label() const {
+  switch (cell) {
+  case BindCell::Header:
+    return Localized(BindSectionKey(context));
+  case BindCell::Button:
+    return BindRowLabel(action);
+  case BindCell::AxisKey:
+    for (const AxisKeyLabel &label : kAxisKeyLabels) {
+      if (label.action == action && label.direction == direction)
+        return Localized(label.key);
+    }
+    return i18n::Fmt(kAxisDirectionKeys[direction], BindRowLabel(action));
+  case BindCell::Overlay:
+    return Localized(OverlayOf(*this)->labelKey);
+  default:
+    return {};
+  }
+}
+
+std::string BindEntry::ChipToken(int chip) const {
+  if (const OverlayBind *bind = OverlayOf(*this)) {
+    const auto source = OverlaySource(*bind);
+    return chip == 0 && source ? SourceText(&*source) : std::string();
+  }
+  const std::vector<engine::Source> sources =
+      engine::Bindings::Get().Sources(action);
+  if (cell == BindCell::AxisKey && PadChip(chip)) {
+    if (chip != kBindPadChip)
+      return {};
+    for (const engine::Source &source : sources) {
+      if (source.type != engine::SourceKind::kPadAxes)
+        continue;
+      const bool left = source.code == u16(rex::PadAxes::kLeft);
+      return std::string(left ? "LStick" : "RStick") +
+             kStickDirectionNames[direction];
+    }
+    return {};
+  }
+  const int at = ChipSource(*this, chip);
+  if (at < 0)
+    return {};
+  return REX_INTERFACE(rex::hid::IInputSystem)->InputSourceToString(
+      sources[static_cast<size_t>(at)]);
+}
+
+std::string BindEntry::ChipLegend(int chip) const {
+  const std::string token = ChipToken(chip);
+  return token.empty() ? std::string() : KeyDisplay(token);
+}
+
+bool BindEntry::ChipFixed(int chip) const {
+  switch (cell) {
+  case BindCell::Button:
+    return PadChip(chip) && engine::Describe(action).fixedPad;
+  case BindCell::AxisKey:
+    return PadChip(chip);
+  case BindCell::Overlay:
+    return chip != 0;
+  default:
+    return true;
+  }
+}
+
+bool BindEntry::ChipAccepts(int chip, const std::string &token) {
+  const auto source =
+      REX_INTERFACE(rex::hid::IInputSystem)->ParseInputSource(token);
+  return source && PadChip(chip) == PadSource(*source);
+}
+
+bool BindEntry::SetChip(int chip, const std::string &token,
+                        std::string *removed) const {
+  if (removed)
+    removed->clear();
+  if (chip < 0 || chip >= kBindChipCount || ChipFixed(chip))
+    return false;
+
+  const auto parsed =
+      REX_INTERFACE(rex::hid::IInputSystem)->ParseInputSource(token);
+  if (!parsed) {
+    REXBD_WARN("config '{}' is not a bindable input", token);
+    return false;
+  }
+  engine::Source source = *parsed;
+  if (cell == BindCell::Overlay)
+    return SetOverlayBind(*this, source, removed);
+  engine::Bindings &binds = engine::Bindings::Get();
+  const std::vector<engine::Action> others = binds.Conflicts(action, source);
+  if (PadSource(source) &&
+      std::ranges::any_of(others, [](engine::Action other) {
+        return engine::Describe(other).fixedPad;
+      }))
+    return false;
+  const int overlay = PadSource(source) ? -1 : OverlayHolding(source, -1);
+  if (cell == BindCell::AxisKey)
+    source.axis_slot = rex::hid::GetAxisSlot(static_cast<u8>(direction),
+                                            static_cast<u8>(chip));
+
+  const int at = ChipSource(*this, chip);
+  const auto held = binds.Sources(action);
+  const std::vector<engine::Source> current(held.begin(), held.end());
+  std::vector<engine::Source> updated;
+  bool placed = false;
+  for (size_t i = 0; i < current.size(); ++i) {
+    if (static_cast<int>(i) == at) {
+      updated.push_back(source);
+      placed = true;
+    } else if (!rex::IsSameInput(current[i], source)) {
+      updated.push_back(current[i]);
+    }
+  }
+  if (!placed)
+    updated.push_back(source);
+
+  if (!binds.SetSources(action, updated)) {
+    REXBD_WARN("config failed to bind {} to {}", token,
+            engine::ToString(action));
+    return false;
+  }
+  REXBD_DEBUG("config {} chip {} = {}", engine::ToString(action), chip,
+           token);
+  for (const engine::Action other : others) {
+    RemoveSource(other, source);
+    NoteRemoved(removed, BindRowLabel(other));
+  }
+  if (overlay >= 0) {
+    const OverlayBind &bind = kOverlayBinds[overlay];
+    CvarSet(bind.setting, "");
+    NoteRemoved(removed, Localized(bind.labelKey));
+  }
+  return true;
+}
+
+bool BindEntry::ClearChip(int chip) const {
+  if (cell == BindCell::Overlay)
+    return chip == 0 && ClearOverlayBind(*this);
+  const int at = ChipSource(*this, chip);
+  if (at < 0 || ChipFixed(chip))
+    return false;
+  engine::Bindings &binds = engine::Bindings::Get();
+  const auto held = binds.Sources(action);
+  std::vector<engine::Source> kept(held.begin(), held.end());
+  kept.erase(kept.begin() + at);
+  REXBD_DEBUG("config {} chip {} cleared", engine::ToString(action), chip);
+  return binds.SetSources(action, kept);
+}
+
+bool BindEntry::ResetAll() {
+  bool any = false;
+  for (const BindGroup &group : kBindGroups)
+    for (const Ctx context : group.sections)
+      any = engine::Bindings::Get().ResetContext(context) || any;
+  for (const OverlayBind &bind : kOverlayBinds)
+    any = CvarReset(bind.setting) || any;
+  return any;
 }
 
 } // namespace bd::engine

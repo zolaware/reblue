@@ -247,9 +247,10 @@ REX_DETOUR(crt_write, i32, (i32 fd, u32 buffer, u32 count)) {
     return original(fd, buffer, count);
   if (count == 0)
     return 0;
-  const u8 *first = bd::mem::try_at<const u8>(buffer);
-  const u8 *last = bd::mem::try_at<const u8>(buffer + count - 1);
-  if (!first || !last || last - first != static_cast<std::ptrdiff_t>(count - 1))
+  const u8 *first = bd::mem::readable(buffer, count)
+                       ? bd::mem::try_at<const u8>(buffer)
+                       : nullptr;
+  if (!first)
     return -1;
   if (bd::cvars::Get().devmode.Get()) {
     auto &out = rex::kernel::GetCurrent().GetDebugOutput();

@@ -241,13 +241,24 @@ struct ScreenSpriteVertex {
 };
 REX_STATIC_ASSERT_SIZE(ScreenSpriteVertex, 0x14);
 
+// The layout bdPrimBegin sizes for its two texture flag, as
+// MiniMapTask__DrawLayerPrim writes it.
+struct ScreenDualTexVertex {
+  be_f32 x;
+  be_f32 y;
+  be_f32 u0;
+  be_f32 v0;
+  be_f32 u1;
+  be_f32 v1;
+  be_u32 color;
+};
+REX_STATIC_ASSERT_SIZE(ScreenDualTexVertex, 0x1C);
+
 // Stride tells the prim system's three vertex layouts apart. The two 2D ones
 // lead with a canvas position, the 3D one with a world position.
-constexpr u32 kPrimVertex2DDualTexStride = 0x1C;
-
 bool Is2DPrimStride(u32 stride) {
   return stride == sizeof(ScreenSpriteVertex) ||
-         stride == kPrimVertex2DDualTexStride;
+         stride == sizeof(ScreenDualTexVertex);
 }
 
 // bdPrimPushVertex2D writes x,y,u,v,color and always submits a strip, while

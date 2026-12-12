@@ -11,7 +11,7 @@
 
 #include <rex/types.h>
 
-#include "engine/chara.h"
+#include "engine/player.h"
 #include "engine/list.h"
 #include "engine/task.h"
 

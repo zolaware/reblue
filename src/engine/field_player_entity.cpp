@@ -14,9 +14,9 @@
 #include <rex/ppc/hook.h>
 #include <rex/ppc/midasm.h>
 
-#include "engine/chara.h"
 #include "engine/events.h"
 #include "engine/game.h"
+#include "engine/player.h"
 
 namespace bd::engine {
 

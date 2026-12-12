@@ -425,10 +425,11 @@ void ConfigMenu::UpdateAchvDetail(int cursor) {
 // The pending count covers the page. The restart line follows the selected
 // row, and with neither line nor a description the panel hides.
 void ConfigMenu::UpdateDescPanel() {
-  const int count = SettingsPendingCount(settings_page_);
+  SettingsModel &model = SettingsModel::Get();
+  const int count = model.PendingCount(settings_page_);
   const int slot = MenusReady() ? CurrentSettingsList().CursorIndex() : -1;
-  const int row = SettingsSlotToRow(settings_page_, slot);
-  const bool restart = row >= 0 && SettingsRestartBound(settings_page_, row);
+  const int row = model.SlotToRow(settings_page_, slot);
+  const bool restart = row >= 0 && model.RestartBound(settings_page_, row);
   auto &layout = GetLayout();
   layout.pendingVis.set(count > 0 ? 1.0 : -1.0);
   layout.pendingNote.set(count == 1  ? i18n::Text("menu.pending_one")
@@ -442,11 +443,13 @@ void ConfigMenu::UpdateDescPanel() {
 
 // A section title selects no row, so the panel empties.
 void ConfigMenu::UpdateSettingsRowDesc(int slot) {
-  SetRowDesc(SettingsDescription(settings_page_,
-                                 SettingsSlotToRow(settings_page_, slot)));
+  SettingsModel &model = SettingsModel::Get();
+  SetRowDesc(model.Description(settings_page_,
+                               model.SlotToRow(settings_page_, slot)));
 }
 
 void ConfigMenu::UpdateFooter() {
+  SettingsModel &model = SettingsModel::Get();
   switch (state_) {
   case State::Section:
     SetFooter({.a = "footer.select",
@@ -514,13 +517,13 @@ void ConfigMenu::UpdateFooter() {
   case State::Settings: {
     // A opens the keybind screen only while an action row is highlighted.
     const int slot = MenusReady() ? CurrentSettingsList().CursorIndex() : -1;
-    const int cursor = SettingsSlotToRow(settings_page_, slot);
+    const int cursor = model.SlotToRow(settings_page_, slot);
     const bool action =
-        cursor >= 0 && SettingsRowUi(settings_page_, cursor) == RowUi::Action &&
-        !SettingsDisabled(settings_page_, cursor);
+        cursor >= 0 && model.RowUi(settings_page_, cursor) == RowUi::Action &&
+        !model.Disabled(settings_page_, cursor);
     const char *open =
-        action ? ActionKey(SettingsRowAction(settings_page_, cursor)) : nullptr;
-    if (!SettingsPageEditable(settings_page_)) {
+        action ? ActionKey(model.RowAction(settings_page_, cursor)) : nullptr;
+    if (!model.PageEditable(settings_page_)) {
       SetFooter({.a = open, .b = "footer.back"});
       break;
     }
@@ -727,6 +730,7 @@ void ConfigMenu::RefreshLangVisuals() {
 // stepped), or a single action button. Restart-bound rows get a yellow label,
 // matching the restart line.
 void ConfigMenu::RefreshSettingsVisuals() {
+  SettingsModel &model = SettingsModel::Get();
   const auto page = settings_page_;
 
   const auto hideButtons = [](AnimeData vb) {
@@ -735,35 +739,35 @@ void ConfigMenu::RefreshSettingsVisuals() {
   };
 
   const auto row = [&](int, int slot, AnimeData vb) {
-    const int i = SettingsSlotToRow(page, slot);
+    const int i = model.SlotToRow(page, slot);
     if (i < 0) {
       hideButtons(vb);
       vb.SetFloat("SldVis", -1.0);
       vb.SetFloat("RowVis", -1.0);
       vb.SetFloat("HdrVis", 1.0);
-      vb.SetText("Hdr", SettingsSlotHeader(page, slot));
+      vb.SetText("Hdr", model.SlotHeader(page, slot));
       return;
     }
     vb.SetFloat("RowVis", 1.0);
     vb.SetFloat("HdrVis", -1.0);
 
-    const auto ui = SettingsRowUi(page, i);
+    const auto ui = model.RowUi(page, i);
     const bool slider = ui == RowUi::Slider || ui == RowUi::SliderSteps;
-    const bool disabled = SettingsDisabled(page, i);
-    const std::string label = SettingsLabel(page, i);
+    const bool disabled = model.Disabled(page, i);
+    const std::string label = model.Label(page, i);
     vb.SetText("Name", label);
     vb.SetFloat("LblFW",
                 FitFontW(label, SettingItemTemplate::kLabelFontW,
                          SettingItemTemplate::kLabelCellW));
     vb.SetColor("LblCol",
-                (SettingsRestartBound(page, i) ? kHighlightYellow
-                                               : rex::ui::colors::kWhite)
+                (model.RestartBound(page, i) ? kHighlightYellow
+                                             : rex::ui::colors::kWhite)
                     .ToARGB8());
     vb.SetFloat("Dim", DimFor(disabled));
 
     if (slider) {
       hideButtons(vb);
-      const double frac = SettingsSliderFraction(page, i);
+      const double frac = model.SliderFraction(page, i);
       constexpr double kThumbMargin = 2.0;
       constexpr double kThumbTravel =
           SettingItemTemplate::kSliderWidth - kThumbMargin * 2.0;
@@ -771,7 +775,7 @@ void ConfigMenu::RefreshSettingsVisuals() {
       vb.SetFloat("SldFill", frac * SettingItemTemplate::kSliderWidth);
       vb.SetFloat("SldRate", frac);
       vb.SetFloat("SldThumbTravel", kThumbMargin + frac * kThumbTravel);
-      const std::string value = SettingsValueText(page, i);
+      const std::string value = model.ValueText(page, i);
       vb.SetText("SldVal", value);
       vb.SetFloat("SldValFW",
                   FitFontW(value, SettingItemTemplate::kValueFontW,
@@ -786,7 +790,7 @@ void ConfigMenu::RefreshSettingsVisuals() {
       const auto &opt = kSettingOptVars[0];
       vb.SetFloat(opt.vis, 1.0);
       const std::string text =
-          i18n::Text(ActionKey(SettingsRowAction(page, i)));
+          i18n::Text(ActionKey(model.RowAction(page, i)));
       vb.SetText(opt.name, text);
       vb.SetFloat(opt.fontW,
                   FitFontW(text, SettingItemTemplate::kValueFontW,
@@ -796,17 +800,17 @@ void ConfigMenu::RefreshSettingsVisuals() {
       return;
     }
 
-    const int optCount = SettingsOptionCount(page, i);
+    const int optCount = model.OptionCount(page, i);
     // The strip is as wide as the row, so anything past this would be lost
     // silently. Such a row belongs on a slider.
     if (optCount > SettingItemTemplate::kMaxOpts) {
       static rex::log::OncePerKey<1> warned;
       REXBD_WARN_ONCE(warned, 0,
                       "config row '{}' has {} options, {} fit in a button strip",
-                      SettingsLabel(page, i), optCount,
+                      model.Label(page, i), optCount,
                       SettingItemTemplate::kMaxOpts);
     }
-    const int sel = SettingsSelectedOption(page, i);
+    const int sel = model.SelectedOption(page, i);
     for (int k = 0; k < SettingItemTemplate::kMaxOpts; ++k) {
       const auto &opt = kSettingOptVars[k];
       if (k >= optCount) {
@@ -814,18 +818,18 @@ void ConfigMenu::RefreshSettingsVisuals() {
         continue;
       }
       vb.SetFloat(opt.vis, 1.0);
-      const std::string text = SettingsOptionText(page, i, k);
+      const std::string text = model.OptionText(page, i, k);
       vb.SetText(opt.name, text);
       vb.SetFloat(opt.fontW,
                   FitFontW(text, SettingItemTemplate::kValueFontW,
                            SettingItemTemplate::kButtonCellW));
       vb.SetString(opt.wnd, (!disabled && k == sel) ? kWndBtnOn : kWndBtnOff);
       vb.SetFloat(opt.dim,
-                  DimFor(disabled || SettingsOptionDisabled(page, i, k)));
+                  DimFor(disabled || model.OptionDisabled(page, i, k)));
     }
   };
 
-  CurrentSettingsList().ForEachRow(SettingsSlotCount(page), row);
+  CurrentSettingsList().ForEachRow(model.SlotCount(page), row);
 }
 
 void ConfigMenu::RefreshKeybindVisuals() {

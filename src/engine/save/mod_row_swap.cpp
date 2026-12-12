@@ -17,7 +17,6 @@
 #include "core/guest_global.h"
 #include "core/logging.h"
 #include "core/memory_helpers.h"
-#include "engine/chara.h"
 #include "engine/field_player_entity.h"
 #include "engine/game.h"
 #include "engine/game_tables.h"
@@ -25,6 +24,7 @@
 #include "engine/lua/lua_mod.h"
 #include "engine/lua/lua_mods.h"
 #include "engine/play_record.h"
+#include "engine/player.h"
 #include "engine/save/save_types.h"
 #include "engine/script_man_task.h"
 
@@ -85,7 +85,7 @@ const ModRowKey *AddedRowOf(const CharaSkillSlot_t &pair) {
   const u32 classId = static_cast<u32>(pair.classIndex);
   if (classId >= kSkillSlotEmptyClass)
     return nullptr;
-  return Chara::AddedAbilityAt(classId, static_cast<u32>(pair.rank));
+  return Player::AddedAbilityAt(classId, static_cast<u32>(pair.rank));
 }
 
 void Empty(CharaSkillSlot_t &pair) {
@@ -125,7 +125,7 @@ toml::table SkillEntry(u32 skill, std::string_view member) {
 bool PlaceAbility(const toml::table &entry, const ModRowKey &row,
                   const FieldPlayerEntity &party) {
   const std::optional<std::pair<u32, u32>> place =
-      Chara::AddedAbilityPlace(row);
+      Player::AddedAbilityPlace(row);
   const std::optional<std::string> memberName =
       entry["member"].value<std::string>();
   const std::optional<std::string> listName = entry["list"].value<std::string>();
@@ -362,7 +362,7 @@ Outcome InjectAbility(const toml::table &row, SaveBlock_t &block) {
   if (!key || !member || !list || *member >= kSaveMemberCount)
     return Outcome::kHold;
   const std::optional<std::pair<u32, u32>> place =
-      Chara::AddedAbilityPlace(*key);
+      Player::AddedAbilityPlace(*key);
   if (!place)
     return Outcome::kHold;
   ClassRecordSave_t &record = block.members[*member].classes[*list];
@@ -453,7 +453,8 @@ ModRowSwap &ModRowSwap::Get() {
 bool ModRowSwap::Lists(const MirrorCollection &table) {
   return &table == &GameTables::SkillTable() ||
          &table == &GameTables::EffectTable() ||
-         &table == &Chara::AbilityTable() || &table == &GameTables::ItemTable() ||
+         &table == &Player::AbilityTable() ||
+         &table == &GameTables::ItemTable() ||
          &table == &ScriptManTask::EnemyZako() ||
          &table == &ScriptManTask::EnemyBoss();
 }

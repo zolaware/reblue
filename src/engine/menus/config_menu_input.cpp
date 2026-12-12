@@ -158,7 +158,7 @@ int ConfigMenu::HeldStep(int cursor) {
     return 0;
 
   ++held_frames_;
-  const auto ui = SettingsRowUi(settings_page_, cursor);
+  const auto ui = SettingsModel::Get().RowUi(settings_page_, cursor);
   if (ui != RowUi::Slider && ui != RowUi::SliderSteps)
     return 0;
   if (held_frames_ < kHeldRepeatDelay)
@@ -170,17 +170,18 @@ int ConfigMenu::HeldStep(int cursor) {
 // The pointer names a value rather than a direction: an option button sets the
 // option it is, and a point along a slider track sets the value it stands for.
 bool ConfigMenu::SetRowFromPointer(int row, f32 x, bool dragging) {
+    SettingsModel &model = SettingsModel::Get();
     const auto page = settings_page_;
-    if (row < 0 || row >= static_cast<int>(SettingsCount(page)))
+    if (row < 0 || row >= static_cast<int>(model.Count(page)))
         return false;
 
-    if (SettingsDisabled(page, row)) {
+    if (model.Disabled(page, row)) {
         if (!dragging)
             SoundEffect::Play(SoundEffect::kDisabled);
         return false;
     }
 
-    const auto ui = SettingsRowUi(page, row);
+    const auto ui = model.RowUi(page, row);
     bool changed = false;
     bool playSound = false;
 
@@ -190,10 +191,11 @@ bool ConfigMenu::SetRowFromPointer(int row, f32 x, bool dragging) {
             return false;
 
         if (ui == RowUi::Slider) {
-            const double oldFrac = SettingsSliderFraction(page, row);
-            const double lo = SettingsSliderMin(page, row);
-            const double hi = SettingsSliderMax(page, row);
-            changed = SetSliderValue(page, row, lo + fraction * (hi - lo));
+            const double oldFrac = model.SliderFraction(page, row);
+            const double lo = model.SliderMin(page, row);
+            const double hi = model.SliderMax(page, row);
+            changed =
+                model.SetSliderValue(page, row, lo + fraction * (hi - lo));
 
             if (changed) {
                 constexpr int kAudioSteps = 10;
@@ -205,12 +207,13 @@ bool ConfigMenu::SetRowFromPointer(int row, f32 x, bool dragging) {
             }
         }
         else {
-            const int count = SettingsOptionCount(page, row);
-            const double oldFrac = SettingsSliderFraction(page, row);
+            const int count = model.OptionCount(page, row);
+            const double oldFrac = model.SliderFraction(page, row);
             const int oldOption = static_cast<int>(oldFrac * (count - 1) + 0.5);
             const int targetOption = static_cast<int>(fraction * (count - 1) + 0.5);
 
-            changed = count > 1 && SetSelectedOption(page, row, targetOption);
+            changed = count > 1 &&
+                      model.SetSelectedOption(page, row, targetOption);
             if (changed && targetOption != oldOption) {
                 playSound = true;
             }
@@ -220,10 +223,10 @@ bool ConfigMenu::SetRowFromPointer(int row, f32 x, bool dragging) {
         if (dragging)
             return false;
         const int option =
-            SettingItemTemplate::ButtonAt(x, SettingsOptionCount(page, row));
+            SettingItemTemplate::ButtonAt(x, model.OptionCount(page, row));
         if (option < 0)
             return false;
-        changed = SetSelectedOption(page, row, option);
+        changed = model.SetSelectedOption(page, row, option);
         if (changed) {
             playSound = true;
         }
@@ -238,8 +241,9 @@ bool ConfigMenu::SetRowFromPointer(int row, f32 x, bool dragging) {
 }
 
 bool ConfigMenu::HandlePageCommands() {
+  SettingsModel &model = SettingsModel::Get();
   const auto page = settings_page_;
-  if (!SettingsPageEditable(page))
+  if (!model.PageEditable(page))
     return false;
   if (CheckAction(Action::SaveSettings)) {
     SoundEffect::Play(SoundEffect::kOpen);
@@ -247,7 +251,7 @@ bool ConfigMenu::HandlePageCommands() {
     return true;
   }
   if (CheckAction(Action::ApplySettings)) {
-    if (SettingsPendingCount(page) == 0) {
+    if (model.PendingCount(page) == 0) {
       SoundEffect::Play(SoundEffect::kDisabled);
       return true;
     }
@@ -256,7 +260,7 @@ bool ConfigMenu::HandlePageCommands() {
     return true;
   }
   if (CheckAction(Action::ResetPage)) {
-    SettingsResetPage(page);
+    model.ResetPage(page);
     SoundEffect::Play(SoundEffect::kCursor);
     return true;
   }
@@ -264,11 +268,12 @@ bool ConfigMenu::HandlePageCommands() {
 }
 
 void ConfigMenu::CommitSettings(bool save, State next) {
-  const SettingsApplied applied = SettingsApply(settings_page_);
+  SettingsModel &model = SettingsModel::Get();
+  const SettingsApplied applied = model.Apply(settings_page_);
   if (save)
     bd::cvars::Get().Flush();
   REXBD_DEBUG("config {} {}", save ? "saved" : "applied",
-              SettingsPageLabel(settings_page_));
+              model.PageLabel(settings_page_));
   if (applied.display) {
     after_display_ = next;
     display_saved_ = save;
@@ -283,7 +288,7 @@ void ConfigMenu::CommitSettings(bool save, State next) {
 
 void ConfigMenu::LeaveSettings(int slot) {
   leave_slot_ = slot;
-  if (SettingsPendingCount(settings_page_) > 0) {
+  if (SettingsModel::Get().PendingCount(settings_page_) > 0) {
     Transition(State::ConfirmLeave);
     return;
   }
@@ -298,6 +303,7 @@ void ConfigMenu::FinishLeave() {
 }
 
 void ConfigMenu::HandleSettings() {
+  SettingsModel &model = SettingsModel::Get();
   if (HandlePageCommands())
     return;
 
@@ -308,7 +314,7 @@ void ConfigMenu::HandleSettings() {
   // cursor by the entry count alone, so step over one in the direction the
   // cursor was traveling. The pointer stands down, as it does on the keybind
   // screen's spacer band: hover parks wherever the mouse is.
-  if (SettingsSlotToRow(page, slot) < 0) {
+  if (model.SlotToRow(page, slot) < 0) {
     // A pointer parked on a title leaves the cursor there, so the way back out
     // has to be answered before the nudge returns.
     if (CheckAction(Action::Cancel)) {
@@ -316,7 +322,7 @@ void ConfigMenu::HandleSettings() {
       return;
     }
     if (!MenuMouse::Get().MouseHasCursor()) {
-      const int slots = static_cast<int>(SettingsSlotCount(page));
+      const int slots = static_cast<int>(model.SlotCount(page));
       const int to = last_settings_slot_ <= slot ? slot + 1 : slot - 1;
       if (to >= 0 && to < slots)
         CurrentSettingsList().SetCursorIndex(to);
@@ -325,7 +331,7 @@ void ConfigMenu::HandleSettings() {
   }
   last_settings_slot_ = slot;
 
-  const int cursor = SettingsSlotToRow(page, slot);
+  const int cursor = model.SlotToRow(page, slot);
 
   int dir = 0;
   if (CheckButton(Button::Left))
@@ -338,10 +344,10 @@ void ConfigMenu::HandleSettings() {
     dir = repeat;
 
   if (dir != 0) {
-    if (SettingsDisabled(page, cursor) && repeat == 0)
+    if (model.Disabled(page, cursor) && repeat == 0)
       SoundEffect::Play(SoundEffect::kDisabled);
 
-    if (CycleSetting(page, cursor, dir))
+    if (model.Cycle(page, cursor, dir))
       SoundEffect::Play(SoundEffect::kCursor);
     return;
   }
@@ -356,7 +362,7 @@ void ConfigMenu::HandleSettings() {
     f32 x = 0.0f;
     if (pointer && ActionHeld(Action::Confirm) &&
         CurrentSettingsList().RowPointerX(drag_row_, x)) {
-      SetRowFromPointer(SettingsSlotToRow(page, drag_row_), x, true);
+      SetRowFromPointer(model.SlotToRow(page, drag_row_), x, true);
       return;
     }
     drag_row_ = -1;
@@ -370,16 +376,16 @@ void ConfigMenu::HandleSettings() {
     f32 x = 0.0f;
     if (pointer && !CurrentSettingsList().PointerRowX(hitSlot, x))
       return;
-    const int row = SettingsSlotToRow(page, hitSlot);
+    const int row = model.SlotToRow(page, hitSlot);
     if (row < 0)
       return;
 
-    if (SettingsRowUi(page, row) == RowUi::Action) {
-      if (SettingsDisabled(page, row)) {
+    if (model.RowUi(page, row) == RowUi::Action) {
+      if (model.Disabled(page, row)) {
           SoundEffect::Play(SoundEffect::kDisabled);
           return;
       }
-      switch (SettingsRowAction(page, row)) {
+      switch (model.RowAction(page, row)) {
       case SettingAction::Keybinds:
         // The cursor starts on the cells of the device the prompts show.
         bind_chip_ = Glyphs::Get().Resolved() == GlyphSet::Keyboard
@@ -398,24 +404,24 @@ void ConfigMenu::HandleSettings() {
     // steps the row forward the way Right does.
     if (pointer) {
       if (SetRowFromPointer(row, x, false)) {
-        const auto ui = SettingsRowUi(page, row);
+        const auto ui = model.RowUi(page, row);
         if (ui == RowUi::Slider || ui == RowUi::SliderSteps)
           drag_row_ = hitSlot;
       }
       return;
     }
 
-    const auto ui = SettingsRowUi(page, row);
+    const auto ui = model.RowUi(page, row);
     if (ui == RowUi::Slider || ui == RowUi::SliderSteps) {
         return;
     }
 
-    if (SettingsDisabled(page, row)) {
+    if (model.Disabled(page, row)) {
         SoundEffect::Play(SoundEffect::kDisabled);
         return;
     }
 
-    if (CycleSetting(page, row, 1))
+    if (model.Cycle(page, row, 1))
       SoundEffect::Play(SoundEffect::kOpen);
     return;
   }
@@ -917,6 +923,7 @@ void ConfigMenu::HandleConfirmReboot() {
 // The engine's popup has two answers, so B is the third, which returns to the
 // page and keeps its held values.
 void ConfigMenu::HandleConfirmLeave() {
+  SettingsModel &model = SettingsModel::Get();
   if (!confirm_popup_.Poll())
     return;
 
@@ -928,8 +935,8 @@ void ConfigMenu::HandleConfirmLeave() {
   if (save) {
     CommitSettings(true, State::Section);
   } else if (discard) {
-    SettingsDiscard(settings_page_);
-    REXBD_DEBUG("config discarded {}", SettingsPageLabel(settings_page_));
+    model.Discard(settings_page_);
+    REXBD_DEBUG("config discarded {}", model.PageLabel(settings_page_));
     FinishLeave();
   } else {
     leave_slot_ = -1;
@@ -938,6 +945,7 @@ void ConfigMenu::HandleConfirmLeave() {
 }
 
 void ConfigMenu::HandleConfirmDisplay() {
+  SettingsModel &model = SettingsModel::Get();
   const bool timedOut =
       std::chrono::steady_clock::now() >= display_deadline_;
   if (!timedOut && !confirm_popup_.Poll())
@@ -947,10 +955,10 @@ void ConfigMenu::HandleConfirmDisplay() {
   confirm_popup_.Kill();
 
   if (keep) {
-    SettingsKeepDisplay();
+    model.KeepDisplay();
     REXBD_DEBUG("config display settings kept");
   } else {
-    SettingsRevertDisplay();
+    model.RevertDisplay();
     if (display_saved_)
       bd::cvars::Get().Flush();
     REXBD_DEBUG("config display settings reverted{}",

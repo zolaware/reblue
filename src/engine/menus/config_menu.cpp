@@ -378,18 +378,19 @@ const char *ConfigMenu::ScreenKey(State state) {
 void ConfigMenu::UpdateBreadcrumb() {
   if (kStates[static_cast<size_t>(state_)].keepShown)
     return;
+  SettingsModel &model = SettingsModel::Get();
   const State content = ContentState();
   std::string parent, screen;
   if (const char *screenKey = ScreenKey(content)) {
-    parent = SettingsPageLabel(
+    parent = model.PageLabel(
         content == State::Keybinds || content == State::KeybindCapture
             ? SettingsPage::Controls
             : SettingsPage::Extras);
     screen = i18n::Text(screenKey);
   } else if (content == State::Settings) {
-    screen = SettingsPageLabel(settings_page_);
+    screen = model.PageLabel(settings_page_);
   } else if (content == State::Extras) {
-    screen = SettingsPageLabel(SettingsPage::Extras);
+    screen = model.PageLabel(SettingsPage::Extras);
   }
 
   const auto width = [](const std::string &text) {
@@ -538,7 +539,8 @@ void ConfigMenu::Create(Task parent, Surface surface, PPCFunc *parentUpdate) {
     for (int p = 0; p < kSettingsPageCount; ++p) {
       if (settings_menus_[p].Address() != listVA)
         continue;
-      return SettingsSlotToRow(static_cast<SettingsPage>(p), index) >= 0;
+      return SettingsModel::Get().SlotToRow(static_cast<SettingsPage>(p),
+                                            index) >= 0;
     }
     return true;
   });
@@ -546,12 +548,13 @@ void ConfigMenu::Create(Task parent, Surface surface, PPCFunc *parentUpdate) {
 }
 
 void ConfigMenu::DiscardSettings() {
+  SettingsModel &model = SettingsModel::Get();
   if (state_ == State::ConfirmDisplay) {
-    SettingsRevertDisplay();
+    model.RevertDisplay();
     if (display_saved_)
       bd::cvars::Get().Flush();
   }
-  SettingsDiscardAll();
+  model.DiscardAll();
   leave_slot_ = -1;
 }
 
@@ -569,7 +572,7 @@ void ConfigMenu::Destroy() {
   // Leaving without an accepted restart puts the restart rows back to their
   // startup values. A menu rebuild is not a way out.
   if (!wants_restart_ && !reboot_accepted_ && RestartPending())
-    SettingsWithdrawRestart();
+    SettingsModel::Get().WithdrawRestart();
 
   bd::cvars::Get().Flush();
 
@@ -611,7 +614,9 @@ void ConfigMenu::Reset() {
   Unmount();
 }
 
-bool ConfigMenu::RestartPending() const { return SettingsRestartPending(); }
+bool ConfigMenu::RestartPending() const {
+  return SettingsModel::Get().RestartPending();
+}
 
 void ConfigMenu::Dismiss() {
   DiscardSettings();
@@ -671,7 +676,7 @@ bool ConfigMenu::DiscoverMenus() {
   achvlist_menu_.SeedEntries(Achievements::Get().Rows().size());
   for (int p = 0; p < kSettingsPageCount; ++p)
     settings_menus_[p].SeedEntries(
-        SettingsSlotCount(static_cast<SettingsPage>(p)));
+        SettingsModel::Get().SlotCount(static_cast<SettingsPage>(p)));
 
   REXBD_DEBUG("config discovered menus: section=0x{:08X} modlist=0x{:08X} "
            "dlclist=0x{:08X} ({}mods, {}dlc)",
@@ -921,13 +926,14 @@ void ConfigMenu::EnterAchvList() {
 }
 
 void ConfigMenu::EnterSettings() {
+  SettingsModel &model = SettingsModel::Get();
   OpenList(CurrentSettingsList());
   // Slot zero is the first section's title, so a page opens on the row under
   // it rather than on a line it cannot act on. A page re-entered keeps where
   // it was left, so the cursor moves only when it sits on a title.
-  const int first = SettingsRowToSlot(settings_page_, 0);
+  const int first = model.RowToSlot(settings_page_, 0);
   if (CurrentSettingsList() &&
-      SettingsSlotToRow(settings_page_, CurrentSettingsList().CursorIndex()) <
+      model.SlotToRow(settings_page_, CurrentSettingsList().CursorIndex()) <
           0 &&
       first >= 0)
     CurrentSettingsList().SetCursorIndex(first);
@@ -938,7 +944,7 @@ void ConfigMenu::EnterSettings() {
   UpdateDescPanel();
   SetDetailsHeader("");
   REXBD_DEBUG("config state -> SETTINGS ({})",
-              SettingsPageLabel(settings_page_));
+              model.PageLabel(settings_page_));
 }
 
 void ConfigMenu::EnterKeybinds() {
@@ -1014,7 +1020,7 @@ void ConfigMenu::EnterConfirmLeave() {
                         i18n::Text("menu.confirm.leave_discard").c_str(), 0);
   ActivateOnly(nullptr);
   REXBD_DEBUG("config state -> CONFIRM_LEAVE ({} pending)",
-              SettingsPendingCount(settings_page_));
+              SettingsModel::Get().PendingCount(settings_page_));
 }
 
 void ConfigMenu::EnterConfirmDisplay() {

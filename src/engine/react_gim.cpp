@@ -16,9 +16,9 @@
 #include <rex/string/text.h>
 
 #include "core/i18n.h"
-#include "engine/chara.h"
 #include "engine/field_player_entity.h"
 #include "engine/game.h"
+#include "engine/player.h"
 #include "engine/ply_task.h"
 
 REX_IMPORT(__imp__Gmk__FitItemSelectColumns, FitItemSelectColumns, void(u32));

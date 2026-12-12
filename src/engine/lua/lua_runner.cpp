@@ -1253,7 +1253,7 @@ bool LuaRunner::Write(const Request &request) {
   const u32 bytes = static_cast<u32>(request.words.size() * sizeof(u32));
   if (bytes) {
     auto *dest = mem::try_at<u32>(buffer_);
-    if (!dest || !mem::try_at<u8>(buffer_ + bytes - 1))
+    if (!dest || !mem::readable(buffer_, bytes))
       return false;
     rex::memory::copy_and_swap(dest, request.words.data(),
                                request.words.size());

@@ -76,13 +76,20 @@ constexpr u32 kNoBounds = 0;
 constexpr u32 kMaxPartsWalk = 4096;
 constexpr size_t kMaxPathChars = 200;
 
-constexpr u32 kBlockBytes = 0x200;
+// The block AddModel builds for PartsLocate__Create, which copies both area
+// words into the new part and reads the name and the text through their own
+// arguments.
+struct ModelDefinition_t {
+  /* 0x000 */ be_u32 area[2];
+  /* 0x008 */ u8 _pad008[0x10 - 0x08];
+  /* 0x010 */ char name[0x30];
+  /* 0x040 */ char text[0x1C0];
+};
+static_assert(offsetof(ModelDefinition_t, name) == 0x10);
+static_assert(offsetof(ModelDefinition_t, text) == 0x40);
+REX_STATIC_ASSERT_SIZE(ModelDefinition_t, 0x200);
+
 constexpr u32 kBlockAlign = 16;
-constexpr u32 kAreaOffset = 0x00;
-constexpr u32 kNameOffset = 0x10;
-constexpr u32 kNameBytes = 0x30;
-constexpr u32 kTextOffset = 0x40;
-constexpr u32 kTextBytes = kBlockBytes - kTextOffset;
 
 constexpr u32 kMatrixScratchBytes = kMatrixFloats * sizeof(f32);
 constexpr u32 kMatrixScratchAlign = 16;
@@ -94,9 +101,10 @@ constexpr std::string_view kTextSuffix = "\"\r\n";
 
 class ScratchBlock : public rex::NonCopyable {
 public:
-  ScratchBlock() : address_(mem::SystemAlloc(kBlockBytes, kBlockAlign)) {
+  ScratchBlock()
+      : address_(mem::SystemAlloc(sizeof(ModelDefinition_t), kBlockAlign)) {
     if (address_)
-      mem::Zero(address_, kBlockBytes);
+      mem::Zero(address_, sizeof(ModelDefinition_t));
   }
   ~ScratchBlock() {
     if (address_)
@@ -107,14 +115,6 @@ public:
 private:
   u32 address_ = 0;
 };
-
-bool WriteBytes(u32 address, std::string_view text) {
-  u8 *dst = mem::try_at<u8>(address);
-  if (!dst || !mem::try_at<u8>(address + static_cast<u32>(text.size()) - 1))
-    return false;
-  std::memcpy(dst, text.data(), text.size());
-  return true;
-}
 
 u32 NextOf(u32 part) {
   const auto *node = mem::try_at<const PartsLocate_t>(part);
@@ -150,8 +150,8 @@ bool PartsLocate::SetTransform(const ModelMatrix &matrix) {
            : nullptr;
   const u32 object = inner ? static_cast<u32>(inner->visualObject) : 0;
   auto *visual = mem::try_at<VisualObject_t>(object);
-  if (!visual || !mem::try_at<be_f32>(object + offsetof(VisualObject_t, matrix) +
-                                      sizeof(visual->matrix) - sizeof(f32)))
+  if (!visual || !mem::readable(object + offsetof(VisualObject_t, matrix),
+                                sizeof(visual->matrix)))
     return false;
   for (size_t i = 0; i < kMatrixFloats; ++i)
     visual->matrix[i] = matrix[i];
@@ -163,8 +163,7 @@ bool PartsLocate::BuildTransform(const Vec3 &position, const Vec3 &rotation,
                                  const Vec3 &scale, ModelMatrix &out) {
   const u32 scratch = MatrixScratch();
   const be_f32 *words = mem::try_at<const be_f32>(scratch);
-  if (!words ||
-      !mem::try_at<const be_f32>(scratch + kMatrixScratchBytes - 4)) {
+  if (!words || !mem::readable(scratch, kMatrixScratchBytes)) {
     REXBD_WARN("lua models: no engine memory for the matrix");
     return false;
   }
@@ -211,7 +210,8 @@ PartsLocate MapTask::AddModel(const std::string &enginePath,
   std::string text;
   text.reserve(kTextPrefix.size() + enginePath.size() + kTextSuffix.size());
   text.append(kTextPrefix).append(enginePath).append(kTextSuffix);
-  if (text.size() > kTextBytes || name.size() >= kNameBytes) {
+  if (text.size() > sizeof(ModelDefinition_t::text) ||
+      name.size() >= sizeof(ModelDefinition_t::name)) {
     why = "the model path is too long";
     return {};
   }
@@ -221,13 +221,19 @@ PartsLocate MapTask::AddModel(const std::string &enginePath,
     why = "no engine memory for the model definition";
     return {};
   }
-  const u32 area = block.Address() + kAreaOffset;
-  const u32 namePtr = block.Address() + kNameOffset;
-  const u32 textPtr = block.Address() + kTextOffset;
-  if (!WriteBytes(namePtr, name) || !WriteBytes(textPtr, text)) {
+  auto *definition =
+      mem::readable(block.Address(), sizeof(ModelDefinition_t))
+          ? mem::try_at<ModelDefinition_t>(block.Address())
+          : nullptr;
+  if (!definition) {
     why = "the model definition could not be written";
     return {};
   }
+  std::memcpy(definition->name, name.data(), name.size());
+  std::memcpy(definition->text, text.data(), text.size());
+  const u32 area = block.Address() + offsetof(ModelDefinition_t, area);
+  const u32 namePtr = block.Address() + offsetof(ModelDefinition_t, name);
+  const u32 textPtr = block.Address() + offsetof(ModelDefinition_t, text);
 
   const u32 part =
       PartsLocateCreate(Address(), kPartTypeModel, namePtr, kNoFlag, area,

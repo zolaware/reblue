@@ -40,7 +40,53 @@ constexpr u32 kSsScatterPrepassWidth = 320;
 constexpr u32 kSsScatterPrepassHeight = 180;
 constexpr f64 kSsScatterStockTextureDim = 256.0;
 
-constexpr u32 kBloomPoolSlotDims[] = {0x30A8, 0x30F4};
+// One target size mcl::posteffect_manager::Render keeps a pair of bloom
+// targets for.
+struct BloomPoolEntry_t {
+  /* 0x00 */ be_i32 width;
+  /* 0x04 */ be_i32 height;
+  /* 0x08 */ be_u32 useCount;
+  /* 0x0C */ u8 unk_0x0C[0x4C - 0x0C];
+};
+static_assert(offsetof(BloomPoolEntry_t, useCount) == 0x08);
+REX_STATIC_ASSERT_SIZE(BloomPoolEntry_t, 0x4C);
+
+struct PosteffectManager_t {
+  /* 0x0000 */ u8 unk_0x0000[0x30A8];
+  /* 0x30A8 */ BloomPoolEntry_t bloomPool[2];
+};
+static_assert(offsetof(PosteffectManager_t, bloomPool) == 0x30A8);
+
+// bdShaderConstantFlush's argument. The range ends before endRegister.
+struct ShaderConstantFlush_t {
+  /* 0x00 */ be_u32 flags;
+  /* 0x04 */ be_u32 startRegister;
+  /* 0x08 */ be_u32 endRegister;
+  /* 0x0C */ be_u32 data;
+};
+static_assert(offsetof(ShaderConstantFlush_t, data) == 0x0C);
+
+struct ShaderConstant_t {
+  be_f32 x;
+  be_f32 y;
+  be_f32 z;
+  be_f32 w;
+};
+REX_STATIC_ASSERT_SIZE(ShaderConstant_t, 0x10);
+
+// The quad the motion blur pass hands bdDrawPrimitive.
+struct MotionBlurVertex_t {
+  /* 0x00 */ be_f32 x;
+  /* 0x04 */ be_f32 y;
+  /* 0x08 */ u8 unk_0x08[0x28 - 0x08];
+};
+REX_STATIC_ASSERT_SIZE(MotionBlurVertex_t, 0x28);
+
+constexpr u32 kMotionBlurQuadVertices = 4;
+
+constexpr u32 kFlushPixelShader = 2;
+// g_vWaveParams1 in bd_water_ps.
+constexpr u32 kWaveParams1Register = 51;
 
 // Bumped on the engine thread when a stage loads or unloads. A return to title
 // destroys Scripts without an unload, so the next load is what catches it. The
@@ -69,10 +115,12 @@ bool BloomQualityChanged(u32 owner) {
   return true;
 }
 
-void InvalidatePoolKeys(u32 owner, const u32 (&slots)[2]) {
-  for (const u32 slot : slots) {
-    bd::mem::store<u32>(owner + slot, 0);
-    bd::mem::store<u32>(owner + slot + 4, 0);
+void InvalidatePoolKeys(PosteffectManager_t *owner) {
+  if (!owner)
+    return;
+  for (BloomPoolEntry_t &entry : owner->bloomPool) {
+    entry.width = 0;
+    entry.height = 0;
   }
 }
 
@@ -321,14 +369,14 @@ REX_MIDASM_AT(bdShadowCoverageScaleHook, 0x82175974, before, f1);
 // squares it to size the circle of confusion it picks a blur LOD with, so the
 // square root of the wanted intensity is what makes half the setting read as
 // half the blur.
-REX_MIDASM_HOOK(bdDOFStrengthScaleHook, (be_f32 * constants)) {
+REX_MIDASM_HOOK(bdDOFStrengthScaleHook, (ShaderConstant_t * constant)) {
   const f64 strength = bd::cvars::Get().dof_strength.Get();
   if (strength >= 1.0)
     return;
-  if (!constants)
+  if (!constant)
     return;
-  be_f32 *y = constants + 1;
-  *y = static_cast<f32>(static_cast<f32>(*y) * std::sqrt(strength));
+  constant->y =
+      static_cast<f32>(static_cast<f32>(constant->y) * std::sqrt(strength));
 }
 REX_MIDASM_AT(bdDOFStrengthScaleHook, 0x82217224, after, r11);
 
@@ -353,30 +401,32 @@ REX_MIDASM_AT(bdBloomTargetSizeHook, 0x8221B38C, after, r4, r5);
 
 REX_MIDASM_HOOK(bdBloomPoolInvalidateHook, (u32 owner)) {
   if (BloomQualityChanged(owner))
-    InvalidatePoolKeys(owner, kBloomPoolSlotDims);
+    InvalidatePoolKeys(bd::mem::at<PosteffectManager_t>(owner));
 }
 REX_MIDASM_AT(bdBloomPoolInvalidateHook, 0x8221B238, before, r31);
 
-// r3 is a shader constant flush descriptor: flags @0 (bit1 = pixel shader
-// flush), startReg @4, endReg @8, pData @0xC. The fountain water object authors
-// c51.w = 1000 and bd_water_ps computes color = 2*c51.w*lit, so a glint reaches
-// ~5748 HDR. 1.0 matches the milder sibling water object.
-REX_MIDASM_HOOK(bdWaterSpecIntensityClampHook, (const be_u32 *d)) {
+// The fountain water object authors c51.w = 1000 and bd_water_ps computes
+// color = 2*c51.w*lit, so a glint reaches ~5748 HDR. 1.0 matches the milder
+// sibling water object.
+REX_MIDASM_HOOK(bdWaterSpecIntensityClampHook,
+                (const ShaderConstantFlush_t *d)) {
   constexpr float ceiling = 1.0f;
   if (!d)
     return;
-  if ((static_cast<u32>(d[0]) & 2) == 0)
-    return; // pixel-shader flush only
-  const u32 startReg = d[1];
-  const u32 endReg = d[2];
-  if (startReg > 51 || endReg <= 51)
-    return; // must cover c51 (g_vWaveParams1)
-  const u32 pData = d[3];
-  if (!pData)
+  if ((static_cast<u32>(d->flags) & kFlushPixelShader) == 0)
     return;
-  auto *w = bd::mem::at<be_f32>(pData + (51 - startReg) * 16 + 12);
-  if (w && static_cast<float>(*w) > static_cast<float>(ceiling)) {
-    *w = static_cast<float>(ceiling);
+  const u32 startReg = d->startRegister;
+  const u32 endReg = d->endRegister;
+  if (startReg > kWaveParams1Register || endReg <= kWaveParams1Register)
+    return;
+  const u32 data = d->data;
+  if (!data)
+    return;
+  auto *c = bd::mem::at<ShaderConstant_t>(
+      data + (kWaveParams1Register - startReg) *
+                 static_cast<u32>(sizeof(ShaderConstant_t)));
+  if (c && static_cast<float>(c->w) > static_cast<float>(ceiling)) {
+    c->w = static_cast<float>(ceiling);
   }
 }
 REX_MIDASM_AT(bdWaterSpecIntensityClampHook, 0x824547B0, before, r3);
@@ -400,16 +450,14 @@ REX_MIDASM_AT(bdCameraRefractionUvScaleHook, 0x8213d034, before, r11);
 // The motion blur PS clamps its sample UV to [0.01, 0.99], an inset that hid
 // under X360 TV overscan. Its UV is the quad's own position attribute, so the
 // inset cannot be applied independently of coverage, so +/-0.98 (= 2*0.99-1)
-// puts the visible edge exactly on the clamp bound. r5 is the 4-vertex buffer,
-// pos xy at +0/+4, stride 0x28.
-REX_MIDASM_HOOK(bdMotionBlurQuadInsetHook, (be_f32 * vertices)) {
+// puts the visible edge exactly on the clamp bound. r5 is the vertex buffer.
+REX_MIDASM_HOOK(bdMotionBlurQuadInsetHook, (MotionBlurVertex_t * vertices)) {
   if (!vertices)
     return;
-  constexpr u32 kVertexFloats = 0x28 / sizeof(f32);
-  for (u32 i = 0; i < 4; ++i) {
-    be_f32 *v = vertices + i * kVertexFloats;
-    v[0] = static_cast<float>(v[0]) * 0.98f;
-    v[1] = static_cast<float>(v[1]) * 0.98f;
+  for (u32 i = 0; i < kMotionBlurQuadVertices; ++i) {
+    MotionBlurVertex_t &v = vertices[i];
+    v.x = static_cast<float>(v.x) * 0.98f;
+    v.y = static_cast<float>(v.y) * 0.98f;
   }
 }
 REX_MIDASM_AT(bdMotionBlurQuadInsetHook, 0x8213d18c, before, r5);

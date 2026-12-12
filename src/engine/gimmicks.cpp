@@ -29,22 +29,13 @@
 #include "core/memory_helpers.h"
 #include "engine/events.h"
 #include "engine/game.h"
+#include "engine/gmk/item_set.h"
 #include "engine/scene_file.h"
 #include "engine/script.h"
 #include "engine/script_man_task.h"
 #include "engine/script_vars.h"
 #include "engine/state_layout.h"
 #include "vfs/vfs.h"
-
-// Both take the gimmick instance, three floats and a part index, where an
-// index below zero means every part.
-REX_IMPORT(__imp__Gimmick__SetPosition, GmkSetPosition,
-           void(u32, f64, f64, f64, u32));
-REX_IMPORT(__imp__Gimmick__SetRotation, GmkSetRotation,
-           void(u32, f64, f64, f64, u32));
-// Slot 10 of the shared base, taking the visible word and a part index.
-REX_IMPORT(__imp__Gimmick__SetVisibility, GmkSetVisibility,
-           void(u32, u32, u32));
 
 REX_IMPORT(__imp__bdScriptEvaluateConditions, ScriptEvaluateConditions,
            u32(u32, u32));
@@ -86,8 +77,6 @@ constexpr u32 kSceneAreaModulus = 10000;
 constexpr u32 kIndoorAreaScale = 10000;
 
 constexpr size_t kItemSetParams = 2;
-constexpr u32 kItemSetGold = 1000;
-constexpr u32 kItemSetMedals = 2000;
 
 constexpr size_t kSearchNameColumn = 1;
 constexpr size_t kSearchFlagColumn = 11;
@@ -135,6 +124,11 @@ struct BarrierRow {
   Vec3 pos{};
 };
 
+struct GiveTrail {
+  bool armed = false;
+  std::set<u32> written;
+};
+
 struct EntryFacts {
   u32 id = 0;
   Vec3 pos{};
@@ -149,16 +143,33 @@ struct EntryFacts {
   std::map<u32, u32> assignedAfterGive;
   std::set<u32> gates;
   std::set<u32> types;
+
+  static EntryFacts From(const SceneEntry &entry);
+  static EntryFacts From(const SceneImageEntry &entry,
+                         std::span<const SceneImageBlock> blocks);
+
+  u32 OpensAt(u32 flag) const;
+  bool IsChest() const;
+
+private:
+  void RecordLiveGive(GiveTrail &trail, GimmickKind kind);
+  void ReadInstruction(GiveTrail &trail, const SceneInstruction &ins);
+  void ReadGate(const SceneCondition &cond);
 };
 
-struct GiveTrail {
-  bool armed = false;
-  std::set<u32> written;
+class FlagList {
+public:
+  explicit FlagList(u32 address) : address_(address) {}
+
+  std::vector<FlagEntry> Entries(bool withColor) const;
+
+private:
+  u32 address_ = 0;
 };
 
-std::vector<FlagEntry> ReadFlagList(u32 listAddress, bool withColor) {
+std::vector<FlagEntry> FlagList::Entries(bool withColor) const {
   std::vector<FlagEntry> out;
-  const auto *list = mem::try_at<const FlagList_t>(listAddress);
+  const auto *list = mem::try_at<const FlagList_t>(address_);
   if (!list)
     return out;
 
@@ -217,21 +228,21 @@ std::optional<u32> AddedItem(const SceneInstruction &ins) {
   return static_cast<u32>(ins.params[0]);
 }
 
-void RecordLiveGive(EntryFacts &facts, GiveTrail &trail, GimmickKind kind) {
+void EntryFacts::RecordLiveGive(GiveTrail &trail, GimmickKind kind) {
   trail.armed = true;
   trail.written.clear();
-  if (facts.hasLiveGive)
+  if (hasLiveGive)
     return;
-  facts.hasLiveGive = true;
-  facts.firstLiveGive = kind;
+  hasLiveGive = true;
+  firstLiveGive = kind;
 }
 
-void ReadInstruction(EntryFacts &facts, GiveTrail &trail,
-                     const SceneInstruction &ins) {
-  if (!facts.firstAdd) {
-    facts.firstAdd = AddKind(ins);
-    if (facts.firstAdd == GimmickKind::Item)
-      facts.firstAddItem = AddedItem(ins);
+void EntryFacts::ReadInstruction(GiveTrail &trail,
+                                 const SceneInstruction &ins) {
+  if (!firstAdd) {
+    firstAdd = AddKind(ins);
+    if (firstAdd == GimmickKind::Item)
+      firstAddItem = AddedItem(ins);
   }
   switch (static_cast<SceneOp>(ins.opcode)) {
   case SceneOp::SetVariable:
@@ -245,13 +256,12 @@ void ReadInstruction(EntryFacts &facts, GiveTrail &trail,
     if (dest < kSceneGlobalBase)
       break;
     const u32 global = dest - kSceneGlobalBase;
-    facts.sets.insert(global);
+    sets.insert(global);
     if (op == kSetVariableAssign && source == kSetVariableLiteral) {
-      u32 &held = facts.assigned[global];
+      u32 &held = assigned[global];
       held = std::max(held, value);
       if (trail.armed && trail.written.insert(global).second) {
-        const auto [it, fresh] =
-            facts.assignedAfterGive.try_emplace(global, value);
+        const auto [it, fresh] = assignedAfterGive.try_emplace(global, value);
         if (!fresh)
           it->second = std::min(it->second, value);
       }
@@ -260,22 +270,22 @@ void ReadInstruction(EntryFacts &facts, GiveTrail &trail,
   }
   case SceneOp::GiveItem:
   case SceneOp::GiveItemSpecial:
-    facts.anyGive = true;
+    anyGive = true;
     if (ins.params.size() >= 2 &&
         static_cast<u32>(ins.params[1]) == kGiveItemAdd)
-      RecordLiveGive(facts, trail, GimmickKind::Item);
+      RecordLiveGive(trail, GimmickKind::Item);
     break;
   case SceneOp::GiveGold:
-    facts.anyGive = true;
+    anyGive = true;
     if (!ins.params.empty() &&
         static_cast<u32>(ins.params[0]) == kGiveAmountAdd)
-      RecordLiveGive(facts, trail, GimmickKind::Gold);
+      RecordLiveGive(trail, GimmickKind::Gold);
     break;
   case SceneOp::GiveMedal:
-    facts.anyGive = true;
+    anyGive = true;
     if (!ins.params.empty() &&
         static_cast<u32>(ins.params[0]) == kGiveAmountAdd)
-      RecordLiveGive(facts, trail, GimmickKind::Medal);
+      RecordLiveGive(trail, GimmickKind::Medal);
     break;
   default:
     break;
@@ -312,12 +322,12 @@ void ForEachImageInstruction(const SceneImageBlock &block,
   }
 }
 
-void ReadGate(EntryFacts &facts, const SceneCondition &cond) {
+void EntryFacts::ReadGate(const SceneCondition &cond) {
   if (cond.type == kSceneConditionVariable && cond.operand >= kSceneGlobalBase)
-    facts.gates.insert(cond.operand - kSceneGlobalBase);
+    gates.insert(cond.operand - kSceneGlobalBase);
 }
 
-EntryFacts ReadEntry(const SceneEntry &entry) {
+EntryFacts EntryFacts::From(const SceneEntry &entry) {
   EntryFacts facts;
   facts.id = entry.Id();
   facts.pos = entry.Position();
@@ -327,18 +337,18 @@ EntryFacts ReadEntry(const SceneEntry &entry) {
   for (u32 n = 0; block && n < kMaxEntryBlocks; ++n) {
     facts.types.insert(block.TypeData());
     for (u32 c = 0; c < kSceneConditionCount; ++c)
-      ReadGate(facts, block.Condition(c));
+      facts.ReadGate(block.Condition(c));
     GiveTrail trail;
     block.ForEachInstruction([&facts, &trail](const SceneInstruction &ins) {
-      ReadInstruction(facts, trail, ins);
+      facts.ReadInstruction(trail, ins);
     });
     block = block.Next();
   }
   return facts;
 }
 
-EntryFacts ReadImageEntry(const SceneImageEntry &entry,
-                          std::span<const SceneImageBlock> blocks) {
+EntryFacts EntryFacts::From(const SceneImageEntry &entry,
+                            std::span<const SceneImageBlock> blocks) {
   EntryFacts facts;
   facts.id = entry.id;
   facts.pos = Vec3{entry.x, entry.y, entry.z};
@@ -347,30 +357,29 @@ EntryFacts ReadImageEntry(const SceneImageEntry &entry,
   for (const SceneImageBlock &block : blocks) {
     facts.types.insert(block.typeData);
     for (const SceneCondition &cond : block.conditions)
-      ReadGate(facts, cond);
+      facts.ReadGate(cond);
     GiveTrail trail;
     ForEachImageInstruction(
         block, [&facts, &trail](u32, const SceneInstruction &ins) {
-          ReadInstruction(facts, trail, ins);
+          facts.ReadInstruction(trail, ins);
         });
   }
   return facts;
 }
 
-u32 OpensAtFor(const EntryFacts &facts, u32 flag) {
+u32 EntryFacts::OpensAt(u32 flag) const {
   u32 value = 0;
-  if (const auto it = facts.assignedAfterGive.find(flag);
-      it != facts.assignedAfterGive.end())
+  if (const auto it = assignedAfterGive.find(flag);
+      it != assignedAfterGive.end())
     value = it->second;
-  else if (const auto held = facts.assigned.find(flag);
-           held != facts.assigned.end())
+  else if (const auto held = assigned.find(flag); held != assigned.end())
     value = held->second;
   return std::clamp(value, kOpensAtMin, kOpensAtMax);
 }
 
-bool IsChestType(const EntryFacts &facts) {
-  return facts.types.count(kChestTypeDataSmall) != 0 ||
-         facts.types.count(kChestTypeDataLarge) != 0;
+bool EntryFacts::IsChest() const {
+  return types.count(kChestTypeDataSmall) != 0 ||
+         types.count(kChestTypeDataLarge) != 0;
 }
 
 std::optional<ExitKind> ExitKindOf(const SceneBlock &block) {
@@ -556,7 +565,7 @@ Classified Classify(const std::vector<EntryFacts> &entries,
         break;
       }
     }
-    if (chestFlags.count(flag) || IsChestType(facts)) {
+    if (chestFlags.count(flag) || facts.IsChest()) {
       chestFlags.insert(flag);
       continue;
     }
@@ -564,7 +573,7 @@ Classified Classify(const std::vector<EntryFacts> &entries,
     PointRow row;
     row.flag = flag;
     row.kind = facts.firstLiveGive;
-    row.opensAt = OpensAtFor(facts, flag);
+    row.opensAt = facts.OpensAt(flag);
     row.pos = facts.pos;
     out.points.push_back(row);
   }
@@ -580,7 +589,7 @@ Classified Classify(const std::vector<EntryFacts> &entries,
     ChestRow row;
     row.entryId = placed->id;
     row.flag = flag;
-    row.opensAt = OpensAtFor(*placed, flag);
+    row.opensAt = placed->OpensAt(flag);
     row.pos = placed->pos;
     if (placed->firstAdd == GimmickKind::Item)
       row.item = placed->firstAddItem;
@@ -620,50 +629,11 @@ ListLocations(std::string_view stem, const std::vector<ChestRow> &chests,
   return out;
 }
 
-struct ItemSetTable_t {
-  /* 0x00 */ be_u32 count;
-  /* 0x04 */ be_u32 records;
-};
-static_assert(offsetof(ItemSetTable_t, count) == 0x00);
-static_assert(offsetof(ItemSetTable_t, records) == 0x04);
-
-struct ItemSetRecord_t {
-  /* 0x00 */ be_u32 placement;
-  /* 0x04 */ be_u32 item;
-  /* 0x08 */ be_u32 count;
-};
-static_assert(offsetof(ItemSetRecord_t, item) == 0x04);
-static_assert(offsetof(ItemSetRecord_t, count) == 0x08);
-REX_STATIC_ASSERT_SIZE(ItemSetRecord_t, 0x0C);
-
-struct ItemSet {
-  u32 item = 0;
-  u32 count = 0;
-};
-
-std::optional<ItemSet> FindItemSet(u32 placement) {
-  const auto *table = mem::try_at<const ItemSetTable_t>(addr::kItemSetTable);
-  if (!table)
-    return std::nullopt;
-  const i32 count = static_cast<i32>(table->count);
-  const u32 records = static_cast<u32>(table->records);
-  for (i32 i = 0; i < count && records; ++i) {
-    const auto *record = mem::try_at<const ItemSetRecord_t>(
-        records + static_cast<u32>(i) * sizeof(ItemSetRecord_t));
-    if (!record)
-      return std::nullopt;
-    if (static_cast<u32>(record->placement) == placement)
-      return ItemSet{static_cast<u32>(record->item),
-                     static_cast<u32>(record->count)};
-  }
-  return std::nullopt;
-}
-
 // bdFieldAreaLoadStep 0x821A9788: a quest_patch rewrites the later adds.
 void ApplyItemSets(std::vector<SceneImageBlock> &blocks) {
   for (SceneImageBlock &block : blocks) {
     std::vector<u32> &code = block.bytecode;
-    std::optional<ItemSet> set;
+    ItemSet set;
     for (size_t word = 0; code.size() - word >= kScriptOpHeaderWords;) {
       const u32 size = code[word + kScriptOpSizeWord];
       if (size < sizeof(ScriptOpRecord_t) || size % sizeof(u32) != 0 ||
@@ -673,22 +643,23 @@ void ApplyItemSets(std::vector<SceneImageBlock> &blocks) {
       u32 &opcode = code[word];
       const auto op = static_cast<SceneOp>(opcode);
       if (op == SceneOp::QuestPatch) {
-        set = params ? FindItemSet(code[word + kScriptOpHeaderWords])
-                     : std::nullopt;
+        set = params ? ItemSet::Find(code[word + kScriptOpHeaderWords])
+                     : ItemSet();
       } else if (set && params >= kItemSetParams &&
                  (op == SceneOp::GiveItem || op == SceneOp::GiveGold ||
                   op == SceneOp::GiveMedal)) {
         u32 *args = &code[word + kScriptOpHeaderWords];
-        if (set->item == kItemSetGold || set->item == kItemSetMedals) {
-          opcode = static_cast<u32>(set->item == kItemSetGold
+        const u32 item = set.Item();
+        if (item == ItemSet::kGold || item == ItemSet::kMedals) {
+          opcode = static_cast<u32>(item == ItemSet::kGold
                                         ? SceneOp::GiveGold
                                         : SceneOp::GiveMedal);
           args[0] = kGiveAmountAdd;
         } else {
           opcode = static_cast<u32>(SceneOp::GiveItemSpecial);
-          args[0] = set->item;
+          args[0] = item;
         }
-        args[1] = set->count;
+        args[1] = set.Count();
       }
       word += size / sizeof(u32);
     }
@@ -896,7 +867,7 @@ void Gimmicks::Build(const Script &script) {
   std::vector<EntryAdds> adds;
   SceneEntry entry = script.Scene().FirstEntry();
   for (u32 n = 0; entry && n < kMaxSceneEntries; ++n) {
-    entries.push_back(ReadEntry(entry));
+    entries.push_back(EntryFacts::From(entry));
     adds.push_back({entry.Id(), AddsOf(entry)});
     const SceneEntryType type = entry.Type();
     if (type == SceneEntryType::Box || type == SceneEntryType::Zone)
@@ -908,10 +879,10 @@ void Gimmicks::Build(const Script &script) {
     stage.exitEntries.clear();
 
   const std::vector<FlagEntry> barrierList =
-      ReadFlagList(addr::kBarrierFlagList, true);
+      FlagList(addr::kBarrierFlagList).Entries(true);
 
   Classified classified =
-      Classify(entries, ReadFlagList(addr::kChestFlagList, false));
+      Classify(entries, FlagList(addr::kChestFlagList).Entries(false));
   stage.points.insert(stage.points.end(), classified.points.begin(),
                       classified.points.end());
   stage.chests = std::move(classified.chests);
@@ -1140,12 +1111,12 @@ Gimmicks::StockLocations(std::string_view stem) {
   for (const SceneImageEntry &entry : image->Entries()) {
     std::vector<SceneImageBlock> blocks = image->Blocks(entry.id);
     ApplyItemSets(blocks);
-    entries.push_back(ReadImageEntry(entry, blocks));
+    entries.push_back(EntryFacts::From(entry, blocks));
     adds.push_back({entry.id, AddsOf(blocks)});
   }
 
   const std::vector<FlagEntry> chestList =
-      ReadFlagList(addr::kChestFlagList, false);
+      FlagList(addr::kChestFlagList).Entries(false);
   Classified classified = Classify(entries, chestList);
   points.insert(points.end(), classified.points.begin(),
                 classified.points.end());
@@ -1194,113 +1165,6 @@ std::vector<Exit> Gimmicks::Exits(std::string_view stem) const {
     out.push_back(row);
   }
   return out;
-}
-
-namespace {
-
-constexpr u32 kAllParts = 0xFFFFFFFF;
-
-constexpr u32 kVisibilitySlot = 10;
-constexpr u32 kBaseSetVisibility = 0x823089D0;
-
-struct GimmickTask_t {
-  /* 0x00 */ u8 _pad00[0x80];
-  /* 0x80 */ be_u32 instance;
-};
-static_assert(offsetof(GimmickTask_t, instance) == 0x80);
-
-struct GimmickPart_t {
-  /* 0x00 */ u8 _pad00[0x08];
-  /* 0x08 */ be_f32 position[3];
-  /* 0x14 */ be_f32 rotation[3];
-  /* 0x20 */ u8 _pad20[0x78 - 0x20];
-};
-REX_STATIC_ASSERT_SIZE(GimmickPart_t, 0x78);
-static_assert(offsetof(GimmickPart_t, position) == 0x08);
-static_assert(offsetof(GimmickPart_t, rotation) == 0x14);
-
-struct GimmickInstance_t {
-  /* 0x000 */ be_u32 vtable;
-  /* 0x004 */ u8 _pad004[0x0C];
-  /* 0x010 */ be_i32 partCount;
-  /* 0x014 */ u8 _pad014[0x04];
-  /* 0x018 */ be_u32 partsBegin;
-  /* 0x01C */ u8 _pad01C[0x784 - 0x01C];
-  /* 0x784 */ be_u32 visible;
-};
-static_assert(offsetof(GimmickInstance_t, partCount) == 0x10);
-static_assert(offsetof(GimmickInstance_t, partsBegin) == 0x18);
-static_assert(offsetof(GimmickInstance_t, visible) == 0x784);
-
-u32 InstanceOf(const GimmickTask_t *task) {
-  return task ? static_cast<u32>(task->instance) : 0;
-}
-
-} // namespace
-
-bool GimmickTask::HasInstance() const {
-  return InstanceOf(Self<GimmickTask_t>()) != 0;
-}
-
-std::optional<Vec3> GimmickTask::Position() const {
-  const auto *instance =
-      mem::try_at<const GimmickInstance_t>(InstanceOf(Self<GimmickTask_t>()));
-  if (!instance || static_cast<i32>(instance->partCount) <= 0)
-    return std::nullopt;
-  const auto *part =
-      mem::try_at<const GimmickPart_t>(static_cast<u32>(instance->partsBegin));
-  if (!part)
-    return std::nullopt;
-  return Vec3{static_cast<f32>(part->position[0]),
-               static_cast<f32>(part->position[1]),
-               static_cast<f32>(part->position[2])};
-}
-
-std::optional<f32> GimmickTask::Yaw() const {
-  const auto *instance =
-      mem::try_at<const GimmickInstance_t>(InstanceOf(Self<GimmickTask_t>()));
-  if (!instance || static_cast<i32>(instance->partCount) <= 0)
-    return std::nullopt;
-  const auto *part =
-      mem::try_at<const GimmickPart_t>(static_cast<u32>(instance->partsBegin));
-  if (!part)
-    return std::nullopt;
-  return static_cast<f32>(part->rotation[1]);
-}
-
-bool GimmickTask::SetPosition(const Vec3 &position) {
-  const u32 instance = InstanceOf(Self<GimmickTask_t>());
-  if (!instance)
-    return false;
-  GmkSetPosition(instance, position[0], position[1], position[2], kAllParts);
-  return true;
-}
-
-u32 GimmickTask::Visible() const {
-  const auto *instance =
-      mem::try_at<const GimmickInstance_t>(InstanceOf(Self<GimmickTask_t>()));
-  return instance ? static_cast<u32>(instance->visible) : 0;
-}
-
-bool GimmickTask::SetVisible(u32 visible) {
-  const u32 address = InstanceOf(Self<GimmickTask_t>());
-  const auto *instance = mem::try_at<const GimmickInstance_t>(address);
-  if (!instance)
-    return false;
-  const u32 slot = mem::try_load<u32>(static_cast<u32>(instance->vtable) +
-                                      kVisibilitySlot * sizeof(u32));
-  if (slot != kBaseSetVisibility)
-    return false;
-  GmkSetVisibility(address, visible, kAllParts);
-  return true;
-}
-
-bool GimmickTask::SetYaw(f32 radians) {
-  const u32 instance = InstanceOf(Self<GimmickTask_t>());
-  if (!instance)
-    return false;
-  GmkSetRotation(instance, 0.0, radians, 0.0, kAllParts);
-  return true;
 }
 
 } // namespace bd::engine

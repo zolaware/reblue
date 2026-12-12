@@ -27,7 +27,8 @@ namespace {
 
 std::string ReadLocaleString(int locale_index) {
   const u32 str_addr =
-      mem::load<u32>(addr::kLocaleTable + static_cast<u32>(locale_index) * 4);
+      mem::load<u32>(addr::kLocaleTable + static_cast<u32>(locale_index) *
+                                              u32(sizeof(be_u32)));
   return mem::cstr(str_addr);
 }
 
@@ -98,7 +99,8 @@ Key Key::Localized() const {
   if (auto yy = result.find("_yy."); yy != std::string::npos) {
     const i32 selector = mem::global_load_fast(globals::kYYSelector);
     auto locale = ReadLocaleString(
-        mem::load<i32>(addr::kYYIndexArray + static_cast<u32>(selector) * 4));
+        mem::load<i32>(addr::kYYIndexArray +
+                       static_cast<u32>(selector) * u32(sizeof(be_i32))));
     if (!locale.empty())
       result.replace(yy, 3, locale);
     return Key(std::move(result));

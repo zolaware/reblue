@@ -624,7 +624,7 @@ constexpr SettingRow kUISettings[] = {
      .binding = {.get =
                      [] {
                        return static_cast<double>(
-                           static_cast<i32>(bd::engine::GetHudMode()));
+                           bd::cvars::Get().hud_mode.Get());
                      },
                  .set =
                      [](double v) {

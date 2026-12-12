@@ -290,11 +290,19 @@ constexpr u32 kElementBits = 7;
 // The resist the engine's element loop starts from before it keeps the lowest.
 constexpr i32 kResistLoopStart = 200;
 
-// Slots of the effect step's frame, as offsets from its stack pointer. The
-// value and the percent slots mirror their registers.
-constexpr u32 kEffectValueSlot = 0x90;
-constexpr u32 kEffectPercentSlot = 0x50;
-constexpr u32 kEffectDurationSlot = 0x58;
+// bdSkillEffectApply's stack frame, from its r1. The value and the percent
+// slots mirror their registers.
+struct SkillEffectApplyFrame_t {
+  /* 0x00 */ u8 unk_0x00[0x50];
+  /* 0x50 */ be_i32 percent;
+  /* 0x54 */ u8 unk_0x54[0x58 - 0x54];
+  /* 0x58 */ be_i32 duration;
+  /* 0x5C */ u8 unk_0x5C[0x90 - 0x5C];
+  /* 0x90 */ be_i32 value;
+};
+static_assert(offsetof(SkillEffectApplyFrame_t, percent) == 0x50);
+static_assert(offsetof(SkillEffectApplyFrame_t, duration) == 0x58);
+static_assert(offsetof(SkillEffectApplyFrame_t, value) == 0x90);
 
 // The effect step under way, which applies one row to one target. Its sites
 // run in order inside one call, so the frame tells a nested or later call
@@ -376,13 +384,15 @@ void OfferDamageStages(PPCRegister &value, PPCRegister &defense,
 
   if (damage.base && damage.base != offered.base) {
     value.s64 = -i64{*damage.base};
-    mem::try_store<u32>(frame + kEffectValueSlot, value.u32);
+    mem::try_store<i32>(frame + offsetof(SkillEffectApplyFrame_t, value),
+                        value.s32);
   }
   if (damage.defense && damage.defense != offered.defense)
     defense.s64 = *damage.defense;
   if (damage.percent && damage.percent != offered.percent) {
     percent.s64 = *damage.percent;
-    mem::try_store<u32>(frame + kEffectPercentSlot, percent.u32);
+    mem::try_store<i32>(
+        frame + offsetof(SkillEffectApplyFrame_t, percent), percent.s32);
   }
   if (damage.criticalBonus && damage.criticalBonus != offered.criticalBonus)
     critical.s64 = *damage.criticalBonus;
@@ -449,7 +459,8 @@ bool ApplyLuaEffect(u32 type, u32 row, u32 target, u32 source, i32 value,
   apply.target = CharaFromParams(target);
   apply.source = CharaFromParams(source);
   apply.value = value;
-  apply.duration = mem::try_load<i32>(frame + kEffectDurationSlot);
+  apply.duration =
+      mem::try_field<i32>(frame, offsetof(SkillEffectApplyFrame_t, duration));
   apply.rate = slot ? static_cast<i32>(slot->rate) : 0;
   apply.skill = g_skillsInUse.empty() ? 0 : g_skillsInUse.back();
   apply.item = g_itemsInUse.empty() ? 0 : g_itemsInUse.back();
@@ -601,14 +612,15 @@ Task BattleTask::CharaTask(const Chara &chara) const {
   const auto *self = mem::try_at<const BattleTask_t>(Address());
   if (!self || !chara)
     return {};
-  const u32 first = self->charas.first.GetAddress();
+  const std::optional<rex::kernel::MemoryView> view = mem::view();
+  if (!view)
+    return {};
   const size_t count = std::min(self->charas.size(), kMaxCharas);
   for (size_t i = 0; i < count; ++i) {
-    const auto *slot = mem::try_at<const be_u32>(
-        first + static_cast<u32>(i * sizeof(be_u32)));
+    const auto *slot = self->charas.TryAt(i, *view);
     if (!slot)
       break;
-    const u32 address = static_cast<u32>(*slot);
+    const u32 address = slot->GetAddress();
     const auto *task = mem::try_at<const BattleCharaTask_t>(address);
     if (task && static_cast<u32>(task->chara) == chara.Address())
       return Task(address);

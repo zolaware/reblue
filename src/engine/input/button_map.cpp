@@ -27,16 +27,30 @@ namespace {
 
 constexpr int kGeneralSlots = 15;
 constexpr int kMechatSlots = 9;
-constexpr u32 kIdBytes = 4;
-constexpr u32 kGeneralRowBytes = u32(kGeneralSlots) * kIdBytes;
 constexpr u32 kRowAlign = 16;
 
 constexpr int kMechatRowCount = 4;
-constexpr u32 kMechatRowBytes = u32(kMechatSlots) * kIdBytes;
 
 constexpr int kUnboundId = 24;
 constexpr int kFirstSpareId = 25;
 constexpr int kIdEnd = 32;
+
+// One control type's button ids, a row of addr::kTypeRows.
+struct GeneralRow_t {
+  be_u32 id[kGeneralSlots];
+};
+REX_STATIC_ASSERT_SIZE(GeneralRow_t, 0x3C);
+
+// One row of addr::kMechatRows.
+struct MechatRow_t {
+  be_u32 id[kMechatSlots];
+};
+REX_STATIC_ASSERT_SIZE(MechatRow_t, 0x24);
+
+// The pad button mask of each button id, at addr::kButtonMasks.
+struct ButtonMasks_t {
+  be_u32 mask[kIdEnd];
+};
 
 constexpr int kRightStickSlot = 14;
 
@@ -71,11 +85,11 @@ bool g_haveShippedMechat = false;
 const u32 *ShippedMechat() {
   if (g_haveShippedMechat)
     return g_shippedMechat;
-  const auto *row = mem::try_at<const be_u32>(addr::kMechatRows);
+  const auto *row = mem::try_at<const MechatRow_t>(addr::kMechatRows);
   if (!row)
     return nullptr;
   for (int slot = 0; slot < kMechatSlots; ++slot)
-    g_shippedMechat[slot] = static_cast<u32>(row[slot]);
+    g_shippedMechat[slot] = static_cast<u32>(row->id[slot]);
   g_haveShippedMechat = true;
   return g_shippedMechat;
 }
@@ -204,12 +218,11 @@ int ButtonMap::ShippedId(Action action, int controlType) {
   } else {
     if (controlType < 0 || controlType >= kControlTypes)
       return -1;
-    const auto *p = mem::try_at<const be_u32>(
-        addr::kTypeRows + u32(controlType) * kGeneralRowBytes +
-        u32(desc.slot) * kIdBytes);
-    if (!p)
+    const auto *row = mem::try_at<const GeneralRow_t>(
+        addr::kTypeRows + u32(controlType) * u32(sizeof(GeneralRow_t)));
+    if (!row)
       return -1;
-    value = static_cast<u32>(*p);
+    value = static_cast<u32>(row->id[desc.slot]);
   }
   return value < u32(kUnboundId) ? static_cast<int>(value) : -1;
 }
@@ -254,14 +267,15 @@ u32 ButtonMap::Mask(Action action) const {
   const int id = Id(action);
   if (id < 0 || id >= kIdEnd)
     return 0;
-  return mem::try_load<u32>(addr::kButtonMasks + u32(id) * kIdBytes);
+  const auto *masks = mem::try_at<const ButtonMasks_t>(addr::kButtonMasks);
+  return masks ? static_cast<u32>(masks->mask[id]) : 0;
 }
 
 void ButtonMap::Install() {
   if (generation_ == kNoGeneration || !TitleLaunched())
     return;
   if (!rowVA_) {
-    rowVA_ = gpu::HostHeap::Get().AllocGuest(kGeneralRowBytes, kRowAlign);
+    rowVA_ = gpu::HostHeap::Get().AllocGuest(sizeof(GeneralRow_t), kRowAlign);
     if (!rowVA_) {
       REXBD_WARN_ONCE(g_warnedNoMemory, 0,
                       "input no engine memory for the button map, the shipped "
@@ -274,14 +288,15 @@ void ButtonMap::Install() {
   u32 mechat[kMechatSlots];
   BuildRows(id_, general, mechat);
 
-  for (int slot = 0; slot < kGeneralSlots; ++slot)
-    mem::try_store<u32>(rowVA_ + u32(slot) * kIdBytes, general[slot]);
+  if (auto *row = mem::try_at<GeneralRow_t>(rowVA_))
+    for (int slot = 0; slot < kGeneralSlots; ++slot)
+      row->id[slot] = general[slot];
 
   if (!g_imageWritable) {
     g_imageWritable =
         MakeWritable(addr::kMechatRows,
-                     u32(kMechatRowCount) * kMechatRowBytes) &&
-        MakeWritable(addr::kButtonMasks, u32(kIdEnd) * kIdBytes);
+                     u32(kMechatRowCount) * u32(sizeof(MechatRow_t))) &&
+        MakeWritable(addr::kButtonMasks, sizeof(ButtonMasks_t));
   }
   if (!g_imageWritable) {
     REXBD_ERROR_FIRST(1, "input the mechat map stayed read-only, it keeps the "
@@ -293,15 +308,19 @@ void ButtonMap::Install() {
     return;
 
   for (int row = 0; row < kMechatRowCount; ++row) {
-    const u32 base = addr::kMechatRows + u32(row) * kMechatRowBytes;
+    auto *ids = mem::try_at<MechatRow_t>(
+        addr::kMechatRows + u32(row) * u32(sizeof(MechatRow_t)));
+    if (!ids)
+      continue;
     for (int slot = 0; slot < kMechatSlots; ++slot)
-      mem::try_store<u32>(base + u32(slot) * kIdBytes, mechat[slot]);
+      ids->id[slot] = mechat[slot];
   }
 
-  for (int spare = kFirstSpareId; spare < kIdEnd; ++spare) {
-    const bool used = Owner(id_, spare, Action::Count) != Action::Count;
-    mem::try_store<u32>(addr::kButtonMasks + u32(spare) * kIdBytes,
-                        used ? (1u << spare) : 0u);
+  if (auto *masks = mem::try_at<ButtonMasks_t>(addr::kButtonMasks)) {
+    for (int spare = kFirstSpareId; spare < kIdEnd; ++spare) {
+      const bool used = Owner(id_, spare, Action::Count) != Action::Count;
+      masks->mask[spare] = used ? (1u << spare) : 0u;
+    }
   }
 
   installed_ = true;

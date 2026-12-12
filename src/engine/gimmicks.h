@@ -22,7 +22,6 @@
 #include <rex/utility.h>
 
 #include "engine/events.h"
-#include "engine/task.h"
 
 namespace bd::engine {
 
@@ -153,34 +152,6 @@ private:
 
   std::vector<Stage> stages_;
   std::map<std::string, std::vector<ItemLocationKey>, std::less<>> stock_;
-};
-
-// The link task a scene entry of type Link builds, which a treasure chest is.
-// Its gimmick instance, a list of parts, sits at +0x80 and is zero until the
-// model is built. Every method refuses and reads a fallback until then.
-class GimmickTask : public Task {
-public:
-  GimmickTask() = default;
-  explicit GimmickTask(u32 address) : Task(address) {}
-
-  bool HasInstance() const;
-
-  // Where the first part sits.
-  std::optional<Vec3> Position() const;
-
-  std::optional<f32> Yaw() const;
-
-  // Moves every part.
-  bool SetPosition(const Vec3 &position);
-  bool SetYaw(f32 radians);
-
-  // The instance's visible word. The engine's inactive refresh clears it and
-  // every part's own, and nothing sets them again until an active refresh.
-  u32 Visible() const;
-
-  // Runs the instance's own visibility setter over every part. Refuses an
-  // instance whose class does not use the shared setter.
-  bool SetVisible(u32 visible);
 };
 
 } // namespace bd::engine

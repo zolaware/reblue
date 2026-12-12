@@ -1,7 +1,7 @@
 /**
  * @file    engine/chara.h
- * @brief   The character handles: the Chara base every combatant shares, and
- *          the Player and Enemy bodies over it.
+ * @brief   The character base every combatant shares, its model and battle
+ *          params, and the Enemy body over it.
  *
  * @copyright Copyright (c) 2026 Tom Clay <tomc@tctechstuff.com>
  *            All rights reserved.
@@ -11,25 +11,20 @@
 
 #include <array>
 #include <cstddef>
-#include <map>
 #include <optional>
 #include <string>
-#include <string_view>
-#include <utility>
 #include <vector>
 
 #include <rex/bit.h>
+#include <rex/kernel/types/memory.h>
 #include <rex/types.h>
 
 #include "engine/game_tables.h"
 #include "engine/mirror.h"
 #include "engine/object.h"
-#include "engine/task.h"
+#include "engine/visual_object.h"
 
 namespace bd::engine {
-
-enum class SceneMoveMode : u32;
-enum class SceneMoveArea : u32;
 
 // Bits of the status word. Player__RecalcParams clears kKelolon once the
 // matching resist reaches kResistImmune, and the field party walk clears
@@ -426,15 +421,6 @@ public:
     u32 extra;
   };
 
-  // One skill a class grants, as the shipped class table records it. namePtr
-  // is a wide string the engine hands straight to d2anime.
-  struct ClassSkill {
-    u32 rank;
-    u32 effectType;
-    u32 value;
-    u32 namePtr;
-  };
-
   Chara() = default;
   explicit Chara(u32 address) : Object(address) {}
 
@@ -446,63 +432,9 @@ public:
   // Chara holds.
   static Chara FromVisualObject(u32 visualObject);
 
-  // Mirrors Chara_FindClassSkill: the class entry with this id, then the skill
-  // at this rank inside it. Empty when either misses.
-  static std::optional<ClassSkill> FindClassSkill(CharaClass c, u32 rank);
-
-  // The nine rows of the class table, keyed by class id, and the eighteen
-  // abilities of each in table order: fifteen learned by rank, then three
-  // every member of the class has. Both are empty until the engine has built
-  // the table.
-  static const MirrorCollection &ClassTable();
-  static const MirrorCollection &AbilityTable();
-
-  // The number the engine's keyword table gives an ability code, zero for a
-  // keyword it does not list, and the keyword of a number, empty for none.
-  static u32 AbilityCode(std::string_view keyword);
-  static std::string AbilityKeyword(u32 code);
-
-  // The fields db.ability:Add takes.
-  static std::span<const LuaField> AbilityFields();
-  static std::span<const LuaStruct> Structs();
-
-  // Engine thread. Fills an unused rank row of the class with the ability and
-  // returns nothing, or the reason it refused. The row is written at once
-  // when the class table is built and at the next Player__RecalcParams
-  // otherwise. A member already at the rank has the ability from that
-  // recompute on. The pair a member equips it in is saved with the game by
-  // its key.
-  static std::optional<AbilityRefusal>
-  AddAbility(std::string_view owner, const AbilityDefinition &definition);
-
-  // Subscribes to PreModUnloaded, once.
-  static void Init();
-
-  // After the title unloaded. Clears the added abilities, the skill grants
-  // and the tracked Charas without touching game memory.
+  // After the title unloaded. Clears the tracked Charas without touching game
+  // memory.
   static void ResetHostState();
-
-  // Puts back every row an owner filled.
-  static void RemoveAbilitiesOf(std::string_view owner);
-  // Removes the ADD_SKILL abilities of the mod that grant a technique that
-  // no longer exists, logging each.
-  static void RemoveAbilitiesGranting(std::string_view owner, u32 skill);
-
-  // The row of the ability a class has at a rank, empty for none.
-  static MirrorRecord Ability(u32 classId, u32 rank);
-  static MirrorRecord Ability(const ModRowKey &row);
-
-  static const ModRowKey *AddedAbilityAt(u32 classId, u32 rank);
-  static std::optional<std::pair<u32, u32>>
-  AddedAbilityPlace(const ModRowKey &row);
-  static const ModRowKey *AbilityRow(const MirrorRecord &record);
-  static std::optional<u32> AbilityClass(const MirrorRecord &record);
-
-  // The lowest param above zero that no ability of the class holds with the
-  // code, in the class table and among the rows mods added. The row the
-  // owner already added at the rank does not count.
-  static u32 FreeParam(std::string_view owner, u32 classId, u32 rank,
-                       u32 code);
 
   u32 Kind() const;
   bool IsEnemy() const;
@@ -567,164 +499,191 @@ inline constexpr EnumSet kAbilityCodeSet{
     "ability", kAbilityEntries, false,
     "Keywords the class table writes as ability kinds"};
 
-enum class SkillGrantResult : u8 { kGranted, kNoMember, kUndefined, kNotInTable };
-
-class Player : public Chara {
-public:
-  // One entry of a class record's equipped skill list: which class supplied
-  // the skill, and its rank within that class.
-  struct SkillSlot {
-    u32 classIndex;
-    u32 rank;
-  };
-
-  Player() = default;
-  explicit Player(u32 address) : Chara(address) {}
-
-  // The name the game tables list for the slot's character, the "pcNN" row.
-  std::optional<std::string> DisplayName() const;
-
-  // The level and the class rank at which the status screen shows "-" in place
-  // of the next figure.
-  static u32 MaxLevel();
-  static u32 MaxClassRank();
-
-  u32 Level() const;
-  u32 Exp() const;
-  u32 EquipCount() const;
-  u32 Equipment(u32 slot) const;
-  u32 UnlockedClasses() const; // ClassBit(CharaClass) per unlocked job
-  bool IsClassUnlocked(CharaClass c) const;
-  u32 ClassRank(CharaClass c) const;
-  u32 ClassSP(CharaClass c) const;
-
-  // The EXP total the next level needs and the SP total the class's next rank
-  // needs. Empty at the cap.
-  std::optional<u32> NextLevelExp() const;
-  std::optional<u32> NextRankSP(CharaClass c) const;
-
-  // The stat block every class record is raised against, index below
-  // kCharaBlockStatCount.
-  u32 BaseStat(u32 i) const;
-  u32 ClassStat(CharaClass c, u32 i) const;
-
-  // Equipped skills. ClassSlotCount is the stored count, which passive effects
-  // can raise past kCharaSkillSlotCount, so clamp before indexing.
-  u32 ClassSlotCount(CharaClass c) const;
-  SkillSlot ClassSlot(CharaClass c, u32 i) const;
-  bool SetClassSlot(CharaClass list, u32 index, SkillSlot slot);
-
-  // Clear, and the engine clamps or drops the class contribution entirely.
-  u32 ClassGate() const;
-
-  // Empty when the stored word does not name one of the nine jobs.
-  std::optional<CharaClass> ActiveClass() const;
-
-  u32 PermanentBonus(engine::PermanentBonus which) const;
-
-  // Petrified members are skipped by the camp leader cycle and by the field
-  // party walk when it picks a replacement leader.
-  bool CanLead() const;
-
-  // Engine thread. Grants a technique the way an ADD_SKILL ability does: the
-  // id goes on the usable list and its pair among the passive effects, which
-  // is where the battle command list reads it. The grant is kept by slot id
-  // and applied again after every Player__RecalcParams. The grant is saved
-  // with the game under the owner's mod id.
-  SkillGrantResult AddSkill(u32 skill, std::string_view owner);
-
-  struct SkillGrant {
-    u32 skill = 0;
-    std::string owner;
-  };
-  static std::map<u32, std::vector<SkillGrant>> SkillGrants();
-  static void SetSkillGrants(std::map<u32, std::vector<SkillGrant>> grants);
-  bool RemoveSkill(u32 skill);
-
-  // Subscribes to PreModUnloaded, once.
-  static void Init();
-
-  // Forgets every grant an owner made. The lists drop them at each member's
-  // next Player__RecalcParams.
-  static void RemoveSkillsOf(std::string_view owner);
-
-  // Engine thread. Player__RecalcParams the way the engine's own callers reach
-  // it: the added abilities are written first and the granted techniques
-  // applied after.
-  void Recalc();
-};
-
 class Enemy : public Chara {
 public:
   Enemy() = default;
   explicit Enemy(u32 address) : Chara(address) {}
 };
 
-// A field NPC, built from a scene entry of type Spawn. Its Chara sits at +0x70.
-// Every method refuses and reads a fallback once the task is gone.
-class NpcTask : public Task {
-public:
-  NpcTask() = default;
-  explicit NpcTask(u32 address) : Task(address) {}
+// Effect types are raw numbers, not an enum. The set comes from dev comments in
+// the shipped data tables, so it is advisory and open-ended. effect_names.h
+// labels them. Type 11 is the one known contradiction. It is structural in
+// Player__ApplyPassiveEffect, Player__RecalcParams adds its value to a
+// non-active class's skill slot count, and the SkEf comment names a paralysis
+// barrier. A barrier that widens the slot count fits all three, unconfirmed
+// in-engine.
 
-  engine::Chara Chara() const;
-
-  // Whether the task was built from the entry at this address.
-  bool BuiltFrom(u32 entry) const;
-
-  // The scene entry the task was built from.
-  u32 Entry() const;
-
-  // Drawn and updated: the engine's own rule, flag bit kTaskFlagHidden clear
-  // and the shown word nonzero.
-  bool Visible() const;
-  bool Shown() const;
-
-  // Another object carries this one, and the position setter forwards to it.
-  bool Carried() const;
-
-  Vec3 Position() const;
-  f32 Yaw() const;
-
-  // The way bdScriptOpTeleportChar places an NPC: position, then the walk
-  // state cleared. resetState also puts the state word where the teleport
-  // does, which a hidden NPC keeps clear of.
-  bool Teleport(const Vec3 &position, bool resetState);
-  bool SetYaw(f32 radians);
-
-  // Drawn, on its own feet and of a model the idle and walk states serve, so
-  // a wander or a walk can be given to it.
-  bool Steerable() const;
-
-  // Stands for a conversation the way show_message leaves the NPC it runs on.
-  // The end of the script puts the idle state back.
-  bool HoldForTalk();
-
-  // A move_character walk is under way, by the test the engine's own wait
-  // uses. Turning is its last step, the turn to the yaw the walk was given.
-  bool Walking() const;
-  bool Turning() const;
-  bool SetWalkYaw(f32 radians);
-
-  // The speed scale the last refresh took from the block, 1.0 to 4.0.
-  f32 WalkSpeed() const;
-
-  u32 Model() const;
-  SceneMoveMode MoveMode() const;
-  SceneMoveArea MoveArea() const;
-  u32 PauseLevel() const;
-
-  // Stops a walk where the NPC stands and gives it back to its idle
-  // behavior, which takes that spot as its center.
-  bool EndWalk();
-
-  // Builds the NPC task the field load step builds for an NPC entry, under
-  // the NPC manager and with its update held. The engine frees it with the
-  // map. Empty when there is no NPC manager or no memory.
-  static NpcTask Create(u32 entry, u32 entryId, u32 model);
-
-  // Its Init has returned nonzero, which for an NPC means its model is loaded.
-  bool Initialized() const;
+// An element of CharaBattleParams_t::passiveEffects, rebuilt from the equipped
+// skills on every Player__RecalcParams.
+struct CharaPassiveEffect_t {
+  /* 0x00 */ be_u32 type;
+  /* 0x04 */ be_u32 value;
 };
+REX_STATIC_ASSERT_SIZE(CharaPassiveEffect_t, 0x08);
+
+// An element of CharaBattleParams_t::timedEffects. Chara_SetTimedEffect erases
+// any entry of the same type before pushing a replacement, so type is a key.
+// The third word is written from that function's third argument and its
+// meaning is not yet confirmed, so it is not named a turn count.
+struct CharaTimedEffect_t {
+  /* 0x00 */ be_u32 type;
+  /* 0x04 */ be_u32 value;
+  /* 0x08 */ be_u32 extra;
+};
+REX_STATIC_ASSERT_SIZE(CharaTimedEffect_t, 0x0C);
+
+// What battle math reads and equipment feeds: the resistances,
+// the derived stats, live HP/MP and the status word. Player__RecalcParams
+// takes its address as its second argument, and bdEventFindEntry searches
+// the effect vector at its tail.
+struct CharaBattleParams_t {
+  /* 0x00 */ u8 _pad00[0x20];
+  /* 0x20 */ i8 statusResist[kCharaResistCount]; // by CharaResist
+  /* 0x2B */ u8 _pad2B[0x01];
+  /* 0x2C */ be_u16 elementDefense[kCharaElementCount]; // by CharaElement
+  /* 0x36 */ u8 _pad36[0x02];
+  /* 0x38 */ be_u32 attack;
+  /* 0x3C */ be_u32 defense;
+  /* 0x40 */ be_u32 hitRate;
+  /* 0x44 */ u8 _pad44[0x04];
+  /* 0x48 */ be_u32 magicAttack;
+  /* 0x4C */ be_u32 magicDefense;
+  /* 0x50 */ u8 _pad50[0x04];
+  /* 0x54 */ be_u32 agility;
+  /* 0x58 */ u8 _pad58[0x07];
+  /* 0x5F */ u8 slowResist;
+  /* 0x60 */ u8 stopResist;
+  /* 0x61 */ u8 _pad61[0x01];
+  /* 0x62 */ be_u16 lightDefense;
+  /* 0x64 */ be_u16 darkDefense;
+  /* 0x66 */ u8 _pad66[0x06];
+  /* 0x6C */ be_u32 curHP;
+  /* 0x70 */ be_u32 curMP;
+  /* 0x74 */ u8 _pad74[0x10];
+  /* 0x84 */ be_u32 paralyzeTurns;
+  /* 0x88 */ be_u32 stunTurns;
+  /* 0x8C */ u8 _pad8C[0x0C];
+  /* 0x98 */ be_u32 statusFlags; // CharaStatus bits
+  /* 0x9C */ u8 _pad9C[0x14];
+  /* 0xB0 */ be_u32 maxHP;
+  /* 0xB4 */ be_u32 maxMP;
+  /* 0xB8 */ u8 _padB8[0x18];
+  /* 0xD0 */ rex::kernel::GuestStdVector<
+      CharaTimedEffect_t, rex::kernel::GuestStdVectorLayout::kWithAllocator>
+      timedEffects;
+  /* 0xE0 */ rex::kernel::GuestStdVector<
+      CharaPassiveEffect_t, rex::kernel::GuestStdVectorLayout::kWithAllocator>
+      passiveEffects;
+
+  std::vector<Chara::EffectEntry> PassiveEffects() const;
+  std::vector<Chara::EffectEntry> TimedEffects() const;
+};
+REX_STATIC_ASSERT_SIZE(CharaBattleParams_t, 0xF0);
+static_assert(offsetof(CharaBattleParams_t, statusResist) == 0x20);
+static_assert(offsetof(CharaBattleParams_t, elementDefense) == 0x2C);
+static_assert(offsetof(CharaBattleParams_t, attack) == 0x38);
+static_assert(offsetof(CharaBattleParams_t, agility) == 0x54);
+static_assert(offsetof(CharaBattleParams_t, curHP) == 0x6C);
+static_assert(offsetof(CharaBattleParams_t, curMP) == 0x70);
+static_assert(offsetof(CharaBattleParams_t, statusFlags) == 0x98);
+static_assert(offsetof(CharaBattleParams_t, maxHP) == 0xB0);
+static_assert(offsetof(CharaBattleParams_t, maxMP) == 0xB4);
+static_assert(offsetof(CharaBattleParams_t, paralyzeTurns) == 0x84);
+static_assert(offsetof(CharaBattleParams_t, stunTurns) == 0x88);
+static_assert(offsetof(CharaBattleParams_t, timedEffects) == 0xD0);
+static_assert(offsetof(CharaBattleParams_t, passiveEffects) == 0xE0);
+
+// The block at Chara+0x1AF0 and each of the nine records in
+// PlayerChara_t::classes are the same type: Chara_CopyStatBlock copies one
+// onto the other field for field. The player body spends on level and exp the
+// two words a class record spends on rank and sp.
+struct CharaStatBlock_t {
+  /* 0x000 */ be_u16 stats[kCharaBlockStatCount];
+  /* 0x00A */ u8 _pad00A[0x06];
+  /* 0x010 */ be_u32 rank; // level, on the player body
+  /* 0x014 */ be_u32 sp;   // exp, on the player body
+  /* 0x018 */ be_u32 extraBonus;
+  /* 0x01C */ be_u16 stats2[kCharaBlockStatCount];
+  /* 0x026 */ u8 _pad026[0x02];
+  /* 0x028 */ be_u32 equipment[kCharaEquipCount];
+  /* 0x044 */ be_u32 equipCount;
+  /* 0x048 */ u8 _pad048[0x1C];
+  /* 0x064 */ CharaSkillSlot_t slots[kCharaSkillSlotCount];
+  /* 0x154 */ be_u32 slotCount;
+  /* 0x158 */ u8 resistBonus[kCharaResistCount];
+  /* 0x163 */ u8 _pad163[0x05];
+};
+REX_STATIC_ASSERT_SIZE(CharaStatBlock_t, 0x168);
+static_assert(offsetof(CharaStatBlock_t, rank) == 0x010);
+static_assert(offsetof(CharaStatBlock_t, sp) == 0x014);
+static_assert(offsetof(CharaStatBlock_t, equipment) == 0x028);
+static_assert(offsetof(CharaStatBlock_t, equipCount) == 0x044);
+static_assert(offsetof(CharaStatBlock_t, slots) == 0x064);
+static_assert(offsetof(CharaStatBlock_t, slotCount) == 0x154);
+static_assert(offsetof(CharaStatBlock_t, resistBonus) == 0x158);
+
+// The model every Chara embeds. A standalone is_view_toon_object is a CharaVO
+// with no Chara around it.
+struct CharaVO_t {
+  /* 0x0000 */ VisualObject_t base;
+  /* 0x1228 */ u8 unk_0x1228[0x1594 - 0x1228];
+  // Set for a model with a mirror material. CharaVO__BindConstantsAndTexture
+  // then binds the mirror component at +0x1344, and that bind writes PS
+  // c50..c52 too.
+  /* 0x1594 */ be_u32 mirror;
+  /* 0x1598 */ u8 unk_0x1598[0x159C - 0x1598];
+};
+static_assert(offsetof(CharaVO_t, base) == 0x0000);
+static_assert(offsetof(CharaVO_t, mirror) == 0x1594);
+REX_STATIC_ASSERT_SIZE(CharaVO_t, 0x159C);
+
+// The vtable'd character object Chara__ctor builds, shared by party members,
+// enemies and NPCs: charaVO carries the model and world transform, params the
+// combat state. Everything past it belongs to whichever body extends this base.
+struct Chara_t {
+  /* 0x0000 */ be_u32 vtable;
+  /* 0x0004 */ u8 unk_0x0004[0x04];
+  /* 0x0008 */ CharaVO_t charaVO;
+  /* 0x15A4 */ u8 unk_0x15A4[0x15D8 - 0x15A4]; // ChrPresetAnim
+  /* 0x15D8 */ be_f32 position[3];
+  /* 0x15E4 */ be_f32 rotation[3];
+  /* 0x15F0 */ u8 _pad15F0[0xCC];
+  // Position in the marching order, and the camp formation grid's only storage:
+  // the Rank screen derives row from partyOrder / activeCount and column from
+  // 4 - partyOrder % activeCount. Never renumber it flat.
+  /* 0x16BC */ be_u32 partyOrder;
+  /* 0x16C0 */ u8 _pad16C0[0x3C];
+  /* 0x16FC */ CharaBattleParams_t params;
+  /* 0x17EC */ u8 _pad17EC[0x34];
+  /* 0x1820 */ be_u32 kind; // Chara__ctor's first argument
+  /* 0x1824 */ be_u32
+      slotId; // 10/20/30/40/50, the engine spells pc%02d from slotId/10
+  /* 0x1828 */ be_u32 shown;
+  /* 0x182C */ u8 unk_0x182C[0x1948 - 0x182C];
+  /* 0x1948 */ be_f32 walkYaw;
+  /* 0x194C */ be_u32 walkMode;
+  /* 0x1950 */ be_u32 walkProgress;
+  /* 0x1954 */ u8 unk_0x1954[0x195C - 0x1954];
+  /* 0x195C */ be_u32 walkPhase;
+  /* 0x1960 */ be_u32 walkActive;
+  /* 0x1964 */ u8 unk_0x1964[0x1970 - 0x1964];
+  /* 0x1970 */ be_f32 walkSpeed;
+  /* 0x1974 */ u8 unk_0x1974[0x1AF0 - 0x1974];
+};
+REX_STATIC_ASSERT_SIZE(Chara_t, 0x1AF0);
+static_assert(offsetof(Chara_t, charaVO) == 0x0008);
+static_assert(offsetof(Chara_t, position) == 0x15D8);
+static_assert(offsetof(Chara_t, rotation) == 0x15E4);
+static_assert(offsetof(Chara_t, partyOrder) == 0x16BC);
+static_assert(offsetof(Chara_t, params) == 0x16FC);
+static_assert(offsetof(Chara_t, kind) == 0x1820);
+static_assert(offsetof(Chara_t, slotId) == 0x1824);
+static_assert(offsetof(Chara_t, shown) == 0x1828);
+static_assert(offsetof(Chara_t, walkYaw) == 0x1948);
+static_assert(offsetof(Chara_t, walkMode) == 0x194C);
+static_assert(offsetof(Chara_t, walkProgress) == 0x1950);
+static_assert(offsetof(Chara_t, walkPhase) == 0x195C);
+static_assert(offsetof(Chara_t, walkActive) == 0x1960);
+static_assert(offsetof(Chara_t, walkSpeed) == 0x1970);
 
 } // namespace bd::engine

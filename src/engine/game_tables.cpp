@@ -21,6 +21,7 @@
 #include <span>
 #include <unordered_map>
 
+#include <rex/kernel/types/memory.h>
 #include <rex/memory/endian.h>
 #include <rex/platform/file.h>
 #include <rex/ppc/context.h>
@@ -32,9 +33,9 @@
 #include "core/guest_global.h"
 #include "core/logging.h"
 #include "core/memory_helpers.h"
-#include "engine/chara.h"
 #include "engine/events.h"
 #include "engine/menus/camp_main_task.h"
+#include "engine/player.h"
 #include "engine/script_man_task.h"
 #include "vfs/vfs.h"
 
@@ -1433,8 +1434,10 @@ bool PutLiveRow(u32 va, const Row &row, u32 vector, Insert insert) {
 }
 
 // The end position of a vector, as the iterator its insert takes.
-u64 VectorEnd(u32 vector) {
-  const u32 end = mem::try_load<u32>(vector + 8);
+template <typename Row> u64 VectorEnd(u32 vector) {
+  const auto *rows = mem::try_at<const rex::kernel::GuestStdVector<
+      Row, rex::kernel::GuestStdVectorLayout::kWithAllocator>>(vector);
+  const u32 end = rows ? rows->last.GetAddress() : 0;
   return (static_cast<u64>(vector) << 32) | end;
 }
 
@@ -1482,20 +1485,17 @@ std::span<const LuaField> EnemyRewardFields() {
 } // namespace
 
 std::string GameTables::Name(u32 stringVA) {
-  if (!stringVA)
+  rex::kernel::GuestMemory *memory = mem::memory();
+  if (!stringVA || !memory)
+    return {};
+  const auto wide = memory->ReadString16(stringVA, kMaxNameChars);
+  if (!wide)
     return {};
   std::string out;
-  for (u32 i = 0; i < kMaxNameChars; ++i) {
-    const auto *ch = mem::try_at<const be_u16>(stringVA + i * 2);
-    if (!ch)
-      break;
-    const u16 c = *ch;
-    if (!c)
-      break;
-    // Transliterating rather than dropping keeps a garbled read visible instead
-    // of silently empty.
+  // Transliterating rather than dropping keeps a garbled read visible instead
+  // of silently empty.
+  for (const char16_t c : *wide)
     out += (c < 0x80) ? static_cast<char>(c) : '?';
-  }
   return out;
 }
 
@@ -2512,7 +2512,8 @@ void GameTables::WriteEnemyRows(bool append) {
             return SameText(r.id, variant);
           });
       PutLiveRow(at, row, kNamelistChrVector, [](u32 vector, u32 block) {
-        NamelistChrInsert(vector, VectorEnd(vector), 1, block);
+        NamelistChrInsert(vector, VectorEnd<NamelistChrRow_t>(vector), 1,
+                          block);
       });
     }
 
@@ -2532,7 +2533,8 @@ void GameTables::WriteEnemyRows(bool append) {
             return SameText(r.modelId, variant);
           });
       PutLiveRow(at, row, kIdChrModelVector, [](u32 vector, u32 block) {
-        IdChrModelInsert(vector, VectorEnd(vector), 1, block);
+        IdChrModelInsert(vector, VectorEnd<IdChrModelRow_t>(vector), 1,
+                         block);
       });
     }
 
@@ -4200,7 +4202,7 @@ void GameTables::ResolvePending() {
                     missing ? *missing
                             : std::string("its sound cues could not be "
                                           "listed to check them"));
-        Chara::RemoveAbilitiesGranting(owner, it->id);
+        Player::RemoveAbilitiesGranting(owner, it->id);
         it = skills.erase(it);
       } else {
         it->verified = true;

@@ -8,7 +8,6 @@
 #include "core/cvar_table.h"
 
 #include "core/logging.h"
-#include "engine/menus/settings_model.h"
 #include "engine/input/action_state.h"
 #include "engine/input/binding_registry.h"
 #include "engine/input/button_map.h"

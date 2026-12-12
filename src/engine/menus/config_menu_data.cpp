@@ -115,12 +115,13 @@ std::string ConfigLayoutPath() {
 }
 
 void ConfigMenu::Mount() {
+  SettingsModel &model = SettingsModel::Get();
   const bool inGame = surface_ == Surface::InGame;
 
   // Restart-bound rows stay listed in-game, grayed rather than hidden, so
   // both surfaces show the same pages.
-  SettingsDisableRestart(inGame);
-  SettingsSetSurface(inGame ? RowSurface::InGame : RowSurface::Title);
+  model.SetRestartDisabled(inGame);
+  model.SetSurface(inGame ? RowSurface::InGame : RowSurface::Title);
   s_config_layout.SetSectionCount(inGame ? ConfigLayout::kInGameSectionCount
                                          : ConfigLayout::kSectionCount);
   s_config_layout.SetStandalone(!inGame);
@@ -139,7 +140,7 @@ void ConfigMenu::Mount() {
   // their own.
   size_t pageSlots[kSettingsPageCount];
   for (int p = 0; p < kSettingsPageCount; ++p)
-    pageSlots[p] = SettingsSlotCount(static_cast<SettingsPage>(p));
+    pageSlots[p] = model.SlotCount(static_cast<SettingsPage>(p));
   s_config_layout.SetSettingsCounts(pageSlots, BindEntry::Count());
 
   // Providers run per read, so each CSV reflects the layout state at that

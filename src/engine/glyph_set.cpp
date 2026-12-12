@@ -34,6 +34,7 @@
 
 #include "core/logging.h"
 #include "core/memory_helpers.h"
+#include "engine/d2anime/anime_data.h"
 #include "engine/d2anime/anime_input.h"
 #include "engine/d2anime/anime_var.h"
 #include "engine/d2anime/anime_mount.h"
@@ -68,7 +69,16 @@ namespace {
 // The character UV cache, whose tail holds the one d2anime\Uv.csv bag that
 // every 'uv.' name in the game resolves against.
 REX_GUEST_GLOBAL(be_u32, kUiCharUvCache, 0x82DC98B4);
-constexpr u32 kUvBagOffset = 440;
+
+// bdUiCharUvCacheAcquire allocates it and loads d2anime\Uv.csv into uvAnime.
+struct UiCharUvCache_t {
+  /* 0x000 */ u8 unk_0x000[0x1B4];
+  /* 0x1B4 */ be_u32 ready;
+  /* 0x1B8 */ AnimeData_t uvAnime;
+};
+static_assert(offsetof(UiCharUvCache_t, ready) == 0x1B4);
+static_assert(offsetof(UiCharUvCache_t, uvAnime) == 0x1B8);
+REX_STATIC_ASSERT_SIZE(UiCharUvCache_t, 0x37C);
 
 // Slots of AnimeVar_t::element that hold the UV rect.
 constexpr int kElemU0 = 0;
@@ -123,8 +133,11 @@ constexpr GlyphCell kCells[] = {
 };
 static_assert(int(rex::CountOf(kCells)) == Glyphs::kHelpCells);
 
-// Longest name is Help_CROSS_Uv at thirteen characters.
-constexpr u32 kNameStride = 16;
+// One name of the engine block FindVar reads. Longest name is Help_CROSS_Uv
+// at thirteen characters.
+struct CellName_t {
+  char text[16];
+};
 
 constexpr const char *kSheetMount = "ui:glyph-sheet";
 constexpr const char *kSheetKey = "d2anime\\res\\cmn_help_menue.dds";
@@ -625,27 +638,30 @@ void Glyphs::Rebind() {
   const u32 cache = mem::global_load(kUiCharUvCache);
   if (!cache)
     return;
-  const u32 bag = cache + kUvBagOffset;
+  const u32 bag = cache + offsetof(UiCharUvCache_t, uvAnime);
 
   // One engine block for the eleven names, allocated once and reused across
   // every camp visit. FindVar takes an engine pointer, so the names have to live
   // where the engine can read them.
   if (!nameBlock_) {
     nameBlock_ =
-        gpu::HostHeap::Get().AllocGuest(kNameStride * kHelpCells, 16);
+        gpu::HostHeap::Get().AllocGuest(sizeof(CellName_t) * kHelpCells, 16);
     if (!nameBlock_) {
       REXBD_WARN("glyphs no engine memory for cell names, prompts stay stock");
       return;
     }
     for (int i = 0; i < kHelpCells; ++i) {
-      char *dst = mem::try_at<char>(nameBlock_ + u32(i) * kNameStride);
+      auto *dst = mem::try_at<CellName_t>(
+          nameBlock_ + u32(i) * u32(sizeof(CellName_t)));
       if (dst)
-        rex::string::CopyTruncating(dst, kCells[i].name, kNameStride);
+        rex::string::CopyTruncating(dst->text, kCells[i].name,
+                                    sizeof(dst->text));
     }
   }
 
   for (int i = 0; i < kHelpCells; ++i) {
-    const u32 va = GlyphFindVar(bag, nameBlock_ + u32(i) * kNameStride);
+    const u32 va = GlyphFindVar(
+        bag, nameBlock_ + u32(i) * u32(sizeof(CellName_t)));
     const auto *var = mem::try_at<const AnimeVar_t>(va);
     vars_[i] = (var && var->Is(AnimeVarType::Element)) ? va : 0;
   }

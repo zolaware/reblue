@@ -111,13 +111,19 @@ static_assert(offsetof(CampDataTask_t, enemyDicVector) == 0x168);
 static_assert(offsetof(CampDataTask_t, enemyDicFirst) == 0x16C);
 static_assert(offsetof(CampDataTask_t, enemyDicLast) == 0x170);
 
-// bdItmConvLoad passes each entry pointer to the push through its frame slot.
-constexpr u32 kItmConvSlot = 0x50;
+// bdItmConvLoad's stack frame, from its r1. It passes each entry pointer to
+// the push through entry.
+struct ItmConvLoadFrame_t {
+  /* 0x00 */ u8 unk_0x00[0x50];
+  /* 0x50 */ be_u32 entry;
+};
+static_assert(offsetof(ItmConvLoadFrame_t, entry) == 0x50);
 
 // 0x821D56B8 pushes the pointer at r4 onto the vector at r3.
 REX_IMPORT(__imp__bdScriptParseToken, PushItmConvEntry, void(u32, u32));
 
-void AppendModItems(u32 task, u32 slot) {
+void AppendModItems(u32 task, u32 frame) {
+  const u32 slot = frame + offsetof(ItmConvLoadFrame_t, entry);
   for (const ItemListEntry &item : GameTables::Get().ItemListEntries()) {
     const u32 block = mem::TitleAlloc(sizeof(ItmConvEntry_t));
     auto *entry = mem::at<ItmConvEntry_t>(block);
@@ -349,8 +355,7 @@ REX_MIDASM_AT(bdCampLeaderPickHook, 0x822D8180, before, r31);
 
 // bdItmConvLoad after it appends the 51 ids of its code, with its task in r25.
 REX_MIDASM_HOOK(bdItmConvModItemsHook, (u32 task, PPCContext & ctx)) {
-  bd::engine::AppendModItems(task, ctx.r1.u32 + rex::ppc::kRedZone +
-                                       bd::engine::kItmConvSlot);
+  bd::engine::AppendModItems(task, ctx.r1.u32 + rex::ppc::kRedZone);
 }
 REX_MIDASM_AT(bdItmConvModItemsHook, 0x822DCF80, before, r25, ctx);
 

@@ -54,7 +54,9 @@
 #include "engine/menus/update_prompt.h"
 #include "engine/mini_map_task.h"
 #include "engine/mouse_cursor.h"
+#include "engine/npc_task.h"
 #include "engine/play_record.h"
+#include "engine/player.h"
 #include "engine/ply_task.h"
 #include "engine/script.h"
 #include "engine/script_man_task.h"
@@ -63,6 +65,7 @@
 #include "engine/visual/eff_system.h"
 #include "engine/visual/light_system.h"
 #include "engine/visual/scene_node.h"
+#include "engine/visual/ssscattering_object.h"
 #include "engine/visual_object.h"
 #include "engine/visual_render.h"
 #include "platform/platform.h"
@@ -114,6 +117,9 @@ void Game::Reset() {
   GameOptions::Get().ResetPending();
 
   Chara::ResetHostState();
+  Player::ResetHostState();
+  NpcTask::ResetHostState();
+  SsScatteringObject::ResetHostState();
   Script::ResetHostState();
   ScriptManTask::ResetHostState();
   BattleTask::ResetHostState();

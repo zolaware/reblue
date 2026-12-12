@@ -17,10 +17,6 @@
 
 namespace bd::engine {
 
-HudMode GetHudMode() {
-  return static_cast<HudMode>(bd::cvars::Get().hud_mode.Get());
-}
-
 i32 GetFPSLimit() {
   auto *graphics = REX_INTERFACE(rex::gpu::IGraphicsSystem);
   return graphics ? static_cast<i32>(graphics->GetSettings().frame_limit.Get()) : 0;

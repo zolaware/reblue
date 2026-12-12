@@ -11,6 +11,7 @@
 
 #include "engine/menus/settings_model.h"
 #include "engine/d2anime/d2anime.h"
+#include "engine/input/binding_registry.h"
 
 #include <iterator>
 #include <type_traits>
@@ -565,7 +566,7 @@ public:
 
   // Row-local left edge of the binding cell of a chip.
   static constexpr int ChipX(int chip) {
-    const int device = BindDeviceOf(chip);
+    const int device = BindEntry::DeviceOf(chip);
     return kChipsX + chip * kChipW + (chip - device) * kChipGap +
            device * kDeviceGap;
   }

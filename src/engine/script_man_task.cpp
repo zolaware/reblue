@@ -32,7 +32,6 @@
 #include "engine/battle_task.h"
 #include "engine/d2anime/anime_input.h"
 #include "engine/d2anime/anime_mouse.h"
-#include "engine/chara.h"
 #include "engine/events.h"
 #include "engine/field_player_entity.h"
 #include "engine/frame_clock.h"
@@ -42,6 +41,7 @@
 #include "engine/iss_event.h"
 #include "engine/item_save_data.h"
 #include "engine/lua/lua_mods.h"
+#include "engine/player.h"
 #include "engine/sofdec_player.h"
 #include "engine/state_layout.h"
 #include "engine/virtual_buttons.h"
@@ -626,8 +626,7 @@ void AdmitReload(u64 serial) {
 
 bool ConstructTask(ReloadState &reload, const ScriptManTask &sm) {
   const u32 memory = mem::TitleAlloc(kImpItemSkillBytes);
-  if (!memory || !mem::try_at<u8>(memory) ||
-      !mem::try_at<u8>(memory + kImpItemSkillBytes - 1)) {
+  if (!memory || !mem::readable(memory, kImpItemSkillBytes)) {
     StopReload(reload, "the heap gave no usable memory for the table task");
     return false;
   }
