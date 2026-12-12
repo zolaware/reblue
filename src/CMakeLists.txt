@@ -36,6 +36,8 @@ set(reblue_installer_only
     installer/desktop_shortcut.h
     installer/disc_install.cpp
     installer/disc_install.h
+    installer/disc_language_job.cpp
+    installer/disc_language_job.h
     installer/headless_setup.cpp
     installer/headless_setup.h
     installer/installer_wizard.cpp

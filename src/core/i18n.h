@@ -11,6 +11,7 @@
 #pragma once
 
 #include <array>
+#include <filesystem>
 #include <format>
 #include <functional>
 #include <mutex>
@@ -54,7 +55,20 @@ public:
       std::function<bool(std::string_view file, std::string_view key,
                          u32 locale, std::string &out)>;
 
+  // The path of a file a content pack delivers, empty when none does.
+  // Registered by the VFS once it has mounted the packs.
+  using ContentFinder =
+      std::function<std::filesystem::path(std::string_view name)>;
+
   static I18N &Get();
+
+  // The kLocales row of a BD locale id, null out of range.
+  static constexpr const LocaleInfo *FindLocale(u32 locale) {
+    return locale < kLocales.size() ? &kLocales[locale] : nullptr;
+  }
+
+  // "English" for a BD locale id, "Unknown" out of range.
+  static std::string_view LocaleName(u32 locale);
 
   // The engine predates kSChinese and numbers Simplified Chinese with the id
   // the SDK keeps as kSChineseDeprecated.
@@ -76,14 +90,10 @@ public:
   void SetLocale(u32 locale);
   u32 Locale();
 
-  // Clears the catalog and the borrowed game terms. The next lookup reads them
-  // again from what the title launch mounted.
+  // Clears the catalog and the game terms borrowed into it. The next lookup
+  // reads them again from what the title launch mounted. The engine clears
+  // its own message table cache.
   void Reload();
-
-  // The locale the guest latched from bd_boot.ini, else the bd_language cvar,
-  // else the OS. Safe before the guest exists, which is how the installer
-  // picks.
-  void SyncLocale();
 
   // Text for a dotted key ("settings.display.vsync.label"). An unknown key
   // reads "#key", which a screenshot shows and a blank row does not.
@@ -105,6 +115,10 @@ public:
   }
 
   void SetGameTermResolver(GameTermResolver resolver);
+
+  // Read on the next catalog load. A catalog loaded before the packs were
+  // mounted stays as it is.
+  void SetContentFinder(ContentFinder finder);
 
 private:
   struct KeyHash {
@@ -134,8 +148,8 @@ private:
   std::string suffixed_;
   u32 localeId_;
   GameTermResolver resolver_;
+  ContentFinder finder_;
   bool loaded_ = false;
-  bool resolverInstalled_ = false;
 };
 
 } // namespace bd

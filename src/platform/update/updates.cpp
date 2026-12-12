@@ -25,10 +25,8 @@
 #include "core/program_files.h"
 #include "core/settings.h"
 #include "platform/update/appimage_update.h"
-#include "platform/update/content_sync.h"
 #include "platform/update/manifest.h"
 #include "platform/update/package.h"
-#include "vfs/vfs.h"
 
 namespace bd::platform {
 namespace {
@@ -121,10 +119,14 @@ Updates &Updates::Get() {
   return s;
 }
 
-void Updates::Init(std::filesystem::path install_root) {
+void Updates::Init(std::filesystem::path install_root,
+                   std::filesystem::path cache_root,
+                   ContentCheck content_check) {
   if (started_.exchange(true))
     return;
   install_root_ = std::move(install_root);
+  cache_root_ = std::move(cache_root);
+  content_check_ = std::move(content_check);
 
 #if REX_PLATFORM_WIN32 || REX_PLATFORM_MAC
   const std::filesystem::path target = install_root_;
@@ -266,7 +268,8 @@ void Updates::Check(const std::string &url) {
   // when the app has no update waiting too. It starts before the stage
   // becomes kDone, the point where whatever waits on this check reads the
   // content one.
-  ContentSync::Get().Start(content_url);
+  if (content_check_)
+    content_check_(content_url);
 
   SetStage(Stage::kDone);
 }
@@ -352,7 +355,7 @@ Updates::ApplyResult Updates::Apply() {
           manifest->app_version, appimage.string());
   return ApplyResult::kStaged;
 #else
-  const auto zip = vfs::Paths::FromInstall(install_root_).Cache() / "update" /
+  const auto zip = cache_root_ / "update" /
                    ("reblue-" + manifest->app_version + ".zip");
   const auto staging = install_root_ / kStagingDir;
 

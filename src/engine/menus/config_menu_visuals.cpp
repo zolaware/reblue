@@ -22,6 +22,7 @@
 #include "core/cvar_table.h"
 #include "engine/settings/settings.h"
 #include "platform/platform.h"
+#include "vfs/vfs.h"
 
 #include <algorithm>
 #include <format>
@@ -372,9 +373,9 @@ void ConfigMenu::ShowExtrasOverview(bool show) {
   for (size_t i = 0; i < mods.Count(); ++i)
     modsEnabled += mods.IsEnabled(i) ? 1 : 0;
   const AchievementSummary achv = Achievements::Get().Summary();
-  const auto &sync = bd::platform::ContentSync::Get();
+  const auto &sync = bd::vfs::ContentSync::Get();
   const size_t offered =
-      sync.State() == bd::platform::ContentSync::Stage::kPending
+      sync.State() == bd::vfs::ContentSync::Stage::kPending
           ? sync.PendingCount()
           : 0;
 
@@ -534,8 +535,9 @@ void ConfigMenu::UpdateFooter() {
     SetFooter({.b = "footer.back"});
     break;
   case State::LangJob:
-    SetFooter(installer::LanguageJob::Get().Cancelable() ? FooterLabels{.b = "footer.cancel"}
-                                      : FooterLabels{});
+    SetFooter(LanguageJob::Get().Cancelable()
+                  ? FooterLabels{.b = "footer.cancel"}
+                  : FooterLabels{});
     break;
   case State::Settings: {
     // A opens the keybind screen only while an action row is highlighted.

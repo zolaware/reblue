@@ -220,7 +220,7 @@ void InstallerWizard::DrawLanguages() {
 
     for (size_t i = 0; i < lang_picks_.size(); ++i) {
       LanguageChoice &pick = lang_picks_[i];
-      const bool locked = pick.code == BootLanguages::kRequired;
+      const bool locked = pick.code == vfs::BootLanguages::kRequired;
       ImGui::PushID(static_cast<int>(i));
       ImGui::TableNextRow();
 

@@ -13,7 +13,7 @@
 #include "engine/d2anime/d2anime.h"
 #include "engine/input/actions.h"
 #include "engine/input/binding_registry.h"
-#include "installer/installer.h"
+#include "engine/text/language.h"
 
 #include <array>
 #include <chrono>

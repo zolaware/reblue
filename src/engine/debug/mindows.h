@@ -1,5 +1,5 @@
 /**
- * @file    platform/keyboard_bridge.h
+ * @file    engine/debug/mindows.h
  * @license BSD 3-Clause, see LICENSE
  */
 #pragma once
@@ -8,7 +8,7 @@
 
 namespace rex { struct InputEvent; }
 
-namespace bd::platform {
+namespace bd::engine {
 
 class Mindows {
 public:
@@ -28,4 +28,4 @@ public:
   void SetKeyboardEnabled(bool enabled);
 };
 
-} // namespace bd::platform
+} // namespace bd::engine

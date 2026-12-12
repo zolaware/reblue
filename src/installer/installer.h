@@ -1,7 +1,7 @@
 /**
  * @file    installer/installer.h
- * @brief   InstallConfig and BootLanguages are always available. The
- *          extractor, its wizard and the desktop shortcut exist only in a
+ * @brief   InstallConfig is always available. The extractor, its wizard,
+ *          the disc language job and the desktop shortcut exist only in a
  *          REBLUE_BUILD_INSTALLER build.
  *
  * @copyright Copyright (c) 2026 Tom Clay <tomc@tctechstuff.com>
@@ -11,14 +11,13 @@
  */
 #pragma once
 
-#include "installer/boot_languages.h"
 #include "installer/install_config.h"
-#include "installer/language_job.h"
 #include "installer/self_install.h"
 
 #ifdef REBLUE_BUILD_INSTALLER
 #include "installer/desktop_shortcut.h"
 #include "installer/disc_install.h"
+#include "installer/disc_language_job.h"
 #include "installer/headless_setup.h"
 #include "installer/installer_wizard.h"
 #endif

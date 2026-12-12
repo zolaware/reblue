@@ -1,5 +1,5 @@
 /**
- * @file    platform/update/content_sync.h
+ * @file    vfs/content_sync.h
  * @brief   Fetches the content packs the content manifest names, and mounts
  *          them.
  *
@@ -20,9 +20,9 @@
 #include <rex/types.h>
 #include <rex/utility.h>
 
-#include "platform/update/manifest.h"
+#include "platform/platform.h"
 
-namespace bd::platform {
+namespace bd::vfs {
 
 // Reads the content manifest, reconciles the pack list against what the
 // catalog has, and holds the difference until something answers for it. The
@@ -51,6 +51,10 @@ public:
   void Start(const std::string &url);
 
   Stage State() const;
+
+  // What the update check or the content sync is doing, empty when neither is
+  // working.
+  std::string StatusLine() const;
 
   // Calls 'fn' after each change of State, on the thread that made the change.
   // One watch at a time, and the guard removes it.
@@ -88,7 +92,7 @@ private:
 
   mutable std::mutex mutex_;
   std::string current_;
-  std::vector<ContentEntry> pending_;
+  std::vector<platform::ContentEntry> pending_;
   std::atomic<Stage> stage_{Stage::kIdle};
   std::mutex watch_mutex_;
   rex::MoveOnlyFunction<void()> watch_;
@@ -103,4 +107,4 @@ private:
   std::jthread fetch_thread_;
 };
 
-} // namespace bd::platform
+} // namespace bd::vfs

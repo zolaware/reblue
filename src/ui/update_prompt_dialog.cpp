@@ -20,12 +20,13 @@
 #include <rex/ui/ui_system.h>
 #include "ui/theme.h"
 #include "platform/platform.h"
+#include "vfs/vfs.h"
 
 namespace bd::ui {
 
 namespace {
 
-using ContentSync = bd::platform::ContentSync;
+using ContentSync = bd::vfs::ContentSync;
 using Updates = bd::platform::Updates;
 
 } // namespace

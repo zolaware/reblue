@@ -46,6 +46,8 @@ u64 FilesHash(const std::vector<engine::PanelFile> &files) {
   return hash;
 }
 
+bool DevmodeOn() { return bd::cvars::Get().devmode.Get(); }
+
 } // namespace
 
 DevPanel::DevPanel(rex::ui::IUISystem &ui) : ui_(ui) {
@@ -69,6 +71,11 @@ DevPanel::~DevPanel() {
     engine::LuaMods::Get().SetBrowsing(false);
   if (instance_ == this)
     instance_ = nullptr;
+}
+
+void DevPanel::Init() {
+  engine::ActionDispatch::Get().SetHandler(engine::Action::DevPanel, Toggle,
+                                           DevmodeOn);
 }
 
 void DevPanel::Toggle() {

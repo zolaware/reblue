@@ -60,7 +60,7 @@ void ReblueApp::RestampInstall(const bd::installer::InstallConfig &cfg) {
 #if REX_PLATFORM_WIN32 && defined(REBLUE_BUILD_INSTALLER)
 void ReblueApp::BeginUpgrade(const bd::installer::InstallConfig &cfg) {
   constexpr u32 kAcceptButton = 0;
-  bd::I18N::Get().SyncLocale();
+  bd::engine::GameText::Get().SyncLocale();
   const std::string body =
       cfg.app_version.empty()
           ? bd::I18N::Get().Fmt("upgrade.body_unknown",

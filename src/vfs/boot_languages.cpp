@@ -1,11 +1,11 @@
 /**
- * @file    installer/boot_languages.cpp
+ * @file    vfs/boot_languages.cpp
  * @copyright Copyright (c) 2026 Tom Clay <tomc@tctechstuff.com>
  *            All rights reserved.
  * @license   BSD 3-Clause License
  *            See LICENSE file in the project root for full license text.
  */
-#include "installer/boot_languages.h"
+#include "vfs/boot_languages.h"
 
 #include <rex/filesystem/stfs.h>
 #include <rex/platform/file.h>
@@ -18,7 +18,7 @@
 #include "core/i18n.h"
 #include "core/xcontent.h"
 
-namespace bd::installer {
+namespace bd::vfs {
 
 namespace fs = std::filesystem;
 
@@ -313,4 +313,4 @@ bool BootLanguages::Flush(const fs::path &file) const {
   return rex::platform::WriteHostFile(file, out).has_value();
 }
 
-} // namespace bd::installer
+} // namespace bd::vfs

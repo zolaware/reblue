@@ -6,9 +6,11 @@
  */
 #include "engine/text/game_text.h"
 
+#include "core/cvar_table.h"
 #include "core/i18n.h"
 #include "core/logging.h"
 #include "engine/text/language.h"
+#include "platform/platform.h"
 #include "vfs/vfs.h"
 
 #include <map>
@@ -129,9 +131,29 @@ bool Resolve(std::string_view alias, std::string_view key, u32 locale,
 
 } // namespace
 
-void InstallGameTermResolver() { I18N::Get().SetGameTermResolver(&Resolve); }
+GameText &GameText::Get() {
+  static GameText instance;
+  return instance;
+}
 
-void ReloadGameTerms() {
+void GameText::SyncLocale() {
+  if (!resolverInstalled_) {
+    resolverInstalled_ = true;
+    I18N::Get().SetGameTermResolver(&Resolve);
+  }
+
+  const Language language;
+  if (language) {
+    I18N::Get().SetLocale(language.Current().Id());
+    return;
+  }
+  const u32 xlang = platform::XLanguageFromCode(cvars::Get().language.Get());
+  I18N::Get().SetLocale(
+      Locale::FromXLanguage(xlang ? xlang : platform::DetectOsXLanguage())
+          .Id());
+}
+
+void GameText::Reload() {
   std::lock_guard lock(g_mutex);
   g_tables.clear();
 }

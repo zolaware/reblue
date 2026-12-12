@@ -12,7 +12,9 @@
 #include <rex/utility.h>
 
 #include "vfs/access_log.h"
+#include "vfs/boot_languages.h"
 #include "vfs/content_catalog.h"
+#include "vfs/content_sync.h"
 #include "vfs/dlc_catalog.h"
 #include "vfs/file_system.h"
 #include "vfs/key.h"

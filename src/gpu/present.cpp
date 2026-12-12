@@ -26,7 +26,6 @@
 
 #include "core/frame_meter.h"
 #include "core/logging.h"
-#include "engine/engine.h"
 #include "gpu/backend.h"
 #include "gpu/constant_buffers.h"
 #include "gpu/frame_gpu_timer.h"
@@ -47,11 +46,15 @@ void ApplyVsync(VideoState &s) {
 
 constexpr i32 kIdleFPS = 30;
 
+bool (*g_moviePlaying)() = nullptr;
+
+bool MoviePlaying() { return g_moviePlaying && g_moviePlaying(); }
+
 void PaceFrame(bool idle = false) {
   using Clock = std::chrono::steady_clock;
   static Clock::time_point next{};
-  i32 fps = bd::engine::GetFPSLimit();
-  if (bd::engine::SofdecPlayer::Playing())
+  i32 fps = GetFPSLimit();
+  if (MoviePlaying())
     fps = 30;
   if (idle && (fps <= 0 || fps > kIdleFPS))
     fps = kIdleFPS;
@@ -169,7 +172,7 @@ void RecordPresentPass(VideoState &s, GuestTexture *rt,
   s.command_list->setFramebuffer(back_fb);
 
   const double present_aspect =
-      (bd::engine::SofdecPlayer::Playing() && !Output::StretchToFill())
+      (MoviePlaying() && !Output::StretchToFill())
           ? kDesignCanvasAspect
           : Output::RenderAspect();
   u32 fit_w = swap_w, fit_h = swap_h;
@@ -213,6 +216,8 @@ void RecordPresentPass(VideoState &s, GuestTexture *rt,
 }
 
 } // namespace
+
+void Video::SetMoviePlayingTest(bool (*test)()) { g_moviePlaying = test; }
 
 void Video::Clear(u32 flags, u32 color_argb, float depth, u32 stencil) {
   auto &s = state();

@@ -27,9 +27,8 @@
 
 #include "core/cvar_table.h"
 #include "core/logging.h"
+#include "core/settings.h"
 #include "core/toml_file.h"
-#include "gpu/gpu.h"
-#include "platform/platform.h"
 
 namespace bd {
 namespace {
@@ -68,9 +67,9 @@ void SplitWindowSize() {
 
 void HoldPostAndReflections() {
   CvarSet("bd.bloom_quality",
-          std::to_string(static_cast<i32>(gpu::BloomQuality::High)));
+          std::to_string(static_cast<i32>(BloomQuality::High)));
   CvarSet("bd.reflection_quality",
-          std::to_string(static_cast<i32>(gpu::ReflectionQuality::High)));
+          std::to_string(static_cast<i32>(ReflectionQuality::High)));
 }
 
 void SplitCameraInvert() {

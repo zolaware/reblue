@@ -24,4 +24,19 @@ bool SetVsync(bool on) {
                          .has_value();
 }
 
+i32 GetFPSLimit() {
+  auto *graphics = REX_GRAPHICS();
+  return graphics ? static_cast<i32>(graphics->GetSettings().frame_limit.Get())
+                  : 0;
+}
+
+bool SetFPSLimit(i32 limit) {
+  auto *graphics = REX_GRAPHICS();
+  return graphics && graphics->GetSettings()
+                         .frame_limit
+                         .Set(rex::SettingLayer::kRuntime,
+                              static_cast<f64>(limit))
+                         .has_value();
+}
+
 } // namespace bd::gpu

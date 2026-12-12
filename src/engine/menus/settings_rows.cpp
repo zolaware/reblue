@@ -34,7 +34,6 @@
 #include "engine/text/language.h"
 #include "gpu/gpu.h"
 #include "platform/platform.h"
-#include "ui/ui.h"
 
 namespace bd::engine {
 namespace {
@@ -57,10 +56,10 @@ bool VoiceLanguageHidden() { return engine::Language().VoiceCount() < 2; }
 
 constexpr f64 kShadowDistanceEpsilon = 0.01;
 
-gpu::QualityPreset Preset() {
+QualityPreset Preset() {
   auto &c = bd::cvars::Get();
-  for (u32 i = 0; i < gpu::kQualityPresetCount; ++i) {
-    const gpu::PresetBundle &p = gpu::kPresets[i];
+  for (u32 i = 0; i < kQualityPresetCount; ++i) {
+    const PresetBundle &p = kPresets[i];
     if (c.supersampling.Get() == p.superSampling && c.msaa.Get() == p.msaa &&
         c.anisotropy.Get() == p.anisotropy &&
         std::abs(c.shadow_distance.Get() - p.shadowDistance) <
@@ -68,10 +67,10 @@ gpu::QualityPreset Preset() {
         c.shadow_dimension.Get() == p.shadowDimension &&
         c.bloom_quality.Get() == static_cast<i32>(p.bloomQuality) &&
         c.reflection_quality.Get() == static_cast<i32>(p.reflectionQuality)) {
-      return static_cast<gpu::QualityPreset>(i);
+      return static_cast<QualityPreset>(i);
     }
   }
-  return gpu::QualityPreset::Custom;
+  return QualityPreset::Custom;
 }
 
 bool SetShadowQuality(f64 distance, i32 dimension) {
@@ -81,11 +80,11 @@ bool SetShadowQuality(f64 distance, i32 dimension) {
   return dist && dim;
 }
 
-bool SetPreset(gpu::QualityPreset preset) {
+bool SetPreset(QualityPreset preset) {
   const u32 i = static_cast<u32>(preset);
-  if (i >= gpu::kQualityPresetCount)
+  if (i >= kQualityPresetCount)
     return false;
-  const gpu::PresetBundle &p = gpu::kPresets[i];
+  const PresetBundle &p = kPresets[i];
   auto &c = bd::cvars::Get();
   bool ok = c.supersampling.Set(p.superSampling).has_value();
   ok = c.msaa.Set(p.msaa).has_value() && ok;
@@ -95,7 +94,7 @@ bool SetPreset(gpu::QualityPreset preset) {
   ok = c.reflection_quality.Set(static_cast<i32>(p.reflectionQuality))
            .has_value() &&
        ok;
-  REXBD_DEBUG("config quality preset = {}", gpu::ToString(preset));
+  REXBD_DEBUG("config quality preset = {}", bd::ToString(preset));
   return ok;
 }
 
@@ -424,25 +423,25 @@ constexpr SettingOption kAniso[] = {
     {.text = "On", .num = kAnisotropyOn, .key = "opt.on"}};
 constexpr SettingOption kBloomQuality[] = {
     {.text = "Low",
-     .num = static_cast<double>(static_cast<i32>(gpu::BloomQuality::Low)),
-     .key = gpu::ToString(gpu::BloomQuality::Low)},
+     .num = static_cast<double>(static_cast<i32>(BloomQuality::Low)),
+     .key = bd::ToString(BloomQuality::Low)},
     {.text = "Medium",
-     .num = static_cast<double>(static_cast<i32>(gpu::BloomQuality::Medium)),
-     .key = gpu::ToString(gpu::BloomQuality::Medium)},
+     .num = static_cast<double>(static_cast<i32>(BloomQuality::Medium)),
+     .key = bd::ToString(BloomQuality::Medium)},
     {.text = "High",
-     .num = static_cast<double>(static_cast<i32>(gpu::BloomQuality::High)),
-     .key = gpu::ToString(gpu::BloomQuality::High)}};
+     .num = static_cast<double>(static_cast<i32>(BloomQuality::High)),
+     .key = bd::ToString(BloomQuality::High)}};
 constexpr SettingOption kReflectionQuality[] = {
     {.text = "Low",
-     .num = static_cast<double>(static_cast<i32>(gpu::ReflectionQuality::Low)),
-     .key = gpu::ToString(gpu::ReflectionQuality::Low)},
+     .num = static_cast<double>(static_cast<i32>(ReflectionQuality::Low)),
+     .key = bd::ToString(ReflectionQuality::Low)},
     {.text = "Medium",
      .num =
-         static_cast<double>(static_cast<i32>(gpu::ReflectionQuality::Medium)),
-     .key = gpu::ToString(gpu::ReflectionQuality::Medium)},
+         static_cast<double>(static_cast<i32>(ReflectionQuality::Medium)),
+     .key = bd::ToString(ReflectionQuality::Medium)},
     {.text = "High",
-     .num = static_cast<double>(static_cast<i32>(gpu::ReflectionQuality::High)),
-     .key = gpu::ToString(gpu::ReflectionQuality::High)}};
+     .num = static_cast<double>(static_cast<i32>(ReflectionQuality::High)),
+     .key = bd::ToString(ReflectionQuality::High)}};
 constexpr SettingOption kShadowQuality[] = {
     {.text = "1x", .num = 1.0, .num2 = 1024},
     {.text = "2x", .num = 2.0, .num2 = 2048},
@@ -452,21 +451,21 @@ constexpr SettingOption kShadowQuality[] = {
     {.text = "6x", .num = 6.0, .num2 = 8192}};
 // Quality Preset row: "Custom" (index kPresetCustom) is a read-only state
 // shown when the current settings match no bundle, never a selectable target.
-// Keys come from gpu::ToString so this row and the installer's tier buttons
+// Keys come from bd::ToString so this row and the installer's tier buttons
 // cannot drift apart.
-constexpr int kPresetCustom = static_cast<int>(gpu::QualityPreset::Custom);
+constexpr int kPresetCustom = static_cast<int>(QualityPreset::Custom);
 constexpr SettingOption kPresetOpts[] = {
-    {.text = "Low", .num = 0, .key = gpu::ToString(gpu::QualityPreset::Low)},
+    {.text = "Low", .num = 0, .key = bd::ToString(QualityPreset::Low)},
     {.text = "Medium",
      .num = 1,
-     .key = gpu::ToString(gpu::QualityPreset::Medium)},
-    {.text = "High", .num = 2, .key = gpu::ToString(gpu::QualityPreset::High)},
+     .key = bd::ToString(QualityPreset::Medium)},
+    {.text = "High", .num = 2, .key = bd::ToString(QualityPreset::High)},
     {.text = "Ultra",
      .num = 3,
-     .key = gpu::ToString(gpu::QualityPreset::Ultra)},
+     .key = bd::ToString(QualityPreset::Ultra)},
     {.text = "Custom",
      .num = 4,
-     .key = gpu::ToString(gpu::QualityPreset::Custom)}};
+     .key = bd::ToString(QualityPreset::Custom)}};
 
 template <size_t N> constexpr int OptCount(const SettingOption (&)[N]) {
   return static_cast<int>(N);
@@ -639,8 +638,8 @@ constexpr SettingRow kUISettings[] = {
      .desc = "settings.gameplay.hud_fade_delay.desc",
      .binding = CvarRow<BdSetting<&cvars::Table::hud_fade_delay>>(),
      .ui = RowUi::Slider,
-     .smin = engine::kHudFadeDelayMin,
-     .smax = engine::kHudFadeDelayMax,
+     .smin = kHudFadeDelayMin,
+     .smax = kHudFadeDelayMax,
      .sstep = 1.0,
      .sfmt = "%.0f"},
     {.label = "settings.display.cursor_auto_hide.label",
@@ -755,11 +754,11 @@ constexpr SettingRow kVideoSettings[] = {
      .binding = {
          .get =
              [] {
-               return static_cast<double>(bd::engine::GetFPSLimit());
+               return static_cast<double>(bd::gpu::GetFPSLimit());
              },
          .set =
              [](double v) {
-               return bd::engine::SetFPSLimit(static_cast<i32>(v));
+               return bd::gpu::SetFPSLimit(static_cast<i32>(v));
              },
          .defaultValue =
              DefaultRow<GraphicsSetting<&GraphicsSettings::frame_limit>>},
@@ -797,7 +796,7 @@ constexpr SettingRow kVideoSettings[] = {
                  .set =
                      [](double v) {
                        return SetPreset(
-                           static_cast<gpu::QualityPreset>(
+                           static_cast<QualityPreset>(
                                static_cast<u32>(v)));
                      }},
      .options = kPresetOpts,
@@ -805,7 +804,7 @@ constexpr SettingRow kVideoSettings[] = {
      .optionDisabled =
          [](const SettingOption &o) {
            return static_cast<int>(o.num) == kPresetCustom &&
-                  Preset() != gpu::QualityPreset::Custom;
+                  Preset() != QualityPreset::Custom;
          }},
     {.label = "settings.graphics.msaa.label",
      .group = "menu.header.quality",
@@ -1004,8 +1003,8 @@ constexpr SettingRow kControlsSettings[] = {
      .desc = "settings.controls.camera_speed.desc",
      .binding = CvarRow<BdSetting<&cvars::Table::camera_speed>>(),
      .ui = RowUi::Slider,
-     .smin = engine::kCameraSpeedMin,
-     .smax = engine::kCameraSpeedMax,
+     .smin = kCameraSpeedMin,
+     .smax = kCameraSpeedMax,
      .sstep = 0.10,
      .sfmt = "%.2f"},
     {.label = "settings.controls.vibration.label",
@@ -1044,8 +1043,8 @@ constexpr SettingRow kControlsSettings[] = {
      .desc = "settings.controls.mouse_cursor_opacity.desc",
      .binding = CvarRow<BdSetting<&cvars::Table::mouse_cursor_opacity>>(),
      .ui = RowUi::Slider,
-     .smin = static_cast<double>(engine::kMouseCursorOpacityMin),
-     .smax = static_cast<double>(engine::kMouseCursorOpacityMax),
+     .smin = static_cast<double>(kMouseCursorOpacityMin),
+     .smax = static_cast<double>(kMouseCursorOpacityMax),
      .sstep = 5.0,
      .sfmt = "%.0f"},
     {.label = "settings.controls.mouse_cursor_sfx.label",

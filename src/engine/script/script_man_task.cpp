@@ -36,7 +36,8 @@
 #include "engine/script/stage_record.h"
 #include "engine/state_layout.h"
 
-REX_IMPORT(__imp__bdScriptOpScreenFade, ScreenFade, void(u32, u32, f64, u32));
+REX_IMPORT(__imp__bdScriptOpScreenFade, ScriptOpScreenFade,
+           void(u32, u32, f64, u32));
 REX_IMPORT(__imp__ScriptManTask__CreateScript, CreateScript,
            u32(u32, u32, u32, u32));
 REX_IMPORT(__imp__bdFieldPlacePlayerAtSpawn, FieldPlacePlayerAtSpawn,
@@ -185,7 +186,8 @@ struct WarpState {
 
   void Begin(const WarpTarget &target) {
     const ScriptManTask sm = Game::Get().ScriptManTask();
-    ScreenFade(sm.Address(), kSceneStateFadeOut, kFadeFrames, kFadeColorBlack);
+    ScriptOpScreenFade(sm.Address(), kSceneStateFadeOut, kFadeFrames,
+                       kFadeColorBlack);
     active = target;
     polls = 0;
     phase = WarpPhase::Fading;

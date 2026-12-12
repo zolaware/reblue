@@ -89,6 +89,7 @@ public:
   static void SyncBackBufferSizeLocked();
 
   static void ResizeTexture(GuestTexture *tex, u32 width, u32 height);
+  static void ResizeTexture(u32 texture_va, u32 width, u32 height);
 
   // Recreates the host resource at the texture's current logical size and
   // scale. Contents are dropped.
@@ -156,6 +157,33 @@ public:
   using OverlayDrawHook = std::function<void(
       plume::RenderCommandList *, plume::RenderFramebuffer *, u32, u32)>;
   static void SetOverlayDrawHook(OverlayDrawHook hook);
+
+  // The engine state the renderer reads, set once at startup before the title
+  // runs. An unset test reads as false and an unset source as 1.
+
+  // While true, the frame pace is 30 fps and the present keeps the design
+  // canvas ratio unless the output stretches.
+  static void SetMoviePlayingTest(bool (*test)());
+
+  // Called once per Swap. True skips the frame rather than presenting it.
+  static void SetSparseFrameTest(bool (*test)());
+
+  // While true, the sun shadow keeps BD's own coverage.
+  static void SetEventSceneTest(bool (*test)());
+
+  // The render rate of the scene view.
+  static void SetSceneRenderScaleSource(f32 (*source)());
+
+  // Fills the base technique and the render pass of the VisualObject at
+  // visual_va, leaving either unchanged when it cannot be read.
+  using ModelTechniqueReader = void (*)(u32 visual_va, u32 &technique,
+                                        u32 &render_pass);
+  static void SetModelTechniqueReader(ModelTechniqueReader reader);
+
+  // Resets the bloom and reflection size caches. The engine calls it after
+  // each stage load and unload, since a new stage rebuilds those objects at
+  // their stock sizes.
+  static void InvalidateStageCaches();
 
   // Persistent index buffer expanding X360 D3DPT_QUADLIST (prim type 13) quads
   // into triangle pairs. Lazily created, and nullptr before the host device

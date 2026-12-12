@@ -19,7 +19,6 @@
 #include "core/logging.h"
 #include "gpu/constant_buffers.h"
 #include "gpu/frame.h"
-#include "gpu/hooks/tweaks.h"
 #include "gpu/host_heap.h"
 #include "gpu/host_resource_heap.h"
 #include "gpu/native_texture_mirror.h"
@@ -223,7 +222,7 @@ void Video::Reset() {
   ResetBeginVertices();
   ResetPhysicalBuffers();
   ResetConstantShadows();
-  InvalidateStageCaches();
+  Video::InvalidateStageCaches();
   SetAlphaThreshold(0.0f);
   SetColorWriteOverride(-1);
 }

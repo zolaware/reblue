@@ -9,13 +9,28 @@
  */
 #pragma once
 
+#include <rex/utility.h>
+
 namespace bd::engine {
 
-// Hands I18N a resolver over the installed packs. Safe to call before the
-// game data root is known: lookups fail until it is.
-void InstallGameTermResolver();
+class GameText : public rex::NonCopyable {
+public:
+  static GameText &Get();
 
-// Clears the cached tables. The next lookup reads the installed packs again.
-void ReloadGameTerms();
+  // Sets the I18N locale to the one the guest latched from bd_boot.ini, else
+  // the bd.language cvar, else the OS. Safe before the guest exists. The
+  // installer picks its locale this way. The first call hands I18N a resolver
+  // over the installed packs. Its lookups fail until the game data root is
+  // known.
+  void SyncLocale();
+
+  // Clears the cached tables. The next lookup reads the installed packs again.
+  void Reload();
+
+private:
+  GameText() = default;
+
+  bool resolverInstalled_ = false;
+};
 
 } // namespace bd::engine

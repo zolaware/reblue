@@ -15,6 +15,7 @@
 #include "engine/script/message_record.h"
 #include "engine/script/script.h"
 #include "engine/sound/sfx.h"
+#include "engine/text/game_text.h"
 
 namespace bd::engine {
 
@@ -256,7 +257,7 @@ void ListMenu::Open(const Task &parent, Spec spec) {
     return MessageRecord::DrawableText(text, false, &altered);
   };
   title_ = clean(spec_.title);
-  I18N::Get().SyncLocale();
+  GameText::Get().SyncLocale();
   confirm_ = clean(spec_.confirm);
   cancel_ = clean(spec_.cancel);
   confirmDefault_ =

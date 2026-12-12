@@ -25,7 +25,6 @@ struct ImTextureData;
 
 #include <rex/ui/ui_system.h>
 
-#include "installer/boot_languages.h"
 #include "installer/disc_install.h"
 #include "installer/install_config.h"
 #include "vfs/vfs.h"
@@ -143,13 +142,13 @@ private:
   struct DiscSlot {
     std::filesystem::path source;
     std::string fingerprint;
-    BootLanguages languages;
+    vfs::BootLanguages languages;
     bool Filled() const { return !source.empty(); }
   };
   std::array<DiscSlot, kDiscCount> discs_;
   std::string sources_status_;
 
-  BootLanguages disc_langs_;
+  vfs::BootLanguages disc_langs_;
   std::vector<LanguageChoice> lang_picks_;
   bool movies_ = true;
 

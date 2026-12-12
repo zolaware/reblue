@@ -43,6 +43,9 @@ public:
   bool Draw(ImGuiIO &io) override;
   bool WantsExclusiveInput() const override { return true; }
 
+  // Binds the dev panel action to Toggle, available in devmode.
+  static void Init();
+
   // Any thread. Opens the panel when it is closed and closes it when open.
   static void Toggle();
 

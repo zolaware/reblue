@@ -10,7 +10,9 @@
 #include "engine/graphics/camera_view.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstddef>
+#include <numbers>
 #include <optional>
 #include <unordered_map>
 
@@ -21,12 +23,19 @@
 #include <rex/ppc/midasm.h>
 #include <rex/types.h>
 
+#include "core/cvar_table.h"
 #include "core/mem.h"
+#include "engine/battle/battle_camera_task.h"
+#include "engine/game/game.h"
 #include "engine/graphics/field_camera.h"
 #include "engine/graphics/frame_clock.h"
+#include "engine/graphics/free_dfs_task.h"
 #include "engine/graphics/interp_track.h"
 #include "engine/graphics/scene_node.h"
+#include "engine/graphics/visual_render.h"
+#include "engine/iss/iss_event.h"
 #include "engine/state_layout.h"
+#include "gpu/gpu.h"
 
 namespace bd::engine {
 
@@ -384,3 +393,101 @@ REX_DETOUR(bdBuildViewMatrix, void, (u32 world, u32 view, u32 proj)) {
   }
   original(world, view, proj);
 }
+
+namespace bd::engine {
+namespace {
+
+constexpr f32 kViewFitSlack = 8.0f;
+
+// The field of view the game frames itself at, horizontal degrees at 16:9.
+// bdCameraInit seeds every camera with 3*pi/20 of vertical view, 27 degrees,
+// which is this across that ratio. bd_fov_offset moves off it, and 0 keeps it.
+constexpr i32 kAuthoredFOVDegrees = 46;
+
+f64 FOVTanScale() {
+  const i32 offset = bd::cvars::Get().fov_offset.Get();
+  if (offset == 0)
+    return 1.0;
+  constexpr f64 kHalfDegreesToRadians = std::numbers::pi / 360.0;
+  return std::tan((kAuthoredFOVDegrees + offset) * kHalfDegreesToRadians) /
+         std::tan(kAuthoredFOVDegrees * kHalfDegreesToRadians);
+}
+
+// An authored sequence sizes its screen-covering effect quads to span the fov
+// the game frames itself at, so a wider frame leaves them short of the edges.
+// Battle carries the summon and corporeal sequences, which run off the battle
+// action steps rather than an .evt scene.
+bool AuthoredFraming() {
+  return IssEvent::LiveCount() > 0 ||
+         static_cast<bool>(Game::Get().BattleCameraTask());
+}
+
+// The engine sees the design canvas, so a full-frame view is as wide as it. A
+// width that carries the scene rate is divided by it first.
+bool IsFullFrameView(f64 width) {
+  return width + kViewFitSlack >= gpu::kDesignCanvasWidth;
+}
+
+} // namespace
+} // namespace bd::engine
+
+// The projection aspect is a camera field seeded with a literal 16:9, not
+// derived from the screen, so widening the render target alone stretches the
+// image. The composed ratio holds the vertical view and opens the horizontal.
+// Going narrower holds the horizontal instead of cropping. Cameras carrying an
+// aspect keep it. bd_fov_offset applies here too, since scaling the half-angle
+// tangent changes the term, and is off under AuthoredFraming. All three places
+// BD open-codes this matrix are hooked, and patching the register leaves the
+// globals BD reads for its own fov conversions at their written ratio.
+REX_MIDASM_HOOK(bdProjectionAspectHook,
+                (PPCRegister &fov_half, PPCRegister &aspect)) {
+  constexpr f64 kDesignAspect = bd::gpu::kDesignCanvasAspect;
+  constexpr f64 kEpsilon = bd::gpu::kDesignCanvasAspectEpsilon;
+  if (std::fabs(aspect.f64 - kDesignAspect) > kEpsilon)
+    return;
+
+  double tan_scale =
+      bd::engine::AuthoredFraming() ? 1.0 : bd::engine::FOVTanScale();
+  const double target = bd::gpu::Output::ProjectionAspect();
+  if (std::fabs(target - kDesignAspect) > kEpsilon) {
+    aspect.f64 = target;
+    if (target < kDesignAspect)
+      tan_scale *= kDesignAspect / target;
+  }
+  // Left exactly alone when nothing asked for a change, rather than rebuilt
+  // through atan(tan(x)) and moved by the float residue.
+  if (tan_scale != 1.0)
+    fov_half.f64 = std::atan(std::tan(fov_half.f64) * tan_scale);
+}
+REX_MIDASM_AT(bdProjectionAspectHook, 0x82168E78, after, f1, f29);
+REX_MIDASM_AT(bdProjectionAspectHook, 0x822781E4, after, f1, f29);
+REX_MIDASM_AT(bdProjectionAspectHook, 0x821782F4, after, f1, f29);
+
+// The sub-view render rate is a supersampling cost cap. Only the full-frame
+// view takes the scene rate.
+REX_MIDASM_HOOK(bdSubViewRenderScaleHook,
+                (bd::engine::CameraView_t * view)) {
+  if (!view || bd::cvars::Get().supersampling.Get() <= 1 ||
+      bd::engine::IsFullFrameView(static_cast<float>(view->renderSize[0])))
+    return;
+  view->rate = 1.0f;
+}
+REX_MIDASM_AT(bdSubViewRenderScaleHook, 0x8213BA7C, before, r31);
+
+// This site takes its aspect from the view's own width over height, which for
+// the full-frame view is the render rect's. It gets the framing every other
+// full-frame camera does, so it is handed in as the design ratio. A sub-view is
+// drawn into a rect of its own ratio and keeps it.
+REX_MIDASM_HOOK(bdViewProjectionAspectHook,
+                (const bd::engine::BaseDfs_t *task, PPCRegister &fov_half,
+                 PPCRegister &aspect)) {
+  if (!task)
+    return;
+  const f32 width = static_cast<float>(task->width);
+  if (!bd::engine::IsFullFrameView(
+          width / bd::engine::VisualRender::SceneRenderScale()))
+    return;
+  aspect.f64 = bd::gpu::kDesignCanvasAspect;
+  bdProjectionAspectHook(fov_half, aspect);
+}
+REX_MIDASM_AT(bdViewProjectionAspectHook, 0x8228C17C, after, r31, f1, f30);

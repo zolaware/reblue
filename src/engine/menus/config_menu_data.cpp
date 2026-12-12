@@ -14,7 +14,6 @@
 #include "engine/menus/achievements_menu.h"
 #include "engine/menus/config_layout.h"
 #include "engine/sound/sfx.h"
-#include "installer/installer.h"
 #include "platform/platform.h"
 #include "vfs/vfs.h"
 
@@ -54,7 +53,7 @@ u32 s_layout_generation = 0;
 bool s_dlc_changed = false;
 bool s_mods_changed = false;
 
-installer::BootLanguages s_boot_languages;
+vfs::BootLanguages s_boot_languages;
 std::vector<std::string> s_language_codes;
 std::map<std::string, u64> s_language_bytes;
 
@@ -90,7 +89,7 @@ u64 LanguageBytesOnDisk(const std::filesystem::path &game,
                         const std::string &code) {
   namespace fs = std::filesystem;
 
-  const auto files = installer::BootLanguages::Files(code);
+  const auto files = vfs::BootLanguages::Files(code);
   u64 total = 0;
   std::error_code ec;
   const u64 packmem = fs::file_size(game / files.pack, ec);
@@ -438,7 +437,7 @@ bool IsDLCEnabled(int index) {
 
 void RefreshLanguages() {
   const auto game = vfs::VFS::Get().Paths().Game();
-  s_boot_languages = installer::BootLanguages::FromFile(game / "bd_boot.ini");
+  s_boot_languages = vfs::BootLanguages::FromFile(game / "bd_boot.ini");
   s_language_codes = s_boot_languages.Text();
   for (const auto &code : s_boot_languages.Voice()) {
     if (std::find(s_language_codes.begin(), s_language_codes.end(), code) ==
@@ -557,7 +556,7 @@ std::string PackBytes(int index) {
 
 bool PackUpdateReady(int index) {
   const PackRow *pack = PackAt(index);
-  return pack && bd::platform::ContentSync::Get().IsPending(pack->id);
+  return pack && bd::vfs::ContentSync::Get().IsPending(pack->id);
 }
 
 ConfigLayout &GetLayout() { return s_config_layout; }

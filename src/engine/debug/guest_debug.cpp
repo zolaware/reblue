@@ -13,6 +13,7 @@
 #include "core/parse.h"
 #include "engine/chara/field_player_entity.h"
 #include "engine/cutscene/cutscene_pause.h"
+#include "engine/debug/mindows.h"
 #include "engine/game/game.h"
 #include "engine/graphics/frame_clock.h"
 #include "engine/script/script_man_task.h"
@@ -114,7 +115,7 @@ void ApplyDebugConfig() {
 
   cfg.SetDebugMindows(v);
   Game::Get().SetMindowsHidden(true);
-  bd::platform::Mindows::Get().SetKeyboardEnabled(false);
+  Mindows::Get().SetKeyboardEnabled(false);
 }
 
 constexpr i32 kStdout = 1;
@@ -209,8 +210,7 @@ void PressRequestedPadLogKey() {
     return;
   if (press->slot)
     Config::Get().SetPadLogSlot(*press->slot);
-  bd::platform::Mindows::Get().PressKey(static_cast<u8>(press->key),
-                                        kPadLogModifiers);
+  Mindows::Get().PressKey(static_cast<u8>(press->key), kPadLogModifiers);
 }
 
 rex::ScopeGuard g_devmodeWatch;
@@ -314,7 +314,7 @@ REX_MIDASM_AT(bdPostConfigInitHook, 0x820CE730, after);
 // Only translate the byte stored by the text editor. Debug handlers and
 // Mindows navigation read physical key codes from the original guest buffer.
 REX_MIDASM_HOOK(bdMindowsStoreCharacterHook, (PPCRegister &r9)) {
-  r9.u8 = bd::platform::Mindows::Get().EditCharacter(r9.u8);
+  r9.u8 = bd::engine::Mindows::Get().EditCharacter(r9.u8);
 }
 REX_MIDASM_AT(bdMindowsStoreCharacterHook, 0x820D02D4, before, r9);
 
@@ -323,7 +323,7 @@ REX_MIDASM_AT(bdMindowsStoreCharacterHook, 0x820D02D4, before, r9);
 REX_MIDASM_HOOK(bdKeyboardPollHook, ()) {
   bd::engine::ApplyAudioDebugPokes();
   const bool devmode = bd::cvars::Get().devmode.Get();
-  auto &bridge = bd::platform::Mindows::Get();
+  auto &bridge = bd::engine::Mindows::Get();
   if (!devmode || !bd::engine::Game::Get().IsReady())
     bridge.SetKeyboardEnabled(false);
   if (devmode)

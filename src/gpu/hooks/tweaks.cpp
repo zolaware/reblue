@@ -24,7 +24,6 @@
 
 #include "core/logging.h"
 #include "core/mem.h"
-#include "engine/engine.h"
 #include "gpu/d3d.h"
 #include "gpu/device.h"
 #include "gpu/host_resource_heap.h"
@@ -35,6 +34,26 @@
 
 namespace {
 constexpr u32 kScreenUVScaleReg = 50;
+
+// Visual::PlaneReflectInfo, a water object's planar reflection record. Only the
+// fields read are named.
+struct PlaneReflectInfo_t {
+  u8 _pad00[0x0C];
+  be_u32 texture;
+  u8 _pad10[0xA4 - 0x10];
+  be_f32 scale;
+  be_i32 width;
+  be_i32 height;
+  u8 _padB0[0x114 - 0xB0];
+  be_f32 lastScale;
+};
+static_assert(offsetof(PlaneReflectInfo_t, texture) == 0x0C);
+static_assert(offsetof(PlaneReflectInfo_t, scale) == 0xA4);
+static_assert(offsetof(PlaneReflectInfo_t, width) == 0xA8);
+static_assert(offsetof(PlaneReflectInfo_t, height) == 0xAC);
+static_assert(offsetof(PlaneReflectInfo_t, lastScale) == 0x114);
+REX_STATIC_ASSERT_SIZE(PlaneReflectInfo_t, 0x118);
+
 namespace addr {
 constexpr u32 kSsScatterBlur = 0x82DF4344;
 } // namespace addr
@@ -96,6 +115,9 @@ constexpr u32 kWaveParams1Register = 51;
 // that owns each one.
 std::atomic<u32> g_stageEpoch{0};
 
+bool (*g_eventScene)() = nullptr;
+f32 (*g_sceneRenderScale)() = nullptr;
+
 template <class Map> void ClearOnStageChange(Map &cache, u32 &seen) {
   const u32 epoch = g_stageEpoch.load(std::memory_order_relaxed);
   if (seen == epoch)
@@ -105,11 +127,11 @@ template <class Map> void ClearOnStageChange(Map &cache, u32 &seen) {
 }
 
 bool BloomQualityChanged(u32 owner) {
-  static std::unordered_map<u32, bd::gpu::BloomQuality> applied;
+  static std::unordered_map<u32, bd::BloomQuality> applied;
   static u32 seen = 0;
   ClearOnStageChange(applied, seen);
-  const bd::gpu::BloomQuality quality =
-      static_cast<bd::gpu::BloomQuality>(bd::cvars::Get().bloom_quality.Get());
+  const bd::BloomQuality quality =
+      static_cast<bd::BloomQuality>(bd::cvars::Get().bloom_quality.Get());
   auto &entry = applied.try_emplace(owner, quality).first->second;
   if (entry == quality)
     return false;
@@ -127,13 +149,13 @@ void InvalidatePoolKeys(PosteffectManager_t *owner) {
 }
 
 f64 BloomTargetScale() {
-  switch (static_cast<bd::gpu::BloomQuality>(
+  switch (static_cast<bd::BloomQuality>(
       bd::cvars::Get().bloom_quality.Get())) {
-  case bd::gpu::BloomQuality::Low:
+  case bd::BloomQuality::Low:
     return 0.5;
-  case bd::gpu::BloomQuality::Medium:
+  case bd::BloomQuality::Medium:
     return 1.0;
-  case bd::gpu::BloomQuality::High:
+  case bd::BloomQuality::High:
     break;
   }
   return 2.0;
@@ -186,29 +208,23 @@ namespace bd::gpu {
 // Event scenes hold BD's authored coverage, so pin it to original for the
 // duration of an .evt scene.
 f64 ShadowCoverageScale() {
-  return bd::engine::IssEvent::LiveCount() > 0
+  return g_eventScene && g_eventScene()
              ? 1.0
              : bd::cvars::Get().shadow_distance.Get();
 }
 
 f32 SceneRenderScale() {
-  const f32 rate = bd::engine::VisualRender::Get().RenderRate();
-  return rate > 0.0f ? rate : 1.0f;
+  return g_sceneRenderScale ? g_sceneRenderScale() : 1.0f;
 }
 
-void InvalidateStageCaches() {
+void Video::SetEventSceneTest(bool (*test)()) { g_eventScene = test; }
+
+void Video::SetSceneRenderScaleSource(f32 (*source)()) {
+  g_sceneRenderScale = source;
+}
+
+void Video::InvalidateStageCaches() {
   g_stageEpoch.fetch_add(1, std::memory_order_relaxed);
-}
-
-void WatchStageChanges() {
-  bd::engine::Events::Subscribe<bd::engine::PostMapLoaded>(
-      [](const bd::engine::PostMapLoaded &) {
-        g_stageEpoch.fetch_add(1, std::memory_order_relaxed);
-      });
-  bd::engine::Events::Subscribe<bd::engine::PreMapUnloaded>(
-      [](const bd::engine::PreMapUnloaded &) {
-        g_stageEpoch.fetch_add(1, std::memory_order_relaxed);
-      });
 }
 
 } // namespace bd::gpu
@@ -216,41 +232,19 @@ void WatchStageChanges() {
 REX_MIDASM_BRANCH(bdSceneTilingSuppressHook, ()) { return true; }
 REX_MIDASM_AT(bdSceneTilingSuppressHook, 0x82186C40, before, 0x82186C54);
 
-REX_MIDASM_HOOK(bdSceneRenderScaleHook, (u32 renderVA)) {
-  bd::engine::VisualRender render(renderVA);
-  const f32 rate = static_cast<f32>(bd::cvars::Get().supersampling.Get());
-  if (render.RenderRate() != rate)
-    render.SetRenderRate(rate);
-  render.SetFSAA(bd::cvars::Get().msaa.Get() > 0);
-}
-REX_MIDASM_AT(bdSceneRenderScaleHook, 0x8213307C, after, r31);
-REX_MIDASM_AT(bdSceneRenderScaleHook, 0x8213597C, before, r31);
-
-// SAFE/RATE under the Mindows RENDER>DEBUG tree, the f32 scale of the guide box
-// the renderer draws when SAFE/DISP is on. Stock 0.9 is the CRT overscan margin,
-// which hides nothing on a display that shows the whole frame.
-constexpr f32 kSafeAreaRate = 0.99f;
-
-REX_DETOUR(VisualRender__ctor, u32, (u32 self)) {
-  const u32 result = original(self);
-  if (self)
-    bd::engine::VisualRender(self).SetSafeRate(kSafeAreaRate);
-  return result;
-}
-
 REX_MIDASM_HOOK(bdReflectionResolutionScaleHook,
-                (rex::memory::MappedPtr<bd::engine::PlaneReflectInfo_t> info)) {
+                (rex::memory::MappedPtr<PlaneReflectInfo_t> info)) {
   if (!info)
     return;
 
   const u32 stock = static_cast<u32>(info->width);
   u32 width = stock;
 
-  const bd::gpu::ReflectionQuality quality =
-      static_cast<bd::gpu::ReflectionQuality>(
+  const bd::ReflectionQuality quality =
+      static_cast<bd::ReflectionQuality>(
           bd::cvars::Get().reflection_quality.Get());
-  if (quality != bd::gpu::ReflectionQuality::Low) {
-    const f64 rate = quality == bd::gpu::ReflectionQuality::High
+  if (quality != bd::ReflectionQuality::Low) {
+    const f64 rate = quality == bd::ReflectionQuality::High
                          ? bd::gpu::SceneRenderScale()
                          : 1.0;
     const u32 scene_w =
@@ -343,19 +337,6 @@ REX_MIDASM_HOOK(bdSsScatterTextureResizeHook, (u32 textureVA)) {
   bd::gpu::Video::ResizeTexture(texture, w, h);
 }
 REX_MIDASM_AT(bdSsScatterTextureResizeHook, 0x8218805C, before, r6);
-
-REX_MIDASM_HOOK(bdShadowMapTextureResizeHook,
-                (bd::engine::ShadowMapInfo_t * info)) {
-  if (!info)
-    return;
-  auto *texture = bd::gpu::HostResourceHeap::FromGuest<bd::gpu::GuestTexture>(
-      info->texture);
-  if (!texture)
-    return;
-  const u32 d = static_cast<u32>(bd::cvars::Get().shadow_dimension.Get());
-  bd::gpu::Video::ResizeTexture(texture, d, d);
-}
-REX_MIDASM_AT(bdShadowMapTextureResizeHook, 0x82175308, before, r31);
 
 // f1 is the sun frustum's coverage scale, and BD's own curve saturates at a
 // half-extent of ~512 world units, dropping distant casters laterally. Scaling

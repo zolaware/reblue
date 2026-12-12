@@ -21,9 +21,13 @@
 
 #include "core/cvar_table.h"
 #include "core/mem.h"
+#include "engine/cutscene/sofdec_player.h"
+#include "engine/events.h"
 #include "engine/graphics/camera_view.h"
 #include "engine/graphics/frame_clock.h"
 #include "engine/graphics/interp_track.h"
+#include "engine/graphics/visual_object.h"
+#include "engine/iss/iss_event.h"
 #include "engine/state_layout.h"
 #include "gpu/gpu.h"
 
@@ -300,6 +304,30 @@ void VisualRender::PruneAnchors(const FrameInterp::Lock &lock) {
   g_host->hudAnchors.BeginFrame(FrameInterp::Get().Frame(lock));
 }
 
+f32 VisualRender::SceneRenderScale() {
+  const f32 rate = Get().RenderRate();
+  return rate > 0.0f ? rate : 1.0f;
+}
+
+void VisualRender::Init() {
+  gpu::Video::SetMoviePlayingTest(&SofdecPlayer::Playing);
+  gpu::Video::SetSparseFrameTest(
+      [] { return FrameInterp::Get().SparseFrame(); });
+  gpu::Video::SetEventSceneTest([] { return IssEvent::LiveCount() > 0; });
+  gpu::Video::SetSceneRenderScaleSource(&SceneRenderScale);
+  gpu::Video::SetModelTechniqueReader(
+      [](u32 va, u32 &technique, u32 &renderPass) {
+        technique = mem::try_field<u32>(
+            va, offsetof(VisualObject_t, baseTechnique), technique);
+        renderPass = mem::try_field<u32>(
+            va, offsetof(VisualObject_t, renderPass), renderPass);
+      });
+  Events::Subscribe<PostMapLoaded>(
+      [](const PostMapLoaded &) { gpu::Video::InvalidateStageCaches(); });
+  Events::Subscribe<PreMapUnloaded>(
+      [](const PreMapUnloaded &) { gpu::Video::InvalidateStageCaches(); });
+}
+
 void VisualRender::AttachTitle() {
   FrameInterp::Lock lock;
   g_host.emplace();
@@ -500,3 +528,34 @@ REX_DETOUR(bdWorldToScreenPos4, void,
   bd::engine::ProjectBlended(in, true);
   original(arg0, arg1, out, in);
 }
+
+REX_MIDASM_HOOK(bdSceneRenderScaleHook, (u32 renderVA)) {
+  bd::engine::VisualRender render(renderVA);
+  const f32 rate = static_cast<f32>(bd::cvars::Get().supersampling.Get());
+  if (render.RenderRate() != rate)
+    render.SetRenderRate(rate);
+  render.SetFSAA(bd::cvars::Get().msaa.Get() > 0);
+}
+REX_MIDASM_AT(bdSceneRenderScaleHook, 0x8213307C, after, r31);
+REX_MIDASM_AT(bdSceneRenderScaleHook, 0x8213597C, before, r31);
+
+// SAFE/RATE under the Mindows RENDER>DEBUG tree, the f32 scale of the guide box
+// the renderer draws when SAFE/DISP is on. Stock 0.9 is the CRT overscan
+// margin, which hides nothing on a display that shows the whole frame.
+constexpr f32 kSafeAreaRate = 0.99f;
+
+REX_DETOUR(VisualRender__ctor, u32, (u32 self)) {
+  const u32 result = original(self);
+  if (self)
+    bd::engine::VisualRender(self).SetSafeRate(kSafeAreaRate);
+  return result;
+}
+
+REX_MIDASM_HOOK(bdShadowMapTextureResizeHook,
+                (bd::engine::ShadowMapInfo_t * info)) {
+  if (!info)
+    return;
+  const u32 d = static_cast<u32>(bd::cvars::Get().shadow_dimension.Get());
+  bd::gpu::Video::ResizeTexture(static_cast<u32>(info->texture), d, d);
+}
+REX_MIDASM_AT(bdShadowMapTextureResizeHook, 0x82175308, before, r31);

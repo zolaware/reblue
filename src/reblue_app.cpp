@@ -137,6 +137,7 @@ rex::Result<void> ReblueApp::OnInit() {
   bd::engine::Player::Init();
   bd::engine::Gimmicks::Get().Init();
   bd::engine::GmkWindow::Get().Init();
+  bd::engine::VisualRender::Init();
 
   REXBD_INFO("re:Blue v" REBLUE_VERSION_STRING " [" REXGLUE_BUILD_CONFIG
           "] " REBLUE_BUILD_PLATFORM);
@@ -152,6 +153,7 @@ rex::Result<void> ReblueApp::OnInit() {
   bd::ui::PauseOverlay::InitFonts(&ui.GetFonts());
 #ifdef REBLUE_BUILD_INSTALLER
   bd::installer::InstallerWizard::InitFonts(&ui.GetFonts());
+  bd::installer::DiscLanguageJob::Get().Init();
 #endif
   bd::ui::Theme::Apply(ui.GetStyle());
   bd::ui::Theme::ApplyImGui(ui.GetImGuiStyle());
@@ -162,6 +164,7 @@ rex::Result<void> ReblueApp::OnInit() {
   ui.ShowOverlay("fade", true);
   ui.ShowOverlay("pause", true);
   ui.ShowOverlay("perf", true);
+  bd::ui::DevPanel::Init();
   (void)ui.GetSettings().aspect_ratio.Set(bd::gpu::Output::ConfiguredWindowAspect());
   ui_listener_guard_ = ui.AddEventListener(*this);
   update_offer_.Init(ui);
@@ -218,13 +221,14 @@ ReblueApp::CreateGameSource() {
 void ReblueApp::ResetHostState() {
   bd::gpu::Video::Reset();
   bd::vfs::VFS::Get().Log().Flush();
+  bd::engine::GameText::Get().Reload();
   bd::I18N::Get().Reload();
   bd::engine::SettingsModel::Get().Init();
-  bd::installer::LanguageJob::Get().ResetChanged();
-  bd::platform::Mindows::Get().ResetKeys();
+  bd::engine::LanguageJob::Get().ResetChanged();
+  bd::engine::Mindows::Get().ResetKeys();
   bd::platform::SetGameCursorActive(false);
   bd::platform::SetLookActive(false);
-  bd::ui::ScreenFade::Get().FadeTo(0.0f, 0.0f);
+  bd::engine::ScreenFade::Get().FadeTo(0.0f, 0.0f);
   if (bd::ui::DevPanel *panel = bd::ui::DevPanel::Get())
     panel->Reset();
 }
@@ -411,7 +415,9 @@ rex::Result<void> ReblueApp::OnTitleLaunch(rex::kernel::TitleRuntime &title) {
 
   // Arms the channel watch. The check itself runs at the title, ahead of
   // the guest's own downloadable-content load.
-  bd::platform::Updates::Get().Init(install_root_);
+  bd::platform::Updates::Get().Init(
+      install_root_, bd::vfs::Paths::FromInstall(install_root_).Cache(),
+      [](const std::string &url) { bd::vfs::ContentSync::Get().Start(url); });
 
   bd::engine::SaveStore::Get().Init(&title.GetFileSystem(),
                                     SavesRoot(profile_root));
@@ -474,7 +480,7 @@ ReblueApp::SavesRoot(const std::filesystem::path &profile_root) {
 
 void ReblueApp::OnInputEvent(rex::InputEvent &event) {
   bd::engine::InputSources::Get().OnInputEvent(event);
-  bd::platform::Mindows::Get().OnInputEvent(event);
+  bd::engine::Mindows::Get().OnInputEvent(event);
 }
 
 void ReblueApp::OnUIEvent(const rex::ui::UIEvent &event) {
@@ -531,7 +537,7 @@ void ReblueApp::OnShutdown() {
   // The HTTP shutdown comes first so the joins do not wait on the network.
   bd::platform::HTTP::Shutdown();
   bd::platform::Updates::Get().Shutdown();
-  bd::platform::ContentSync::Get().Shutdown();
+  bd::vfs::ContentSync::Get().Shutdown();
   bd::engine::GameOptions::Get().Shutdown();
   bd::gpu::Output::Shutdown();
   ui_listener_guard_.Reset();

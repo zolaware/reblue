@@ -20,7 +20,6 @@
 
 #include "core/logging.h"
 #include "core/mem.h"
-#include "engine/engine.h"
 #include "gpu/device.h"
 #include "gpu/format.h"
 #include "gpu/host_resource_heap.h"
@@ -97,6 +96,8 @@ struct AssetInfo {
   std::vector<DeclRecord> decls;
   std::vector<u32> requesters; // VisualObject VAs
 };
+
+Video::ModelTechniqueReader g_techniqueReader = nullptr;
 
 std::mutex g_mutex;
 TableSlot g_slots[kTechniqueCount][kColumnCount][kSkinCount];
@@ -264,12 +265,18 @@ u64 ShaderHash(const GuestShader *s) {
   return s->shaderCacheEntry->hash;
 }
 
+void Video::SetModelTechniqueReader(ModelTechniqueReader reader) {
+  g_techniqueReader = reader;
+}
+
 void OnModelTechniqueKnown(u32 visualVa, bool loadRequest) {
   if (!visualVa)
     return;
 
-  const u32 tech = bd::mem::try_field<u32>(
-      visualVa, offsetof(bd::engine::VisualObject_t, baseTechnique), kTechniqueCount);
+  u32 tech = kTechniqueCount;
+  u32 toonMarker = 0;
+  if (g_techniqueReader)
+    g_techniqueReader(visualVa, tech, toonMarker);
   if (tech >= kTechniqueCount) {
     static std::unordered_set<u32> s_badTech;
     std::lock_guard<std::mutex> lock(g_mutex);
@@ -278,9 +285,6 @@ void OnModelTechniqueKnown(u32 visualVa, bool loadRequest) {
               tech, visualVa);
     return;
   }
-  const u32 toonMarker =
-      bd::mem::try_field<u32>(visualVa, offsetof(bd::engine::VisualObject_t, renderPass));
-
   std::vector<u32> reachable = ReachableTechniques(tech);
   if (toonMarker == kToonMarkerValue) {
     for (const u32 t : ReachableTechniques(1))

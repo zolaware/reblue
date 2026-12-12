@@ -1,8 +1,8 @@
 /**
- * @file    platform/keyboard_bridge.cpp
+ * @file    engine/debug/mindows.cpp
  * @license BSD 3-Clause, see LICENSE
  */
-#include "platform/keyboard_bridge.h"
+#include "engine/debug/mindows.h"
 
 #include <algorithm>
 #include <atomic>
@@ -15,9 +15,12 @@
 #include <rex/kernel/title_runtime.h>
 #include <rex/input_keys.h>
 
-#include "engine/engine.h"
+#include "engine/input/actions.h"
+#include "engine/input/binding_registry.h"
+#include "engine/input/virtual_buttons.h"
+#include "engine/settings/config.h"
 
-namespace bd::platform {
+namespace bd::engine {
 
 using VK = rex::VirtualKey;
 
@@ -142,7 +145,7 @@ void Mindows::OnInputEvent(const rex::InputEvent &event) {
   }
   if (event.type != Type::kKeyDown || event.handled || event.repeat ||
       event.key == VK::kNone || !KeyboardEnabled() ||
-      engine::HostKeyboardClaim::Held())
+      HostKeyboardClaim::Held())
     return;
 
   const auto character = EditorCharacter(event);
@@ -156,9 +159,9 @@ void Mindows::PollKeyboard(bool publish) {
   if (!entry)
     return;
 
-  const bool forward = KeyboardEnabled() && !engine::HostKeyboardClaim::Held();
+  const bool forward = KeyboardEnabled() && !HostKeyboardClaim::Held();
   const auto toggle =
-      engine::Bindings::Get().FrameSources(engine::Action::DebugKeyboard);
+      Bindings::Get().FrameSources(Action::DebugKeyboard);
 
   std::lock_guard lock(g_queueMutex);
   g_editorCharacter = 0;
@@ -208,8 +211,8 @@ void Mindows::SetKeyboardEnabled(bool enabled) {
     return;
   std::lock_guard lock(g_queueMutex);
   g_keyQueue.Clear();
-  engine::Config::Get().SetDebugInputKey(enabled ? 1u : 0u);
+  Config::Get().SetDebugInputKey(enabled ? 1u : 0u);
   g_keyboardEnabled.store(enabled, std::memory_order_relaxed);
 }
 
-} // namespace bd::platform
+} // namespace bd::engine

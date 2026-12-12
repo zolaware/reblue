@@ -11,6 +11,7 @@
 
 #include "core/cvar_table.h"
 #include "core/mem.h"
+#include "engine/debug/mindows.h"
 #include "engine/graphics/frame_clock.h"
 #include "engine/input/actions.h"
 #include "engine/input/pad_block.h"
@@ -291,7 +292,7 @@ bool InputSources::IsKeyboard(const Source &source) {
 
 bool InputSources::KeyboardEnabled() const {
   return bd::cvars::Get().keyboard_input.Get() &&
-         !platform::Mindows::Get().KeyboardEnabled();
+         !Mindows::Get().KeyboardEnabled();
 }
 
 bool InputSources::MouseEnabled() const {

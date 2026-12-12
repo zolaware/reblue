@@ -19,25 +19,6 @@
 
 namespace bd::engine {
 
-// Visual::PlaneReflectInfo, a water object's planar reflection record. Only the
-// fields read are named.
-struct PlaneReflectInfo_t {
-  u8 _pad00[0x0C];
-  be_u32 texture;
-  u8 _pad10[0xA4 - 0x10];
-  be_f32 scale;
-  be_i32 width;
-  be_i32 height;
-  u8 _padB0[0x114 - 0xB0];
-  be_f32 lastScale;
-};
-static_assert(offsetof(PlaneReflectInfo_t, texture) == 0x0C);
-static_assert(offsetof(PlaneReflectInfo_t, scale) == 0xA4);
-static_assert(offsetof(PlaneReflectInfo_t, width) == 0xA8);
-static_assert(offsetof(PlaneReflectInfo_t, height) == 0xAC);
-static_assert(offsetof(PlaneReflectInfo_t, lastScale) == 0x114);
-REX_STATIC_ASSERT_SIZE(PlaneReflectInfo_t, 0x118);
-
 // Visual::ShadowMapInfo. IDA's 0x1A0 is a lower bound. Only the fields read are
 // named. In the first entry, texture2 is the subsurface scattering texture the
 // prepass resolves into.
@@ -64,6 +45,8 @@ public:
   bool SetScreenPosY(f32 v);
   bool SetSafeRate(f32 v);
   f32 RenderRate() const;
+  // The scene view's render rate, 1 when it is unset.
+  static f32 SceneRenderScale();
   bool SetRenderRate(f32 v);
   bool SetFSAA(bool on);
 
@@ -71,6 +54,9 @@ public:
   struct HostState;
 
   static void PruneAnchors(const FrameInterp::Lock &);
+
+  // Once at startup. Hands the renderer the engine state it reads.
+  static void Init();
 
   // Before the title launches.
   static void AttachTitle();

@@ -1,38 +1,32 @@
 /**
- * @file    installer/language_job.cpp
+ * @file    installer/disc_language_job.cpp
  * @copyright Copyright (c) 2026 Tom Clay <tomc@tctechstuff.com>
  *            All rights reserved.
  * @license   BSD 3-Clause License
  *            See LICENSE file in the project root for full license text.
  */
-#include "installer/language_job.h"
+#include "installer/disc_language_job.h"
 
 #include <array>
+#include <system_error>
 #include <thread>
 #include <utility>
 
 #include <rex/module.h>
-#include <rex/ui/ui_system.h>
-
-#ifdef REBLUE_BUILD_INSTALLER
-#include <system_error>
-
 #include <rex/string/text.h>
 #include <rex/types.h>
+#include <rex/ui/ui_system.h>
 
 #include "core/i18n.h"
 #include "core/logging.h"
-#include "installer/boot_languages.h"
 #include "installer/disc_install.h"
 #include "platform/platform.h"
 #include "vfs/vfs.h"
-#endif
 
 namespace bd::installer {
 
-struct LanguageJob::State {
+struct DiscLanguageJob::State {
   bool changed = false;
-#ifdef REBLUE_BUILD_INSTALLER
   std::array<std::filesystem::path, kDiscCount> sources;
   InstallProgress progress;
   std::thread thread;
@@ -41,32 +35,31 @@ struct LanguageJob::State {
 
   std::vector<LanguageChoice> offer;
   std::vector<std::string> movieCodes;
-#endif
 };
 
-LanguageJob &LanguageJob::Get() {
-  static LanguageJob s;
+DiscLanguageJob &DiscLanguageJob::Get() {
+  static DiscLanguageJob s;
   return s;
 }
 
-LanguageJob::LanguageJob() : state_(std::make_unique<State>()) {}
+DiscLanguageJob::DiscLanguageJob() : state_(std::make_unique<State>()) {}
 
-LanguageJob::~LanguageJob() = default;
+DiscLanguageJob::~DiscLanguageJob() = default;
 
-bool LanguageJob::Changed() const { return state_->changed; }
+void DiscLanguageJob::Init() { engine::LanguageJob::Set(*this); }
 
-void LanguageJob::ResetChanged() { state_->changed = false; }
+bool DiscLanguageJob::Changed() const { return state_->changed; }
 
-#ifdef REBLUE_BUILD_INSTALLER
+void DiscLanguageJob::ResetChanged() { state_->changed = false; }
 
-void LanguageJob::ClearSources() {
+void DiscLanguageJob::ClearSources() {
   for (auto &slot : state_->sources)
     slot.clear();
   state_->offer.clear();
   state_->movieCodes.clear();
 }
 
-LanguageAddResult LanguageJob::AddSources(std::string &detail) {
+engine::LanguageAddResult DiscLanguageJob::AddSources(std::string &detail) {
   detail.clear();
 
   auto chosen = REX_UI()->ShowFileDialog(
@@ -106,12 +99,12 @@ LanguageAddResult LanguageJob::AddSources(std::string &detail) {
 
   if (picked.empty()) {
     ClearSources();
-    return LanguageAddResult::Canceled;
+    return engine::LanguageAddResult::Canceled;
   }
   if (!refused.empty()) {
     ClearSources();
     detail = refused;
-    return LanguageAddResult::Failed;
+    return engine::LanguageAddResult::Failed;
   }
 
   std::string missing;
@@ -124,11 +117,11 @@ LanguageAddResult LanguageJob::AddSources(std::string &detail) {
   }
   if (!missing.empty()) {
     detail = missing;
-    return LanguageAddResult::Missing;
+    return engine::LanguageAddResult::Missing;
   }
 
   std::vector<std::unique_ptr<DiscImage>> images;
-  std::vector<BootLanguages> parts;
+  std::vector<vfs::BootLanguages> parts;
   for (int n = 0; n < kDiscCount; ++n) {
     auto image = DiscImage::Open(state_->sources[static_cast<size_t>(n)]);
     const auto *root = image ? image->Root(n + 1) : nullptr;
@@ -136,16 +129,16 @@ LanguageAddResult LanguageJob::AddSources(std::string &detail) {
       REXBD_ERROR("config disc {} image became unreadable", n + 1);
       detail = I18N::Get().Text("installer.status.bad_image");
       ClearSources();
-      return LanguageAddResult::Failed;
+      return engine::LanguageAddResult::Failed;
     }
-    parts.push_back(BootLanguages::FromDisc(image->container(), *root));
+    parts.push_back(vfs::BootLanguages::FromDisc(image->container(), *root));
     images.push_back(std::move(image));
   }
-  const BootLanguages disc = BootLanguages::Union(parts);
+  const vfs::BootLanguages disc = vfs::BootLanguages::Union(parts);
 
   const auto game = vfs::VFS::Get().Paths().Game();
-  const BootLanguages installed =
-      BootLanguages::FromFile(game / "bd_boot.ini");
+  const vfs::BootLanguages installed =
+      vfs::BootLanguages::FromFile(game / "bd_boot.ini");
 
   state_->offer.clear();
   state_->movieCodes = disc.Voice();
@@ -160,23 +153,23 @@ LanguageAddResult LanguageJob::AddSources(std::string &detail) {
 
   if (state_->offer.empty()) {
     ClearSources();
-    return LanguageAddResult::NothingNew;
+    return engine::LanguageAddResult::NothingNew;
   }
 
   REXBD_INFO("config disc set offers {} language(s)", state_->offer.size());
-  return LanguageAddResult::Picked;
+  return engine::LanguageAddResult::Picked;
 }
 
-size_t LanguageJob::OfferCount() const { return state_->offer.size(); }
+size_t DiscLanguageJob::OfferCount() const { return state_->offer.size(); }
 
-std::string LanguageJob::OfferName(int index) const {
+std::string DiscLanguageJob::OfferName(int index) const {
   if (index < 0 || index >= static_cast<int>(state_->offer.size()))
     return {};
   return I18N::Get().Text("locale." +
                           state_->offer[static_cast<size_t>(index)].code);
 }
 
-std::string LanguageJob::OfferKinds(int index) const {
+std::string DiscLanguageJob::OfferKinds(int index) const {
   if (index < 0 || index >= static_cast<int>(state_->offer.size()))
     return {};
   const LanguageChoice &offer = state_->offer[static_cast<size_t>(index)];
@@ -186,7 +179,7 @@ std::string LanguageJob::OfferKinds(int index) const {
                                      : "menu.language.voice");
 }
 
-std::string LanguageJob::OfferMovies() const {
+std::string DiscLanguageJob::OfferMovies() const {
   std::string codes;
   for (const auto &code : state_->movieCodes) {
     if (!codes.empty())
@@ -196,8 +189,8 @@ std::string LanguageJob::OfferMovies() const {
   return I18N::Get().Fmt("menu.language.movies_set", codes);
 }
 
-bool LanguageJob::Start(const std::vector<bool> &accepted, bool movies,
-                        std::string &detail) {
+bool DiscLanguageJob::Start(const std::vector<bool> &accepted, bool movies,
+                            std::string &detail) {
   detail.clear();
 
   InstallSelection selection;
@@ -236,8 +229,8 @@ bool LanguageJob::Start(const std::vector<bool> &accepted, bool movies,
   return true;
 }
 
-bool LanguageJob::Remove(const std::filesystem::path &game, std::string code,
-                         std::string name) {
+bool DiscLanguageJob::Remove(const std::filesystem::path &game,
+                             std::string code, std::string name) {
   state_->progress.Reset();
   state_->removing = true;
   state_->names = name;
@@ -254,13 +247,13 @@ bool LanguageJob::Remove(const std::filesystem::path &game, std::string code,
   return true;
 }
 
-std::string LanguageJob::Status() const {
+std::string DiscLanguageJob::Status() const {
   return I18N::Get().Fmt(state_->removing ? "menu.language.removing"
                                           : "menu.language.installing",
                          state_->names);
 }
 
-int LanguageJob::Percent() const {
+int DiscLanguageJob::Percent() const {
   if (state_->removing)
     return -1;
   const u64 total = state_->progress.bytes_total.load();
@@ -268,80 +261,39 @@ int LanguageJob::Percent() const {
   return total != 0 ? static_cast<int>(done * 100 / total) : 0;
 }
 
-bool LanguageJob::Cancelable() const {
+bool DiscLanguageJob::Cancelable() const {
   return !state_->removing && state_->thread.joinable();
 }
 
-LanguageJobOutcome LanguageJob::Poll(std::string &error) {
+engine::LanguageJobOutcome DiscLanguageJob::Poll(std::string &error) {
   if (!state_->progress.complete.load())
-    return LanguageJobOutcome::Running;
+    return engine::LanguageJobOutcome::Running;
 
   if (state_->thread.joinable())
     state_->thread.join();
   ClearSources();
 
   if (state_->progress.canceled.load())
-    return LanguageJobOutcome::Canceled;
+    return engine::LanguageJobOutcome::Canceled;
   if (state_->progress.failed.load()) {
     error = state_->progress.GetError();
-    return LanguageJobOutcome::Failed;
+    return engine::LanguageJobOutcome::Failed;
   }
 
   state_->changed = true;
-  return LanguageJobOutcome::Done;
+  return engine::LanguageJobOutcome::Done;
 }
 
-void LanguageJob::RequestCancel() { state_->progress.canceled.store(true); }
+void DiscLanguageJob::RequestCancel() {
+  state_->progress.canceled.store(true);
+}
 
-void LanguageJob::Cancel() {
+void DiscLanguageJob::Cancel() {
   if (!state_->thread.joinable())
     return;
   state_->progress.canceled.store(true);
   state_->thread.join();
   ClearSources();
 }
-
-#else
-
-LanguageAddResult LanguageJob::AddSources(std::string &detail) {
-  detail.clear();
-  return LanguageAddResult::Canceled;
-}
-
-void LanguageJob::ClearSources() {}
-
-size_t LanguageJob::OfferCount() const { return 0; }
-
-std::string LanguageJob::OfferName(int) const { return {}; }
-
-std::string LanguageJob::OfferKinds(int) const { return {}; }
-
-std::string LanguageJob::OfferMovies() const { return {}; }
-
-bool LanguageJob::Start(const std::vector<bool> &, bool, std::string &detail) {
-  detail.clear();
-  return false;
-}
-
-bool LanguageJob::Remove(const std::filesystem::path &, std::string,
-                         std::string) {
-  return false;
-}
-
-std::string LanguageJob::Status() const { return {}; }
-
-int LanguageJob::Percent() const { return -1; }
-
-bool LanguageJob::Cancelable() const { return false; }
-
-LanguageJobOutcome LanguageJob::Poll(std::string &) {
-  return LanguageJobOutcome::Done;
-}
-
-void LanguageJob::RequestCancel() {}
-
-void LanguageJob::Cancel() {}
-
-#endif
 
 } // namespace bd::installer

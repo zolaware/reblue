@@ -59,12 +59,19 @@ public:
     kInstallFailed,  // payload is invalid or could not replace the application
   };
 
-  // Arms the channel watch and fixes where an accepted update is applied. The
-  // first check is the title prompt's BeginCheck.
-  void Init(std::filesystem::path install_root);
+  // Runs on the check thread with the content url each manifest names,
+  // before State turns kDone.
+  using ContentCheck = rex::MoveOnlyFunction<void(const std::string &)>;
+
+  // Arms the channel watch and fixes where an accepted update is applied and
+  // where its download goes. The first check is the title prompt's
+  // BeginCheck.
+  void Init(std::filesystem::path install_root,
+            std::filesystem::path cache_root, ContentCheck content_check);
 
   // Fetches the one document this build asks for and hands the content url it
-  // names to ContentSync. State stays kIdle when there is nothing to ask.
+  // names to the content check. State stays kIdle when there is nothing to
+  // ask.
   void BeginCheck();
 
   // Which check produced the current answer, so a caller that acted on one
@@ -145,6 +152,8 @@ private:
   std::mutex watch_mutex_;
   rex::MoveOnlyFunction<void()> watch_;
   std::filesystem::path install_root_;
+  std::filesystem::path cache_root_;
+  ContentCheck content_check_;
   bool can_apply_ = false;
 
   std::atomic<bool> apply_started_{false};

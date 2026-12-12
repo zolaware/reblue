@@ -20,15 +20,16 @@
 #include "engine/graphics/visual_render.h"
 #include "engine/menus/config_layout.h"
 #include "engine/menus/config_menu.h"
+#include "engine/menus/screen_fade.h"
 #include "engine/menus/title_task.h"
 #include "engine/menus/update_prompt.h"
 #include "engine/settings/config.h"
 #include "engine/settings/game_options.h"
 #include "engine/settings/settings.h"
 #include "engine/sound/sfx.h"
+#include "engine/text/game_text.h"
 #include "engine/text/language.h"
 #include "gpu/gpu.h"
-#include "ui/ui.h"
 
 #include <algorithm>
 #include <chrono>
@@ -330,12 +331,12 @@ public:
     if (title.Cursor() != ConfigIndex(title))
       return false;
     fade_ = ConfigFade::TitleOut;
-    bd::ui::ScreenFade::Get().FadeTo(1.0f, kFadeOutSeconds);
+    bd::engine::ScreenFade::Get().FadeTo(1.0f, kFadeOutSeconds);
     return true;
   }
 
   void Update(bd::engine::TitleTask title) {
-    auto &fade = bd::ui::ScreenFade::Get();
+    auto &fade = bd::engine::ScreenFade::Get();
 
     if (fade_ == ConfigFade::TitleOut && fade.IsOpaque()) {
       title.SetState(TitleTaskState::ChildRunning);
@@ -500,7 +501,7 @@ REX_DETOUR(TitleTask_Draw, void, (u32 titleVA)) {
     return;
 
   // bd_boot.ini is parsed by now.
-  bd::I18N::Get().SyncLocale();
+  bd::engine::GameText::Get().SyncLocale();
 
   DrawTitleLabel(ConfigIndex(title), RowLabel("title.config"));
   if (DebugMenuAvailable())

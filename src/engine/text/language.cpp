@@ -9,12 +9,10 @@
 #include "core/mem.h"
 #include "core/shared_globals.h"
 #include "engine/state_layout.h"
-#include "installer/installer.h"
 #include "vfs/vfs.h"
 
 #include <rex/ppc/context.h>
 #include <rex/ppc/midasm.h>
-#include <rex/xam/language.h>
 
 #include <algorithm>
 #include <string>
@@ -26,11 +24,13 @@ namespace {
 
 const std::vector<std::string> &MovieVoices() {
   static const std::vector<std::string> kMovieVoices =
-      bd::installer::BootLanguages::FromFile(
+      bd::vfs::BootLanguages::FromFile(
           bd::vfs::VFS::Get().Paths().Game() / "bd_boot.ini")
           .Movie();
   return kMovieVoices;
 }
+
+LanguageJob *g_languageJob = nullptr;
 
 void RemapMovieVoice(PPCRegister &r4) {
   r4.u64 = static_cast<u32>(
@@ -47,18 +47,16 @@ Locale Locale::FromXLanguage(u32 xlang) {
 }
 
 const char *Locale::Code() const {
-  return id_ < kLocaleCount ? I18N::kLocales[id_].code.data() : "";
+  const I18N::LocaleInfo *info = I18N::FindLocale(id_);
+  return info ? info->code.data() : "";
 }
 
 const char *Locale::CodeLower() const {
-  return id_ < kLocaleCount ? I18N::kLocales[id_].lower.data() : "";
+  const I18N::LocaleInfo *info = I18N::FindLocale(id_);
+  return info ? info->lower.data() : "";
 }
 
-std::string_view Locale::Name() const {
-  return rex::xam::GetLanguageName(
-      id_ < kLocaleCount ? I18N::KernelLanguage(I18N::kLocales[id_].xLanguage)
-                         : rex::kernel::XLanguage::kInvalid);
-}
+std::string_view Locale::Name() const { return I18N::LocaleName(id_); }
 
 static_assert(kLocaleCount == 10, "addr::kLanguageAvailable holds ten bytes");
 
@@ -108,6 +106,23 @@ i32 Language::MovieVoiceType(i32 voiceType) const {
   if (it == movies.end())
     return 1;
   return static_cast<i32>(it - movies.begin()) + 1;
+}
+
+LanguageJob &LanguageJob::Get() {
+  static LanguageJob none;
+  return g_languageJob ? *g_languageJob : none;
+}
+
+void LanguageJob::Set(LanguageJob &job) { g_languageJob = &job; }
+
+LanguageAddResult LanguageJob::AddSources(std::string &detail) {
+  detail.clear();
+  return LanguageAddResult::Canceled;
+}
+
+bool LanguageJob::Start(const std::vector<bool> &, bool, std::string &detail) {
+  detail.clear();
+  return false;
 }
 
 } // namespace bd::engine

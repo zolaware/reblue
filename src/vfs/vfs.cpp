@@ -9,6 +9,7 @@
 #include <rex/path_settings.h>
 #include <rex/platform/file.h>
 
+#include "core/i18n.h"
 #include "core/logging.h"
 
 namespace bd::vfs {
@@ -77,6 +78,8 @@ void VFS::Init(const std::filesystem::path &game_root,
     content_.Init(cache_root / "content", files_);
     content_.Reload();
   }
+  I18N::Get().SetContentFinder(
+      [this](std::string_view name) { return content_.Find(name); });
 
   if (paths_.Game().empty())
     return;

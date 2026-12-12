@@ -24,7 +24,6 @@
 
 #include "engine/text/language.h"
 #include "platform/platform.h"
-#include "ui/ui.h"
 
 #include <rex/ui/window.h>
 #include <rex/module.h>

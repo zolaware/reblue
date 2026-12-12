@@ -6,6 +6,7 @@
 
 #include "core/mem.h"
 #include "engine/d2anime/anime_mouse.h"
+#include "engine/debug/mindows.h"
 #include "engine/input/binding_registry.h"
 #include "engine/input/dispatch.h"
 #include "engine/input/input_sources.h"
@@ -52,7 +53,7 @@ void InputActions::Resolve() {
   for (int i = 0; i < kActionCount; ++i)
     prevHeld_[i] = held_[i];
 
-  const bool debugKeyboard = platform::Mindows::Get().KeyboardEnabled();
+  const bool debugKeyboard = Mindows::Get().KeyboardEnabled();
   const OwnerMask owner = OwnerBit(MenuMouse::Get().Owner());
   Source consumed[kMaxConsumed];
   int consumedCount = 0;
@@ -89,7 +90,7 @@ void InputActions::Resolve() {
       claiming_[i] = false;
       continue;
     }
-    if (!prevHeld_[i] && WillDispatch(action))
+    if (!prevHeld_[i] && ActionDispatch::Get().WillDispatch(action))
       claiming_[i] = true;
     if (!claiming_[i])
       continue;

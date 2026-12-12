@@ -51,7 +51,7 @@ REX_DETOUR(bdMainGameStep, void, (u32 step)) {
   bd::engine::GmkWindow::Get().Step();
   bd::engine::Game::Get().RunTasks(bd::engine::StepPhase::After);
   bd::engine::ImpItemSkill::PollTablesReload();
-  bd::engine::RunDispatch();
+  bd::engine::ActionDispatch::Get().Run();
 }
 
 // r28 holds the dead sentinel the skipped block compares task flags against.

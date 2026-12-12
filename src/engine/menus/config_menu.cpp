@@ -23,6 +23,7 @@
 #include "engine/menus/title_task.h"
 #include "engine/sound/sfx.h"
 #include "engine/task.h"
+#include "engine/text/game_text.h"
 #include "platform/platform.h"
 
 #include <algorithm>
@@ -460,7 +461,7 @@ void ConfigMenu::PlaceFooter() {
 
 void ConfigMenu::Create(Task parent, Surface surface, PPCFunc *parentUpdate) {
   // Before the CSV is generated: its defaults are baked from the catalog.
-  I18N::Get().SyncLocale();
+  GameText::Get().SyncLocale();
 
   SetState(State::Init);
   surface_ = surface;
@@ -548,7 +549,7 @@ void ConfigMenu::DiscardSettings() {
 void ConfigMenu::Destroy() {
   const bool restart = reboot_accepted_;
   MenuMouse::Get().SetRowFilter(nullptr);
-  installer::LanguageJob::Get().Cancel();
+  LanguageJob::Get().Cancel();
   DiscardSettings();
 
   if (dirty_) {
@@ -844,7 +845,7 @@ void ConfigMenu::EnterLangAdd() {
 }
 
 void ConfigMenu::EnterLangPick() {
-  auto &job = installer::LanguageJob::Get();
+  auto &job = LanguageJob::Get();
   const int offers = static_cast<int>(job.OfferCount());
   const bool movies = lang_pick_ >= offers;
   const std::string q1 = movies ? I18N::Get().Text("menu.language.movies_ask")
@@ -1122,8 +1123,8 @@ void ConfigMenu::RefreshLangList() {
 
 void ConfigMenu::RefreshLangJob() {
   RefreshLangVisuals();
-  ShowLanguageNotice(installer::LanguageJob::Get().Status());
-  const int percent = installer::LanguageJob::Get().Percent();
+  ShowLanguageNotice(LanguageJob::Get().Status());
+  const int percent = LanguageJob::Get().Percent();
   SetLanguageProgress(percent >= 0
                           ? I18N::Get().Fmt("menu.language.progress", percent)
                           : std::string());

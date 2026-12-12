@@ -20,8 +20,7 @@
 #include <rex/settings_registry.h>
 #include <rex/setting.h>
 #include "core/build_info.h"
-#include "engine/settings/settings.h"
-#include "gpu/settings.h"
+#include "core/settings.h"
 
 namespace bd {
 
@@ -137,30 +136,30 @@ public:
               "folder.");
 
   REX_SETTING(i32, anisotropy,
-              static_cast<i32>(bd::gpu::kDefaultSettings.anisotropy),
+              static_cast<i32>(bd::kDefaultSettings.anisotropy),
               "Anisotropic texture filtering level.", rex::Range{0, 16});
   REX_SETTING(i32, supersampling,
-              static_cast<i32>(bd::gpu::kDefaultSettings.superSampling),
+              static_cast<i32>(bd::kDefaultSettings.superSampling),
               "Render the scene at 2x the output resolution and downsample. "
               "1 = off, 2 = on.",
               rex::Range{1, 2}, rex::Allowed("1", "2"));
-  REX_SETTING(i32, msaa, static_cast<i32>(bd::gpu::kDefaultSettings.msaa),
+  REX_SETTING(i32, msaa, static_cast<i32>(bd::kDefaultSettings.msaa),
               "MSAA sample count for the 3D scene: 0 = off, 2, 4, 8. Clamped "
               "to device support.",
               rex::Range{0, 8}, rex::Allowed("0", "2", "4", "8"));
   REX_SETTING(i32, bloom_quality,
-              static_cast<i32>(bd::gpu::kDefaultSettings.bloomQuality),
+              static_cast<i32>(bd::kDefaultSettings.bloomQuality),
               "Resolution the bloom chain runs at: 0 = half the size BD "
               "authored, 1 = that size, 2 = twice it.",
-              rex::Range{static_cast<f64>(bd::gpu::BloomQuality::Low),
-                         static_cast<f64>(bd::gpu::BloomQuality::High)});
+              rex::Range{static_cast<f64>(bd::BloomQuality::Low),
+                         static_cast<f64>(bd::BloomQuality::High)});
   REX_SETTING(i32, reflection_quality,
-              static_cast<i32>(bd::gpu::kDefaultSettings.reflectionQuality),
+              static_cast<i32>(bd::kDefaultSettings.reflectionQuality),
               "How far a planar reflection grows past the size BD authored: 0 "
               "= not at all, 1 = with the render resolution, 2 = with "
               "supersampling too.",
-              rex::Range{static_cast<f64>(bd::gpu::ReflectionQuality::Low),
-                         static_cast<f64>(bd::gpu::ReflectionQuality::High)});
+              rex::Range{static_cast<f64>(bd::ReflectionQuality::Low),
+                         static_cast<f64>(bd::ReflectionQuality::High)});
   REX_SETTING(bool, ntsc_filter, false,
               "Restore BD's analog-TV scanline filter. Every shipped "
               "db_posteffect record disables it, so it only shows up in the "
@@ -169,21 +168,21 @@ public:
               "Depth-of-field intensity, 1.0 = the game's own blur, 0 = off.",
               rex::Range{0.0, 1.0});
   REX_SETTING(i32, shadow_dimension,
-              static_cast<i32>(bd::gpu::kDefaultSettings.shadowDimension),
+              static_cast<i32>(bd::kDefaultSettings.shadowDimension),
               "Sun shadow-map resolution in pixels. Only "
               "512/1024/2048/4096/8192.",
               rex::Range{512, 8192},
               rex::Allowed("512", "1024", "2048", "4096", "8192"));
   REX_SETTING(f64, shadow_distance,
-              static_cast<f64>(bd::gpu::kDefaultSettings.shadowDistance),
+              static_cast<f64>(bd::kDefaultSettings.shadowDistance),
               "Sun shadow draw-distance multiplier (1.0 = X360 native).",
-              rex::Range{1.0, bd::gpu::kMaxShadowDistance});
+              rex::Range{1.0, bd::kMaxShadowDistance});
   REX_SETTING(i32, aspect_ratio,
-              static_cast<i32>(bd::gpu::AspectMode::Auto),
+              static_cast<i32>(bd::AspectMode::Auto),
               "Output aspect ratio: 0 = 16:9, 1 = 4:3, 2 = 16:10, 3 = 21:9, 4 "
               "= 32:9, 5 = match the display, 6 = fill the display and "
               "stretch.",
-              rex::Range{0, static_cast<f64>(bd::gpu::AspectMode::Stretch)});
+              rex::Range{0, static_cast<f64>(bd::AspectMode::Stretch)});
   REX_SETTING(i32, fov_offset, 0,
               "Horizontal degrees added to the game's own field of view at "
               "16:9, which the menu counts off 45. 0 keeps how the game "
@@ -232,11 +231,10 @@ public:
   REX_SETTING(i32, hud_mode, 0,
               "Field HUD: 0 always on, 1 fades out while idle and returns on "
               "any face or shoulder button, 2 never drawn.",
-              rex::Range{0, static_cast<f64>(bd::engine::HudMode::Hidden)});
+              rex::Range{0, static_cast<f64>(bd::HudMode::Hidden)});
   REX_SETTING(f64, hud_fade_delay, 5.0,
               "Seconds of no button before the idle field HUD starts fading.",
-              rex::Range{bd::engine::kHudFadeDelayMin,
-                         bd::engine::kHudFadeDelayMax});
+              rex::Range{bd::kHudFadeDelayMin, bd::kHudFadeDelayMax});
   REX_SETTING(bool, mouse_input, true,
               "Mouse input: raw mouse look in the field with the pointer "
               "locked, and the drawn cursor in menus.");
@@ -251,8 +249,8 @@ public:
               "bottom edge.");
   REX_SETTING(i32, mouse_cursor_opacity, 80,
               "Opacity of the drawn mouse pointer, in percent.",
-              rex::Range{static_cast<f64>(bd::engine::kMouseCursorOpacityMin),
-                         static_cast<f64>(bd::engine::kMouseCursorOpacityMax)});
+              rex::Range{static_cast<f64>(bd::kMouseCursorOpacityMin),
+                         static_cast<f64>(bd::kMouseCursorOpacityMax)});
   REX_SETTING(i32, glyph_set, 0,
               "Button prompt glyphs: 0 = follow the input device, 1 = "
               "controller, 2 = keyboard.", rex::Range{0, 2});
@@ -263,8 +261,7 @@ public:
   REX_SETTING(f64, camera_speed, 1.2,
               "Field camera stick speed, scaling both axes. 1.2 is the value "
               "the disc ships.",
-              rex::Range{bd::engine::kCameraSpeedMin,
-                         bd::engine::kCameraSpeedMax});
+              rex::Range{bd::kCameraSpeedMin, bd::kCameraSpeedMax});
   REX_SETTING(bool, camera_invert_x, false,
               "Reverse horizontal field camera turning, on the stick and the "
               "mouse.");

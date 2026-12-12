@@ -12,6 +12,7 @@
 #include "engine/achievements/achievements.h"
 #include "engine/menus/achievements_layout.h"
 #include "engine/sound/sfx.h"
+#include "engine/text/game_text.h"
 
 #include <format>
 #include <string>
@@ -99,7 +100,7 @@ void AchievementsMenu::Preload(const Task &parent) {
 
   if (!Intro()) {
     // Before the CSVs are generated: the transition names our own strip row.
-    I18N::Get().SyncLocale();
+    GameText::Get().SyncLocale();
     Achievements::Get().Reload();
 
     auto &intro = AchievementsTransitionLayout::Get();

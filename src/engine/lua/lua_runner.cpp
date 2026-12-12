@@ -149,7 +149,7 @@ int Ended(lua_State *L) {
   return 1;
 }
 
-int Yield(lua_State *L, LuaRunner::Request request) {
+int YieldRequest(lua_State *L, LuaRunner::Request request) {
   LuaRunner &runner = LuaRunner::Get();
   if (!runner.Accepts(L))
     return Ended(L);
@@ -257,7 +257,7 @@ int Say(lua_State *L) {
   if (altered)
     LuaRunner::Get().WarnAlteredText();
   request.doneOffset = static_cast<u32>(request.words.size() * sizeof(u32));
-  return Yield(L, std::move(request));
+  return YieldRequest(L, std::move(request));
 }
 
 int AddItem(lua_State *L) {
@@ -270,13 +270,13 @@ int AddItem(lua_State *L) {
   const u32 count = static_cast<u32>(lua_tointeger(L, 3));
   const std::array<u32, 6> args{item, kGiveItemAdd, count, kGiveItemPopup,
                                 0,    0};
-  return Yield(L, PlainRequest(SceneOp::GiveItem, args));
+  return YieldRequest(L, PlainRequest(SceneOp::GiveItem, args));
 }
 
 int AddGold(lua_State *L) {
   const u32 amount = static_cast<u32>(lua_tointeger(L, 2));
   const std::array<u32, 2> args{kGiveGoldPopup, amount};
-  return Yield(L, PlainRequest(SceneOp::GiveGold, args));
+  return YieldRequest(L, PlainRequest(SceneOp::GiveGold, args));
 }
 
 int OpenShop(lua_State *L) {
@@ -290,13 +290,13 @@ int OpenShop(lua_State *L) {
           GameTables::Get().ShopRefused(*shop))
     Raise(L, std::format("{} {}", call, *refused));
   const std::array<u32, 2> args{kShopKindItems, *shop};
-  return Yield(L, PlainRequest(SceneOp::ShopOpen, args));
+  return YieldRequest(L, PlainRequest(SceneOp::ShopOpen, args));
 }
 
 int Wait(lua_State *L) {
   const u32 frames = static_cast<u32>(lua_tointeger(L, 2));
   const std::array<u32, 6> args{kWaitFrames, frames, 0, 0, 0, 0};
-  return Yield(L, PlainRequest(SceneOp::Wait, args));
+  return YieldRequest(L, PlainRequest(SceneOp::Wait, args));
 }
 
 int Battle(lua_State *L) {
@@ -313,7 +313,7 @@ int Battle(lua_State *L) {
   AppendRecord(request.words, SceneOp::Battle, args);
   request.doneOffset = static_cast<u32>(request.words.size() * sizeof(u32));
   request.battleReturns = ScriptManTask::BattleReturns();
-  return Yield(L, std::move(request));
+  return YieldRequest(L, std::move(request));
 }
 
 int Prompt(lua_State *L) {
@@ -374,7 +374,7 @@ int Prompt(lua_State *L) {
     const std::array<u32, kLabelArgs> label{i + 1, 0};
     AppendRecord(request.words, SceneOp::Label, label);
   }
-  return Yield(L, std::move(request));
+  return YieldRequest(L, std::move(request));
 }
 
 int Op(lua_State *L) {
@@ -407,7 +407,7 @@ int Op(lua_State *L) {
     args.push_back(Argument(L, 3 + i, kArgMin, kArgMax, "argument word"));
   if (args.size() < kMinOpArgs)
     args.resize(kMinOpArgs, 0);
-  return Yield(L, PlainRequest(static_cast<SceneOp>(opcode), args));
+  return YieldRequest(L, PlainRequest(static_cast<SceneOp>(opcode), args));
 }
 
 // Calls fn(item, i) with a plain protected call, which is not a yield point, so
@@ -485,7 +485,7 @@ int OpenList(lua_State *L) {
   if (!runner.Accepts(L))
     return Ended(L);
   CheckYieldable(L);
-  return Yield(L, runner.BuildList(L));
+  return YieldRequest(L, runner.BuildList(L));
 }
 
 int GetEntity(lua_State *L) {

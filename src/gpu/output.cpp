@@ -23,7 +23,6 @@
 #include "core/cvar_table.h"
 #include "core/logging.h"
 #include "gpu/device.h"
-#include "gpu/hooks/tweaks.h"
 #include "gpu/pipeline/pso_predictor.h"
 #include "gpu/settings.h"
 #include "platform/platform.h"
@@ -48,7 +47,6 @@ void Watch() {
   g_watches.push_back(
       REX_UI()->GetSettings().resolution.OnChange(
           [](const std::string &) { Output::Recompute(); }));
-  WatchStageChanges();
 }
 
 struct AspectShape {

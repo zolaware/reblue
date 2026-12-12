@@ -40,6 +40,7 @@
 #include "engine/settings/settings.h"
 #include "engine/sound/sfx.h"
 #include "engine/task.h"
+#include "engine/text/game_text.h"
 #include "gpu/gpu.h"
 
 REX_IMPORT(__imp__AnimeVarBag_FindChildByName, VarBagFindChild, u32(u32, u32));
@@ -415,7 +416,7 @@ void AreaMap::Leave() {
 }
 
 void AreaMap::LoadPrompts(const MechattMapMainTask &screen) {
-  I18N::Get().SyncLocale();
+  GameText::Get().SyncLocale();
 
   if (!mounted_) {
     LayoutMount mount;

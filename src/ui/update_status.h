@@ -9,8 +9,6 @@
  */
 #pragma once
 
-#include <string>
-
 #include <rex/ui/ui_system.h>
 
 struct ImGuiIO;
@@ -25,10 +23,6 @@ public:
   // True once neither check has anything left to say, so the owner can drop
   // this rather than keep drawing an empty overlay.
   static bool Finished();
-
-  // What the update check or the content sync is doing, empty when neither is
-  // working.
-  static std::string Line();
 
   bool Draw(ImGuiIO &io) override;
 };

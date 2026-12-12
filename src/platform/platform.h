@@ -12,13 +12,12 @@
 #include "platform/host_devices.h"
 #include "platform/hid.h"
 #include "platform/key_capture.h"
-#include "platform/keyboard_bridge.h"
 #include "platform/native_window.h"
 #include "platform/os_language.h"
 #include "platform/reboot.h"
-#include "platform/update/content_sync.h"
 #include "platform/update/http.h"
 #include "platform/update/manifest.h"
+#include "platform/update/package.h"
 #include "platform/update/updates.h"
 
 namespace bd::platform {

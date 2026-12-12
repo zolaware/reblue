@@ -1,11 +1,11 @@
 /**
- * @file    platform/update/content_sync.cpp
+ * @file    vfs/content_sync.cpp
  * @copyright Copyright (c) 2026 Tom Clay <tomc@tctechstuff.com>
  *            All rights reserved.
  * @license   BSD 3-Clause License
  *            See LICENSE file in the project root for full license text.
  */
-#include "platform/update/content_sync.h"
+#include "vfs/content_sync.h"
 
 #include <algorithm>
 #include <filesystem>
@@ -16,12 +16,18 @@
 #include <rex/platform/thread.h>
 
 #include "core/build_info.h"
+#include "core/i18n.h"
 #include "core/logging.h"
-#include "platform/update/manifest.h"
-#include "platform/update/package.h"
+#include "platform/platform.h"
 #include "vfs/vfs.h"
 
-namespace bd::platform {
+namespace bd::vfs {
+
+using platform::ContentEntry;
+using platform::ContentManifest;
+using platform::Package;
+using platform::Version;
+
 namespace {
 
 // A pack id names a directory, so it may not reach outside the one it is
@@ -46,6 +52,25 @@ ContentSync &ContentSync::Get() {
 }
 
 ContentSync::Stage ContentSync::State() const { return stage_.load(); }
+
+std::string ContentSync::StatusLine() const {
+  using platform::Updates;
+  if (Updates::Get().State() == Updates::Stage::kChecking)
+    return I18N::Get().Text("update.status.checking");
+
+  switch (State()) {
+  case Stage::kChecking:
+    return I18N::Get().Text("update.status.content");
+  case Stage::kFetching: {
+    const size_t total = Total();
+    const size_t done = Done();
+    return I18N::Get().Fmt("update.status.downloading", Current(),
+                           done < total ? done + 1 : total, total);
+  }
+  default:
+    return {};
+  }
+}
 
 rex::ScopeGuard ContentSync::OnChange(rex::MoveOnlyFunction<void()> fn) {
   {
@@ -145,7 +170,7 @@ void ContentSync::Check(const std::string &url) {
   }
   REXBD_INFO("content manifest names {} pack(s)", manifest->packs.size());
 
-  auto &catalog = bd::vfs::VFS::Get().Content();
+  auto &catalog = VFS::Get().Content();
 
   std::vector<ContentEntry> wanted;
   u64 bytes = 0;
@@ -193,7 +218,7 @@ void ContentSync::Fetch() {
     return;
   }
 
-  auto &catalog = bd::vfs::VFS::Get().Content();
+  auto &catalog = VFS::Get().Content();
   REXBD_INFO("content fetching {} pack(s)", wanted.size());
 
   std::vector<std::string> fetched;
@@ -235,4 +260,4 @@ void ContentSync::Fetch() {
   SetStage(Stage::kDone);
 }
 
-} // namespace bd::platform
+} // namespace bd::vfs

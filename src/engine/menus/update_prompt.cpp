@@ -15,14 +15,15 @@
 #include "core/logging.h"
 #include "core/settings.h"
 #include "engine/d2anime/d2anime.h"
+#include "engine/text/game_text.h"
 #include "platform/platform.h"
-#include "ui/ui.h"
+#include "vfs/vfs.h"
 
 namespace bd::engine {
 
 namespace {
 
-using Sync = bd::platform::ContentSync;
+using Sync = bd::vfs::ContentSync;
 using Updates = bd::platform::Updates;
 
 // Nothing that hangs may hold the boot: past these the title carries on.
@@ -70,7 +71,7 @@ void UpdatePrompt::Release() {
 }
 
 void UpdatePrompt::ShowCheckLine() {
-  NoticePopup().Show(Layout(0), bd::ui::UpdateStatusOverlay::Line());
+  NoticePopup().Show(Layout(0), Sync::Get().StatusLine());
 }
 
 void UpdatePrompt::EnterOffers() {
@@ -136,7 +137,7 @@ void UpdatePrompt::Reset() {
 void UpdatePrompt::Open(const Task &parent) {
   auto &updates = Updates::Get();
   // The title's own draw syncs the locale at its menu, which is behind this.
-  bd::I18N::Get().SyncLocale();
+  GameText::Get().SyncLocale();
   updates.BeginCheck();
   if (updates.State() == Updates::Stage::kIdle) {
     REXBD_INFO("update no check to run at the title, letting the engine "
@@ -283,7 +284,7 @@ void UpdatePrompt::Step() {
       Release();
       return;
     }
-    NoticePopup().Show(Layout(0), bd::ui::UpdateStatusOverlay::Line());
+    NoticePopup().Show(Layout(0), Sync::Get().StatusLine());
     return;
   }
 }

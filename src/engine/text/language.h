@@ -9,9 +9,14 @@
  */
 #pragma once
 
+#include <cstddef>
+#include <filesystem>
+#include <string>
 #include <string_view>
+#include <vector>
 
 #include <rex/types.h>
+#include <rex/utility.h>
 
 #include "core/i18n.h"
 
@@ -77,6 +82,49 @@ public:
   i32 VoiceCount() const;
   Locale VoiceLocale(i32 voiceType) const;
   i32 MovieVoiceType(i32 voiceType) const;
+};
+
+enum class LanguageAddResult { Canceled, Missing, NothingNew, Failed, Picked };
+enum class LanguageJobOutcome { Running, Done, Canceled, Failed };
+
+// Adds and removes game languages from disc images, on a worker thread. The
+// installer registers the implementation through Set. Without one, nothing is
+// offered and nothing changes.
+class LanguageJob : public rex::NonCopyable {
+public:
+  static LanguageJob &Get();
+  static void Set(LanguageJob &job);
+
+  virtual LanguageAddResult AddSources(std::string &detail);
+  virtual void ClearSources() {}
+
+  virtual size_t OfferCount() const { return 0; }
+  virtual std::string OfferName(int) const { return {}; }
+  virtual std::string OfferKinds(int) const { return {}; }
+  virtual std::string OfferMovies() const { return {}; }
+
+  virtual bool Start(const std::vector<bool> &accepted, bool movies,
+                     std::string &detail);
+  virtual bool Remove(const std::filesystem::path &, std::string,
+                      std::string) {
+    return false;
+  }
+
+  virtual std::string Status() const { return {}; }
+  virtual int Percent() const { return -1; }
+  virtual bool Cancelable() const { return false; }
+  virtual LanguageJobOutcome Poll(std::string &) {
+    return LanguageJobOutcome::Done;
+  }
+  virtual void RequestCancel() {}
+  virtual void Cancel() {}
+
+  virtual bool Changed() const { return false; }
+  virtual void ResetChanged() {}
+
+protected:
+  LanguageJob() = default;
+  virtual ~LanguageJob() = default;
 };
 
 } // namespace bd::engine

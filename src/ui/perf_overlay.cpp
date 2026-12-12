@@ -56,7 +56,7 @@ PerfOverlay::PerfOverlay(rex::ui::IUISystem &) {}
 PerfOverlay::~PerfOverlay() = default;
 
 bool PerfOverlay::Draw(ImGuiIO &io) {
-  const bool debugKeys = platform::Mindows::Get().KeyboardEnabled();
+  const bool debugKeys = engine::Mindows::Get().KeyboardEnabled();
   const auto sample = bd::FrameMeter::Get().On() ? bd::FrameMeter::Get().Read()
                                                  : std::nullopt;
   if (!debugKeys && !sample)

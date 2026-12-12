@@ -120,7 +120,7 @@ void ConfigMenu::HandleSection() {
   if (CheckAction(Action::Cancel)) {
     if (surface_ == Surface::Title &&
         (DlcChanged() || ModsChanged() ||
-         installer::LanguageJob::Get().Changed() || RestartPending()))
+         LanguageJob::Get().Changed() || RestartPending()))
       Transition(State::ConfirmReboot);
     else
       Transition(State::Closing);
@@ -697,7 +697,7 @@ void ConfigMenu::HandleLangAdd() {
 
   if (!ConfirmPopup().Confirmed()) {
     ConfirmPopup().Kill();
-    installer::LanguageJob::Get().ClearSources();
+    LanguageJob::Get().ClearSources();
     Transition(State::LangList);
     return;
   }
@@ -705,25 +705,25 @@ void ConfigMenu::HandleLangAdd() {
   ConfirmPopup().Kill();
 
   std::string detail;
-  auto &job = installer::LanguageJob::Get();
+  auto &job = LanguageJob::Get();
   switch (job.AddSources(detail)) {
-  case installer::LanguageAddResult::Picked:
+  case LanguageAddResult::Picked:
     lang_pick_ = 0;
     lang_accept_.assign(job.OfferCount(), false);
     Transition(State::LangPick);
     break;
-  case installer::LanguageAddResult::Missing:
+  case LanguageAddResult::Missing:
     lang_prompt_ = detail;
     Transition(State::LangAdd);
     break;
-  case installer::LanguageAddResult::Canceled:
+  case LanguageAddResult::Canceled:
     Transition(State::LangList);
     break;
-  case installer::LanguageAddResult::NothingNew:
+  case LanguageAddResult::NothingNew:
     lang_notice_ = I18N::Get().Text("menu.language.nothing_new");
     Transition(State::LangNotice);
     break;
-  case installer::LanguageAddResult::Failed:
+  case LanguageAddResult::Failed:
     lang_notice_ = I18N::Get().Fmt("menu.language.failed", detail);
     Transition(State::LangNotice);
     break;
@@ -738,7 +738,7 @@ void ConfigMenu::HandleLangPick() {
   const bool canceled = ConfirmPopup().Canceled();
   ConfirmPopup().Kill();
 
-  auto &job = installer::LanguageJob::Get();
+  auto &job = LanguageJob::Get();
   if (canceled) {
     job.ClearSources();
     REXBD_DEBUG("config language add canceled at question {}", lang_pick_);
@@ -777,20 +777,20 @@ void ConfigMenu::HandleLangPick() {
 
 void ConfigMenu::HandleLangJob() {
   std::string error;
-  auto &job = installer::LanguageJob::Get();
+  auto &job = LanguageJob::Get();
   switch (job.Poll(error)) {
-  case installer::LanguageJobOutcome::Running:
+  case LanguageJobOutcome::Running:
     if (CheckAction(Action::Cancel) && job.Cancelable())
       job.RequestCancel();
     break;
-  case installer::LanguageJobOutcome::Canceled:
+  case LanguageJobOutcome::Canceled:
     Transition(State::LangList);
     break;
-  case installer::LanguageJobOutcome::Failed:
+  case LanguageJobOutcome::Failed:
     lang_notice_ = I18N::Get().Fmt("menu.language.failed", error);
     Transition(State::LangNotice);
     break;
-  case installer::LanguageJobOutcome::Done:
+  case LanguageJobOutcome::Done:
     ReloadContent();
     Transition(State::LangList);
     break;
@@ -868,7 +868,7 @@ void ConfigMenu::HandleConfirmDelete() {
 
   if (delete_kind_ == DeleteKind::Language) {
     if (!LanguageRemovable(delete_index_) ||
-        !installer::LanguageJob::Get().Remove(vfs::VFS::Get().Paths().Game(),
+        !LanguageJob::Get().Remove(vfs::VFS::Get().Paths().Game(),
                           LanguageCode(delete_index_),
                           LanguageName(delete_index_))) {
       REXBD_ERROR("config language remove failed for [{}]", delete_index_);

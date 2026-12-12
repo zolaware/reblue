@@ -24,6 +24,7 @@
 #include "core/cvar_table.h"
 #include "core/i18n.h"
 #include "core/logging.h"
+#include "engine/engine.h"
 #include "embedded.h"
 #include "platform/platform.h"
 #include "ui/ui.h"
@@ -84,7 +85,7 @@ InstallerWizard::InstallerWizard(
     : on_done_(std::move(on_done)),
       repair_(repair), install_dir_(default_install_dir) {
   // No engine yet, so this resolves to the bd_language cvar or the OS language.
-  I18N::Get().SyncLocale();
+  engine::GameText::Get().SyncLocale();
 
   update_check_ = bd::cvars::Get().update_check.Get();
 
@@ -160,7 +161,8 @@ void InstallerWizard::AddSource(const std::filesystem::path &file) {
       continue;
     discs_[i].source = file;
     discs_[i].fingerprint = image->Fingerprint(i + 1);
-    discs_[i].languages = BootLanguages::FromDisc(image->container(), *root);
+    discs_[i].languages =
+        vfs::BootLanguages::FromDisc(image->container(), *root);
     Join(added, kDiscLabels[i]);
   }
   RefreshLanguageChoices();
@@ -187,12 +189,12 @@ void InstallerWizard::RemoveSource(int index) {
 }
 
 void InstallerWizard::RefreshLanguageChoices() {
-  std::vector<BootLanguages> filled;
+  std::vector<vfs::BootLanguages> filled;
   for (const auto &slot : discs_) {
     if (slot.Filled())
       filled.push_back(slot.languages);
   }
-  disc_langs_ = BootLanguages::Union(filled);
+  disc_langs_ = vfs::BootLanguages::Union(filled);
 
   std::vector<LanguageChoice> rebuilt;
   for (const auto &code : disc_langs_.All()) {
@@ -206,7 +208,7 @@ void InstallerWizard::RefreshLanguageChoices() {
       choice.voice = on_voice && old.voice;
       break;
     }
-    if (code == BootLanguages::kRequired) {
+    if (code == vfs::BootLanguages::kRequired) {
       choice.text = on_text;
       choice.voice = on_voice;
     }
@@ -215,7 +217,7 @@ void InstallerWizard::RefreshLanguageChoices() {
   std::stable_partition(
       rebuilt.begin(), rebuilt.end(),
       [](const LanguageChoice &choice) {
-        return choice.code == BootLanguages::kRequired;
+        return choice.code == vfs::BootLanguages::kRequired;
       });
   lang_picks_ = std::move(rebuilt);
 }

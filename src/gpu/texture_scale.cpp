@@ -18,6 +18,7 @@
 
 #include "core/logging.h"
 #include "gpu/format.h"
+#include "gpu/host_resource_heap.h"
 #include "gpu/surface_registry.h"
 
 namespace bd::gpu {
@@ -30,6 +31,11 @@ void Video::ResizeTexture(GuestTexture *tex, u32 width, u32 height) {
   tex->width = width;
   tex->height = height;
   RecreateTexture(tex);
+}
+
+void Video::ResizeTexture(u32 texture_va, u32 width, u32 height) {
+  if (auto *tex = HostResourceHeap::FromGuest<GuestTexture>(texture_va))
+    ResizeTexture(tex, width, height);
 }
 
 void Video::ForgetPromoted(GuestTexture *tex) {

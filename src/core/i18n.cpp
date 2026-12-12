@@ -18,12 +18,8 @@
 #include <vector>
 
 #include <rex/string/text.h>
+#include <rex/xam/language.h>
 #include <toml++/toml.h>
-
-#include "engine/text/game_text.h"
-#include "engine/text/language.h"
-#include "platform/platform.h"
-#include "vfs/vfs.h"
 
 #include "embedded.h"
 
@@ -67,6 +63,11 @@ bool MergeFile(const std::filesystem::path &path, auto &out) {
   return true;
 }
 
+std::string_view CodeLower(u32 locale) {
+  const I18N::LocaleInfo *info = I18N::FindLocale(locale);
+  return info ? info->lower : std::string_view();
+}
+
 std::filesystem::path OverrideFolder() {
   const std::filesystem::path dir(bd::cvars::Get().lang_path.Get());
   return dir.is_absolute() ? dir : AppRootFolder() / dir;
@@ -94,7 +95,8 @@ void I18N::LoadCatalog() {
   markers_.clear();
   fallbacks_.clear();
 
-  const auto delivered = vfs::VFS::Get().Content().Find("localization.toml");
+  const std::filesystem::path delivered =
+      finder_ ? finder_("localization.toml") : std::filesystem::path();
   if (MergeFile(delivered, catalog_)) {
     REXBD_INFO("i18n catalog from {}", delivered.string());
   } else {
@@ -153,31 +155,20 @@ void I18N::SetLocale(u32 locale) {
     localeId_ = locale;
     LoadCatalog();
   }
-  REXBD_INFO("i18n locale {} ({})", engine::Locale(locale).Code(),
-          engine::Locale(locale).Name());
+  const LocaleInfo *info = FindLocale(locale);
+  REXBD_INFO("i18n locale {} ({})", info ? info->code : std::string_view(),
+             LocaleName(locale));
 }
 
-void I18N::SyncLocale() {
-  if (!resolverInstalled_) {
-    resolverInstalled_ = true;
-    engine::InstallGameTermResolver();
-  }
-
-  const engine::Language language;
-  if (language) {
-    SetLocale(language.Current().Id());
-    return;
-  }
-  const u32 xlang = platform::XLanguageFromCode(bd::cvars::Get().language.Get());
-  SetLocale(engine::Locale::FromXLanguage(xlang ? xlang
-                                                : platform::DetectOsXLanguage())
-                .Id());
+std::string_view I18N::LocaleName(u32 locale) {
+  const LocaleInfo *info = FindLocale(locale);
+  return rex::xam::GetLanguageName(info ? KernelLanguage(info->xLanguage)
+                                        : rex::kernel::XLanguage::kInvalid);
 }
 
 void I18N::Reload() {
   std::lock_guard lock(mutex_);
   loaded_ = false;
-  engine::ReloadGameTerms();
 }
 
 u32 I18N::Locale() {
@@ -190,6 +181,11 @@ void I18N::SetGameTermResolver(GameTermResolver resolver) {
   resolver_ = std::move(resolver);
   if (loaded_)
     LoadCatalog();
+}
+
+void I18N::SetContentFinder(ContentFinder finder) {
+  std::lock_guard lock(mutex_);
+  finder_ = std::move(finder);
 }
 
 std::string I18N::LanguageName(std::string_view code) {
@@ -217,7 +213,7 @@ bool I18N::HasText(std::string_view key) {
   std::lock_guard lock(mutex_);
   if (!loaded_)
     LoadCatalog();
-  return Lookup(key, engine::Locale(localeId_).CodeLower()) != nullptr;
+  return Lookup(key, CodeLower(localeId_)) != nullptr;
 }
 
 std::string I18N::Text(std::string_view key) {
@@ -228,7 +224,7 @@ std::string I18N::Text(std::string_view key) {
   if (bd::cvars::Get().i18n_keys.Get())
     return KeyMarker(key);
 
-  const std::string_view code = engine::Locale(localeId_).CodeLower();
+  const std::string_view code = CodeLower(localeId_);
   if (code != kEnglishCode)
     if (const std::string *text = Lookup(key, code))
       return *text;

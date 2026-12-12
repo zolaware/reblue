@@ -21,7 +21,6 @@
 
 #include "core/logging.h"
 #include "core/mem.h"
-#include "engine/engine.h"
 #include "gpu/d3d.h"
 #include "gpu/device.h"
 #include "gpu/host_resource_heap.h"
@@ -29,6 +28,8 @@
 #include "gpu/output.h"
 
 namespace {
+
+bool (*g_sparseFrame)() = nullptr;
 
 // Z is in f1 and still takes the r8 slot, so Stencil is r9. The SDK counts
 // that slot itself. A Stencil read one register off floods the door blackout
@@ -64,7 +65,7 @@ u32 D3DDevice_Swap_hook(u32 /*device*/, u32 front_buffer_va,
   auto *front_buffer =
       bd::gpu::HostResourceHeap::FromGuest<bd::gpu::GuestTexture>(
           front_buffer_va);
-  if (bd::engine::FrameInterp::Get().SparseFrame())
+  if (g_sparseFrame && g_sparseFrame())
     bd::gpu::Video::SkipPresent();
   else
     bd::gpu::Video::Present(front_buffer);
@@ -199,6 +200,12 @@ u32 D3DDevice_ReleaseThreadOwnership_hook() { return 0; }
 void D3DDevice_SetShaderGPRAllocation_hook() {}
 
 } // namespace
+
+namespace bd::gpu {
+
+void Video::SetSparseFrameTest(bool (*test)()) { g_sparseFrame = test; }
+
+} // namespace bd::gpu
 
 REX_HOOK(Direct3D_CreateDevice, Direct3D_CreateDevice_hook);
 REX_HOOK(D3DDevice_Reset, D3DDevice_SetResolution_hook);

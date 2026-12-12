@@ -28,7 +28,7 @@
 #include "core/logging.h"
 #include "core/program_files.h"
 #include "core/settings_migration.h"
-#include "installer/boot_languages.h"
+#include "engine/engine.h"
 #include "installer/disc_install.h"
 #include "installer/self_install.h"
 #include "vfs/vfs.h"
@@ -117,7 +117,7 @@ bool InCatalog(const vfs::DLCCatalog &catalog, std::string_view name) {
 // the wizard selects a full install.
 std::optional<InstallSelection>
 SelectAll(const std::array<fs::path, kDiscCount> &discs) {
-  std::vector<BootLanguages> found;
+  std::vector<vfs::BootLanguages> found;
   for (int i = 0; i < kDiscCount; ++i) {
     const std::unique_ptr<DiscImage> image = DiscImage::Open(discs[i]);
     const auto *root = image ? image->Root(i + 1) : nullptr;
@@ -132,9 +132,9 @@ SelectAll(const std::array<fs::path, kDiscCount> &discs) {
                                  i + 1));
       return std::nullopt;
     }
-    found.push_back(BootLanguages::FromDisc(image->container(), *root));
+    found.push_back(vfs::BootLanguages::FromDisc(image->container(), *root));
   }
-  const BootLanguages languages = BootLanguages::Union(found);
+  const vfs::BootLanguages languages = vfs::BootLanguages::Union(found);
   InstallSelection selection;
   for (const auto &code : languages.All())
     selection.languages.push_back(
@@ -535,7 +535,7 @@ HeadlessSetup::Request::FromCommandLine(const rex::CLIActionHit &hit,
 
 rex::ExitCode HeadlessSetup::Run(const rex::CLIActionHit &hit,
                                  const rex::CLIArgList &args) {
-  I18N::Get().SyncLocale();
+  engine::GameText::Get().SyncLocale();
   const std::optional<Request> request = Request::FromCommandLine(hit, args);
   if (!request)
     return rex::ExitCode::kUsage;
@@ -547,7 +547,7 @@ rex::ExitCode HeadlessSetup::Run(const rex::CLIActionHit &hit,
 }
 
 rex::ExitCode HeadlessSetup::Run(const Request &request) {
-  I18N::Get().SyncLocale();
+  engine::GameText::Get().SyncLocale();
   if (request.install_dir.empty())
     return Fail(I18N::Get().Text("installer.setup.needs_install_dir"),
                 rex::ExitCode::kUsage);
@@ -603,7 +603,7 @@ rex::ExitCode HeadlessSetup::Run(const Request &request) {
 }
 
 rex::ExitCode HeadlessSetup::Repair(const Request &request) {
-  I18N::Get().SyncLocale();
+  engine::GameText::Get().SyncLocale();
   if (const rex::ExitCode code =
           NeedsDiscs(request.discs, kRepairInstallAction.name);
       code != rex::ExitCode::kSuccess)
@@ -667,7 +667,7 @@ rex::ExitCode HeadlessSetup::Repair(const Request &request) {
 }
 
 rex::ExitCode HeadlessSetup::Move(const Request &request) {
-  I18N::Get().SyncLocale();
+  engine::GameText::Get().SyncLocale();
   if (request.install_dir.empty())
     return Fail(I18N::Get().Text("installer.setup.needs_install_dir"),
                 rex::ExitCode::kUsage);

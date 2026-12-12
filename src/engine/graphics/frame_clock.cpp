@@ -24,6 +24,7 @@
 #include "engine/graphics/frame_interp.h"
 #include "engine/settings/settings.h"
 #include "engine/task.h"
+#include "gpu/gpu.h"
 
 namespace bd::engine {
 namespace {
@@ -80,7 +81,7 @@ bool InterpolationActive() {
 }
 
 void Advance() {
-  const i32 fps = bd::engine::GetFPSLimit();
+  const i32 fps = bd::gpu::GetFPSLimit();
   g_interpActive.store((fps == 0 || fps > 30) && !SofdecPlayer::Playing(),
                        std::memory_order_relaxed);
   const double now = NowSeconds();
