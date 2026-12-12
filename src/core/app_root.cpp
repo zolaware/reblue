@@ -11,8 +11,6 @@
 #include <rex/platform/file.h>
 #include <rex/platform/process.h>
 
-#include "core/settings.h"
-
 #include <rex/platform.h>
 
 namespace bd {

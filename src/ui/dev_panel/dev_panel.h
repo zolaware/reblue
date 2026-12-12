@@ -1,5 +1,5 @@
 /**
- * @file    ui/dev_panel.h
+ * @file    ui/dev_panel/dev_panel.h
  * @brief   The dev panel: a tab for every db collection, each listing the
  *          rows and showing the selected row's fields. The skill tab edits a
  *          db.skill:Add definition and applies it to the running

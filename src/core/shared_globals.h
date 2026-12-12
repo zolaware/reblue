@@ -17,6 +17,5 @@ namespace bd::globals {
 REX_GUEST_GLOBAL(be_i32, kLocaleId, 0x827A8578);
 
 REX_GUEST_GLOBAL(be_i32, kVoiceType, 0x82DC40D8);
-inline constexpr auto kYYSelector = kVoiceType;
 
 } // namespace bd::globals

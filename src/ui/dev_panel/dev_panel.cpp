@@ -1,11 +1,11 @@
 /**
- * @file    ui/dev_panel.cpp
+ * @file    ui/dev_panel/dev_panel.cpp
  * @copyright Copyright (c) 2026 Tom Clay <tomc@tctechstuff.com>
  *            All rights reserved.
  * @license   BSD 3-Clause License
  *            See LICENSE file in the project root for full license text.
  */
-#include "ui/dev_panel.h"
+#include "ui/dev_panel/dev_panel.h"
 
 #include <algorithm>
 #include <format>

@@ -7,11 +7,30 @@
  */
 #include "platform/package.h"
 
+#include <filesystem>
+#include <fstream>
+#include <string>
+
+#include <picosha2.h>
+
 #include "core/logging.h"
-#include "core/sha256.h"
 #include "core/zip_unpack.h"
 
 namespace bd::platform {
+
+namespace {
+
+std::string SHA256File(const std::filesystem::path &path) {
+  std::ifstream file(path, std::ios::binary);
+  if (!file)
+    return {};
+
+  picosha2::byte_t hash[picosha2::k_digest_size];
+  picosha2::hash256(file, hash, hash + picosha2::k_digest_size);
+  return picosha2::bytes_to_hex_string(hash, hash + picosha2::k_digest_size);
+}
+
+} // namespace
 
 Package::Result Package::FetchVerified(const std::string &url,
                                        const std::string &sha256,
@@ -29,7 +48,7 @@ Package::Result Package::FetchVerified(const std::string &url,
   }
 
   if (fs::symlink_status(dest, ec).type() == fs::file_type::regular &&
-      bd::SHA256File(dest) == sha256)
+      SHA256File(dest) == sha256)
     return Result::kOk;
 
   ec.clear();
@@ -45,7 +64,7 @@ Package::Result Package::FetchVerified(const std::string &url,
     fs::remove(dest, ec);
     return Result::kDownloadFailed;
   }
-  if (bd::SHA256File(dest) != sha256) {
+  if (SHA256File(dest) != sha256) {
     REXBD_ERROR("package {} does not match its manifest digest", url);
     fs::remove(dest, ec);
     return Result::kHashMismatch;

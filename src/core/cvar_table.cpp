@@ -1,5 +1,5 @@
 /**
- * @file    core/settings.cpp
+ * @file    core/cvar_table.cpp
  * @license BSD 3-Clause, see LICENSE
  */
 #include "core/settings.h"

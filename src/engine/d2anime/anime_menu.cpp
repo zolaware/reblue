@@ -12,7 +12,7 @@
 #include <rex/ppc/hook.h>
 #include <rex/types.h>
 
-#include "core/guest_vector.h"
+#include "core/guest_global.h"
 #include "core/memory_helpers.h"
 #include "engine/d2anime/anime_data.h"
 #include "engine/d2anime/anime_mouse.h"

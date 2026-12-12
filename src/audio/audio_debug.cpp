@@ -14,6 +14,26 @@
 #include <rex/logging/log_category.h>
 #include <rex/types.h>
 
+namespace bd::audio {
+namespace {
+
+std::mutex g_freqScaleMutex;
+std::unordered_map<u32, f32> g_lastFreqScale;
+
+// Voices hold a steady ratio for long stretches, so only transitions are logged.
+void LogFreqScale(u32 self, f32 scale) {
+  std::lock_guard lk(g_freqScaleMutex);
+  auto [it, inserted] = g_lastFreqScale.try_emplace(self, scale);
+  if (!inserted && it->second == scale)
+    return;
+  it->second = scale;
+  if (scale != 1.0f)
+    REXBD_INFO("FreqScale voice={:08X} scale={:.5f}", self, scale);
+}
+
+} // namespace
+} // namespace bd::audio
+
 // bdSoundBankPlayCue(bank, cueIndex, mode, param, cb) -> cue handle (0 = fail,
 // otherwise the cue slot's serial). Cue names appear in the on-screen cue
 // monitor, and this log provides the timeline.
@@ -35,15 +55,6 @@ REX_DETOUR(CSourceStream_SetFrequencyScale, u32, (u32 self, f32 scale)) {
   if (!bd::cvars::Get().audio_log.Get())
     return result;
 
-  // Voices hold a steady ratio for long stretches, so log only the transitions.
-  static std::mutex m;
-  static std::unordered_map<u32, float> last;
-  std::lock_guard lk(m);
-  auto [it, inserted] = last.try_emplace(self, scale);
-  if (!inserted && it->second == scale)
-    return result;
-  it->second = scale;
-  if (scale != 1.0f)
-    REXBD_INFO("FreqScale voice={:08X} scale={:.5f}", self, scale);
+  bd::audio::LogFreqScale(self, scale);
   return result;
 }

@@ -19,7 +19,6 @@
 #include "gpu/gpu_profiling.h"
 
 #include "core/logging.h"
-#include "core/settings.h"
 
 namespace bd::gpu {
 

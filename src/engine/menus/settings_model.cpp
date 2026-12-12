@@ -11,7 +11,6 @@
 #include "core/i18n.h"
 #include "core/logging.h"
 #include "core/cvar_table.h"
-#include "core/settings.h"
 #include "engine/menus/settings_rows.h"
 
 #include <algorithm>

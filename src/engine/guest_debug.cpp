@@ -11,7 +11,6 @@
 #include "core/logging.h"
 #include "core/memory_helpers.h"
 #include "core/parse.h"
-#include "core/settings.h"
 #include "engine/config.h"
 #include "engine/cutscene_pause.h"
 #include "engine/chara/field_player_entity.h"

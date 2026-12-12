@@ -24,23 +24,23 @@ struct X3DVol_t {
   /* 0x188 */ be_f32 reverbMatrix[6];
   /* 0x1A0 */ u8 _pad1A0[0x1A4 - 0x1A0];
   /* 0x1A4 */ be_u32 reverbFlag;
+
+  void ClearReverbSend() {
+    if (u32(reverbFlag) == kX3DVolReverbManaged)
+      return;
+    for (be_f32 &send : reverbMatrix)
+      send = 0.0f;
+  }
 };
 static_assert(offsetof(X3DVol_t, reverbMatrix) == 0x188);
 static_assert(offsetof(X3DVol_t, reverbFlag) == 0x1A4);
-
-void ClearReverbSend(u32 x3dVol) {
-  auto *vol = mem::try_at<X3DVol_t>(x3dVol);
-  if (!vol || u32(vol->reverbFlag) == kX3DVolReverbManaged)
-    return;
-  for (be_f32 &send : vol->reverbMatrix)
-    send = 0.0f;
-}
 
 } // namespace
 } // namespace bd::audio
 
 REX_DETOUR(X3DVOL_SetX3DVol, u32, (u32 x3dVol)) {
   const u32 result = original(x3dVol);
-  bd::audio::ClearReverbSend(x3dVol);
+  if (auto *vol = bd::mem::try_at<bd::audio::X3DVol_t>(x3dVol))
+    vol->ClearReverbSend();
   return result;
 }

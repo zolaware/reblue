@@ -20,7 +20,6 @@
 #include "core/memory_helpers.h"
 #include "core/cvar_table.h"
 #include "core/shared_globals.h"
-#include "core/settings.h"
 #include "engine/config.h"
 #include "engine/game.h"
 #include "engine/save/save_types.h"

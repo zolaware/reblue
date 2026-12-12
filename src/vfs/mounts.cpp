@@ -9,7 +9,6 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstring>
-#include <fstream>
 #include <tuple>
 #include <utility>
 
@@ -40,16 +39,16 @@ constexpr std::string_view kDownloadPrefix = "download\\";
 
 // IPK1 archive layout. Little-endian on disc, which is also the host's order,
 // so the fields read as they sit.
-struct IpkHeader_t {
+struct IPKHeader_t {
   char magic[4]; // "IPK1"
   u32 align;
   u32 count;
   u32 total;
 };
-static_assert(offsetof(IpkHeader_t, count) == 0x08);
-REX_STATIC_ASSERT_SIZE(IpkHeader_t, 0x10);
+static_assert(offsetof(IPKHeader_t, count) == 0x08);
+REX_STATIC_ASSERT_SIZE(IPKHeader_t, 0x10);
 
-struct IpkRecord_t {
+struct IPKRecord_t {
   char name[0x40]; // NUL-padded, not necessarily NUL-terminated
   u32 compressed;
   u32 zsize;
@@ -58,11 +57,11 @@ struct IpkRecord_t {
   u32 timestamp;
   u8 _pad054[0x60 - 0x54];
 };
-static_assert(offsetof(IpkRecord_t, compressed) == 0x40);
-static_assert(offsetof(IpkRecord_t, zsize) == 0x44);
-static_assert(offsetof(IpkRecord_t, offset) == 0x48);
-static_assert(offsetof(IpkRecord_t, size) == 0x4C);
-REX_STATIC_ASSERT_SIZE(IpkRecord_t, 0x60);
+static_assert(offsetof(IPKRecord_t, compressed) == 0x40);
+static_assert(offsetof(IPKRecord_t, zsize) == 0x44);
+static_assert(offsetof(IPKRecord_t, offset) == 0x48);
+static_assert(offsetof(IPKRecord_t, size) == 0x4C);
+REX_STATIC_ASSERT_SIZE(IPKRecord_t, 0x60);
 
 // ShippedPackMount::Entry::flags.
 constexpr u32 kEntryCompressed = 1u << 0;
@@ -131,36 +130,32 @@ void AppendStamped(std::string &material, u64 value) {
 // for the duration of that call.
 template <typename Fn>
 bool ForEachIPKRecord(const std::filesystem::path &path, Fn &&fn) {
-  std::ifstream f(path, std::ios::binary);
-  if (!f)
+  const auto head = rex::platform::ReadHostFile(path, 0, sizeof(IPKHeader_t));
+  if (!head)
     return false;
 
-  f.seekg(0, std::ios::end);
-  const auto end = f.tellg();
-  if (end < 0)
-    return false;
-  f.seekg(0);
-
-  IpkHeader_t header;
-  f.read(reinterpret_cast<char *>(&header), sizeof(header));
-  if (static_cast<size_t>(f.gcount()) != sizeof(header) ||
-      std::memcmp(header.magic, "IPK1", sizeof(header.magic)) != 0) {
+  IPKHeader_t header;
+  if (head->size() != sizeof(header) ||
+      std::memcmp(head->data(), "IPK1", sizeof(header.magic)) != 0) {
     REXBD_WARN("vfs not an IPK1 archive: {}", path.string());
     return false;
   }
+  std::memcpy(&header, head->data(), sizeof(header));
+  if (header.count == 0)
+    return true;
 
-  // The count is a disc word, so it sizes the allocation only once the file has
-  // agreed it could hold that many.
-  const u64 room =
-      (static_cast<u64>(end) - sizeof(IpkHeader_t)) / sizeof(IpkRecord_t);
-  std::vector<IpkRecord_t> table(std::min<u64>(header.count, room));
+  // The count is a disc word. The read stops at the end of the file and bounds
+  // the allocation. One read costs less than a run of 96-byte reads.
+  const auto bytes = rex::platform::ReadHostFile(
+      path, sizeof(IPKHeader_t), u64{header.count} * sizeof(IPKRecord_t));
+  if (!bytes)
+    return false;
+  std::vector<IPKRecord_t> table(bytes->size() / sizeof(IPKRecord_t));
+  if (!table.empty())
+    std::memcpy(table.data(), bytes->data(),
+                table.size() * sizeof(IPKRecord_t));
 
-  // One read: a run of 96-byte reads costs more than the bytes it moves.
-  f.read(reinterpret_cast<char *>(table.data()),
-         static_cast<std::streamsize>(table.size() * sizeof(IpkRecord_t)));
-  table.resize(static_cast<size_t>(f.gcount()) / sizeof(IpkRecord_t));
-
-  for (const IpkRecord_t &record : table) {
+  for (const IPKRecord_t &record : table) {
     const size_t name_len = ::strnlen(record.name, sizeof(record.name));
     if (name_len == 0 || record.size == 0)
       continue;
@@ -251,7 +246,7 @@ std::shared_ptr<IPKMount> IPKMount::Open(const std::filesystem::path &path,
   mount->prefix_ = std::move(key_prefix);
 
   const bool ok =
-      ForEachIPKRecord(path, [&](Key key, const IpkRecord_t &record) {
+      ForEachIPKRecord(path, [&](Key key, const IPKRecord_t &record) {
         Record r;
         r.compressed = record.compressed != 0;
         r.zsize = record.zsize;
@@ -424,7 +419,7 @@ void ShippedPackMount::BuildIndex() {
     blob.insert(blob.end(), text.begin(), text.end());
     return std::pair<u32, u32>(offset, static_cast<u32>(text.size()));
   };
-  const auto add = [&](std::string_view name, const IpkRecord_t &record,
+  const auto add = [&](std::string_view name, const IPKRecord_t &record,
                        u32 archive, u32 flags) {
     Entry entry;
     std::tie(entry.name_off, entry.name_len) = intern(name);
@@ -439,7 +434,7 @@ void ShippedPackMount::BuildIndex() {
   for (u32 archive = 0; archive < archives_.size(); ++archive) {
     ForEachIPKRecord(archives_[archive], [&, archive](
                                              Key key,
-                                             const IpkRecord_t &record) {
+                                             const IPKRecord_t &record) {
       const std::string_view name = key.str();
 
       // A leading bd_root\ / bd_pack_common\ segment names the point the

@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cstdlib>
+#include <ctime>
 #include <format>
 #include <fstream>
 #include <sstream>
@@ -17,6 +18,7 @@
 
 #include <rex/filesystem/file_system.h>
 #include <rex/logging/log_category.h>
+#include <rex/platform.h>
 #include <rex/platform/file.h>
 #include <rex/platform/thread.h>
 #include <rex/string/text.h>
@@ -24,12 +26,21 @@
 #include "core/app_root.h"
 #include "core/logging.h"
 #include "core/parse.h"
-#include "core/time_util.h"
 #include "core/cvar_table.h"
 
 namespace bd::vfs {
 
 namespace {
+
+std::tm LocalTime(std::time_t t) {
+  std::tm tm{};
+#if REX_PLATFORM_WIN32
+  localtime_s(&tm, &t);
+#else
+  localtime_r(&t, &tm);
+#endif
+  return tm;
+}
 
 std::pair<std::string, std::string> SplitPackPath(const std::string &path) {
   auto sep = path.find('\\');
@@ -106,7 +117,7 @@ constexpr auto kFlushInterval = std::chrono::seconds(10);
 std::string NowLocalTimestamp() {
   auto tt =
       std::chrono::system_clock::to_time_t(std::chrono::system_clock::now());
-  std::tm local_tm = bd::LocalTime(tt);
+  std::tm local_tm = LocalTime(tt);
   char buf[20];
   std::strftime(buf, sizeof(buf), "%Y-%m-%d %H:%M:%S", &local_tm);
   return buf;
@@ -120,7 +131,7 @@ std::string NowFileTimestamp() {
   auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(
                 now.time_since_epoch()) %
             1000;
-  std::tm local_tm = bd::LocalTime(tt);
+  std::tm local_tm = LocalTime(tt);
   char buf[16];
   std::strftime(buf, sizeof(buf), "%Y%m%d_%H%M%S", &local_tm);
   return std::format("{}_{:03}", buf, ms.count());

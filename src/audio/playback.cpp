@@ -10,8 +10,6 @@
 #include <rex/module.h>
 #include <rex/ui/ui_system.h>
 
-#include "platform/platform.h"
-
 namespace bd::audio {
 
 Playback &Playback::Get() {

@@ -97,7 +97,7 @@ Key Key::Localized() const {
   }
 
   if (auto yy = result.find("_yy."); yy != std::string::npos) {
-    const i32 selector = mem::global_load_fast(globals::kYYSelector);
+    const i32 selector = mem::global_load_fast(globals::kVoiceType);
     auto locale = ReadLocaleString(
         mem::load<i32>(addr::kYYIndexArray +
                        static_cast<u32>(selector) * u32(sizeof(be_i32))));

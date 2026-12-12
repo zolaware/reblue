@@ -108,8 +108,8 @@ std::filesystem::path ModCatalog::OrderFilePath() const {
   return mods_root_ / "mod_order.txt";
 }
 
-ModPackage ModCatalog::ParseTOML(const std::filesystem::path &mod_dir,
-                                 const std::string &folder_name) {
+ModPackage ModCatalog::LoadPackage(const std::filesystem::path &mod_dir,
+                                   const std::string &folder_name) {
   namespace fs = std::filesystem;
 
   ModPackage pkg;
@@ -169,7 +169,7 @@ void ModCatalog::Discover() {
   packages_.clear();
 
   for (const auto &name : enabled_names) {
-    auto pkg = ParseTOML(mods_root_ / name, name);
+    auto pkg = LoadPackage(mods_root_ / name, name);
     pkg.enabled = true;
     packages_.push_back(std::move(pkg));
   }
@@ -185,7 +185,7 @@ void ModCatalog::Discover() {
       if (std::find(enabled_names.begin(), enabled_names.end(), name) !=
           enabled_names.end())
         continue;
-      auto pkg = ParseTOML(mods_root_ / name, name);
+      auto pkg = LoadPackage(mods_root_ / name, name);
       pkg.enabled = false;
       packages_.push_back(std::move(pkg));
     }
@@ -274,7 +274,7 @@ void ModCatalog::Enable(std::string_view folder) {
                    [&](const ModPackage &pkg) { return pkg.folder == folder; });
   if (it == packages_.end()) {
     auto folder_str = std::string(folder);
-    auto pkg = ParseTOML(mods_root_ / folder_str, folder_str);
+    auto pkg = LoadPackage(mods_root_ / folder_str, folder_str);
     pkg.enabled = true;
     packages_.push_back(std::move(pkg));
   } else {

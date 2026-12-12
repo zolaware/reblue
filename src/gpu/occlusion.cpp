@@ -17,7 +17,6 @@
 #include <plume_render_interface.h>
 
 #include "core/logging.h"
-#include "core/settings.h"
 #include "gpu/hooks/tweaks.h"
 #include "gpu/occlusion.h"
 #include "gpu/output.h"

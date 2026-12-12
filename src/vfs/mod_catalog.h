@@ -70,8 +70,8 @@ public:
 
 private:
   std::filesystem::path OrderFilePath() const;
-  static ModPackage ParseTOML(const std::filesystem::path &mod_dir,
-                              const std::string &folder_name);
+  static ModPackage LoadPackage(const std::filesystem::path &mod_dir,
+                                const std::string &folder_name);
   size_t MountMods();
   void UnmountMods();
   void Discover();

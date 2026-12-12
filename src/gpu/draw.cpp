@@ -19,7 +19,6 @@
 #include <rex/platform/perf.h>
 
 #include "core/logging.h"
-#include "core/settings.h"
 #include "core/memory_helpers.h"
 #include "gpu/backend.h"
 #include "gpu/constant_buffers.h"

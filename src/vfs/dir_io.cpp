@@ -29,6 +29,7 @@
 // pairs with.
 REX_IMPORT(__imp__isk__StrList__Add, StrListAdd, u32(u32, u32, u32));
 
+namespace bd::vfs {
 namespace {
 
 struct IskStrEntry_t {
@@ -130,8 +131,8 @@ void PromoteToDirectory(u32 list_va, const std::string &text) {
 }
 
 // 'dir' is the scan's own argument: drive-prefixed and separator-terminated.
-bd::vfs::Key DirKey(const std::string &dir) {
-  auto key = bd::vfs::Key::FromGuestPath(dir).Localized();
+Key DirKey(const std::string &dir) {
+  auto key = Key::FromGuestPath(dir).Localized();
   const auto text = key.str();
   return (!text.empty() && text.back() == '\\') ? key.Slice(0, text.size() - 1)
                                                 : key;
@@ -140,7 +141,7 @@ bd::vfs::Key DirKey(const std::string &dir) {
 u32 MergeMounts(u32 list_va, const std::string &dir, const std::string &filter,
                 u32 flags, std::set<std::string> &seen) {
   u32 added = 0;
-  for (const auto &entry : bd::vfs::VFS::Get().Files().List(DirKey(dir))) {
+  for (const auto &entry : VFS::Get().Files().List(DirKey(dir))) {
     // The scan composes its own paths as '%s%s', trailing separator and
     // all, and what it stores has to open again through the same loader.
     const std::string path = dir + entry.name;
@@ -171,6 +172,7 @@ u32 MergeMounts(u32 list_va, const std::string &dir, const std::string &filter,
 }
 
 } // namespace
+} // namespace bd::vfs
 
 // isk__StrList__ScanDirectory, the debug tools' recursive directory scan:
 // r3 = isk::StrList, r4 = directory, r5 = extension filter or 0, r6 = flags.
@@ -183,6 +185,6 @@ REX_DETOUR(isk__StrList__ScanDirectory, u32,
 
   const u32 found = original(list, directory, filterVA, flags);
 
-  auto seen = ExistingNames(list);
-  return found + MergeMounts(list, dir, filter, flags, seen);
+  auto seen = bd::vfs::ExistingNames(list);
+  return found + bd::vfs::MergeMounts(list, dir, filter, flags, seen);
 }

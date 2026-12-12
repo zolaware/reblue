@@ -9,7 +9,7 @@
 #include <algorithm>
 #include <cstddef>
 
-#include "core/guest_vector.h"
+#include "core/guest_global.h"
 #include "core/memory_helpers.h"
 
 namespace bd::engine {
