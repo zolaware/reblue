@@ -41,48 +41,17 @@ reblue_embed_directory(
     SKIP_DIRS   ${embed_skip})
 list(APPEND REBLUE_GENERATED_SOURCES ${REBLUE_EMBEDDED_SOURCES})
 
-# Neither the recompiled guest code nor these data blobs read REBLUE_D3D12, so
-# both exes link one set of objects instead of paying for 54 recomp TUs and a
-# multi-megabyte shader cache per backend. OBJECT and never STATIC: an archive
-# drops the REX_HOOK registration symbols.
-#
-# The two halves are separate libraries so the recomp TUs can take the SDK's
-# reblue_pch.h, which a shared library would force onto the shader cache and the
-# embedded blobs as well.
-function(reblue_generated_object_library name)
-    add_library(${name} OBJECT ${ARGN})
-    target_include_directories(${name} PRIVATE
-        "${CMAKE_CURRENT_SOURCE_DIR}"
-        "${CMAKE_CURRENT_SOURCE_DIR}/src"
-        "${REBLUE_GEN_DIR}"
-        "${REXGLUE_ENTRYPOINT_INCLUDE_DIR}")
-    target_compile_definitions(${name} PRIVATE
-        $<${REBLUE_PROFILING_ON}:REXGLUE_ENABLE_PROFILING>)
-    target_link_libraries(${name} PRIVATE
-        rex::sdk
-        # reblue_init.h reaches for tracy/Tracy.hpp when zones are on, and these
-        # objects have to see the same headers the exes compile against.
-        $<${REBLUE_PROFILING_ON}:rex::TracyClient>)
-    rexglue_apply_target_settings(${name})
-endfunction()
-
-# Empty until codegen has run once, and a tree in that state still has to
-# configure so the build can generate it.
-set(REBLUE_RECOMP_LIB "")
-if(REXGLUE_ENTRYPOINT_GENERATED_SOURCES)
-    reblue_generated_object_library(reblue_recomp ${REXGLUE_ENTRYPOINT_GENERATED_SOURCES})
-    rexglue_apply_recomp_settings(reblue_recomp
-        "${REXGLUE_ENTRYPOINT_INCLUDE_DIR}/reblue_pch.h")
-    add_dependencies(reblue_recomp reblue_codegen)
-    set(REBLUE_RECOMP_LIB reblue_recomp)
-endif()
-
-reblue_generated_object_library(reblue_generated ${REBLUE_GENERATED_SOURCES})
+# Neither the shader cache nor the embedded blobs read REBLUE_D3D12, so both
+# exes link one set of objects instead of compiling a multi-megabyte shader
+# cache per backend. OBJECT and never STATIC: an archive drops the REX_HOOK
+# registration symbols.
+add_library(reblue_generated OBJECT ${REBLUE_GENERATED_SOURCES})
+reblue_apply_includes_and_profiling(reblue_generated)
+target_link_libraries(reblue_generated PRIVATE
+    rex::sdk
+    $<${REBLUE_PROFILING_ON}:rex::TracyClient>)
+rexglue_apply_target_settings(reblue_generated)
 add_dependencies(reblue_generated reblue_shader_cache_gen)
-
-# rexglue_setup_target adds the entrypoint sources to whatever target it is
-# called on, which would compile them again into each exe.
-set(REXGLUE_ENTRYPOINT_GENERATED_SOURCES "")
 
 # reblue_prelink DXC-links every specConstantsMask-subset variant of the shader
 # cache at build time, so the runtime never pays a DXC link for a shipped shader.
@@ -90,13 +59,13 @@ if(REBLUE_D3D12_TARGETS)
     add_executable(reblue_prelink
         tools/prelink_shader_cache.cpp
         src/gpu/shaders/dxc_link.cpp
-        "${REBLUE_GEN_DIR}/shader_cache.cpp"
-        thirdparty/miniz/miniz.cpp
-        thirdparty/zstd/zstddeclib.c)
+        "${REBLUE_GEN_DIR}/shader_cache.cpp")
     add_dependencies(reblue_prelink reblue_shader_cache_gen)
-    target_include_directories(reblue_prelink PRIVATE src thirdparty/miniz thirdparty/zstd)
-    target_link_libraries(reblue_prelink PRIVATE Microsoft::DirectXShaderCompiler)
-    reblue_stage_dxc(reblue_prelink)
+    target_include_directories(reblue_prelink PRIVATE src)
+    target_link_libraries(reblue_prelink PRIVATE
+        reblue_archive Microsoft::DirectXShaderCompiler)
+    reblue_dxc_runtime_files(dxc_files)
+    reblue_stage_files(TARGETS reblue_prelink FILES ${dxc_files})
 
     add_custom_command(
         OUTPUT "${REBLUE_GEN_DIR}/linked_shader_cache.cpp"

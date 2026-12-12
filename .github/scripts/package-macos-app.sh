@@ -1,25 +1,21 @@
 #!/usr/bin/env bash
-# Builds a self-contained, signed reblue.app and zips it with ditto.
-# Wraps the same bundle in a drag-to-Applications disk image.
+# Signs the reblue.app the build produced and zips it with ditto. Wraps the
+# same bundle in a drag-to-Applications disk image.
 #
 # In: PRESET, OUT_FILE, MAX_MACOS, SIGN_IDENTITY ('-' for ad-hoc)
 set -euo pipefail
 
 BUILD_DIR="out/build/${PRESET}"
+BUILT_APP="${BUILD_DIR}/reblue.app"
 DMG_FILE="${DMG_FILE:-${OUT_FILE%.zip}.dmg}"
 VERSION=$(sed -nE 's/^project\(reblue VERSION ([0-9]+\.[0-9]+\.[0-9]+).*/\1/p' CMakeLists.txt | head -n1)
 
-if [ ! -x "${BUILD_DIR}/reblue" ]; then
-  echo "::error::missing executable ${BUILD_DIR}/reblue"
+if [ ! -x "${BUILT_APP}/Contents/MacOS/reblue" ]; then
+  echo "::error::missing executable ${BUILT_APP}/Contents/MacOS/reblue"
   exit 1
 fi
-if [ ! -f "${BUILD_DIR}/vulkan/lib/libMoltenVK.dylib" ]; then
-  echo "::error::missing MoltenVK runtime in ${BUILD_DIR}/vulkan/lib"
-  exit 1
-fi
-LIST="${BUILD_DIR}/packaging/program_files.txt"
-if [ ! -f "${LIST}" ]; then
-  echo "::error::missing ${LIST}, configure the build first"
+if [ ! -f "${BUILT_APP}/Contents/MacOS/vulkan/lib/libMoltenVK.dylib" ]; then
+  echo "::error::missing MoltenVK runtime in ${BUILT_APP}/Contents/MacOS/vulkan/lib"
   exit 1
 fi
 
@@ -37,84 +33,16 @@ version_gt() {
   }'
 }
 
-ARCHS="$(lipo -archs "${BUILD_DIR}/reblue")"
 STAGING="$(mktemp -d "${TMPDIR:-/tmp}/reblue-macos-package.XXXXXX")"
 trap 'rm -rf "${STAGING}"' EXIT
 
 APP_BUNDLE="${STAGING}/reblue.app"
 CONTENTS="${APP_BUNDLE}/Contents"
 MACOS_DIR="${CONTENTS}/MacOS"
-RESOURCES_DIR="${CONTENTS}/Resources"
 VK_LIB_DIR="${MACOS_DIR}/vulkan/lib"
-mkdir -p "${MACOS_DIR}" "${RESOURCES_DIR}" "${VK_LIB_DIR}"
-
-cp "${BUILD_DIR}/gamecontrollerdb.txt" "${RESOURCES_DIR}/gamecontrollerdb.txt"
-ln -s ../Resources/gamecontrollerdb.txt "${MACOS_DIR}/gamecontrollerdb.txt"
-
-# The list from CMake gives the files, including the SDK provider modules the
-# binary loads at runtime and does not link. reblue goes first in the queue.
-listed=()
-seen='|'
-while IFS= read -r rel || [ -n "${rel}" ]; do
-  rel="${rel%$'\r'}"
-  [ -n "${rel}" ] || continue
-  [ "${rel}" != gamecontrollerdb.txt ] || continue
-  if [ ! -e "${BUILD_DIR}/${rel}" ]; then
-    echo "::error::missing required file: ${BUILD_DIR}/${rel}"
-    exit 1
-  fi
-  mkdir -p "$(dirname "${MACOS_DIR}/${rel}")"
-  cp -L "${BUILD_DIR}/${rel}" "${MACOS_DIR}/${rel}"
-  seen="${seen}${rel##*/}|"
-  if [ "${rel}" != reblue ]; then
-    chmod u+w "${MACOS_DIR}/${rel}"
-    listed+=("${MACOS_DIR}/${rel}")
-  fi
-done < "${LIST}"
-if [ ! -f "${MACOS_DIR}/reblue" ]; then
-  echo "::error::${LIST} does not hold reblue"
-  exit 1
-fi
-chmod 755 "${MACOS_DIR}/reblue"
-
-# The walk adds any library a listed file links that the list does not hold
-# (Tracy appears in the list only in a profiled build).
-queue=("${MACOS_DIR}/reblue")
-if [ ${#listed[@]} -gt 0 ]; then
-  for candidate in "${listed[@]}"; do
-    if file "${candidate}" | grep -q 'Mach-O'; then
-      queue+=("${candidate}")
-    fi
-  done
-fi
-queue_index=0
-while [ ${queue_index} -lt ${#queue[@]} ]; do
-  current="${queue[${queue_index}]}"
-  while IFS= read -r dep; do
-    case "${dep}" in
-      @rpath/*|@loader_path/*) name="${dep##*/}" ;;
-      *) continue ;;
-    esac
-    case "${seen}" in *"|${name}|"*) continue ;; esac
-    source_lib="${BUILD_DIR}/${name}"
-    if [ ! -f "${source_lib}" ]; then
-      echo "::error::${current} requires ${dep}, but ${source_lib} is missing"
-      exit 1
-    fi
-    cp "${source_lib}" "${MACOS_DIR}/${name}"
-    chmod u+w "${MACOS_DIR}/${name}"
-    queue+=("${MACOS_DIR}/${name}")
-    seen="${seen}${name}|"
-  done < <(otool -L "${current}" | tail -n +2 | awk '{print $1}')
-  queue_index=$((queue_index + 1))
-done
-
-# Plume's volk opens libvulkan.dylib first and libMoltenVK.dylib second. Point
-# both leaf names at the bundled MoltenVK so the app needs neither a separately
-# installed Vulkan loader nor an external ICD manifest.
-cp "${BUILD_DIR}/vulkan/lib/libMoltenVK.dylib" "${VK_LIB_DIR}/libMoltenVK.dylib"
-chmod u+w "${VK_LIB_DIR}/libMoltenVK.dylib"
-ln -s libMoltenVK.dylib "${VK_LIB_DIR}/libvulkan.dylib"
+ditto "${BUILT_APP}" "${APP_BUNDLE}"
+chmod -R u+w "${APP_BUNDLE}"
+ARCHS="$(lipo -archs "${MACOS_DIR}/reblue")"
 
 # Symlinks are deliberately excluded: codesign signs the MoltenVK target and
 # the bundle seal records the alias.
@@ -210,66 +138,6 @@ if [ ${#dependency_errors[@]} -gt 0 ]; then
   exit 1
 fi
 
-# sips can decode ICO but cannot resize it, so flatten its largest frame to PNG
-# once before generating the iconset. The source is 256px, so the Retina slots
-# are upscaled to hand Finder a complete icon family.
-ICONSET="${STAGING}/reblue.iconset"
-ICON_SOURCE="${STAGING}/reblue-icon-source.png"
-mkdir -p "${ICONSET}"
-sips -s format png res/reblue.ico --out "${ICON_SOURCE}" >/dev/null
-make_icon() {
-  sips -z "$1" "$1" "${ICON_SOURCE}" --out "${ICONSET}/$2" >/dev/null
-}
-make_icon 16 icon_16x16.png
-make_icon 32 icon_16x16@2x.png
-make_icon 32 icon_32x32.png
-make_icon 64 icon_32x32@2x.png
-make_icon 128 icon_128x128.png
-make_icon 256 icon_128x128@2x.png
-make_icon 256 icon_256x256.png
-make_icon 512 icon_256x256@2x.png
-make_icon 512 icon_512x512.png
-make_icon 1024 icon_512x512@2x.png
-if ! iconutil -c icns "${ICONSET}" -o "${RESOURCES_DIR}/reblue.icns" 2>/dev/null; then
-  # Some beta macOS toolchains reject otherwise valid iconsets.
-  echo "::warning::iconutil rejected the iconset; using the ICO's largest frame"
-  sips -s format icns "${ICON_SOURCE}" --out "${RESOURCES_DIR}/reblue.icns" >/dev/null
-fi
-
-cat > "${CONTENTS}/Info.plist" <<PLIST
-<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0">
-<dict>
-    <key>CFBundleDevelopmentRegion</key>
-    <string>en</string>
-    <key>CFBundleDisplayName</key>
-    <string>re:Blue</string>
-    <key>CFBundleExecutable</key>
-    <string>reblue</string>
-    <key>CFBundleIconFile</key>
-    <string>reblue.icns</string>
-    <key>CFBundleIdentifier</key>
-    <string>com.zolaware.reblue</string>
-    <key>CFBundleInfoDictionaryVersion</key>
-    <string>6.0</string>
-    <key>CFBundleName</key>
-    <string>re:Blue</string>
-    <key>CFBundlePackageType</key>
-    <string>APPL</string>
-    <key>CFBundleShortVersionString</key>
-    <string>${VERSION}</string>
-    <key>CFBundleVersion</key>
-    <string>${VERSION}</string>
-    <key>LSApplicationCategoryType</key>
-    <string>public.app-category.games</string>
-    <key>LSMinimumSystemVersion</key>
-    <string>${package_min_macos}</string>
-    <key>NSHighResolutionCapable</key>
-    <true/>
-</dict>
-</plist>
-PLIST
 plutil -lint "${CONTENTS}/Info.plist" >/dev/null
 
 # Strip build-host metadata, then sign nested code from the inside out. --deep

@@ -11,10 +11,9 @@
 
 #include <toml++/toml.h>
 
+#include "core/build_info.h"
 #include "core/toml_file.h"
 #include "platform/http.h"
-
-#include <rex/platform.h>
 
 namespace bd::platform {
 namespace {
@@ -115,21 +114,7 @@ int Version::Compare(std::string_view a, std::string_view b) {
   return 0;
 }
 
-std::string_view AppManifest::PlatformKey() {
-#if REX_PLATFORM_WIN32
-  return "win-amd64";
-#elif REX_PLATFORM_MAC
-#if defined(REX_ARCH_ARM64)
-  return "mac-arm64";
-#else
-  return "mac-amd64";
-#endif
-#elif defined(REX_ARCH_ARM64)
-  return "linux-arm64";
-#else
-  return "linux-amd64";
-#endif
-}
+std::string_view AppManifest::PlatformKey() { return REBLUE_BUILD_PLATFORM; }
 
 const Artifact *AppManifest::ArtifactForThisPlatform() const {
   const auto it = artifacts.find(std::string(PlatformKey()));

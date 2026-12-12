@@ -43,6 +43,11 @@ function(reblue_write_build_info out_header)
     endif()
 
     string(TOLOWER "${CMAKE_SYSTEM_PROCESSOR}" arch)
+    # CMAKE_SYSTEM_PROCESSOR is the host on macOS, and a mac preset builds
+    # for the one architecture it names.
+    if(APPLE AND CMAKE_OSX_ARCHITECTURES MATCHES "^(arm64|x86_64)$")
+        set(arch "${CMAKE_OSX_ARCHITECTURES}")
+    endif()
     if(arch MATCHES "amd64|x86_64")
         set(arch amd64)
     elseif(arch MATCHES "aarch64|arm64")
