@@ -146,6 +146,7 @@ private:
     bool Filled() const { return !source.empty(); }
   };
   std::array<DiscSlot, kDiscCount> discs_;
+  DiscSet disc_set_{kGameInstallSectionDigests};
   std::string sources_status_;
 
   vfs::BootLanguages disc_langs_;

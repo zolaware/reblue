@@ -91,28 +91,57 @@ std::string HexDigest(const SectionDigest &digest) {
   return out;
 }
 
+std::string JoinCodes(const std::vector<std::string> &codes) {
+  std::string out;
+  for (const std::string &code : codes) {
+    if (!out.empty())
+      out += ' ';
+    out += code;
+  }
+  return out;
+}
+
 } // namespace
 
-std::optional<std::string>
-DiscImage::ReleaseRefusal(int disc_number,
-                          std::span<const SectionDigest> allowed) const {
-  const std::string name =
-      rex::string::PathToUTF8(container_->GetPath().filename());
+std::optional<SectionDigest> DiscImage::Digest(int disc_number) const {
   const auto *root = Root(disc_number);
-  const auto digest =
-      root ? ReadSectionDigest(*container_, *root) : std::nullopt;
+  return root ? ReadSectionDigest(*container_, *root) : std::nullopt;
+}
+
+std::optional<std::string> DiscSet::Add(const DiscImage &image,
+                                        int disc_number) {
+  const std::string name =
+      rex::string::PathToUTF8(image.container().GetPath().filename());
+  const auto digest = image.Digest(disc_number);
   if (!digest) {
     REXBD_ERROR("installer cannot read the {} header in {}", kDefaultXEX, name);
     return std::string();
   }
-  if (std::ranges::contains(allowed, *digest))
-    return std::nullopt;
-
-  REXBD_ERROR("installer refused {}, its {} section digest is {}", name,
-              kDefaultXEX, HexDigest(*digest));
-  return I18N::Get().Text(*digest == kJapaneseReleaseSectionDigest
-                              ? "installer.error.japanese_release"
-                              : "installer.error.incompatible_disc");
+  if (!std::ranges::contains(allowed_, *digest)) {
+    REXBD_ERROR("installer refused {}, its {} section digest is {}", name,
+                kDefaultXEX, HexDigest(*digest));
+    return I18N::Get().Text(*digest == kJapaneseReleaseSectionDigest
+                                ? "installer.error.japanese_release"
+                                : "installer.error.incompatible_disc");
+  }
+  const vfs::BootLanguages languages =
+      vfs::BootLanguages::FromDisc(image.container(), *image.Root(disc_number));
+  Disc disc{*digest, languages.Text(), languages.Voice()};
+  for (int other = 1; other <= kDiscCount; ++other) {
+    const auto &added = discs_[other - 1];
+    if (other == disc_number || !added || *added == disc)
+      continue;
+    REXBD_ERROR("installer refused {} as DVD {}, its {} section digest is {} "
+                "with text [{}] and voice [{}], DVD {} has {} with text [{}] "
+                "and voice [{}]",
+                name, disc_number, kDefaultXEX, HexDigest(disc.digest),
+                JoinCodes(disc.text), JoinCodes(disc.voice), other,
+                HexDigest(added->digest), JoinCodes(added->text),
+                JoinCodes(added->voice));
+    return I18N::Get().Fmt("installer.error.mixed_sets", disc_number, other);
+  }
+  discs_[disc_number - 1] = std::move(disc);
+  return std::nullopt;
 }
 
 std::string DiscImage::Fingerprint(int disc_number) const {
@@ -266,8 +295,9 @@ bool CheckReleases(const std::array<fs::path, kDiscCount> &sources,
                    const std::map<fs::path, std::unique_ptr<DiscImage>> &images,
                    std::span<const SectionDigest> allowed,
                    InstallProgress &progress) {
+  DiscSet discs(allowed);
   for (int i = 0; i < kDiscCount; ++i) {
-    const auto refusal = images.at(sources[i])->ReleaseRefusal(i + 1, allowed);
+    const auto refusal = discs.Add(*images.at(sources[i]), i + 1);
     if (!refusal)
       continue;
     progress.SetError(!refusal->empty()

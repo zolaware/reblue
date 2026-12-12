@@ -113,18 +113,18 @@ bool InCatalog(const vfs::DLCCatalog &catalog, std::string_view name) {
   return false;
 }
 
-// Every language the discs carry, text and voice where each has them, the way
-// the wizard selects a full install.
-std::optional<InstallSelection>
-SelectAll(const std::array<fs::path, kDiscCount> &discs) {
-  std::vector<vfs::BootLanguages> found;
+using DiscImages = std::array<std::unique_ptr<DiscImage>, kDiscCount>;
+
+// Nothing after a refusal, which it reports.
+std::optional<DiscImages>
+OpenDiscs(const std::array<fs::path, kDiscCount> &discs) {
+  DiscImages images;
+  DiscSet set(kGameInstallSectionDigests);
   for (int i = 0; i < kDiscCount; ++i) {
-    const std::unique_ptr<DiscImage> image = DiscImage::Open(discs[i]);
-    const auto *root = image ? image->Root(i + 1) : nullptr;
-    const auto refusal =
-        root ? image->ReleaseRefusal(i + 1, kGameInstallSectionDigests)
-             : std::nullopt;
-    if (!root || refusal) {
+    images[i] = DiscImage::Open(discs[i]);
+    const bool found = images[i] && images[i]->Root(i + 1);
+    const auto refusal = found ? set.Add(*images[i], i + 1) : std::nullopt;
+    if (!found || refusal) {
       Fail(refusal && !refusal->empty()
                ? *refusal
                : I18N::Get().Fmt("installer.error.open_source",
@@ -132,7 +132,22 @@ SelectAll(const std::array<fs::path, kDiscCount> &discs) {
                                  i + 1));
       return std::nullopt;
     }
-    found.push_back(vfs::BootLanguages::FromDisc(image->container(), *root));
+  }
+  return images;
+}
+
+// Every language the discs carry, text and voice where each has them, the way
+// the wizard selects a full install.
+std::optional<InstallSelection>
+SelectAll(const std::array<fs::path, kDiscCount> &discs) {
+  const std::optional<DiscImages> images = OpenDiscs(discs);
+  if (!images)
+    return std::nullopt;
+  std::vector<vfs::BootLanguages> found;
+  for (int i = 0; i < kDiscCount; ++i) {
+    const DiscImage &image = *(*images)[i];
+    found.push_back(
+        vfs::BootLanguages::FromDisc(image.container(), *image.Root(i + 1)));
   }
   const vfs::BootLanguages languages = vfs::BootLanguages::Union(found);
   InstallSelection selection;
@@ -636,7 +651,7 @@ rex::ExitCode HeadlessSetup::Repair(const Request &request) {
 
   const std::optional<std::vector<Pack>> packs =
       CheckPacks(request.dlc, false);
-  if (!packs)
+  if (!packs || !OpenDiscs(request.discs))
     return rex::ExitCode::kFailure;
   if (const std::string version = owned ? ContentVersion(content_file) : "";
       owned && version != kContentVersion &&

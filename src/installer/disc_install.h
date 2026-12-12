@@ -120,15 +120,43 @@ public:
 
   std::string Fingerprint(int disc_number) const;
 
-  // Nothing when the disc's default.xex is one of the allowed releases, else
-  // the refusal text, empty when default.xex cannot be read.
-  std::optional<std::string>
-  ReleaseRefusal(int disc_number, std::span<const SectionDigest> allowed) const;
+  // The section digest of the disc's default.xex, nothing when it cannot be
+  // read.
+  std::optional<SectionDigest> Digest(int disc_number) const;
 
 private:
   std::unique_ptr<rex::filesystem::IContainerImage> container_;
   std::array<const rex::filesystem::ContainerNode *, kDiscCount> roots_{};
   size_t content_size_ = 0;
+};
+
+// The discs of one install, repair or language add. Every disc of a set
+// carries the same default.xex and the same bd_boot.ini, and the two Western
+// sets share their default.xex. A language add compares its discs with each
+// other and never with the install, to let discs of one release add languages
+// to an install of the other.
+class DiscSet {
+public:
+  explicit DiscSet(std::span<const SectionDigest> allowed)
+      : allowed_(allowed) {}
+
+  // Nothing when the disc is from an allowed release and from the set of every
+  // disc added before it, else the refusal text, empty when its default.xex
+  // cannot be read.
+  std::optional<std::string> Add(const DiscImage &image, int disc_number);
+  void Remove(int disc_number) { discs_[disc_number - 1].reset(); }
+  void Reset() { discs_ = {}; }
+
+private:
+  struct Disc {
+    SectionDigest digest;
+    std::vector<std::string> text;
+    std::vector<std::string> voice;
+    bool operator==(const Disc &) const = default;
+  };
+
+  std::span<const SectionDigest> allowed_;
+  std::array<std::optional<Disc>, kDiscCount> discs_{};
 };
 
 struct LanguageChoice {

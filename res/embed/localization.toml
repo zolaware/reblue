@@ -2379,6 +2379,7 @@ japanese_release.us = "This Japanese release of Blue Dragon is not compatible wi
 japanese_release.de = "Die japanische Veröffentlichung von Blue Dragon ist nicht mit re:Blue kompatibel."
 japanese_release.es = "Esta edición japonesa de Blue Dragon no es compatible con re:Blue."
 japanese_release.fr = "Cette version Japonaise de Blue Dragon n'est pas compatible avec re:Blue"
+mixed_sets.us = "DVD {} is from a different set than DVD {}. Use all three discs from one set."
 spawn.us = "Could not start a worker thread, {}."
 spawn.de = "Installation konnte nicht gestartet werden: {}"
 spawn.es = "Error al iniciar la instalación: {}"

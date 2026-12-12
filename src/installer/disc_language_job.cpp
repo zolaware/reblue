@@ -28,6 +28,7 @@ namespace bd::installer {
 struct DiscLanguageJob::State {
   bool changed = false;
   std::array<std::filesystem::path, kDiscCount> sources;
+  DiscSet discs{kLanguageSourceSectionDigests};
   InstallProgress progress;
   std::thread thread;
   std::string names;
@@ -55,6 +56,7 @@ void DiscLanguageJob::ResetChanged() { state_->changed = false; }
 void DiscLanguageJob::ClearSources() {
   for (auto &slot : state_->sources)
     slot.clear();
+  state_->discs.Reset();
   state_->offer.clear();
   state_->movieCodes.clear();
 }
@@ -82,16 +84,16 @@ engine::LanguageAddResult DiscLanguageJob::AddSources(std::string &detail) {
     for (int n = 1; n <= kDiscCount; ++n) {
       if (!image->Root(n))
         continue;
-      if (const auto refusal =
-              image->ReleaseRefusal(n, kLanguageSourceSectionDigests)) {
-        if (refused.empty())
-          refused = *refusal;
-        continue;
+      auto &slot = state_->sources[static_cast<size_t>(n - 1)];
+      if (slot.empty()) {
+        if (const auto refusal = state_->discs.Add(*image, n)) {
+          if (refused.empty())
+            refused = *refusal;
+          continue;
+        }
+        slot = file;
       }
       carried = true;
-      auto &slot = state_->sources[static_cast<size_t>(n - 1)];
-      if (slot.empty())
-        slot = file;
     }
     if (!carried)
       REXBD_WARN("config image carries no Blue Dragon disc: {}", file.string());

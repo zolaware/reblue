@@ -150,15 +150,16 @@ void InstallerWizard::AddSource(const std::filesystem::path &file) {
     auto *root = image->Root(i + 1);
     if (!root)
       continue;
-    if (const auto refusal =
-            image->ReleaseRefusal(i + 1, kGameInstallSectionDigests)) {
+    if (discs_[i].Filled()) {
+      Join(carried, kDiscLabels[i]);
+      continue;
+    }
+    if (const auto refusal = disc_set_.Add(*image, i + 1)) {
       if (refused.empty())
         refused = *refusal;
       continue;
     }
     Join(carried, kDiscLabels[i]);
-    if (discs_[i].Filled())
-      continue;
     discs_[i].source = file;
     discs_[i].fingerprint = image->Fingerprint(i + 1);
     discs_[i].languages =
@@ -180,9 +181,11 @@ void InstallerWizard::AddSource(const std::filesystem::path &file) {
 
 void InstallerWizard::RemoveSource(int index) {
   const std::filesystem::path file = discs_[index].source;
-  for (auto &slot : discs_) {
-    if (slot.source == file)
-      slot = {};
+  for (int i = 0; i < kDiscCount; ++i) {
+    if (discs_[i].source != file)
+      continue;
+    discs_[i] = {};
+    disc_set_.Remove(i + 1);
   }
   RefreshLanguageChoices();
   sources_status_.clear();
