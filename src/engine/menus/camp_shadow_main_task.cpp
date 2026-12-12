@@ -12,7 +12,7 @@
 #include <rex/ppc/hook.h>
 #include <rex/types.h>
 
-#include "core/memory_helpers.h"
+#include "core/mem.h"
 #include "engine/d2anime/anime_mouse.h"
 #include "engine/input/action_state.h"
 #include "engine/input/actions.h"

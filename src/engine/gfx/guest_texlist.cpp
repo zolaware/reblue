@@ -12,7 +12,7 @@
 #include <rex/string/text.h>
 
 #include "core/logging.h"
-#include "core/memory_helpers.h"
+#include "core/mem.h"
 #include "engine/gfx/guest_prim.h"
 #include "gpu/gpu.h"
 

@@ -22,8 +22,7 @@
 #include <rex/ppc/midasm.h>
 #include <rex/types.h>
 
-#include "core/guest_global.h"
-#include "core/memory_helpers.h"
+#include "core/mem.h"
 #include "engine/gfx/camera_view.h"
 #include "engine/frame_clock.h"
 #include "engine/interp_track.h"

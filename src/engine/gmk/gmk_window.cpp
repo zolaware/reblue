@@ -12,7 +12,7 @@
 #include <rex/ppc/hook.h>
 #include <rex/ppc/midasm.h>
 
-#include "core/memory_helpers.h"
+#include "core/mem.h"
 #include "engine/events.h"
 #include "engine/game.h"
 #include "engine/script/message_record.h"

@@ -13,7 +13,7 @@
 
 #include <rex/ppc/hook.h>
 
-#include "core/memory_helpers.h"
+#include "core/mem.h"
 #include "engine/script/scene_file.h"
 
 // What EneTeam runs on the etl bytes it copied: every offset becomes an

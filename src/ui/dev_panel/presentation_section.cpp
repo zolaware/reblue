@@ -14,7 +14,7 @@
 
 namespace bd::ui {
 
-void PresentationSection::Draw(SkillEdit &cur,
+void PresentationSection::Draw(SkillForm &cur,
                                const engine::PanelSnapshot &panel,
                                const std::vector<engine::PanelIssue> &issues) {
   ImGui::Separator();

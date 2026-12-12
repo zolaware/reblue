@@ -20,9 +20,8 @@
 #include <rex/kernel/types/memory.h>
 
 #include "core/cvar_table.h"
-#include "core/guest_global.h"
 #include "core/logging.h"
-#include "core/memory_helpers.h"
+#include "core/mem.h"
 #include "engine/db/database_file.h"
 #include "engine/events.h"
 #include "engine/menus/camp_main_task.h"

@@ -18,8 +18,7 @@
 #include <rex/types.h>
 
 #include "core/logging.h"
-#include "core/guest_global.h"
-#include "core/memory_helpers.h"
+#include "core/mem.h"
 #include "engine/d2anime/anime_data.h"
 #include "engine/frame_clock.h"
 #include "engine/interp_track.h"

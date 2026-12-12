@@ -12,7 +12,7 @@
 
 #include <rex/string/text.h>
 
-#include "ui/dev_panel/skill_edit.h"
+#include "ui/dev_panel/skill_form.h"
 
 namespace bd::ui {
 

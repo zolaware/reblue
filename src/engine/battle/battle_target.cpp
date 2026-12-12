@@ -16,7 +16,7 @@
 #include <rex/ppc/stack.h>
 #include <rex/types.h>
 
-#include "core/memory_helpers.h"
+#include "core/mem.h"
 #include "engine/battle/battle_task.h"
 #include "engine/d2anime/anime_input.h"
 #include "engine/d2anime/anime_mouse.h"

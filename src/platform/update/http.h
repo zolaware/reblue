@@ -1,5 +1,5 @@
 /**
- * @file    platform/http.h
+ * @file    platform/update/http.h
  * @brief   The one HTTPS client: WinHTTP on Windows, libcurl elsewhere.
  *
  * @copyright Copyright (c) 2026 Tom Clay <tomc@tctechstuff.com>

@@ -14,6 +14,7 @@
 #include "engine/menus/achievements_menu.h"
 #include "engine/menus/config_layout.h"
 #include "engine/sfx.h"
+#include "installer/installer.h"
 #include "platform/platform.h"
 #include "vfs/vfs.h"
 
@@ -53,7 +54,7 @@ u32 s_layout_generation = 0;
 bool s_dlc_changed = false;
 bool s_mods_changed = false;
 
-vfs::BootLanguages s_boot_languages;
+installer::BootLanguages s_boot_languages;
 std::vector<std::string> s_language_codes;
 std::map<std::string, u64> s_language_bytes;
 
@@ -89,7 +90,7 @@ u64 LanguageBytesOnDisk(const std::filesystem::path &game,
                         const std::string &code) {
   namespace fs = std::filesystem;
 
-  const auto files = vfs::BootLanguages::Files(code);
+  const auto files = installer::BootLanguages::Files(code);
   u64 total = 0;
   std::error_code ec;
   const u64 packmem = fs::file_size(game / files.pack, ec);
@@ -353,8 +354,8 @@ bool InstallModFromZip(const std::filesystem::path &zip_path,
 
 bool InstallMod() {
   auto selected = REX_UI()->ShowFileDialog(
-      {.title = i18n::Text("installer.dialog.select_mod"),
-       .filters = {{i18n::Text("installer.filter.mod"), "zip;toml"}}});
+      {.title = I18N::Get().Text("installer.dialog.select_mod"),
+       .filters = {{I18N::Get().Text("installer.filter.mod"), "zip;toml"}}});
   if (!selected || selected->empty()) {
     REXBD_DEBUG("mod install canceled");
     return false;
@@ -377,8 +378,8 @@ bool InstallMod() {
 
 bool InstallDLC() {
   auto selected = REX_UI()->ShowFileDialog(
-      {.title = i18n::Text("installer.dialog.select_dlc"),
-       .filters = {{i18n::Text("installer.filter.dlc"), "*"}}});
+      {.title = I18N::Get().Text("installer.dialog.select_dlc"),
+       .filters = {{I18N::Get().Text("installer.filter.dlc"), "*"}}});
   if (!selected || selected->empty()) {
     REXBD_INFO("dlc install canceled");
     return false;
@@ -437,7 +438,7 @@ bool IsDLCEnabled(int index) {
 
 void RefreshLanguages() {
   const auto game = vfs::VFS::Get().Paths().Game();
-  s_boot_languages = vfs::BootLanguages::FromFile(game / "bd_boot.ini");
+  s_boot_languages = installer::BootLanguages::FromFile(game / "bd_boot.ini");
   s_language_codes = s_boot_languages.Text();
   for (const auto &code : s_boot_languages.Voice()) {
     if (std::find(s_language_codes.begin(), s_language_codes.end(), code) ==
@@ -459,7 +460,8 @@ std::string LanguageCode(int index) {
 std::string LanguageName(int index) {
   if (index < 0 || index >= static_cast<int>(s_language_codes.size()))
     return {};
-  return i18n::Text("locale." + s_language_codes[static_cast<size_t>(index)]);
+  return I18N::Get().Text("locale." +
+                          s_language_codes[static_cast<size_t>(index)]);
 }
 
 bool LanguageHasText(int index) {
@@ -482,7 +484,7 @@ std::string LanguageSize(int index) {
     const auto game = vfs::VFS::Get().Paths().Game();
     it = s_language_bytes.emplace(code, LanguageBytesOnDisk(game, code)).first;
   }
-  return i18n::Bytes(it->second);
+  return I18N::Bytes(it->second);
 }
 
 bool LanguageRemovable(int index) {
@@ -533,12 +535,13 @@ std::string PackName(int index) {
 
 std::string PackVersion(int index) {
   const PackRow *pack = PackAt(index);
-  return pack ? i18n::Fmt("menu.pack.version", pack->version) : std::string();
+  return pack ? I18N::Get().Fmt("menu.pack.version", pack->version)
+              : std::string();
 }
 
 std::string PackSize(int index) {
   const PackRow *pack = PackAt(index);
-  return pack ? i18n::Fmt("menu.pack.on_disk", i18n::Bytes(pack->bytes))
+  return pack ? I18N::Get().Fmt("menu.pack.on_disk", I18N::Bytes(pack->bytes))
               : std::string();
 }
 
@@ -549,7 +552,7 @@ std::string PackVersionNumber(int index) {
 
 std::string PackBytes(int index) {
   const PackRow *pack = PackAt(index);
-  return pack ? i18n::Bytes(pack->bytes) : std::string();
+  return pack ? I18N::Bytes(pack->bytes) : std::string();
 }
 
 bool PackUpdateReady(int index) {

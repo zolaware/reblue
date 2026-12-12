@@ -1,13 +1,11 @@
 /**
- * @file    platform/desktop_shortcut.cpp
+ * @file    installer/desktop_shortcut.cpp
  * @copyright Copyright (c) 2026 Tom Clay <tomc@tctechstuff.com>
  *            All rights reserved.
  * @license   BSD 3-Clause License
  *            See LICENSE file in the project root for full license text.
  */
-#include "platform/desktop_shortcut.h"
-
-#include <rex/platform.h>
+#include "installer/desktop_shortcut.h"
 
 #if REX_PLATFORM_WIN32
 #include "core/windows_lean.h"
@@ -20,7 +18,7 @@
 #include <rex/string/text.h>
 #include <rex/utility.h>
 
-namespace bd::platform {
+namespace bd::installer {
 namespace {
 
 // A shortcut is named by its file, so a character Windows reserves in a path
@@ -120,8 +118,8 @@ bool WriteShortcut(const std::filesystem::path &target,
 
 } // namespace
 
-bool CreateDesktopShortcut(const std::filesystem::path &target,
-                           std::string_view name, std::string &error) {
+bool DesktopShortcut::Create(const std::filesystem::path &target,
+                             std::string_view name, std::string &error) {
   const ComScope com;
   if (!com) {
     error = "CoInitializeEx failed";
@@ -133,18 +131,6 @@ bool CreateDesktopShortcut(const std::filesystem::path &target,
   return WriteShortcut(target, shortcut_path, error);
 }
 
-} // namespace bd::platform
+} // namespace bd::installer
 
-#else
-
-namespace bd::platform {
-
-bool CreateDesktopShortcut(const std::filesystem::path &, std::string_view,
-                           std::string &error) {
-  error = "Desktop shortcuts are not supported on this platform";
-  return false;
-}
-
-} // namespace bd::platform
-
-#endif
+#endif // REX_PLATFORM_WIN32

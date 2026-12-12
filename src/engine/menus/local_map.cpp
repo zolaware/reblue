@@ -22,7 +22,7 @@
 #include <rex/types.h>
 
 #include "core/i18n.h"
-#include "core/memory_helpers.h"
+#include "core/mem.h"
 #include "engine/d2anime/anime_mouse.h"
 #include "engine/d2anime/d2anime.h"
 #include "engine/chara/field_player_entity.h"
@@ -128,7 +128,7 @@ std::vector<LegendRow> BuildLegend(const std::vector<Marker> &markers) {
           return MarkerVisible(mk) && SameSwatch(mk.kind, entry.kind);
         });
     if (present)
-      rows.push_back({entry.kind, i18n::Text(entry.key)});
+      rows.push_back({entry.kind, I18N::Get().Text(entry.key)});
   }
   return rows;
 }
@@ -143,7 +143,7 @@ std::string CountLine(std::string_view stem) {
   if (points.total == 0 && chests.total == 0 && barriers.total == 0)
     return {};
   if (points.IsComplete() && chests.IsComplete() && barriers.IsComplete())
-    return i18n::Text("map.cleared");
+    return I18N::Get().Text("map.cleared");
 
   std::string out;
   const auto add = [&out](const char *key, const Tally &t) {
@@ -151,7 +151,7 @@ std::string CountLine(std::string_view stem) {
       return;
     if (!out.empty())
       out += "   ";
-    out += i18n::Fmt(key, t.Found(), t.total);
+    out += I18N::Get().Fmt(key, t.Found(), t.total);
   };
   add("map.gimmicks", points);
   add("map.chests", chests);
@@ -392,7 +392,7 @@ void AreaMap::Enter() {
   const std::string stem = script.Name();
   title_ = script.DisplayName();
   if (title_.empty())
-    title_ = i18n::Text("map.area");
+    title_ = I18N::Get().Text("map.area");
   counts_ = CountLine(stem);
   markers_ = Gimmicks::Get().Markers(stem);
   exits_ = bd::cvars::Get().map_exit_markers.Get()
@@ -415,7 +415,7 @@ void AreaMap::Leave() {
 }
 
 void AreaMap::LoadPrompts(const MechattMapMainTask &screen) {
-  i18n::SyncLocale();
+  I18N::Get().SyncLocale();
 
   if (!mounted_) {
     LayoutMount mount;
@@ -446,9 +446,9 @@ void AreaMap::SyncPrompts(bool available) {
   }
 
   const AnimeData bag = prompts_.AnimeData();
-  footer.SetLabel(bag, kPromptOpen, i18n::Text("map.area"));
-  footer.SetLabel(bag, kPromptBack, i18n::Text("map.world"));
-  footer.SetLabel(bag, kPromptZoomIn, i18n::Text("map.zoom"));
+  footer.SetLabel(bag, kPromptOpen, I18N::Get().Text("map.area"));
+  footer.SetLabel(bag, kPromptBack, I18N::Get().Text("map.world"));
+  footer.SetLabel(bag, kPromptZoomIn, I18N::Get().Text("map.zoom"));
 
   if (!active_)
     return;
@@ -463,8 +463,9 @@ void AreaMap::SyncPrompts(bool available) {
   if (!steppable)
     return;
 
-  footer.SetLabel(bag, kPromptFloor,
-                  i18n::Fmt("map.floor", SelectedIndex() + 1, floors_.size()));
+  footer.SetLabel(
+      bag, kPromptFloor,
+      I18N::Get().Fmt("map.floor", SelectedIndex() + 1, floors_.size()));
 }
 
 void AreaMap::Pan() {

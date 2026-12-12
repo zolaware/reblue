@@ -11,7 +11,7 @@
 
 namespace bd::engine {
 
-// Hands bd::i18n a resolver over the installed packs. Safe to call before the
+// Hands I18N a resolver over the installed packs. Safe to call before the
 // game data root is known: lookups fail until it is.
 void InstallGameTermResolver();
 

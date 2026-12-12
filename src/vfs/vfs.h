@@ -7,10 +7,11 @@
 #pragma once
 
 #include <filesystem>
+#include <string_view>
+
 #include <rex/utility.h>
 
 #include "vfs/access_log.h"
-#include "vfs/boot_languages.h"
 #include "vfs/content_catalog.h"
 #include "vfs/dlc_catalog.h"
 #include "vfs/file_system.h"
@@ -21,22 +22,35 @@
 
 namespace bd::vfs {
 
-// Every directory the module reads or writes, derived from the install root and
-// the active profile. The install root is game_root's parent: the installer
-// lays out <install>/game, <install>/mods, <install>/dlc as siblings.
+// The install folder layout. game, mods, scripts, dlc, cache and
+// profiles/<name> sit as siblings under the install root.
 class Paths {
 public:
   Paths() = default;
+
+  // A game tree at any path, its parent taken as the install root, and
+  // 'profile' as the profile folder.
   Paths(std::filesystem::path game_root, std::filesystem::path profile);
+
+  // The layout under 'install'. The profile folder is profiles/<profile>, the
+  // name passed through SanitizeFolderName the way the boot resolves it, and
+  // empty for an empty name.
+  static Paths FromInstall(const std::filesystem::path &install,
+                           std::string_view profile = {});
 
   const std::filesystem::path &Install() const { return install_; }
   const std::filesystem::path &Game() const { return game_; }
   const std::filesystem::path &Mods() const { return mods_; }
+  const std::filesystem::path &Scripts() const { return scripts_; }
   const std::filesystem::path &DLC() const { return dlc_; }
   const std::filesystem::path &Profile() const { return profile_; }
 
+  // A value the user gave app.cache_root wins, so this is the same folder the
+  // game reaches at boot.
+  std::filesystem::path Cache() const;
+
 private:
-  std::filesystem::path install_, game_, mods_, dlc_, profile_;
+  std::filesystem::path install_, game_, mods_, scripts_, dlc_, profile_;
 };
 
 class VFS : public rex::NonCopyable {

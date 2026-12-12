@@ -19,7 +19,7 @@
 #include <rex/ppc/midasm.h>
 #include <rex/types.h>
 
-#include "core/memory_helpers.h"
+#include "core/mem.h"
 #include "engine/frame_clock.h"
 #include "engine/frame_interp.h"
 #include "engine/interp_track.h"

@@ -25,15 +25,34 @@ std::string CurrentLine() {
   // The title's own prompt puts both checks on screen while it holds.
   if (bd::engine::UpdatePrompt::Get().Active())
     return {};
-  return bd::platform::Updates::StatusLine();
+  return UpdateStatusOverlay::Line();
 }
 
 } // namespace
 
 UpdateStatusOverlay::~UpdateStatusOverlay() = default;
 
-bool UpdateStatusOverlay::Finished() {
-  return bd::platform::Updates::StatusLine().empty();
+bool UpdateStatusOverlay::Finished() { return Line().empty(); }
+
+std::string UpdateStatusOverlay::Line() {
+  using bd::platform::ContentSync;
+  using bd::platform::Updates;
+  if (Updates::Get().State() == Updates::Stage::kChecking)
+    return I18N::Get().Text("update.status.checking");
+
+  auto &sync = ContentSync::Get();
+  switch (sync.State()) {
+  case ContentSync::Stage::kChecking:
+    return I18N::Get().Text("update.status.content");
+  case ContentSync::Stage::kFetching: {
+    const size_t total = sync.Total();
+    const size_t done = sync.Done();
+    return I18N::Get().Fmt("update.status.downloading", sync.Current(),
+                           done < total ? done + 1 : total, total);
+  }
+  default:
+    return {};
+  }
 }
 
 bool UpdateStatusOverlay::Draw(ImGuiIO &io) {

@@ -11,27 +11,18 @@
 #pragma once
 
 #include <filesystem>
-#include <string_view>
 
 namespace bd {
 
-// The app.root setting, or the root SetAppRoot gave.
+// The app.root the user set, else the root SetAppRoot gave, else the SDK's
+// app root for reblue, else the executable folder.
 std::filesystem::path AppRootFolder();
 
-// Overrides the above for the rest of the session once the installer picks an
-// install root, since app.root is frozen by then.
+// Replaces the SDK app root for the rest of the session once the install root
+// is known.
 void SetAppRoot(const std::filesystem::path &root);
 
-// The cache directory for an install rooted at 'root'. A value the user gave
-// app.cache_root wins, so it is the same answer the game reaches at boot.
-std::filesystem::path CacheRootFor(const std::filesystem::path &root);
-
 inline constexpr const char *kConfigFileName = "reblue.toml";
-
-// <root>/profiles/<profile>, the profile name passed through
-// SanitizeFolderName the way the boot resolves it.
-std::filesystem::path ProfileRootFor(const std::filesystem::path &root,
-                                     std::string_view profile);
 
 // XDG_CONFIG_HOME or ~/.config with reblue's folder appended. Empty when
 // neither is set, and on Windows, which anchors this data in HKCU.

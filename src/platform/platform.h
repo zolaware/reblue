@@ -9,27 +9,23 @@
 
 #include <string_view>
 
-#include <rex/ppc/recompiled_code.h>
-#include <rex/kernel/title_runtime.h>
-
-#include "platform/content_sync.h"
-#include "platform/desktop_shortcut.h"
 #include "platform/host_devices.h"
 #include "platform/hid.h"
-#include "platform/http.h"
 #include "platform/key_capture.h"
 #include "platform/keyboard_bridge.h"
-#include "platform/manifest.h"
 #include "platform/native_window.h"
 #include "platform/os_language.h"
 #include "platform/reboot.h"
-#include "platform/updates.h"
+#include "platform/update/content_sync.h"
+#include "platform/update/http.h"
+#include "platform/update/manifest.h"
+#include "platform/update/updates.h"
 
 namespace bd::platform {
 
-// The recompiled function at a title address, null when there is none.
-PPCFunc *FindTitleFunction(u32 address);
-
-void ShowFatal(std::string_view title, std::string_view body);
+class HostUI {
+public:
+  static void ShowFatal(std::string_view title, std::string_view body);
+};
 
 } // namespace bd::platform

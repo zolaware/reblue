@@ -35,7 +35,7 @@ namespace {
 
 // An empty key stays empty: that is how a row with no hint is spelled.
 std::string Localized(const char *key) {
-  return (key && *key) ? i18n::Text(key) : std::string();
+  return (key && *key) ? I18N::Get().Text(key) : std::string();
 }
 
 // A row can word a shared option its own way, such as a feminine On. The key is
@@ -52,10 +52,10 @@ std::string OptionLabel(const SettingRow &s, const SettingOption &o) {
     const size_t dot = key.rfind('.');
     std::string own(label.substr(0, label.size() - kLabelSuffix.size() + 1));
     own.append(dot == std::string_view::npos ? key : key.substr(dot + 1));
-    if (own != key && i18n::HasText(own))
-      return i18n::Text(own);
+    if (own != key && I18N::Get().HasText(own))
+      return I18N::Get().Text(own);
   }
-  return i18n::Text(o.key);
+  return I18N::Get().Text(o.key);
 }
 
 const SettingsPageTable &Table(SettingsPage page) { return SettingsRowTable(page); }
@@ -75,7 +75,7 @@ u32 LocaleOfCode(std::string_view code) {
 }
 
 const char *LocaleKey(u32 locale) {
-  return locale < engine::kLocaleCount ? i18n::kLocales[locale].nameKey.data()
+  return locale < engine::kLocaleCount ? I18N::kLocales[locale].nameKey.data()
                                        : "";
 }
 
@@ -320,7 +320,7 @@ struct SettingsModel::State {
   const LangList &Langs() {
     LangList &list = langs;
     const std::string cur = bd::cvars::Get().language.Get();
-    const u32 uiLocale = i18n::CurrentLocale();
+    const u32 uiLocale = I18N::Get().Locale();
     if (list.builtValid && list.builtCode == cur &&
         list.builtLocale == uiLocale)
       return list;
@@ -340,8 +340,8 @@ struct SettingsModel::State {
         language
             ? language.Current().Id()
             : engine::Locale::FromXLanguage(platform::DetectOsXLanguage()).Id();
-    list.autoText = i18n::Fmt("settings.gameplay.ui_language.auto",
-                              i18n::Text(LocaleKey(autoLocale)));
+    list.autoText = I18N::Get().Fmt("settings.gameplay.ui_language.auto",
+                                    I18N::Get().Text(LocaleKey(autoLocale)));
     list.codes[0] = "auto";
     list.opts[0] = {.text = list.autoText.c_str(),
                     .num = 0,

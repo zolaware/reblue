@@ -15,7 +15,7 @@
 #include <rex/types.h>
 #include <rex/string/text.h>
 
-#include "core/memory_helpers.h"
+#include "core/mem.h"
 #include "engine/map/mini_map_task.h"
 #include "engine/script/script.h"
 #include "engine/script/stage_record.h"

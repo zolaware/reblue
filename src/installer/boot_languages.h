@@ -1,5 +1,5 @@
 /**
- * @file    vfs/boot_languages.h
+ * @file    installer/boot_languages.h
  * @brief   The [Language] and [Voice] lines of bd_boot.ini.
  *
  * @copyright Copyright (c) 2026 Tom Clay <tomc@tctechstuff.com>
@@ -21,7 +21,7 @@ class IContainerImage;
 struct ContainerNode;
 } // namespace rex::filesystem
 
-namespace bd::vfs {
+namespace bd::installer {
 
 class BootLanguages {
 public:
@@ -64,4 +64,4 @@ private:
   std::set<std::string> required_;
 };
 
-} // namespace bd::vfs
+} // namespace bd::installer

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Generate the app manifest for a release, matching AppManifest in
-src/platform/manifest.cpp.
+src/platform/update/manifest.cpp.
 
 Walks a directory of built artifacts, classifies each file by its filename
 suffix into one of the five platform keys AppManifest::PlatformKey() returns,

@@ -120,13 +120,14 @@ std::optional<HostState> g_host;
 const std::u16string &RowLabel(const char *key) {
   static std::map<std::string, std::u16string> cache;
   static u32 cachedLocale = ~0u;
-  if (cachedLocale != bd::i18n::CurrentLocale()) {
-    cachedLocale = bd::i18n::CurrentLocale();
+  if (cachedLocale != bd::I18N::Get().Locale()) {
+    cachedLocale = bd::I18N::Get().Locale();
     cache.clear();
   }
   auto it = cache.find(key);
   if (it == cache.end())
-    it = cache.emplace(key, rex::string::ToUTF16(bd::i18n::Text(key))).first;
+    it = cache.emplace(key, rex::string::ToUTF16(bd::I18N::Get().Text(key)))
+             .first;
   return it->second;
 }
 
@@ -499,7 +500,7 @@ REX_DETOUR(TitleTask_Draw, void, (u32 titleVA)) {
     return;
 
   // bd_boot.ini is parsed by now.
-  bd::i18n::SyncLocale();
+  bd::I18N::Get().SyncLocale();
 
   DrawTitleLabel(ConfigIndex(title), RowLabel("title.config"));
   if (DebugMenuAvailable())

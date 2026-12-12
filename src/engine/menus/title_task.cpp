@@ -9,7 +9,7 @@
 #include <cstddef>
 #include <cstring>
 
-#include "core/memory_helpers.h"
+#include "core/mem.h"
 
 namespace bd::engine {
 

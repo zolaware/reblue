@@ -99,12 +99,12 @@ void AchievementsMenu::Preload(const Task &parent) {
 
   if (!Intro()) {
     // Before the CSVs are generated: the transition names our own strip row.
-    i18n::SyncLocale();
+    I18N::Get().SyncLocale();
     Achievements::Get().Reload();
 
     auto &intro = AchievementsTransitionLayout::Get();
-    intro.Title.set(i18n::Text("achv.title"));
-    intro.rowLabel.set(i18n::Text("achv.entry"));
+    intro.Title.set(I18N::Get().Text("achv.title"));
+    intro.rowLabel.set(I18N::Get().Text("achv.entry"));
 
     RegisterVFS();
 
@@ -271,10 +271,10 @@ void AchievementsMenu::Transition(State next) {
   Cursor().Reset();
 
   auto &layout = AchievementsLayout::Get();
-  layout.Title.set(i18n::Text("achv.title"));
+  layout.Title.set(I18N::Get().Text("achv.title"));
   // The redrawn record strip names our own row from the same key the top
   // screen's sixth row uses.
-  layout.rowLabel.set(i18n::Text("achv.entry"));
+  layout.rowLabel.set(I18N::Get().Text("achv.entry"));
 
   layout.Summary.set(Achievements::Get().SummaryLine());
 

@@ -14,7 +14,7 @@
 #include <rex/kernel/title_runtime.h>
 #include <rex/string/text.h>
 
-#include "core/memory_helpers.h"
+#include "core/mem.h"
 
 namespace bd::engine {
 

@@ -27,11 +27,11 @@
 #include <utility>
 #include <vector>
 
-#include "core/app_root.h"
 #include "core/i18n.h"
 #include "core/logging.h"
 #include "core/xcontent.h"
 #include "embedded.h"
+#include "installer/boot_languages.h"
 #include "vfs/vfs.h"
 
 namespace bd::installer {
@@ -111,11 +111,11 @@ DiscImage::ReleaseRefusal(int disc_number,
 
   REXBD_ERROR("installer refused {}, its {} section digest is {}", name,
               kDefaultXEX, HexDigest(*digest));
-  return i18n::Text(*digest == kJapaneseReleaseSectionDigest
-                        ? "installer.error.japanese_release"
-                    : *digest == kAsianReleaseSectionDigest
-                        ? "installer.error.asian_release"
-                        : "installer.error.incompatible_disc");
+  return I18N::Get().Text(*digest == kJapaneseReleaseSectionDigest
+                              ? "installer.error.japanese_release"
+                          : *digest == kAsianReleaseSectionDigest
+                              ? "installer.error.asian_release"
+                              : "installer.error.incompatible_disc");
 }
 
 std::string DiscImage::Fingerprint(int disc_number) const {
@@ -226,8 +226,8 @@ bool ExtractOne(const DiscEntry &entry, const fs::path &dest_path,
                 InstallProgress &progress) {
   if (CopyEntry(*entry.container, *entry.node, dest_path))
     return true;
-  progress.SetError(i18n::Fmt("installer.error.copy_failed",
-                              entry.container->GetNodePath(*entry.node)));
+  progress.SetError(I18N::Get().Fmt("installer.error.copy_failed",
+                                    entry.container->GetNodePath(*entry.node)));
   progress.failed.store(true);
   return false;
 }
@@ -256,8 +256,8 @@ bool OpenRoots(const std::array<fs::path, kDiscCount> &sources,
     if (image)
       roots[i] = {&image->container(), image->Root(i + 1)};
     if (!roots[i]) {
-      progress.SetError(i18n::Fmt("installer.error.open_source",
-                                  sources[i].filename().string(), i + 1));
+      progress.SetError(I18N::Get().Fmt("installer.error.open_source",
+                                        sources[i].filename().string(), i + 1));
       progress.failed.store(true);
       return false;
     }
@@ -275,8 +275,9 @@ bool CheckReleases(const std::array<fs::path, kDiscCount> &sources,
       continue;
     progress.SetError(!refusal->empty()
                           ? *refusal
-                          : i18n::Fmt("installer.error.open_source",
-                                      sources[i].filename().string(), i + 1));
+                          : I18N::Get().Fmt("installer.error.open_source",
+                                            sources[i].filename().string(),
+                                            i + 1));
     progress.failed.store(true);
     return false;
   }
@@ -336,9 +337,9 @@ bool Wanted(const std::string &path, const Selected &selection) {
   }
 
   const std::string head = norm.substr(0, norm.find('/'));
-  for (const i18n::LocaleInfo &locale : i18n::kLocales) {
+  for (const I18N::LocaleInfo &locale : I18N::kLocales) {
     const std::string code(locale.lower);
-    const auto files = vfs::BootLanguages::Files(code);
+    const auto files = BootLanguages::Files(code);
     if (norm == files.pack.generic_string())
       return selection.text.count(code) != 0;
     if (head == files.memory.generic_string() ||
@@ -407,7 +408,7 @@ struct InstallPlan {
 
   void AddLanguage(const DiscRoots &roots, const std::string &lang, bool text,
                    bool voice) {
-    const auto files = vfs::BootLanguages::Files(lang);
+    const auto files = BootLanguages::Files(lang);
     const std::string packmem = files.pack.generic_string();
     const std::string lang_dirs[] = {files.memory.generic_string(),
                                      files.stream.generic_string()};
@@ -463,7 +464,8 @@ bool RunCopyLoop(const InstallPlan &plan, const fs::path &game_data_dest,
 
     if (IsDamagedIPK(item.path, dest_path)) {
       REXBD_ERROR("Damaged archive on the install source: {}", item.path);
-      progress.SetError(i18n::Fmt("installer.error.damaged_source", item.path));
+      progress.SetError(
+          I18N::Get().Fmt("installer.error.damaged_source", item.path));
       progress.failed.store(true);
       return false;
     }
@@ -475,20 +477,21 @@ bool RunCopyLoop(const InstallPlan &plan, const fs::path &game_data_dest,
   return !progress.failed.load() && !progress.canceled.load();
 }
 
-std::array<vfs::BootLanguages, kDiscCount> DiscLanguages(const DiscRoots &roots) {
-  std::array<vfs::BootLanguages, kDiscCount> out;
+std::array<BootLanguages, kDiscCount> DiscLanguages(const DiscRoots &roots) {
+  std::array<BootLanguages, kDiscCount> out;
   for (int i = 0; i < kDiscCount; ++i)
-    out[i] = vfs::BootLanguages::FromDisc(*roots[i].container, *roots[i].node);
+    out[i] = BootLanguages::FromDisc(*roots[i].container, *roots[i].node);
   return out;
 }
 
-bool FlushBootIni(const vfs::BootLanguages &langs, const fs::path &game_data_dest,
+bool FlushBootIni(const BootLanguages &langs, const fs::path &game_data_dest,
                   InstallProgress &progress) {
   const auto ini_path = game_data_dest / "bd_boot.ini";
   if (langs.Flush(ini_path))
     return true;
   REXBD_ERROR("Failed to update '{}'", ini_path.string());
-  progress.SetError(i18n::Fmt("installer.error.boot_ini", ini_path.string()));
+  progress.SetError(
+      I18N::Get().Fmt("installer.error.boot_ini", ini_path.string()));
   progress.failed.store(true);
   return false;
 }
@@ -497,7 +500,7 @@ void RebuildPackIndex(const fs::path &game_data_dest,
                       InstallProgress &progress) {
   progress.SetCurrentFile("pack index");
   vfs::VFS::BuildPackIndex(game_data_dest,
-                           bd::CacheRootFor(game_data_dest.parent_path()));
+                           vfs::Paths(game_data_dest, {}).Cache());
 }
 
 template <typename F> std::thread Guarded(InstallProgress &progress, F body) {
@@ -512,7 +515,7 @@ template <typename F> std::thread Guarded(InstallProgress &progress, F body) {
       what = "unknown";
     }
     REXBD_ERROR("Installer thread stopped on an exception: {}", what);
-    progress.SetError(i18n::Fmt("installer.error.exception", what));
+    progress.SetError(I18N::Get().Fmt("installer.error.exception", what));
     progress.failed.store(true);
     progress.complete.store(true);
   });
@@ -522,8 +525,8 @@ template <typename F> std::thread Guarded(InstallProgress &progress, F body) {
 
 InstallSelection InstallSelection::FromInstall(const fs::path &game) {
   InstallSelection selection;
-  const vfs::BootLanguages installed =
-      vfs::BootLanguages::FromFile(game / "bd_boot.ini");
+  const BootLanguages installed =
+      BootLanguages::FromFile(game / "bd_boot.ini");
   for (const auto &code : installed.All())
     selection.languages.push_back(
         {code, installed.HasText(code), installed.HasVoice(code)});
@@ -546,10 +549,10 @@ Installer::RunAsync(const std::array<fs::path, kDiscCount> &sources,
       return;
     }
 
-    const vfs::BootLanguages disc = vfs::BootLanguages::Union(DiscLanguages(roots));
+    const BootLanguages disc = BootLanguages::Union(DiscLanguages(roots));
     std::set<std::string> available = disc.All();
     if (available.empty())
-      available.emplace(vfs::BootLanguages::kRequired);
+      available.emplace(BootLanguages::kRequired);
     {
       std::string joined;
       for (const auto &l : available)
@@ -575,7 +578,7 @@ Installer::RunAsync(const std::array<fs::path, kDiscCount> &sources,
 
     const auto manifest = LoadManifest();
     if (manifest.empty()) {
-      progress.SetError(i18n::Text("installer.error.manifest_missing"));
+      progress.SetError(I18N::Get().Text("installer.error.manifest_missing"));
       progress.failed.store(true);
       progress.complete.store(true);
       return;
@@ -590,7 +593,8 @@ Installer::RunAsync(const std::array<fs::path, kDiscCount> &sources,
     for (const auto &path : manifest) {
       if (IsUnsafePath(path)) {
         REXBD_ERROR("Manifest contains unsafe path: {}", path);
-        progress.SetError(i18n::Fmt("installer.error.manifest_bad", path));
+        progress.SetError(
+            I18N::Get().Fmt("installer.error.manifest_bad", path));
         progress.failed.store(true);
         progress.complete.store(true);
         return;
@@ -624,7 +628,8 @@ Installer::RunAsync(const std::array<fs::path, kDiscCount> &sources,
     progress.bytes_total.store(plan.total_bytes);
 
     if (require_complete && missing) {
-      progress.SetError(i18n::Fmt("installer.error.discs_incomplete", missing));
+      progress.SetError(
+          I18N::Get().Fmt("installer.error.discs_incomplete", missing));
       progress.failed.store(true);
       progress.complete.store(true);
       return;
@@ -645,7 +650,7 @@ Installer::RunAsync(const std::array<fs::path, kDiscCount> &sources,
       return;
     }
 
-    vfs::BootLanguages installed = disc;
+    BootLanguages installed = disc;
     installed.Keep(chosen.text, chosen.voice);
     installed.SetMovie(chosen.movies ? disc.Voice()
                                      : std::vector<std::string>());
@@ -659,8 +664,8 @@ Installer::RunAsync(const std::array<fs::path, kDiscCount> &sources,
         !written) {
       REXBD_ERROR("Failed to write install marker at '{}': {}",
                   marker_path.string(), written.error().message);
-      progress.SetError(i18n::Fmt("installer.error.finish_failed",
-                                  game_data_dest.string()));
+      progress.SetError(I18N::Get().Fmt("installer.error.finish_failed",
+                                        game_data_dest.string()));
       progress.failed.store(true);
       progress.complete.store(true);
       return;
@@ -704,7 +709,7 @@ std::thread Installer::AddLanguagesAsync(
     if (chosen.movies) {
       const auto manifest = LoadManifest();
       if (manifest.empty()) {
-        progress.SetError(i18n::Text("installer.error.manifest_missing"));
+        progress.SetError(I18N::Get().Text("installer.error.manifest_missing"));
         progress.failed.store(true);
         progress.complete.store(true);
         return;
@@ -741,10 +746,10 @@ std::thread Installer::AddLanguagesAsync(
       return;
     }
 
-    vfs::BootLanguages installed =
-        vfs::BootLanguages::FromFile(game_data_dest / "bd_boot.ini");
-    const vfs::BootLanguages disc = vfs::BootLanguages::Union(DiscLanguages(roots));
-    vfs::BootLanguages picked = disc;
+    BootLanguages installed =
+        BootLanguages::FromFile(game_data_dest / "bd_boot.ini");
+    const BootLanguages disc = BootLanguages::Union(DiscLanguages(roots));
+    BootLanguages picked = disc;
     picked.Keep(chosen.text, chosen.voice);
     installed.Add(picked, chosen.Codes());
     if (chosen.movies)
@@ -765,7 +770,7 @@ std::thread Installer::RemoveLanguageAsync(const fs::path &game_data_dest,
                                            const std::string &lang,
                                            InstallProgress &progress) {
   return Guarded(progress, [game_data_dest, lang, &progress]() {
-    const auto files = vfs::BootLanguages::Files(lang);
+    const auto files = BootLanguages::Files(lang);
     const std::array<fs::path, 3> targets = {game_data_dest / files.pack,
                                              game_data_dest / files.memory,
                                              game_data_dest / files.stream};
@@ -792,8 +797,8 @@ std::thread Installer::RemoveLanguageAsync(const fs::path &game_data_dest,
       progress.files_done.fetch_add(1);
     }
 
-    vfs::BootLanguages installed =
-        vfs::BootLanguages::FromFile(game_data_dest / "bd_boot.ini");
+    BootLanguages installed =
+        BootLanguages::FromFile(game_data_dest / "bd_boot.ini");
     installed.Remove(lang);
     if (!FlushBootIni(installed, game_data_dest, progress)) {
       progress.complete.store(true);

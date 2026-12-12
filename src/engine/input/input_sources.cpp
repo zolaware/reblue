@@ -10,8 +10,7 @@
 #include <rex/hid/input_system.h>
 
 #include "core/cvar_table.h"
-#include "core/guest_global.h"
-#include "core/memory_helpers.h"
+#include "core/mem.h"
 #include "engine/frame_clock.h"
 #include "engine/input/actions.h"
 #include "engine/input/pad_block.h"

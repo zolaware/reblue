@@ -1,5 +1,5 @@
 /**
- * @file    platform/content_sync.h
+ * @file    platform/update/content_sync.h
  * @brief   Fetches the content packs the content manifest names, and mounts
  *          them.
  *
@@ -20,7 +20,7 @@
 #include <rex/types.h>
 #include <rex/utility.h>
 
-#include "platform/manifest.h"
+#include "platform/update/manifest.h"
 
 namespace bd::platform {
 

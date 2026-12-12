@@ -8,7 +8,7 @@
  * @license   BSD 3-Clause License
  *            See LICENSE file in the project root for full license text.
  */
-#include "core/memory_helpers.h"
+#include "core/mem.h"
 #include "engine/d2anime/d2anime_task.h"
 #include "engine/gfx/free_dfs_task.h"
 #include "engine/loader.h"

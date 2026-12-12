@@ -22,6 +22,7 @@
 
 #include "core/i18n.h"
 #include "core/logging.h"
+#include "installer/boot_languages.h"
 #include "installer/disc_install.h"
 #include "platform/platform.h"
 #include "vfs/vfs.h"
@@ -70,9 +71,9 @@ LanguageAddResult LanguageJob::AddSources(std::string &detail) {
 
   auto chosen = REX_UI()->ShowFileDialog(
       {.mode = rex::ui::FileDialogConfig::Mode::kOpenFiles,
-       .title = i18n::Text("installer.dialog.select_source"),
-       .filters = {{i18n::Text("installer.filter.any"), "*"},
-                   {i18n::Text("installer.filter.iso"), "iso"}}});
+       .title = I18N::Get().Text("installer.dialog.select_source"),
+       .filters = {{I18N::Get().Text("installer.filter.any"), "*"},
+                   {I18N::Get().Text("installer.filter.iso"), "iso"}}});
   const std::vector<std::filesystem::path> picked =
       chosen ? std::move(*chosen) : std::vector<std::filesystem::path>{};
 
@@ -127,24 +128,24 @@ LanguageAddResult LanguageJob::AddSources(std::string &detail) {
   }
 
   std::vector<std::unique_ptr<DiscImage>> images;
-  std::vector<vfs::BootLanguages> parts;
+  std::vector<BootLanguages> parts;
   for (int n = 0; n < kDiscCount; ++n) {
     auto image = DiscImage::Open(state_->sources[static_cast<size_t>(n)]);
     const auto *root = image ? image->Root(n + 1) : nullptr;
     if (!root) {
       REXBD_ERROR("config disc {} image became unreadable", n + 1);
-      detail = i18n::Text("installer.status.bad_image");
+      detail = I18N::Get().Text("installer.status.bad_image");
       ClearSources();
       return LanguageAddResult::Failed;
     }
-    parts.push_back(vfs::BootLanguages::FromDisc(image->container(), *root));
+    parts.push_back(BootLanguages::FromDisc(image->container(), *root));
     images.push_back(std::move(image));
   }
-  const vfs::BootLanguages disc = vfs::BootLanguages::Union(parts);
+  const BootLanguages disc = BootLanguages::Union(parts);
 
   const auto game = vfs::VFS::Get().Paths().Game();
-  const vfs::BootLanguages installed =
-      vfs::BootLanguages::FromFile(game / "bd_boot.ini");
+  const BootLanguages installed =
+      BootLanguages::FromFile(game / "bd_boot.ini");
 
   state_->offer.clear();
   state_->movieCodes = disc.Voice();
@@ -171,8 +172,8 @@ size_t LanguageJob::OfferCount() const { return state_->offer.size(); }
 std::string LanguageJob::OfferName(int index) const {
   if (index < 0 || index >= static_cast<int>(state_->offer.size()))
     return {};
-  return i18n::Text("locale." +
-                    state_->offer[static_cast<size_t>(index)].code);
+  return I18N::Get().Text("locale." +
+                          state_->offer[static_cast<size_t>(index)].code);
 }
 
 std::string LanguageJob::OfferKinds(int index) const {
@@ -180,8 +181,9 @@ std::string LanguageJob::OfferKinds(int index) const {
     return {};
   const LanguageChoice &offer = state_->offer[static_cast<size_t>(index)];
   if (offer.text && offer.voice)
-    return i18n::Text("menu.language.text_and_voice");
-  return i18n::Text(offer.text ? "menu.language.text" : "menu.language.voice");
+    return I18N::Get().Text("menu.language.text_and_voice");
+  return I18N::Get().Text(offer.text ? "menu.language.text"
+                                     : "menu.language.voice");
 }
 
 std::string LanguageJob::OfferMovies() const {
@@ -191,7 +193,7 @@ std::string LanguageJob::OfferMovies() const {
       codes += ", ";
     codes += rex::string::utf8_upper_ascii(code);
   }
-  return i18n::Fmt("menu.language.movies_set", codes);
+  return I18N::Get().Fmt("menu.language.movies_set", codes);
 }
 
 bool LanguageJob::Start(const std::vector<bool> &accepted, bool movies,
@@ -209,11 +211,11 @@ bool LanguageJob::Start(const std::vector<bool> &accepted, bool movies,
     selection.languages.push_back(offer);
     if (!state_->names.empty())
       state_->names += ", ";
-    state_->names += i18n::Text("locale." + offer.code);
+    state_->names += I18N::Get().Text("locale." + offer.code);
   }
 
   if (state_->names.empty())
-    state_->names = i18n::Text("menu.language.movies");
+    state_->names = I18N::Get().Text("menu.language.movies");
 
   state_->progress.Reset();
   state_->removing = false;
@@ -224,7 +226,7 @@ bool LanguageJob::Start(const std::vector<bool> &accepted, bool movies,
                                                   selection, state_->progress);
   } catch (const std::system_error &e) {
     REXBD_ERROR("config language install failed to spawn worker: {}", e.what());
-    detail = i18n::Fmt("installer.error.spawn", e.what());
+    detail = I18N::Get().Fmt("installer.error.spawn", e.what());
     ClearSources();
     return false;
   }
@@ -253,9 +255,9 @@ bool LanguageJob::Remove(const std::filesystem::path &game, std::string code,
 }
 
 std::string LanguageJob::Status() const {
-  return i18n::Fmt(state_->removing ? "menu.language.removing"
-                                    : "menu.language.installing",
-                   state_->names);
+  return I18N::Get().Fmt(state_->removing ? "menu.language.removing"
+                                          : "menu.language.installing",
+                         state_->names);
 }
 
 int LanguageJob::Percent() const {

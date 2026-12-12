@@ -1,5 +1,5 @@
 /**
- * @file    ui/dev_panel/skill_edit.h
+ * @file    ui/dev_panel/skill_form.h
  * @brief   The form of the skill tab: the values of one db.skill:Add
  *          definition and the Lua text the panel writes for them.
  *
@@ -29,7 +29,7 @@ using Given = std::set<std::string, std::less<>>;
 // The member of set that holds value, empty for none.
 std::string MemberName(const engine::EnumSet &set, i64 value);
 
-struct EffectEdit {
+struct EffectForm {
   bool inlineRow = true;
   i64 ref = 0;
   bool hasId = false;
@@ -45,11 +45,11 @@ struct EffectEdit {
   i64 attributes = 0;
   i64 attackKind = 0;
 
-  bool operator==(const EffectEdit &) const = default;
+  bool operator==(const EffectForm &) const = default;
 
   static const engine::LuaField &Field(std::string_view name);
-  static EffectEdit New();
-  static EffectEdit FromDefinition(const engine::EffectDefinition &d);
+  static EffectForm New();
+  static EffectForm FromDefinition(const engine::EffectDefinition &d);
 
   std::string TypeName() const;
   const engine::LuaField *ParamField() const;
@@ -59,7 +59,7 @@ struct EffectEdit {
   std::string Text() const;
 };
 
-struct SkillEdit {
+struct SkillForm {
   i64 id = 0;
   std::string name;
   std::string desc;
@@ -74,7 +74,7 @@ struct SkillEdit {
   i64 chargeArea = 0;
   i64 areaMode = 0;
   i64 flags = 0;
-  std::vector<EffectEdit> effects;
+  std::vector<EffectForm> effects;
   std::string script;
   std::optional<engine::MemberScripts> lines;
   std::optional<i64> scriptOf;
@@ -88,19 +88,19 @@ struct SkillEdit {
 
   static const engine::LuaField &Field(std::string_view name);
   static std::string RowKey(u32 fileNumber);
-  static SkillEdit Default();
-  static SkillEdit FromDefinition(const engine::SkillDefinition &d);
+  static SkillForm Default();
+  static SkillForm FromDefinition(const engine::SkillDefinition &d);
   // The form of what a skill file defined, with the fields it stated in given.
-  static SkillEdit FromCapture(const engine::SkillCapture &capture);
+  static SkillForm FromCapture(const engine::SkillCapture &capture);
 
   bool HasSwingScript() const;
   size_t ScriptLineCount() const;
   std::string EffectListKey() const;
   // The fields of the definition a stock row's update carries: the ones that
   // differ from base, and the ones the file stated.
-  Given UpdateFields(const SkillEdit &base, const Given &kept) const;
+  Given UpdateFields(const SkillForm &base, const Given &kept) const;
   // Puts the fields a file stated over the values of the row it updates.
-  void Overlay(const SkillEdit &file);
+  void Overlay(const SkillForm &file);
   std::string Text(const Given &carried, bool update, u32 fileNumber) const;
 };
 

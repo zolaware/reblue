@@ -1,9 +1,12 @@
 /**
- * @file    core/memory_helpers.cpp
+ * @file    core/mem.cpp
  * @brief   The validating half of the Xbox 360 address space accessor.
- * @license BSD 3-Clause, see LICENSE
+ *
+ * @copyright Copyright (c) 2026 Tom Clay <tomc@tctechstuff.com>
+ *            All rights reserved.
+ * @license   BSD 3-Clause - see LICENSE
  */
-#include "core/memory_helpers.h"
+#include "core/mem.h"
 
 #include <optional>
 
@@ -35,8 +38,9 @@ u32 SystemAlloc(u32 size, u32 alignment) {
   rex::kernel::GuestMemory *mem = REX_GUEST_MEMORY();
   if (!mem)
     return 0;
-  auto block = mem->Allocate(size, alignment, rex::kernel::GuestProtect::kReadWrite,
-                                rex::kernel::GuestHeap::kSystem);
+  auto block =
+      mem->Allocate(size, alignment, rex::kernel::GuestProtect::kReadWrite,
+                    rex::kernel::GuestHeap::kSystem);
   return block ? *block : 0;
 }
 
@@ -45,7 +49,9 @@ void SystemFree(u32 address) {
     (void)mem->Free(address);
 }
 
-u32 TitleAlloc(u32 bytes) { return TitleHeapAlloc(kCRTHeap, bytes, kNoZeroFill); }
+u32 TitleAlloc(u32 bytes) {
+  return TitleHeapAlloc(kCRTHeap, bytes, kNoZeroFill);
+}
 
 void TitleFree(u32 address) {
   if (address)

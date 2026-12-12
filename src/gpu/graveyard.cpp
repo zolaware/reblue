@@ -23,7 +23,7 @@
 #include "core/logging.h"
 #include "gpu/frame.h"
 #include "gpu/host_resource_heap.h"
-#include "core/memory_helpers.h"
+#include "core/mem.h"
 
 namespace bd::gpu {
 

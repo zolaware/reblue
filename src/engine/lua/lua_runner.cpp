@@ -22,7 +22,7 @@
 #include <sol/sol.hpp>
 
 #include "core/logging.h"
-#include "core/memory_helpers.h"
+#include "core/mem.h"
 #include "engine/battle/battle_task.h"
 #include "engine/events.h"
 #include "engine/game.h"

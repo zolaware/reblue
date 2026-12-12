@@ -9,7 +9,7 @@
  */
 #include "engine/gmk/item_set.h"
 
-#include "core/memory_helpers.h"
+#include "core/mem.h"
 #include "engine/state_layout.h"
 
 namespace bd::engine {

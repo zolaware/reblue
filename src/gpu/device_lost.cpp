@@ -70,7 +70,7 @@ bool ReportDeviceLost(const char *context, const char *reason, u32 code) {
   // the breadcrumb and page fault data for the dead device.
   LogDredReport(context);
   rex::log::Flush();
-  bd::platform::ShowFatal(
+  bd::platform::HostUI::ShowFatal(
       "Graphics Device Lost",
       std::format("The graphics device was lost, so reblue has to close.\n\n"
                   "Reason: {} ({:#010x})",

@@ -136,7 +136,7 @@ private:
 #endif
 
   // Active profile, resolved once in OnConfigure from --bd.profile.
-  // profile_root_ = ProfileRootFor(install_root_, active_profile_) = user_data_root.
+  // profile_root_ is the profile folder vfs::Paths gives for the two.
   std::string active_profile_ = "default";
   std::filesystem::path install_root_;
   std::filesystem::path profile_root_;

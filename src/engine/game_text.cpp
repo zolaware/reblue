@@ -129,7 +129,7 @@ bool Resolve(std::string_view alias, std::string_view key, u32 locale,
 
 } // namespace
 
-void InstallGameTermResolver() { i18n::SetGameTermResolver(&Resolve); }
+void InstallGameTermResolver() { I18N::Get().SetGameTermResolver(&Resolve); }
 
 void ReloadGameTerms() {
   std::lock_guard lock(g_mutex);

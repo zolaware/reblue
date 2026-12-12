@@ -1,5 +1,5 @@
 /**
- * @file    installer/install_registry.h
+ * @file    installer/install_config.h
  * @brief   Persists the install record through one of three connectors.
  *
  * @copyright Copyright (c) 2026 Tom Clay <tomc@tctechstuff.com>
@@ -50,8 +50,6 @@ struct InstallConfig {
   std::string app_version;
   InstallConnector connector = kPlatformConnector;
 
-  std::filesystem::path game_data_path() const { return install_root / "game"; }
-  std::filesystem::path user_data_path() const { return install_root / "user"; }
   bool Portable() const {
     return connector == InstallConnector::kPortableFile;
   }

@@ -5,8 +5,7 @@
  * @license     BSD 3-Clause - see LICENSE
  */
 #include "engine/d2anime/anime_input.h"
-#include "core/guest_global.h"
-#include "core/memory_helpers.h"
+#include "core/mem.h"
 #include "engine/input/action_state.h"
 #include "engine/input/button_map.h"
 #include "reblue_init.h"

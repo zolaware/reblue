@@ -14,9 +14,8 @@
 #include <utility>
 #include <vector>
 
-#include "core/guest_global.h"
 #include "core/logging.h"
-#include "core/memory_helpers.h"
+#include "core/mem.h"
 #include "engine/chara/field_player_entity.h"
 #include "engine/game.h"
 #include "engine/db/game_tables.h"

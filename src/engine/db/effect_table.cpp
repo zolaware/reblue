@@ -19,9 +19,8 @@
 #include <rex/ppc/context.h>
 #include <rex/ppc/midasm.h>
 
-#include "core/guest_global.h"
 #include "core/logging.h"
-#include "core/memory_helpers.h"
+#include "core/mem.h"
 #include "engine/db/database_file.h"
 
 namespace bd::engine {

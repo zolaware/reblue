@@ -8,7 +8,7 @@
 
 #include <cstddef>
 
-#include "core/memory_helpers.h"
+#include "core/mem.h"
 #include "engine/d2anime/anime_var.h"
 
 namespace bd::engine {

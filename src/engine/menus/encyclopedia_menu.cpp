@@ -210,7 +210,7 @@ public:
     // the pane draws at DiaryAlpha, and a sixth one held at 255 would pop in
     // whole.
     auto &prev = AchievementsPreviewLayout::Get();
-    prev.label.set(i18n::Text("achv.entry"));
+    prev.label.set(I18N::Get().Text("achv.entry"));
     prev.alpha.set(gate);
     prev.SyncVars(previewTask_.AnimeData());
 
@@ -253,7 +253,7 @@ private:
       row.fade.set(gate == TabGate::Fade ? 1.0 : -1.0);
       row.slide.set(gate == TabGate::Slide ? 1.0 : -1.0);
       row.sub.set(gate == TabGate::Sub ? 1.0 : -1.0);
-      row.label.set(i18n::Text("achv.entry"));
+      row.label.set(I18N::Get().Text("achv.entry"));
       row.SyncVars(rowTask_.AnimeData());
     }
 

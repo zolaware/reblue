@@ -1,11 +1,11 @@
 /**
- * @file    installer/install_registry.cpp
+ * @file    installer/install_config.cpp
  * @copyright Copyright (c) 2026 Tom Clay <tomc@tctechstuff.com>
  *            All rights reserved.
  * @license   BSD 3-Clause License
  *            See LICENSE file in the project root for full license text.
  */
-#include "installer/install_registry.h"
+#include "installer/install_config.h"
 
 #include <filesystem>
 #include <fstream>
@@ -22,6 +22,7 @@
 #include "core/logging.h"
 #include "core/parse.h"
 #include "core/toml_file.h"
+#include "vfs/vfs.h"
 
 #if REX_PLATFORM_WIN32
 #include "core/windows_lean.h"
@@ -48,7 +49,8 @@ void Migrate(InstallConfig &cfg) {
 }
 
 bool HasGameFiles(const InstallConfig &cfg) {
-  const auto default_xex = cfg.game_data_path() / "default.xex";
+  const auto default_xex =
+      vfs::Paths::FromInstall(cfg.install_root).Game() / "default.xex";
   std::error_code ec;
   if (fs::exists(default_xex, ec))
     return true;

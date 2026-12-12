@@ -6,6 +6,9 @@
 
 #include <system_error>
 
+#include <rex/path_settings.h>
+#include <rex/platform/file.h>
+
 #include "core/logging.h"
 
 namespace bd::vfs {
@@ -29,8 +32,31 @@ Paths::Paths(std::filesystem::path game_root, std::filesystem::path profile)
       game_(std::move(game_root)), profile_(std::move(profile)) {
   if (!install_.empty()) {
     mods_ = install_ / "mods";
+    scripts_ = install_ / "scripts";
     dlc_ = install_ / "dlc";
   }
+}
+
+Paths Paths::FromInstall(const std::filesystem::path &install,
+                         std::string_view profile) {
+  if (install.empty())
+    return {};
+  std::filesystem::path profile_root;
+  if (!profile.empty())
+    profile_root =
+        install / "profiles" / rex::platform::SanitizeFolderName(profile);
+  return Paths(install / "game", std::move(profile_root));
+}
+
+std::filesystem::path Paths::Cache() const {
+  const auto &cache_root = REX_PATHS().cache_root;
+  if (cache_root.GetLayer() > rex::SettingLayer::kTitle) {
+    if (std::filesystem::path chosen = cache_root.Get(); !chosen.empty())
+      return chosen;
+  }
+  if (install_.empty())
+    return {};
+  return install_ / "cache";
 }
 
 VFS &VFS::Get() {

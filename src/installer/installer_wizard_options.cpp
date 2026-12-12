@@ -81,10 +81,10 @@ void OptionRow(const char *label, int count, int selected,
 } // namespace
 
 void InstallerWizard::DrawOptions() {
-  DrawTitle(i18n::Text("installer.title.options").c_str());
+  DrawTitle(I18N::Get().Text("installer.title.options").c_str());
   ImGui::Spacing();
 
-  SectionHeader(i18n::Text("installer.section.display").c_str());
+  SectionHeader(I18N::Get().Text("installer.section.display").c_str());
   if (BeginRows("##display_rows")) {
     DrawSettingRow(engine::SettingsPage::Video,
                    "settings.display.display_mode.label");
@@ -98,7 +98,7 @@ void InstallerWizard::DrawOptions() {
   }
 
   ImGui::Dummy(ImVec2(0, 6));
-  SectionHeader(i18n::Text("installer.section.graphics").c_str());
+  SectionHeader(I18N::Get().Text("installer.section.graphics").c_str());
   if (BeginRows("##graphics_rows")) {
     DrawSettingRow(engine::SettingsPage::Video,
                    "settings.graphics.quality_preset.label");
@@ -149,9 +149,10 @@ void InstallerWizard::RecordPick(engine::SettingsPage page, const char *label,
 // The URL sits under the checkbox so a person turning this on can see where
 // the build is about to call.
 void InstallerWizard::DrawPreferences() {
-  SectionHeader(i18n::Text("installer.section.preferences").c_str());
+  SectionHeader(I18N::Get().Text("installer.section.preferences").c_str());
 
-  if (ImGui::Checkbox(i18n::Text("installer.update_check").c_str(), &update_check_)) {
+  if (ImGui::Checkbox(I18N::Get().Text("installer.update_check").c_str(),
+                      &update_check_)) {
     choices_.update_check = update_check_;
     if (auto set = bd::cvars::Get().update_check.Set(rex::SettingLayer::kRuntime,
                                                      update_check_);
@@ -166,11 +167,14 @@ void InstallerWizard::DrawPreferences() {
   }
 
 #if REX_PLATFORM_WIN32
-  if (ImGui::Checkbox(i18n::Text("installer.option.shortcut").c_str(), &create_shortcut_))
+  if (ImGui::Checkbox(I18N::Get().Text("installer.option.shortcut").c_str(),
+                      &create_shortcut_))
     choices_.create_shortcut = create_shortcut_;
 #endif
   if (repair_) {
-    if (ImGui::Checkbox(i18n::Text("installer.option.reset_config").c_str(), &reset_config_))
+    if (ImGui::Checkbox(
+            I18N::Get().Text("installer.option.reset_config").c_str(),
+            &reset_config_))
       choices_.reset_config = reset_config_;
   }
 }

@@ -9,9 +9,8 @@
  */
 #include "engine/save/save_manager.h"
 
-#include "core/guest_global.h"
 #include "core/logging.h"
-#include "core/memory_helpers.h"
+#include "core/mem.h"
 #include "core/toml_file.h"
 #include "engine/game.h"
 #include "engine/game_task.h"

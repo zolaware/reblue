@@ -33,7 +33,7 @@
 
 #include "core/i18n.h"
 #include "core/logging.h"
-#include "core/memory_helpers.h"
+#include "core/mem.h"
 #include "platform/platform.h"
 #include "vfs/access_log.h"
 #include "vfs/file_system.h"
@@ -248,7 +248,8 @@ void DeferCompletion(u32 request, u32 cb, u32 cbctx) {
 void DrainCompletions() {
   if (g_draining || g_pendingCount.load(std::memory_order_acquire) == 0)
     return;
-  if (!REX_RUNTIME())
+  rex::kernel::TitleRuntime *title = REX_RUNTIME();
+  if (!title)
     return;
   g_draining = true;
   const u32 tid = rex::kernel::ThreadState::GetBoundThreadID();
@@ -267,7 +268,7 @@ void DrainCompletions() {
                            std::memory_order_release);
     }
     // cb(r3=request, r4=cbctx) on the thread's register file.
-    if (auto *fn = bd::platform::FindTitleFunction(pc.cb))
+    if (auto *fn = title->FindFunction(pc.cb).value_or(nullptr))
       rex::ppc::HostToGuestCall<void>(fn, pc.request, pc.cbctx);
   }
   g_draining = false;
@@ -456,10 +457,11 @@ void bdFileErrorHandler_hook() {
            file.empty() ? "<unknown>" : file);
 
   const std::string body =
-      file.empty() ? bd::i18n::Text("error.file_load.body")
-                   : bd::i18n::Fmt("error.file_load.body_file", file);
+      file.empty() ? bd::I18N::Get().Text("error.file_load.body")
+                   : bd::I18N::Get().Fmt("error.file_load.body_file", file);
 
-  bd::platform::ShowFatal(bd::i18n::Text("error.file_load.title"), body);
+  bd::platform::HostUI::ShowFatal(
+      bd::I18N::Get().Text("error.file_load.title"), body);
   rex::app::RequestShutdown(1);
 }
 REX_HOOK(bdFileErrorHandler, bdFileErrorHandler_hook);

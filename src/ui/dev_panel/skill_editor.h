@@ -23,7 +23,7 @@
 #include "engine/engine.h"
 #include "ui/dev_panel/effects_section.h"
 #include "ui/dev_panel/presentation_section.h"
-#include "ui/dev_panel/skill_edit.h"
+#include "ui/dev_panel/skill_form.h"
 
 namespace bd::ui {
 
@@ -64,9 +64,9 @@ private:
 
   std::function<std::set<u32>()> usedIds_;
 
-  SkillEdit cur_;
-  SkillEdit base_;
-  SkillEdit fileEdit_;
+  SkillForm cur_;
+  SkillForm base_;
+  SkillForm fileForm_;
   Given kept_;
   u32 fileNumber_ = 0;
   bool active_ = false;

@@ -16,8 +16,7 @@
 #include <rex/setting.h>
 
 #include "core/logging.h"
-#include "core/guest_global.h"
-#include "core/memory_helpers.h"
+#include "core/mem.h"
 #include "core/cvar_table.h"
 #include "core/shared_globals.h"
 #include "engine/config.h"

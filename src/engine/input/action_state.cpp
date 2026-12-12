@@ -4,8 +4,7 @@
 #include <span>
 #include <vector>
 
-#include "core/guest_global.h"
-#include "core/memory_helpers.h"
+#include "core/mem.h"
 #include "engine/input/binding_registry.h"
 #include "engine/input/dispatch.h"
 #include "engine/input/input_sources.h"

@@ -10,7 +10,7 @@
 
 #include <rex/ppc/hook.h>
 
-#include "core/memory_helpers.h"
+#include "core/mem.h"
 #include "engine/events.h"
 #include "engine/game.h"
 #include "engine/script/script_man_task.h"

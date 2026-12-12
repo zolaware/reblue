@@ -90,7 +90,7 @@ std::u16string ProgressFigure(u32 current, std::optional<u32> goal) {
 
 // "Lvl:23"
 std::u16string LevelTag(u32 level) {
-  return rex::string::ToUTF16(i18n::Text("search_point.level") + ':' +
+  return rex::string::ToUTF16(I18N::Get().Text("search_point.level") + ':' +
                               std::to_string(level));
 }
 

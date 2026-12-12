@@ -37,8 +37,7 @@
 #include "gpu/gpu_profiling.h"
 
 #include "core/logging.h"
-#include "core/guest_global.h"
-#include "core/memory_helpers.h"
+#include "core/mem.h"
 #include "gpu/bindless_allocator.h"
 #include "gpu/constant_buffers.h"
 #include "gpu/dred.h"

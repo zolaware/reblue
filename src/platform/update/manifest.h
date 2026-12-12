@@ -1,5 +1,5 @@
 /**
- * @file    platform/manifest.h
+ * @file    platform/update/manifest.h
  * @brief   The two documents the update endpoint serves: one naming the
  *          current build, one naming the content packs on offer.
  *

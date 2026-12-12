@@ -73,12 +73,13 @@ struct EarlyInstall {
   Find(const std::filesystem::path &game_data_root) {
     if (!game_data_root.empty())
       return EarlyInstall{
-          .root = std::filesystem::absolute(game_data_root).parent_path(),
+          .root = bd::vfs::Paths(game_data_root, {}).Install(),
           .game_root = {}};
     if (auto cfg = bd::installer::InstallConfig::Read())
       if (cfg->schema_version == bd::installer::kInstallSchemaVersion)
-        return EarlyInstall{.root = cfg->install_root,
-                            .game_root = cfg->game_data_path()};
+        return EarlyInstall{
+            .root = cfg->install_root,
+            .game_root = bd::vfs::Paths::FromInstall(cfg->install_root).Game()};
     return std::nullopt;
   }
 };
@@ -217,7 +218,7 @@ ReblueApp::CreateGameSource() {
 void ReblueApp::ResetHostState() {
   bd::gpu::Video::Reset();
   bd::vfs::VFS::Get().Log().Flush();
-  bd::i18n::Reload();
+  bd::I18N::Get().Reload();
   bd::engine::SettingsModel::Get().Init();
   bd::installer::LanguageJob::Get().ResetChanged();
   bd::platform::Mindows::Get().ResetKeys();
@@ -342,8 +343,10 @@ rex::Result<void> ReblueApp::OnConfigure(rex::SettingsRegistry &settings) {
     return rex::Ok(); // fresh install: the installer restarts into the profile
 
   install_root_ = install->root;
+  bd::SetAppRoot(install_root_);
   title("app.root", rex::string::PathToUTF8(install_root_));
-  profile_root_ = bd::ProfileRootFor(install_root_, active_profile_);
+  profile_root_ =
+      bd::vfs::Paths::FromInstall(install_root_, active_profile_).Profile();
   std::error_code ec;
   std::filesystem::create_directories(profile_root_, ec);
 
@@ -500,7 +503,7 @@ rex::Result<void> ReblueApp::OnAction(const rex::CLIActionHit &hit) {
   // Every other action is an option for the setup tool actions.
   if (!FindToolAction())
     return rex::Err(rex::ErrorCategory::kConfig,
-                    bd::i18n::Text("installer.setup.needs_prepare"));
+                    bd::I18N::Get().Text("installer.setup.needs_prepare"));
   return rex::Ok();
 }
 

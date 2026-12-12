@@ -16,7 +16,7 @@
 #include <rex/ppc/stack.h>
 #include <rex/kernel/thread_state.h>
 #include <rex/types.h>
-#include "core/memory_helpers.h"
+#include "core/mem.h"
 
 REX_IMPORT(__imp__NormMesWinTask_Create, CreateNormMes, u32(u32, u32));
 REX_IMPORT(__imp__NormMesWinConfig_Init, InitNormMesConfig, void(u32));

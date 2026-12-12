@@ -26,9 +26,8 @@
 #include <rex/types.h>
 
 #include "core/cvar_table.h"
-#include "core/guest_global.h"
 #include "core/logging.h"
-#include "core/memory_helpers.h"
+#include "core/mem.h"
 #include "embedded.h"
 #include "engine/d2anime/anime_data.h"
 #include "engine/d2anime/anime_input.h"

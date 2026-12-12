@@ -11,7 +11,7 @@
 #include "core/cvar_table.h"
 #include "core/i18n.h"
 #include "core/logging.h"
-#include "core/memory_helpers.h"
+#include "core/mem.h"
 #include "engine/menus/settings_model.h"
 #include "engine/achievements/achievements.h"
 #include "engine/d2anime/anime_mouse.h"
@@ -358,7 +358,7 @@ void ConfigMenu::UpdateBreadcrumb() {
         content == State::Keybinds || content == State::KeybindCapture
             ? SettingsPage::Controls
             : SettingsPage::Extras);
-    screen = i18n::Text(screenKey);
+    screen = I18N::Get().Text(screenKey);
   } else if (content == State::Settings) {
     screen = model.PageLabel(settings_page_);
   } else if (content == State::Extras) {
@@ -386,17 +386,17 @@ void ConfigMenu::UpdateBreadcrumb() {
 
 void ConfigMenu::SetKeybindChrome(const char *hintKey) {
   auto &layout = GetLayout();
-  layout.kbNotice.set(conflict_shown_ ? i18n::Fmt("menu.hint.conflict",
-                                                  conflict_label_.c_str())
-                                       : std::string());
-  layout.kbHint.set(hintKey ? i18n::Text(hintKey) : std::string());
+  layout.kbNotice.set(conflict_shown_ ? I18N::Get().Fmt("menu.hint.conflict",
+                                                        conflict_label_.c_str())
+                                      : std::string());
+  layout.kbHint.set(hintKey ? I18N::Get().Text(hintKey) : std::string());
   layout.kbChromeVis.set(1.0);
 }
 
 void ConfigMenu::SetFooter(const FooterLabels &f) {
   auto &layout = GetLayout();
   const auto prompt = [](vString &label, vFloat &vis, const char *key) {
-    label.set(key ? i18n::Text(key) : std::string());
+    label.set(key ? I18N::Get().Text(key) : std::string());
     vis.set(key ? 1.0 : -1.0);
   };
   prompt(layout.ftrA, layout.ftrAVis, f.a);
@@ -411,7 +411,7 @@ void ConfigMenu::SetFooter(const FooterLabels &f) {
   footer.SetAction(ConfigLayout::kFooterY, f.yBind);
   footer.SetAction(ConfigLayout::kFooterBack, f.backBind);
   if (f.b)
-    layout.ftrB.set(i18n::Text(f.b));
+    layout.ftrB.set(I18N::Get().Text(f.b));
   PlaceFooter();
 }
 
@@ -460,7 +460,7 @@ void ConfigMenu::PlaceFooter() {
 
 void ConfigMenu::Create(Task parent, Surface surface, PPCFunc *parentUpdate) {
   // Before the CSV is generated: its defaults are baked from the catalog.
-  i18n::SyncLocale();
+  I18N::Get().SyncLocale();
 
   SetState(State::Init);
   surface_ = surface;
@@ -684,11 +684,11 @@ void ConfigMenu::Transition(State next) {
   drag_row_ = -1;
 
   auto &layout = GetLayout();
-  layout.title.set(i18n::Text(surface_ == Surface::InGame ? "menu.title_ingame"
-                                                          : "menu.title"));
-  layout.restartNote.set(i18n::Text(surface_ == Surface::InGame
-                                        ? "menu.restart_note_ingame"
-                                        : "menu.restart_note"));
+  layout.title.set(I18N::Get().Text(
+      surface_ == Surface::InGame ? "menu.title_ingame" : "menu.title"));
+  layout.restartNote.set(I18N::Get().Text(surface_ == Surface::InGame
+                                              ? "menu.restart_note_ingame"
+                                              : "menu.restart_note"));
   layout.restartVis.set(-1.0);
   layout.descVis.set(-1.0);
   layout.rowDesc.set("");
@@ -833,10 +833,10 @@ void ConfigMenu::EnterLangList() {
 void ConfigMenu::EnterLangAdd() {
   const bool first = lang_prompt_.empty();
   const std::string q1 =
-      first ? i18n::Text("menu.language.add_ask")
-            : i18n::Fmt("menu.language.missing_discs", lang_prompt_);
-  const std::string q2 = first ? i18n::Text("menu.language.add_discs")
-                               : i18n::Text("menu.language.missing_ask");
+      first ? I18N::Get().Text("menu.language.add_ask")
+            : I18N::Get().Fmt("menu.language.missing_discs", lang_prompt_);
+  const std::string q2 = first ? I18N::Get().Text("menu.language.add_discs")
+                               : I18N::Get().Text("menu.language.missing_ask");
   ConfirmPopup().Create(Screen(), q1.c_str(), q2.c_str(), "", nullptr,
                         nullptr, 0);
   ActivateOnly(kNoMenu);
@@ -847,9 +847,9 @@ void ConfigMenu::EnterLangPick() {
   auto &job = installer::LanguageJob::Get();
   const int offers = static_cast<int>(job.OfferCount());
   const bool movies = lang_pick_ >= offers;
-  const std::string q1 =
-      movies ? i18n::Text("menu.language.movies_ask")
-             : i18n::Fmt("menu.language.add_one", job.OfferName(lang_pick_));
+  const std::string q1 = movies ? I18N::Get().Text("menu.language.movies_ask")
+                                : I18N::Get().Fmt("menu.language.add_one",
+                                                  job.OfferName(lang_pick_));
   const std::string q2 =
       movies ? job.OfferMovies() : job.OfferKinds(lang_pick_);
   ConfirmPopup().Create(Screen(), q1.c_str(), q2.c_str(), "", nullptr,
@@ -950,15 +950,16 @@ void ConfigMenu::EnterConfirmDelete() {
     break;
   }
   ConfirmPopup().Create(Screen(),
-                        i18n::Fmt("menu.confirm.delete", name).c_str(),
-                        i18n::Text("menu.confirm.undone").c_str());
+                        I18N::Get().Fmt("menu.confirm.delete", name).c_str(),
+                        I18N::Get().Text("menu.confirm.undone").c_str());
   ActivateOnly(kNoMenu);
   REXBD_DEBUG("config state -> CONFIRM_DELETE ({}[{}] \"{}\")",
               DeleteKindName(delete_kind_), delete_index_, name);
 }
 
 void ConfigMenu::EnterConfirmReboot() {
-  ConfirmPopup().Create(Screen(), i18n::Text("menu.confirm.restart").c_str());
+  ConfirmPopup().Create(Screen(),
+                        I18N::Get().Text("menu.confirm.restart").c_str());
   ActivateOnly(kNoMenu);
   REXBD_DEBUG("config state -> CONFIRM_REBOOT");
 }
@@ -968,16 +969,17 @@ void ConfigMenu::EnterConfirmResetBinds() {
   // which every transition clears, have to be put back with it.
   SetKeybindChrome(nullptr);
   ConfirmPopup().Create(Screen(),
-                        i18n::Text("menu.confirm.reset_binds").c_str(),
-                        i18n::Text("menu.confirm.undone").c_str());
+                        I18N::Get().Text("menu.confirm.reset_binds").c_str(),
+                        I18N::Get().Text("menu.confirm.undone").c_str());
   ActivateOnly(kNoMenu);
   REXBD_DEBUG("config state -> CONFIRM_RESET_BINDS");
 }
 
 void ConfigMenu::EnterConfirmLeave() {
-  ConfirmPopup().Create(Screen(), i18n::Text("menu.confirm.leave").c_str(), "",
-                        "", i18n::Text("menu.confirm.leave_save").c_str(),
-                        i18n::Text("menu.confirm.leave_discard").c_str(), 0);
+  ConfirmPopup().Create(
+      Screen(), I18N::Get().Text("menu.confirm.leave").c_str(), "", "",
+      I18N::Get().Text("menu.confirm.leave_save").c_str(),
+      I18N::Get().Text("menu.confirm.leave_discard").c_str(), 0);
   ActivateOnly(kNoMenu);
   REXBD_DEBUG("config state -> CONFIRM_LEAVE ({} pending)",
               SettingsModel::Get().PendingCount(settings_page_));
@@ -986,9 +988,9 @@ void ConfigMenu::EnterConfirmLeave() {
 void ConfigMenu::EnterConfirmDisplay() {
   display_deadline_ = std::chrono::steady_clock::now() + kDisplayKeepTime;
   ConfirmPopup().Create(Screen(),
-                        i18n::Text("menu.confirm.keep_display").c_str(), "",
-                        "", i18n::Text("menu.confirm.keep").c_str(),
-                        i18n::Text("menu.confirm.revert").c_str(), 1);
+                        I18N::Get().Text("menu.confirm.keep_display").c_str(),
+                        "", "", I18N::Get().Text("menu.confirm.keep").c_str(),
+                        I18N::Get().Text("menu.confirm.revert").c_str(), 1);
   ActivateOnly(kNoMenu);
   RefreshConfirmDisplay();
   REXBD_DEBUG("config state -> CONFIRM_DISPLAY");
@@ -1123,7 +1125,7 @@ void ConfigMenu::RefreshLangJob() {
   ShowLanguageNotice(installer::LanguageJob::Get().Status());
   const int percent = installer::LanguageJob::Get().Percent();
   SetLanguageProgress(percent >= 0
-                          ? i18n::Fmt("menu.language.progress", percent)
+                          ? I18N::Get().Fmt("menu.language.progress", percent)
                           : std::string());
 }
 
@@ -1155,8 +1157,8 @@ void ConfigMenu::RefreshConfirmDisplay() {
   const auto seconds = std::max<i64>(left.count(), 0);
   auto &layout = GetLayout();
   layout.promptNote.set(seconds == 1
-                            ? i18n::Text("menu.display_revert_one")
-                            : i18n::Fmt("menu.display_revert", seconds));
+                            ? I18N::Get().Text("menu.display_revert_one")
+                            : I18N::Get().Fmt("menu.display_revert", seconds));
   layout.promptNoteVis.set(1.0);
 }
 

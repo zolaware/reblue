@@ -22,12 +22,12 @@ using rex::kernel::XLanguage;
 
 // The languages the engine maps, English first as the fallback.
 constexpr auto kEngineLanguages = [] {
-  std::array<XLanguage, i18n::kLocales.size()> out{};
+  std::array<XLanguage, I18N::kLocales.size()> out{};
   size_t n = 0;
   out[n++] = XLanguage::kEnglish;
-  for (const i18n::LocaleInfo &locale : i18n::kLocales)
-    if (i18n::KernelLanguage(locale.xLanguage) != XLanguage::kEnglish)
-      out[n++] = i18n::KernelLanguage(locale.xLanguage);
+  for (const I18N::LocaleInfo &locale : I18N::kLocales)
+    if (I18N::KernelLanguage(locale.xLanguage) != XLanguage::kEnglish)
+      out[n++] = I18N::KernelLanguage(locale.xLanguage);
   return out;
 }();
 
@@ -39,8 +39,8 @@ constexpr std::pair<std::string_view, std::string_view> kISOAliases[] = {
 u32 DetectOsXLanguage() {
   const XLanguage language = rex::xam::GetLanguageForLocales(
       rex::platform::GetPreferredLocales(), kEngineLanguages);
-  for (const i18n::LocaleInfo &locale : i18n::kLocales)
-    if (i18n::KernelLanguage(locale.xLanguage) == language)
+  for (const I18N::LocaleInfo &locale : I18N::kLocales)
+    if (I18N::KernelLanguage(locale.xLanguage) == language)
       return locale.xLanguage;
   return static_cast<u32>(XLanguage::kEnglish);
 }
@@ -50,7 +50,7 @@ u32 XLanguageFromCode(std::string_view code) {
   for (const auto &[alias, lower] : kISOAliases)
     if (s == alias)
       s = lower;
-  for (const i18n::LocaleInfo &locale : i18n::kLocales)
+  for (const I18N::LocaleInfo &locale : I18N::kLocales)
     if (locale.lower == s)
       return locale.xLanguage;
   return 0;
@@ -75,13 +75,13 @@ UserLanguage UserLanguage::FromSetting(std::string code) {
 void UserLanguage::Log(u32 booted) const {
   if (!unknownCode.empty()) {
     std::string valid = "auto";
-    for (const i18n::LocaleInfo &locale : i18n::kLocales)
+    for (const I18N::LocaleInfo &locale : I18N::kLocales)
       valid.append(", ").append(locale.lower);
     REXBD_WARN("Unknown bd.language '{}', using English. Valid: {}",
                unknownCode, valid);
   }
   REXBD_INFO("UI language: {} (XLanguage {}, {})",
-             rex::xam::GetLanguageName(i18n::KernelLanguage(booted)), booted,
+             rex::xam::GetLanguageName(I18N::KernelLanguage(booted)), booted,
              autodetected ? "auto-detected" : "config override");
 }
 } // namespace bd::platform

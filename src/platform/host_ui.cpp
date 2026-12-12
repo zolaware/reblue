@@ -15,15 +15,7 @@
 
 namespace bd::platform {
 
-PPCFunc *FindTitleFunction(u32 address) {
-  rex::kernel::TitleRuntime *title = REX_RUNTIME();
-  if (!title)
-    return nullptr;
-  auto found = title->FindFunction(address);
-  return found ? *found : nullptr;
-}
-
-void ShowFatal(std::string_view title, std::string_view body) {
+void HostUI::ShowFatal(std::string_view title, std::string_view body) {
   if (auto *ui = REX_UI()) {
     ui->ShowMessage(rex::MessageType::kError, title, body);
     return;

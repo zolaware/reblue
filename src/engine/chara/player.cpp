@@ -22,9 +22,8 @@
 #include <rex/ppc/stack.h>
 #include <rex/string/text.h>
 
-#include "core/guest_global.h"
 #include "core/logging.h"
-#include "core/memory_helpers.h"
+#include "core/mem.h"
 #include "engine/events.h"
 #include "engine/db/game_tables.h"
 #include "engine/save/mod_row_swap.h"

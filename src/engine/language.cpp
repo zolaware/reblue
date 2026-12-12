@@ -6,10 +6,10 @@
  */
 #include "engine/language.h"
 
-#include "core/guest_global.h"
-#include "core/memory_helpers.h"
+#include "core/mem.h"
 #include "core/shared_globals.h"
 #include "engine/state_layout.h"
+#include "installer/installer.h"
 #include "vfs/vfs.h"
 
 #include <rex/ppc/context.h>
@@ -26,7 +26,7 @@ namespace {
 
 const std::vector<std::string> &MovieVoices() {
   static const std::vector<std::string> kMovieVoices =
-      bd::vfs::BootLanguages::FromFile(
+      bd::installer::BootLanguages::FromFile(
           bd::vfs::VFS::Get().Paths().Game() / "bd_boot.ini")
           .Movie();
   return kMovieVoices;
@@ -41,22 +41,22 @@ void RemapMovieVoice(PPCRegister &r4) {
 
 Locale Locale::FromXLanguage(u32 xlang) {
   for (u32 id = 0; id < kLocaleCount; ++id)
-    if (i18n::kLocales[id].xLanguage == xlang)
+    if (I18N::kLocales[id].xLanguage == xlang)
       return Locale(id);
   return Locale(kLocaleUS);
 }
 
 const char *Locale::Code() const {
-  return id_ < kLocaleCount ? i18n::kLocales[id_].code.data() : "";
+  return id_ < kLocaleCount ? I18N::kLocales[id_].code.data() : "";
 }
 
 const char *Locale::CodeLower() const {
-  return id_ < kLocaleCount ? i18n::kLocales[id_].lower.data() : "";
+  return id_ < kLocaleCount ? I18N::kLocales[id_].lower.data() : "";
 }
 
 std::string_view Locale::Name() const {
   return rex::xam::GetLanguageName(
-      id_ < kLocaleCount ? i18n::KernelLanguage(i18n::kLocales[id_].xLanguage)
+      id_ < kLocaleCount ? I18N::KernelLanguage(I18N::kLocales[id_].xLanguage)
                          : rex::kernel::XLanguage::kInvalid);
 }
 

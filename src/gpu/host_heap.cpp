@@ -19,7 +19,7 @@
 #include <rex/kernel/title_runtime.h>
 
 #include "core/logging.h"
-#include "core/memory_helpers.h"
+#include "core/mem.h"
 
 namespace bd::gpu {
 

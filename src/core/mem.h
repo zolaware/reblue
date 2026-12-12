@@ -1,14 +1,18 @@
 /**
- * @file    core/memory_helpers.h
+ * @file    core/mem.h
  * @brief   The Xbox 360 address space accessor.
  *
- *          A raw membase+va cast skips the 0xE0-heap 0x1000-byte compensation
- *          that TranslateVirtual applies. bd::mem is the one spelling that
- *          always routes through it.
- * @license BSD 3-Clause, see LICENSE
+ * @copyright Copyright (c) 2026 Tom Clay <tomc@tctechstuff.com>
+ *            All rights reserved.
+ * @license   BSD 3-Clause - see LICENSE
+ *
+ * A raw membase+va cast skips the 0xE0-heap 0x1000-byte compensation that
+ * TranslateVirtual applies. bd::mem is the one spelling that always routes
+ * through it.
  */
 #pragma once
 
+#include <cstddef>
 #include <optional>
 #include <string>
 #include <type_traits>
@@ -16,6 +20,7 @@
 #include <rex/kernel/guest_memory.h>
 #include <rex/kernel/memory_view.h>
 #include <rex/kernel/title_runtime.h>
+#include <rex/kernel/types/memory.h>
 #include <rex/types.h>
 
 namespace rex::kernel {
@@ -37,8 +42,8 @@ void SystemFree(u32 address);
 void Zero(u32 address, u32 length);
 
 // Engine thread. The title CRT heap, which the game's own free() returns to.
-// TitleAlloc is zero when the heap gives no memory. TitleFree takes a block from
-// TitleAlloc or from the game's malloc.
+// TitleAlloc is zero when the heap gives no memory. TitleFree takes a block
+// from TitleAlloc or from the game's malloc.
 u32 TitleAlloc(u32 bytes);
 void TitleFree(u32 address);
 
@@ -121,6 +126,57 @@ inline bool readable(u32 va, u32 bytes) {
 // otherwise read the offset as an address.
 template <typename T> inline T try_field(u32 base, u32 off, T fallback = T{}) {
   return base ? try_load<T>(base + off, fallback) : fallback;
+}
+
+// ---- globals and vectors ----
+//
+// The checked forms validate the page, so they suit any thread and any pointer
+// that may be stale. The fast forms skip validation, for a global the guest
+// thread already reads unchecked. All of them give the fallback or false when
+// the guest address space is not up.
+
+template <typename T, u32 Address>
+inline T global_load(rex::kernel::GuestGlobal<rex::BE<T>, Address> global,
+                     T fallback = T{}) {
+  const rex::BE<T> *value = global.TryGetHost();
+  return value ? static_cast<T>(*value) : fallback;
+}
+
+template <typename T, u32 Address>
+inline bool global_store(rex::kernel::GuestGlobal<rex::BE<T>, Address> global,
+                         T value) {
+  rex::BE<T> *slot = global.TryGetHost();
+  if (!slot)
+    return false;
+  *slot = value;
+  return true;
+}
+
+template <typename T, u32 Address>
+inline T global_load_fast(rex::kernel::GuestGlobal<rex::BE<T>, Address> global,
+                          T fallback = T{}) {
+  const auto v = view();
+  return v ? static_cast<T>(*global.GetHost(*v)) : fallback;
+}
+
+template <typename T, u32 Address>
+inline bool
+global_store_fast(rex::kernel::GuestGlobal<rex::BE<T>, Address> global,
+                  T value) {
+  const auto v = view();
+  if (!v)
+    return false;
+  *global.GetHost(*v) = value;
+  return true;
+}
+
+// Element index of a guest vector of scalars in host order. The fallback comes
+// back past the end, for a null vector, and when the element is unreadable.
+template <typename T, rex::kernel::GuestStdVectorLayout L>
+inline T vec_at(const rex::kernel::GuestStdVector<T, L> &vec, size_t index,
+                T fallback = T{}) {
+  const std::optional<rex::kernel::MemoryView> v = view();
+  return v ? vec.TryGet(index, *v).value_or(fallback) : fallback;
 }
 
 } // namespace mem

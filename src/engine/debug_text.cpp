@@ -15,8 +15,7 @@
 #include <rex/kernel/memory_view.h>
 #include <rex/types.h>
 
-#include "core/guest_global.h"
-#include "core/memory_helpers.h"
+#include "core/mem.h"
 
 namespace bd::engine {
 

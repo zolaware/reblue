@@ -34,6 +34,7 @@
 #include "gpu/gpu.h"
 #include "installer/installer.h"
 #include "platform/platform.h"
+#include "vfs/vfs.h"
 
 namespace {
 
@@ -59,19 +60,20 @@ void ReblueApp::RestampInstall(const bd::installer::InstallConfig &cfg) {
 #if REX_PLATFORM_WIN32 && defined(REBLUE_BUILD_INSTALLER)
 void ReblueApp::BeginUpgrade(const bd::installer::InstallConfig &cfg) {
   constexpr u32 kAcceptButton = 0;
-  bd::i18n::SyncLocale();
+  bd::I18N::Get().SyncLocale();
   const std::string body =
       cfg.app_version.empty()
-          ? bd::i18n::Fmt("upgrade.body_unknown", cfg.install_root.string(),
-                      REBLUE_VERSION_STRING)
-          : bd::i18n::Fmt("upgrade.body", cfg.install_root.string(),
-                      cfg.app_version, REBLUE_VERSION_STRING);
+          ? bd::I18N::Get().Fmt("upgrade.body_unknown",
+                                cfg.install_root.string(),
+                                REBLUE_VERSION_STRING)
+          : bd::I18N::Get().Fmt("upgrade.body", cfg.install_root.string(),
+                                cfg.app_version, REBLUE_VERSION_STRING);
   upgrade_prompt_pending_ = true;
   GetUI().ShowPrompt(
-      {.title = bd::i18n::Text("upgrade.title"),
-       .body = body + "\n\n" + bd::i18n::Text("upgrade.notice"),
-       .buttons = {bd::i18n::Text("upgrade.accept"),
-                   bd::i18n::Text("upgrade.decline")}},
+      {.title = bd::I18N::Get().Text("upgrade.title"),
+       .body = body + "\n\n" + bd::I18N::Get().Text("upgrade.notice"),
+       .buttons = {bd::I18N::Get().Text("upgrade.accept"),
+                   bd::I18N::Get().Text("upgrade.decline")}},
       [this, cfg](rex::ui::PromptResult result) {
         upgrade_prompt_pending_ = false;
         if (result.canceled || result.button != kAcceptButton) {
@@ -85,7 +87,7 @@ void ReblueApp::BeginUpgrade(const bd::installer::InstallConfig &cfg) {
 void ReblueApp::FinishUpgrade(const bd::installer::InstallConfig &cfg) {
   std::string copy_error;
   if (!bd::installer::CopyProgramTo(cfg.install_root, copy_error)) {
-    bd::platform::ShowFatal(
+    bd::platform::HostUI::ShowFatal(
         "Upgrade failed", "Could not copy " + copy_error + " into " +
                               cfg.install_root.string() +
                               "\n\nThe installed version is untouched.");
@@ -105,7 +107,7 @@ bool ReblueApp::PrepareSetup() {
     const std::filesystem::path game_root =
         GetTitleRuntime().GetTitlePaths().game_root.Get();
     if (!std::filesystem::exists(game_root / "default.xex")) {
-      bd::platform::ShowFatal(
+      bd::platform::HostUI::ShowFatal(
           "reblue - invalid game directory",
           "Path '" + game_root.string() +
               "' does not contain default.xex. "
@@ -152,8 +154,9 @@ bool ReblueApp::PrepareSetup() {
       REXBD_INFO("Resolved install from {}",
               bd::installer::ToString(cfg->connector));
       REXBD_INFO("  install root:   {}", cfg->install_root.string());
-      REXBD_INFO("  game data:      {}", cfg->game_data_path().string());
-      REXBD_INFO("  user data:      {}", cfg->user_data_path().string());
+      REXBD_INFO(
+          "  game data:      {}",
+          bd::vfs::Paths::FromInstall(cfg->install_root).Game().string());
       for (int i = 0; i < bd::installer::kDiscCount; ++i)
         REXBD_DEBUG("  disc{} hash:     {}", i + 1, cfg->iso_fingerprints[i]);
       return false;
@@ -168,7 +171,7 @@ bool ReblueApp::PrepareSetup() {
 
 #ifdef REBLUE_BUILD_INSTALLER
   if (bd::cvars::Get().no_installer.Get()) {
-    bd::platform::ShowFatal(
+    bd::platform::HostUI::ShowFatal(
         "reblue - game not installed",
         "Game not installed. Either run without --no-installer to launch the "
         "installer, or pass the installed game directory as the first "
@@ -197,7 +200,7 @@ bool ReblueApp::PrepareSetup() {
 #else
   // No built-in installer: the external reBlue launcher performs the install,
   // writing the install record that InstallConfig::Read consumes above.
-  bd::platform::ShowFatal(
+  bd::platform::HostUI::ShowFatal(
       "reblue - game not installed",
       "No installed game was found. Install reblue with the reBlue launcher, "
       "or pass the installed game directory as the first argument.");
@@ -228,15 +231,16 @@ void ReblueApp::RunHandoff() {
                                               handoff_exe_->parent_path());
       !launched) {
     REXBD_ERROR("handoff relaunch failed: {}", launched.error().message);
-    bd::platform::ShowFatal("Could not start re:Blue",
-                            "Run " + handoff_exe_->string() + " by hand.");
+    bd::platform::HostUI::ShowFatal(
+        "Could not start re:Blue",
+        "Run " + handoff_exe_->string() + " by hand.");
   }
 }
 
 bool ReblueApp::BeginPreTitleUI() {
   if (!CreateDevice()) {
-    bd::platform::ShowFatal("reblue - renderer init failed",
-                            "Failed to initialize the renderer.");
+    bd::platform::HostUI::ShowFatal("reblue - renderer init failed",
+                                    "Failed to initialize the renderer.");
     rex::app::RequestShutdown(1);
     return false;
   }
@@ -283,7 +287,8 @@ void ReblueApp::FinishInstaller(bool completed,
   for (int i = 0; i < bd::installer::kDiscCount; ++i)
     REXBD_INFO("  disc{} hash:     {}", i + 1, cfg.iso_fingerprints[i]);
 
-  profile_root_ = bd::ProfileRootFor(install_root_, active_profile_);
+  profile_root_ =
+      bd::vfs::Paths::FromInstall(install_root_, active_profile_).Profile();
   std::error_code ec;
   std::filesystem::create_directories(profile_root_, ec);
   bd::platform::WarmReboot::Get().SetProfile(active_profile_);
@@ -323,7 +328,7 @@ void ReblueApp::FinishInstaller(bool completed,
 #if REX_PLATFORM_WIN32
   if (choices.create_shortcut) {
     std::string shortcut_error;
-    if (!bd::platform::CreateDesktopShortcut(
+    if (!bd::installer::DesktopShortcut::Create(
             install_root_ / bd::installer::kGameExecutable, "re:Blue",
             shortcut_error))
       REXBD_WARN("Could not create the desktop shortcut: {}", shortcut_error);

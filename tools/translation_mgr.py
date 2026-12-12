@@ -64,9 +64,10 @@ CODES = ("jp", "us", "de", "fr", "es", "it", "kr", "tw", "cn", "po")
 ENGLISH = "us"
 BORROW = "@game:"
 
-# i18n::Text("k"), i18n::Fmt("k", ...), the installer's T("k") shorthand, and
-# the key-valued table fields.
-CALL = re.compile(r'(?:i18n::(?:Text|Fmt)|(?<![A-Za-z0-9_])T)\(\s*"([a-z0-9_.]+)"')
+# I18N::Get().Text("k"), I18N::Get().Fmt("k", ...), the installer's T("k")
+# shorthand, and the key-valued table fields.
+CALL = re.compile(r'(?:I18N::Get\(\)\s*\.(?:Text|Fmt)|(?<![A-Za-z0-9_])T)'
+                  r'\(\s*"([a-z0-9_.]+)"')
 FIELD = re.compile(r'\.(?:label|desc|key)\s*=\s*"([a-z0-9_.]+\.[a-z0-9_.]+)"')
 # Keys that reach a lookup indirectly: positional initializers
 # (ConfigLayout::kSectionKeys, kPages) and the arms of a ternary.

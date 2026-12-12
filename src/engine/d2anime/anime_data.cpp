@@ -20,7 +20,7 @@
 #include <rex/types.h>
 #include <rex/string/text.h>
 
-#include "core/memory_helpers.h"
+#include "core/mem.h"
 #include "engine/d2anime/anime_var.h"
 
 REX_IMPORT(__imp__AnimeVarBag_SetStringVar, VarBag_SetString,

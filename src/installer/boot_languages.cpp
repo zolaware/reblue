@@ -1,11 +1,11 @@
 /**
- * @file    vfs/boot_languages.cpp
+ * @file    installer/boot_languages.cpp
  * @copyright Copyright (c) 2026 Tom Clay <tomc@tctechstuff.com>
  *            All rights reserved.
  * @license   BSD 3-Clause License
  *            See LICENSE file in the project root for full license text.
  */
-#include "vfs/boot_languages.h"
+#include "installer/boot_languages.h"
 
 #include <rex/filesystem/stfs.h>
 #include <rex/platform/file.h>
@@ -18,7 +18,7 @@
 #include "core/i18n.h"
 #include "core/xcontent.h"
 
-namespace bd::vfs {
+namespace bd::installer {
 
 namespace fs = std::filesystem;
 
@@ -33,8 +33,8 @@ constexpr std::array<std::string_view, 3> kSingleCodeTags = {
 
 bool IsKnownLang(std::string_view code) {
   return std::any_of(
-      i18n::kLocales.begin(), i18n::kLocales.end(),
-      [code](const i18n::LocaleInfo &locale) { return locale.lower == code; });
+      I18N::kLocales.begin(), I18N::kLocales.end(),
+      [code](const I18N::LocaleInfo &locale) { return locale.lower == code; });
 }
 
 std::vector<std::string> SplitLangCodes(std::string_view rest) {
@@ -313,4 +313,4 @@ bool BootLanguages::Flush(const fs::path &file) const {
   return rex::platform::WriteHostFile(file, out).has_value();
 }
 
-} // namespace bd::vfs
+} // namespace bd::installer

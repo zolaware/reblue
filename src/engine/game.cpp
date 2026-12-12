@@ -11,8 +11,7 @@
 
 #include <rex/kernel/title_runtime.h>
 
-#include "core/guest_global.h"
-#include "core/memory_helpers.h"
+#include "core/mem.h"
 #include "engine/achievements/achievements.h"
 #include "engine/battle/battle_task.h"
 #include "engine/gfx/camera_view.h"

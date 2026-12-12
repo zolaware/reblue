@@ -69,7 +69,7 @@ bool PauseOverlay::Draw(ImGuiIO &io) {
               ImVec2(max.x - inset, max.y - inset), rex::ui::ToImU32(kFrame),
               0.0f, 0, kFrameWidth * scale);
 
-  const std::string &text = i18n::Text("common.paused");
+  const std::string &text = I18N::Get().Text("common.paused");
   ImFont *font = g_font ? g_font : ImGui::GetFont();
   const float fontSize = kFontSize * scale;
   const ImVec2 extent =

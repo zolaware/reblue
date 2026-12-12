@@ -720,11 +720,11 @@ void ConfigMenu::HandleLangAdd() {
     Transition(State::LangList);
     break;
   case installer::LanguageAddResult::NothingNew:
-    lang_notice_ = i18n::Text("menu.language.nothing_new");
+    lang_notice_ = I18N::Get().Text("menu.language.nothing_new");
     Transition(State::LangNotice);
     break;
   case installer::LanguageAddResult::Failed:
-    lang_notice_ = i18n::Fmt("menu.language.failed", detail);
+    lang_notice_ = I18N::Get().Fmt("menu.language.failed", detail);
     Transition(State::LangNotice);
     break;
   }
@@ -760,14 +760,14 @@ void ConfigMenu::HandleLangPick() {
 
   if (!any) {
     job.ClearSources();
-    lang_notice_ = i18n::Text("menu.language.nothing_new");
+    lang_notice_ = I18N::Get().Text("menu.language.nothing_new");
     Transition(State::LangNotice);
     return;
   }
 
   std::string detail;
   if (!job.Start(lang_accept_, yes, detail)) {
-    lang_notice_ = i18n::Fmt("menu.language.failed", detail);
+    lang_notice_ = I18N::Get().Fmt("menu.language.failed", detail);
     Transition(State::LangNotice);
     return;
   }
@@ -787,7 +787,7 @@ void ConfigMenu::HandleLangJob() {
     Transition(State::LangList);
     break;
   case installer::LanguageJobOutcome::Failed:
-    lang_notice_ = i18n::Fmt("menu.language.failed", error);
+    lang_notice_ = I18N::Get().Fmt("menu.language.failed", error);
     Transition(State::LangNotice);
     break;
   case installer::LanguageJobOutcome::Done:

@@ -1,5 +1,5 @@
 /**
- * @file    platform/updates.h
+ * @file    platform/update/updates.h
  * @brief   Startup check for a newer re:Blue release.
  *
  * @copyright Copyright (c) 2026 Tom Clay <tomc@tctechstuff.com>
@@ -21,8 +21,8 @@
 #include <rex/types.h>
 #include <rex/utility.h>
 
-#include "platform/http.h"
-#include "platform/manifest.h"
+#include "platform/update/http.h"
+#include "platform/update/manifest.h"
 
 namespace bd::platform {
 
@@ -108,7 +108,6 @@ public:
   ApplyStage ApplyState() const;
 
   static const char *ErrorKey(ApplyResult result);
-  static std::string StatusLine();
 
   // Set once ApplyState reaches kDone.
   ApplyResult Applied() const;

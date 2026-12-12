@@ -34,9 +34,9 @@ enum LocaleId : u32 {
 
 inline constexpr u32 kLocaleCount = kLocalePO + 1;
 
-static_assert(i18n::kLocales.size() == kLocaleCount);
-static_assert(i18n::kLocales[kLocaleUS].lower == "us");
-static_assert(i18n::kLocales[kLocaleCN].lower == "cn");
+static_assert(I18N::kLocales.size() == kLocaleCount);
+static_assert(I18N::kLocales[kLocaleUS].lower == "us");
+static_assert(I18N::kLocales[kLocaleCN].lower == "cn");
 
 class Locale {
 public:

@@ -19,7 +19,7 @@
 
 #include <sol/sol.hpp>
 
-#include "core/memory_helpers.h"
+#include "core/mem.h"
 #include "engine/events.h"
 #include "engine/game.h"
 #include "engine/gmk/gimmicks.h"

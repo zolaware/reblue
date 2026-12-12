@@ -256,13 +256,13 @@ void ListMenu::Open(const Task &parent, Spec spec) {
     return MessageRecord::DrawableText(text, false, &altered);
   };
   title_ = clean(spec_.title);
-  i18n::SyncLocale();
+  I18N::Get().SyncLocale();
   confirm_ = clean(spec_.confirm);
   cancel_ = clean(spec_.cancel);
-  confirmDefault_ = spec_.confirm.empty() ? i18n::Text("footer.select")
-                                          : std::string();
+  confirmDefault_ =
+      spec_.confirm.empty() ? I18N::Get().Text("footer.select") : std::string();
   cancelDefault_ =
-      spec_.cancel.empty() ? i18n::Text("footer.back") : std::string();
+      spec_.cancel.empty() ? I18N::Get().Text("footer.back") : std::string();
   labels_.reserve(count);
   values_.reserve(count);
   for (const Row &row : spec_.rows) {

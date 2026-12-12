@@ -32,6 +32,8 @@ set(reblue_d3d12_only
     gpu/shaders/shader_linker.h)
 
 set(reblue_installer_only
+    installer/desktop_shortcut.cpp
+    installer/desktop_shortcut.h
     installer/disc_install.cpp
     installer/disc_install.h
     installer/headless_setup.cpp

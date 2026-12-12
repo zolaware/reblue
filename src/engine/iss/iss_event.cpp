@@ -16,6 +16,7 @@
 #include <unordered_set>
 
 #include <rex/kernel/memory_view.h>
+#include <rex/kernel/title_runtime.h>
 #include <rex/memory/mapped_ptr.h>
 #include <rex/ppc/call.h>
 #include <rex/ppc/context.h>
@@ -23,12 +24,11 @@
 #include <rex/ppc/midasm.h>
 #include <rex/types.h>
 
-#include "core/memory_helpers.h"
+#include "core/mem.h"
 #include "engine/events.h"
 #include "engine/frame_clock.h"
 #include "engine/game.h"
 #include "engine/interp_track.h"
-#include "platform/platform.h"
 
 namespace bd::engine {
 
@@ -354,6 +354,7 @@ f32 IssEvent::AdvanceChildren(f32 frac) {
   evt->speed = speed * frac;
   g_host->hostDrive = true;
   g_host->windowClosing = false;
+  rex::kernel::TitleRuntime *title = REX_RUNTIME();
   ForEachChild([&](u32 childEA, const IssCommonTask_t &child) {
     const u32 vtableEA = child.base.vtable;
     const u32 fn = vtableEA ? u32(mem::at<TaskVtbl_t>(vtableEA)->update) : 0;
@@ -361,7 +362,8 @@ f32 IssEvent::AdvanceChildren(f32 frac) {
       return;
     if (fn == addr::kIssCameraUpdate)
       g_host->cameras.insert(childEA);
-    else if (auto *host = platform::FindTitleFunction(fn))
+    else if (auto *host = title ? title->FindFunction(fn).value_or(nullptr)
+                                : nullptr)
       rex::ppc::HostToGuestCall<void>(host, childEA);
   });
   g_host->hostDrive = false;
@@ -428,8 +430,11 @@ void IssEvent::FlushHidePending() {
     if (obj && u32(obj->hidePending) != 0)
       obj->visible = 0u;
   }
-  auto *apply =
-      platform::FindTitleFunction(addr::kIssActorApplySpecialModelFlags);
+  rex::kernel::TitleRuntime *title = REX_RUNTIME();
+  PPCFunc *apply =
+      title ? title->FindFunction(addr::kIssActorApplySpecialModelFlags)
+                  .value_or(nullptr)
+            : nullptr;
   for (const u32 ea : g_host->actorHides) {
     auto *actor = live.count(ea) ? mem::try_at<IssActor_t>(ea) : nullptr;
     if (apply && actor && u32(actor->hidePending) != 0)

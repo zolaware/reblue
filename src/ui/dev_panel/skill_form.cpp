@@ -1,11 +1,11 @@
 /**
- * @file    ui/dev_panel/skill_edit.cpp
+ * @file    ui/dev_panel/skill_form.cpp
  * @copyright Copyright (c) 2026 Tom Clay <tomc@tctechstuff.com>
  *            All rights reserved.
  * @license   BSD 3-Clause License
  *            See LICENSE file in the project root for full license text.
  */
-#include "ui/dev_panel/skill_edit.h"
+#include "ui/dev_panel/skill_form.h"
 
 #include <algorithm>
 #include <array>
@@ -53,74 +53,74 @@ i64 FallbackNumber(const LuaField &field) {
 // held in, found by the field's name.
 struct SkillNumber {
   std::string_view name;
-  i64 SkillEdit::*edit;
+  i64 SkillForm::*form;
   u32 SkillDefinition::*definition;
 };
 
 struct SkillWords {
   std::string_view name;
-  std::string SkillEdit::*edit;
+  std::string SkillForm::*form;
   std::string SkillDefinition::*definition;
 };
 
 constexpr std::array<SkillNumber, 12> kSkillNumbers{{
-    {"id", &SkillEdit::id, &SkillDefinition::id},
-    {"command", &SkillEdit::command, &SkillDefinition::command},
-    {"usable", &SkillEdit::usable, &SkillDefinition::usable},
-    {"target_side", &SkillEdit::targetSide, &SkillDefinition::targetSide},
-    {"target_shape", &SkillEdit::targetShape, &SkillDefinition::targetShape},
-    {"reach", &SkillEdit::reach, &SkillDefinition::reach},
-    {"mp", &SkillEdit::mp, &SkillDefinition::mp},
-    {"charge_time", &SkillEdit::chargeTime, &SkillDefinition::chargeTime},
-    {"charge", &SkillEdit::charge, &SkillDefinition::charge},
-    {"charge_area", &SkillEdit::chargeArea, &SkillDefinition::chargeArea},
-    {"area_mode", &SkillEdit::areaMode, &SkillDefinition::areaMode},
-    {"flags", &SkillEdit::flags, &SkillDefinition::flags},
+    {"id", &SkillForm::id, &SkillDefinition::id},
+    {"command", &SkillForm::command, &SkillDefinition::command},
+    {"usable", &SkillForm::usable, &SkillDefinition::usable},
+    {"target_side", &SkillForm::targetSide, &SkillDefinition::targetSide},
+    {"target_shape", &SkillForm::targetShape, &SkillDefinition::targetShape},
+    {"reach", &SkillForm::reach, &SkillDefinition::reach},
+    {"mp", &SkillForm::mp, &SkillDefinition::mp},
+    {"charge_time", &SkillForm::chargeTime, &SkillDefinition::chargeTime},
+    {"charge", &SkillForm::charge, &SkillDefinition::charge},
+    {"charge_area", &SkillForm::chargeArea, &SkillDefinition::chargeArea},
+    {"area_mode", &SkillForm::areaMode, &SkillDefinition::areaMode},
+    {"flags", &SkillForm::flags, &SkillDefinition::flags},
 }};
 
 constexpr std::array<SkillWords, 2> kSkillWords{{
-    {"name", &SkillEdit::name, &SkillDefinition::name},
-    {"description", &SkillEdit::desc, &SkillDefinition::desc},
+    {"name", &SkillForm::name, &SkillDefinition::name},
+    {"description", &SkillForm::desc, &SkillDefinition::desc},
 }};
 
-constexpr std::array<std::pair<std::string_view, std::optional<i64> SkillEdit::*>,
+constexpr std::array<std::pair<std::string_view, std::optional<i64> SkillForm::*>,
                      4>
     kPresentationNumbers{{
-        {"script_of", &SkillEdit::scriptOf},
-        {"eff_id", &SkillEdit::effId},
-        {"charge_id", &SkillEdit::chargeId},
-        {"reflect_id", &SkillEdit::reflectId},
+        {"script_of", &SkillForm::scriptOf},
+        {"eff_id", &SkillForm::effId},
+        {"charge_id", &SkillForm::chargeId},
+        {"reflect_id", &SkillForm::reflectId},
     }};
 
-constexpr std::array<std::pair<std::string_view, std::string SkillEdit::*>, 2>
+constexpr std::array<std::pair<std::string_view, std::string SkillForm::*>, 2>
     kPresentationWords{{
-        {"charge_sub", &SkillEdit::chargeSub},
-        {"reflect_sub", &SkillEdit::reflectSub},
+        {"charge_sub", &SkillForm::chargeSub},
+        {"reflect_sub", &SkillForm::reflectSub},
     }};
 
-constexpr std::array<std::pair<std::string_view, i64 EffectEdit::*>, 21>
+constexpr std::array<std::pair<std::string_view, i64 EffectForm::*>, 21>
     kEffectNumbers{{
-        {"id", &EffectEdit::id},
-        {"type", &EffectEdit::type},
-        {"status", &EffectEdit::status},
-        {"state", &EffectEdit::state},
-        {"param", &EffectEdit::param},
-        {"timed", &EffectEdit::param},
-        {"flag", &EffectEdit::param},
-        {"removes", &EffectEdit::param},
-        {"swap", &EffectEdit::param},
-        {"removal", &EffectEdit::param},
-        {"row", &EffectEdit::param},
-        {"counter", &EffectEdit::param},
-        {"class", &EffectEdit::param},
-        {"race", &EffectEdit::param},
-        {"family", &EffectEdit::value},
-        {"attack_kind", &EffectEdit::attackKind},
-        {"value", &EffectEdit::value},
-        {"duration", &EffectEdit::duration},
-        {"rate", &EffectEdit::rate},
-        {"mode", &EffectEdit::mode},
-        {"attributes", &EffectEdit::attributes},
+        {"id", &EffectForm::id},
+        {"type", &EffectForm::type},
+        {"status", &EffectForm::status},
+        {"state", &EffectForm::state},
+        {"param", &EffectForm::param},
+        {"timed", &EffectForm::param},
+        {"flag", &EffectForm::param},
+        {"removes", &EffectForm::param},
+        {"swap", &EffectForm::param},
+        {"removal", &EffectForm::param},
+        {"row", &EffectForm::param},
+        {"counter", &EffectForm::param},
+        {"class", &EffectForm::param},
+        {"race", &EffectForm::param},
+        {"family", &EffectForm::value},
+        {"attack_kind", &EffectForm::attackKind},
+        {"value", &EffectForm::value},
+        {"duration", &EffectForm::duration},
+        {"rate", &EffectForm::rate},
+        {"mode", &EffectForm::mode},
+        {"attributes", &EffectForm::attributes},
     }};
 
 template <typename Member, size_t N>
@@ -266,7 +266,7 @@ struct PresentationValue {
   std::string text;
 };
 
-PresentationValue PresentationOf(const SkillEdit &e, const LuaField &field) {
+PresentationValue PresentationOf(const SkillForm &e, const LuaField &field) {
   switch (field.type) {
   case FieldType::kMember:
     if (e.lines)
@@ -299,19 +299,19 @@ std::string MemberName(const EnumSet &set, i64 value) {
   return {};
 }
 
-const LuaField &EffectEdit::Field(std::string_view name) {
+const LuaField &EffectForm::Field(std::string_view name) {
   return FieldNamed(GameTables::EffectFields(), name);
 }
 
-EffectEdit EffectEdit::New() {
-  EffectEdit e;
+EffectForm EffectForm::New() {
+  EffectForm e;
   for (const auto &[name, member] : kEffectNumbers)
     e.*member = FallbackNumber(Field(name));
   return e;
 }
 
-EffectEdit EffectEdit::FromDefinition(const EffectDefinition &d) {
-  EffectEdit e = New();
+EffectForm EffectForm::FromDefinition(const EffectDefinition &d) {
+  EffectForm e = New();
   if (d.id) {
     e.hasId = true;
     e.id = *d.id;
@@ -336,32 +336,32 @@ EffectEdit EffectEdit::FromDefinition(const EffectDefinition &d) {
   return e;
 }
 
-std::string EffectEdit::TypeName() const {
+std::string EffectForm::TypeName() const {
   return MemberName(engine::kEffectTypeSet, type);
 }
 
-const LuaField *EffectEdit::ParamField() const {
+const LuaField *EffectForm::ParamField() const {
   return LuaMods::EffectParamField(static_cast<u32>(type));
 }
 
-bool EffectEdit::TakesFamily() const {
+bool EffectForm::TakesFamily() const {
   const LuaField *paramField = ParamField();
   return paramField && paramField->name == Field("family").name;
 }
 
-bool EffectEdit::TakesAttackKind() const {
+bool EffectForm::TakesAttackKind() const {
   return TypeName() == Field("state").withType &&
          (state == static_cast<i64>(engine::EffectState::kHPGainOnAttack) ||
           state == static_cast<i64>(engine::EffectState::kMPGainOnAttack));
 }
 
-bool EffectEdit::IsHPOrMP() const {
+bool EffectForm::IsHPOrMP() const {
   const std::string name = TypeName();
   return name == "hp_change" || name == "mp_change";
 }
 
-std::string EffectEdit::Text() const {
-  const EffectEdit &e = *this;
+std::string EffectForm::Text() const {
+  const EffectForm &e = *this;
   if (!e.inlineRow)
     return std::to_string(e.ref);
   const LuaField *paramField = e.ParamField();
@@ -397,29 +397,29 @@ std::string EffectEdit::Text() const {
   return "{ " + out + " }";
 }
 
-const LuaField &SkillEdit::Field(std::string_view name) {
+const LuaField &SkillForm::Field(std::string_view name) {
   return FieldNamed(GameTables::SkillFields(), name);
 }
 
-std::string SkillEdit::RowKey(u32 fileNumber) {
+std::string SkillForm::RowKey(u32 fileNumber) {
   return std::format("skill_{}", fileNumber);
 }
 
-SkillEdit SkillEdit::Default() {
-  SkillEdit e;
+SkillForm SkillForm::Default() {
+  SkillForm e;
   for (const SkillNumber &number : kSkillNumbers)
-    e.*number.edit = FallbackNumber(Field(number.name));
+    e.*number.form = FallbackNumber(Field(number.name));
   return e;
 }
 
-SkillEdit SkillEdit::FromDefinition(const SkillDefinition &d) {
-  SkillEdit e = Default();
+SkillForm SkillForm::FromDefinition(const SkillDefinition &d) {
+  SkillForm e = Default();
   for (const SkillNumber &number : kSkillNumbers)
-    e.*number.edit = d.*number.definition;
+    e.*number.form = d.*number.definition;
   for (const SkillWords &words : kSkillWords)
-    e.*words.edit = d.*words.definition;
+    e.*words.form = d.*words.definition;
   for (const u32 effect : d.effects) {
-    EffectEdit ref;
+    EffectForm ref;
     ref.inlineRow = false;
     ref.ref = effect;
     e.effects.push_back(ref);
@@ -443,12 +443,12 @@ SkillEdit SkillEdit::FromDefinition(const SkillDefinition &d) {
   return e;
 }
 
-SkillEdit SkillEdit::FromCapture(const SkillCapture &capture) {
+SkillForm SkillForm::FromCapture(const SkillCapture &capture) {
   const SkillDefinition &d = *capture.definition;
-  SkillEdit e = FromDefinition(d);
+  SkillForm e = FromDefinition(d);
   for (const auto &[position, effect] : capture.inlineEffects)
     if (position < e.effects.size())
-      e.effects[position] = EffectEdit::FromDefinition(effect);
+      e.effects[position] = EffectForm::FromDefinition(effect);
   for (const std::string &name : d.given)
     if (name != Field("presentation").name)
       e.given.insert(name);
@@ -457,12 +457,12 @@ SkillEdit SkillEdit::FromCapture(const SkillCapture &capture) {
   return e;
 }
 
-bool SkillEdit::HasSwingScript() const {
+bool SkillForm::HasSwingScript() const {
   return std::find(kSwingScripts.begin(), kSwingScripts.end(), script) !=
          kSwingScripts.end();
 }
 
-size_t SkillEdit::ScriptLineCount() const {
+size_t SkillForm::ScriptLineCount() const {
   size_t count = 0;
   if (lines)
     for (const auto &[slot, slotLines] : *lines)
@@ -470,7 +470,7 @@ size_t SkillEdit::ScriptLineCount() const {
   return count;
 }
 
-std::string SkillEdit::EffectListKey() const {
+std::string SkillForm::EffectListKey() const {
   if (scriptOf)
     return std::format("script_of:{}", *scriptOf);
   if (lines || script.empty())
@@ -479,8 +479,8 @@ std::string SkillEdit::EffectListKey() const {
                 : "script:" + script;
 }
 
-Given SkillEdit::UpdateFields(const SkillEdit &base, const Given &kept) const {
-  const SkillEdit &cur = *this;
+Given SkillForm::UpdateFields(const SkillForm &base, const Given &kept) const {
+  const SkillForm &cur = *this;
   Given out;
   const auto mark = [&](std::string_view key, bool differs) {
     if (differs || kept.contains(key))
@@ -512,8 +512,8 @@ Given SkillEdit::UpdateFields(const SkillEdit &base, const Given &kept) const {
   return out;
 }
 
-void SkillEdit::Overlay(const SkillEdit &file) {
-  SkillEdit &cur = *this;
+void SkillForm::Overlay(const SkillForm &file) {
+  SkillForm &cur = *this;
   const auto has = [&file](std::string_view key) {
     return file.given.contains(key);
   };
@@ -565,9 +565,9 @@ void SkillEdit::Overlay(const SkillEdit &file) {
     cur.cues = file.cues;
 }
 
-std::string SkillEdit::Text(const Given &carried, bool update,
+std::string SkillForm::Text(const Given &carried, bool update,
                             u32 fileNumber) const {
-  const SkillEdit &e = *this;
+  const SkillForm &e = *this;
   std::string out = std::string(LuaMods::SkillCall()) + "{\n";
   const auto line = [&out](std::string_view key, const std::string &value) {
     out += std::format("  {} = {},\n", key, value);
@@ -598,13 +598,13 @@ std::string SkillEdit::Text(const Given &carried, bool update,
       if (update ? !stated : e.effects.empty())
         break;
       out += std::format("  {} = {{\n", field.name);
-      for (const EffectEdit &effect : e.effects)
+      for (const EffectForm &effect : e.effects)
         out += "    " + effect.Text() + ",\n";
       out += "  },\n";
       break;
     case FieldType::kText:
       if (const SkillWords *words = EntryNamed(kSkillWords, field.name)) {
-        const std::string &text = e.*words->edit;
+        const std::string &text = e.*words->form;
         if (update ? stated : field.required || !text.empty())
           line(field.name, Quote(text));
       }
@@ -612,8 +612,8 @@ std::string SkillEdit::Text(const Given &carried, bool update,
     default:
       // id names the row, so an update writes it too.
       if (const SkillNumber *number = EntryNamed(kSkillNumbers, field.name)) {
-        const i64 value = e.*number->edit;
-        if (update ? stated || number->edit == &SkillEdit::id
+        const i64 value = e.*number->form;
+        if (update ? stated || number->form == &SkillForm::id
                    : Stated(field, value))
           line(field.name, NumberText(field, value));
       }

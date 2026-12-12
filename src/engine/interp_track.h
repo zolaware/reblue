@@ -15,7 +15,7 @@
 
 #include <rex/types.h>
 
-#include "core/memory_helpers.h"
+#include "core/mem.h"
 #include "engine/field_camera.h"
 #include "engine/frame_clock.h"
 #include "engine/frame_interp.h"

@@ -53,7 +53,7 @@ void SkillEditor::Reset() {
   active_ = loading_ = unreadable_ = isNew_ = update_ = onDisk_ = locked_ =
       false;
   hasFile_ = justLoaded_ = confirmDelete_ = deleting_ = false;
-  cur_ = base_ = fileEdit_ = SkillEdit();
+  cur_ = base_ = fileForm_ = SkillForm();
   fileNumber_ = 0;
   kept_.clear();
   notes_.clear();
@@ -126,8 +126,8 @@ void SkillEditor::Select(u32 row, u32 fileId, const PanelSnapshot &panel) {
       for (const PanelIssue &issue : capture->issues)
         fileIssues_.push_back(Named(issue));
     if (capture && capture->definition) {
-      fileEdit_ = SkillEdit::FromCapture(*capture);
-      kept_ = fileEdit_.given;
+      fileForm_ = SkillForm::FromCapture(*capture);
+      kept_ = fileForm_.given;
     } else {
       locked_ = true;
     }
@@ -152,7 +152,7 @@ void SkillEditor::StartNew() {
   Reset();
   active_ = true;
   isNew_ = true;
-  cur_ = base_ = SkillEdit::Default();
+  cur_ = base_ = SkillForm::Default();
   fileNumber_ = number;
   justLoaded_ = true;
 }
@@ -160,7 +160,7 @@ void SkillEditor::StartNew() {
 void SkillEditor::StartDuplicate(const PanelSnapshot &panel) {
   if (!active_ || unreadable_ || locked_)
     return;
-  const SkillEdit from = cur_;
+  const SkillForm from = cur_;
   const bool fromNew = isNew_;
   const u32 sourceRow = static_cast<u32>(RowNow(panel));
   if (!fromNew && sourceRow == 0)
@@ -193,13 +193,13 @@ void SkillEditor::Receive(const engine::PanelCopy &copy) {
     if (!copy.copy) {
       notes_.push_back("the row could not be read, so nothing was copied "
                        "and the presentation is blank");
-      cur_ = base_ = SkillEdit::Default();
+      cur_ = base_ = SkillForm::Default();
       cur_.id = base_.id = id;
       isNew_ = true;
       justLoaded_ = true;
       return;
     }
-    cur_ = SkillEdit::FromDefinition(copy.copy->definition);
+    cur_ = SkillForm::FromDefinition(copy.copy->definition);
     cur_.id = id;
     base_ = cur_;
     isNew_ = true;
@@ -216,7 +216,7 @@ void SkillEditor::Receive(const engine::PanelCopy &copy) {
   if (!copy.copy) {
     if (hasFile_ && !locked_) {
       const i64 row = cur_.id;
-      cur_ = base_ = fileEdit_;
+      cur_ = base_ = fileForm_;
       cur_.id = base_.id = row;
       update_ = false;
       justLoaded_ = true;
@@ -227,15 +227,15 @@ void SkillEditor::Receive(const engine::PanelCopy &copy) {
     unreadable_ = true;
     return;
   }
-  base_ = SkillEdit::FromDefinition(copy.copy->definition);
+  base_ = SkillForm::FromDefinition(copy.copy->definition);
   update_ = copy.copy->stock;
   notes_ = copy.copy->notes;
   cur_ = base_;
   if (hasFile_ && !locked_) {
     if (update_)
-      cur_.Overlay(fileEdit_);
+      cur_.Overlay(fileForm_);
     else
-      cur_ = fileEdit_;
+      cur_ = fileForm_;
     cur_.id = base_.id;
   }
   justLoaded_ = true;
@@ -409,11 +409,11 @@ void SkillEditor::DrawFields(const PanelSnapshot &panel) {
   if (update_) {
     Label("id");
     WholeInput("##id", cur_.id);
-    Hint(RangeHint(SkillEdit::Field("id")));
+    Hint(RangeHint(SkillForm::Field("id")));
     ShowIssues(issues_, "id");
   } else {
     Label("key");
-    ImGui::TextUnformatted(SkillEdit::RowKey(fileNumber_).c_str());
+    ImGui::TextUnformatted(SkillForm::RowKey(fileNumber_).c_str());
     const i64 row = RowNow(panel);
     Hint(row ? std::format("number {} in this run", row)
              : std::string("a number is given when applied"));
@@ -429,58 +429,58 @@ void SkillEditor::DrawFields(const PanelSnapshot &panel) {
   ShowIssues(issues_, "description");
 
   Label("command");
-  MemberCombo("##command", cur_.command, SkillEdit::Field("command"));
+  MemberCombo("##command", cur_.command, SkillForm::Field("command"));
   ShowIssues(issues_, "command");
   Label("usable");
-  MaskChecks(cur_.usable, SkillEdit::Field("usable"));
+  MaskChecks(cur_.usable, SkillForm::Field("usable"));
   ShowIssues(issues_, "usable");
   Label("target_side");
   MemberCombo("##target_side", cur_.targetSide,
-              SkillEdit::Field("target_side"));
+              SkillForm::Field("target_side"));
   ShowIssues(issues_, "target_side");
   Label("target_shape");
   MemberCombo("##target_shape", cur_.targetShape,
-              SkillEdit::Field("target_shape"));
+              SkillForm::Field("target_shape"));
   ShowIssues(issues_, "target_shape");
   Label("reach");
-  MemberCombo("##reach", cur_.reach, SkillEdit::Field("reach"));
+  MemberCombo("##reach", cur_.reach, SkillForm::Field("reach"));
   ShowIssues(issues_, "reach");
 
   Label("mp");
   WholeInput("##mp", cur_.mp);
-  Hint(RangeHint(SkillEdit::Field("mp")));
+  Hint(RangeHint(SkillForm::Field("mp")));
   ShowIssues(issues_, "mp");
   Label("charge_time");
   WholeInput("##charge_time", cur_.chargeTime);
-  Hint(RangeHint(SkillEdit::Field("charge_time")));
+  Hint(RangeHint(SkillForm::Field("charge_time")));
   ShowIssues(issues_, "charge_time");
 
   Label("area_mode");
-  MemberCombo("##area_mode", cur_.areaMode, SkillEdit::Field("area_mode"));
+  MemberCombo("##area_mode", cur_.areaMode, SkillForm::Field("area_mode"));
   ImGui::SameLine();
   WholeInput("##area_mode_number", cur_.areaMode, kLetterWidth + 30.0f);
   ShowIssues(issues_, "area_mode");
   const bool noCharge = MemberName(engine::kAreaModeSet, cur_.areaMode) ==
-                        SkillEdit::Field("area_mode").fallback;
+                        SkillForm::Field("area_mode").fallback;
   ImGui::BeginDisabled(noCharge);
   Label("charge");
   WholeInput("##charge", cur_.charge);
-  Hint(RangeHint(SkillEdit::Field("charge")));
+  Hint(RangeHint(SkillForm::Field("charge")));
   ShowIssues(issues_, "charge");
   ImGui::EndDisabled();
   Label("charge_area");
   WholeInput("##charge_area", cur_.chargeArea);
   Hint(MemberName(engine::kAreaModeSet, cur_.areaMode) == "hits_grow"
            ? std::string("0 to 99 with hits_grow")
-           : RangeHint(SkillEdit::Field("charge_area")));
+           : RangeHint(SkillForm::Field("charge_area")));
   ShowIssues(issues_, "charge_area");
 
   Label("flags");
-  MaskChecks(cur_.flags, SkillEdit::Field("flags"));
+  MaskChecks(cur_.flags, SkillForm::Field("flags"));
   ShowIssues(issues_, "flags");
   ImGui::SetCursorPosX(kLabelWidth);
   WholeInput("##flags", cur_.flags);
-  Hint(RangeHint(SkillEdit::Field("flags")));
+  Hint(RangeHint(SkillForm::Field("flags")));
 
   effects_.Draw(cur_.effects, issues_);
   presentation_.Draw(cur_, panel, issues_);

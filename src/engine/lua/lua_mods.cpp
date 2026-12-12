@@ -23,7 +23,7 @@
 
 #include "core/logging.h"
 #include "core/parse.h"
-#include "core/memory_helpers.h"
+#include "core/mem.h"
 #include "engine/battle/battle_task.h"
 #include "engine/frame_clock.h"
 #include "engine/chara/field_player_entity.h"
@@ -52,7 +52,6 @@ namespace bd::engine {
 namespace {
 
 constexpr const char *kScratchName = "scratch";
-constexpr const char *kScriptsFolder = "scripts";
 constexpr const char *kDocsFolder = "docs";
 constexpr const char *kExecOwner = "exec";
 
@@ -636,7 +635,7 @@ LuaMod *LuaMods::Scratch() {
 }
 
 std::filesystem::path LuaMods::ScriptsFolder() {
-  return vfs::VFS::Get().Paths().Mods().parent_path() / kScriptsFolder;
+  return vfs::VFS::Get().Paths().Scripts();
 }
 
 std::filesystem::path LuaMods::ScratchPath(const std::string &text) const {

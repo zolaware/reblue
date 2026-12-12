@@ -16,7 +16,7 @@
 #include <vector>
 
 #include "engine/engine.h"
-#include "ui/dev_panel/skill_edit.h"
+#include "ui/dev_panel/skill_form.h"
 #include "ui/dev_panel/widgets.h"
 
 namespace bd::ui {
@@ -25,12 +25,12 @@ inline constexpr std::string_view kEffectTab = "effect";
 
 class EffectsSection {
 public:
-  void Draw(std::vector<EffectEdit> &effects,
+  void Draw(std::vector<EffectForm> &effects,
             const std::vector<engine::PanelIssue> &issues);
 
 private:
-  void DrawPick(bool &open, std::vector<EffectEdit> &effects);
-  void DrawEffect(size_t index, EffectEdit &e,
+  void DrawPick(bool &open, std::vector<EffectForm> &effects);
+  void DrawEffect(size_t index, EffectForm &e,
                   const std::vector<engine::PanelIssue> &issues);
 
   std::array<char, kFilterCapacity> filter_{};

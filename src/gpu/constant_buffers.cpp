@@ -24,7 +24,7 @@
 #include <rex/types.h>
 
 #include "core/logging.h"
-#include "core/memory_helpers.h"
+#include "core/mem.h"
 #include "gpu/d3d.h"
 #include "gpu/device.h"
 #include "gpu/frame.h"

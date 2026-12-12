@@ -26,7 +26,7 @@ using engine::PanelIssue;
 
 } // namespace
 
-void EffectsSection::DrawPick(bool &open, std::vector<EffectEdit> &effects) {
+void EffectsSection::DrawPick(bool &open, std::vector<EffectForm> &effects) {
   if (open) {
     ImGui::OpenPopup("effect_pick");
     open = false;
@@ -61,7 +61,7 @@ void EffectsSection::DrawPick(bool &open, std::vector<EffectEdit> &effects) {
         const size_t i = shown[static_cast<size_t>(row)];
         if (ImGui::Selectable(labels[i].c_str()) &&
             effects.size() < engine::kSkillEffectMax) {
-          EffectEdit ref;
+          EffectForm ref;
           ref.inlineRow = false;
           ref.ref = rows->rows[i].id;
           effects.push_back(ref);
@@ -76,7 +76,7 @@ void EffectsSection::DrawPick(bool &open, std::vector<EffectEdit> &effects) {
   ImGui::EndPopup();
 }
 
-void EffectsSection::DrawEffect(size_t index, EffectEdit &e,
+void EffectsSection::DrawEffect(size_t index, EffectForm &e,
                                 const std::vector<PanelIssue> &issues) {
   const std::string at = std::format("effects.{}", index + 1);
   ImGui::PushID(static_cast<int>(index));
@@ -89,7 +89,7 @@ void EffectsSection::DrawEffect(size_t index, EffectEdit &e,
     return;
   }
 
-  LuaField typeField = EffectEdit::Field("type");
+  LuaField typeField = EffectForm::Field("type");
   const std::string typeName = e.TypeName();
   ImGui::TextUnformatted("type");
   ImGui::SameLine();
@@ -98,7 +98,7 @@ void EffectsSection::DrawEffect(size_t index, EffectEdit &e,
     ImGui::SetNextItemWidth(kControlWidth);
     if (ImGui::BeginCombo("##type", preview.c_str())) {
       for (const EnumEntry &entry : typeField.set->entries) {
-        if (entry.name == EffectEdit::Field("ability").withType)
+        if (entry.name == EffectForm::Field("ability").withType)
           continue;
         const std::string name(entry.name);
         if (ImGui::Selectable(name.c_str(), entry.value == e.type))
@@ -108,7 +108,7 @@ void EffectsSection::DrawEffect(size_t index, EffectEdit &e,
     }
   }
   ShowIssues(issues, at + ".type");
-  if (typeName == EffectEdit::Field("ability").withType)
+  if (typeName == EffectForm::Field("ability").withType)
     ImGui::TextColored(kIssueColor, "the panel does not edit this type");
 
   const auto row = [](std::string_view name) {
@@ -127,18 +127,18 @@ void EffectsSection::DrawEffect(size_t index, EffectEdit &e,
   end();
 
   const LuaField *paramField = e.ParamField();
-  if (typeName == EffectEdit::Field("status").withType) {
+  if (typeName == EffectForm::Field("status").withType) {
     row("status");
-    MemberCombo("##status", e.status, EffectEdit::Field("status"));
+    MemberCombo("##status", e.status, EffectForm::Field("status"));
     end();
-  } else if (typeName == EffectEdit::Field("state").withType) {
+  } else if (typeName == EffectForm::Field("state").withType) {
     row("state");
-    MemberCombo("##state", e.state, EffectEdit::Field("state"));
+    MemberCombo("##state", e.state, EffectForm::Field("state"));
     end();
     if (e.TakesAttackKind()) {
       row("attack_kind");
       MemberCombo("##attack_kind", e.attackKind,
-                  EffectEdit::Field("attack_kind"));
+                  EffectForm::Field("attack_kind"));
       ShowIssues(issues, at + ".attack_kind");
       end();
     }
@@ -180,23 +180,23 @@ void EffectsSection::DrawEffect(size_t index, EffectEdit &e,
   }
   row("rate");
   WholeInput("##rate", e.rate);
-  Hint(RangeHint(EffectEdit::Field("rate")));
+  Hint(RangeHint(EffectForm::Field("rate")));
   ShowIssues(issues, at + ".rate");
   end();
   row("mode");
-  MemberCombo("##mode", e.mode, EffectEdit::Field("mode"));
+  MemberCombo("##mode", e.mode, EffectForm::Field("mode"));
   ShowIssues(issues, at + ".mode");
   end();
   if (e.IsHPOrMP()) {
     row("attributes");
-    MaskChecks(e.attributes, EffectEdit::Field("attributes"));
+    MaskChecks(e.attributes, EffectForm::Field("attributes"));
     ShowIssues(issues, at + ".attributes");
     end();
   }
   ImGui::PopID();
 }
 
-void EffectsSection::Draw(std::vector<EffectEdit> &effects,
+void EffectsSection::Draw(std::vector<EffectForm> &effects,
                           const std::vector<PanelIssue> &issues) {
   Label("effects");
   ImGui::TextUnformatted(
@@ -206,7 +206,7 @@ void EffectsSection::Draw(std::vector<EffectEdit> &effects,
   const bool room = effects.size() < engine::kSkillEffectMax;
   ImGui::BeginDisabled(!room);
   if (ImGui::Button("add")) {
-    EffectEdit effect = EffectEdit::New();
+    EffectForm effect = EffectForm::New();
     effects.push_back(effect);
   }
   ImGui::SameLine();
@@ -251,7 +251,7 @@ void EffectsSection::Draw(std::vector<EffectEdit> &effects,
     effects.erase(effects.begin() + remove);
 
   for (size_t i = 0; i < effects.size(); ++i) {
-    const EffectEdit &first = effects[i];
+    const EffectForm &first = effects[i];
     const std::string firstType = first.TypeName();
     if (!first.inlineRow || (firstType != "status_ailment" &&
                              firstType != "buff_or_debuff"))

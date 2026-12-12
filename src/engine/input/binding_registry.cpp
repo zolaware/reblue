@@ -164,7 +164,7 @@ bool AxisKeys(AxisPair pair, std::string &out) {
 }
 
 std::string Localized(const char *key) {
-  return (key && *key) ? i18n::Text(key) : std::string();
+  return (key && *key) ? I18N::Get().Text(key) : std::string();
 }
 
 // Menu spelling of one bind token. The cvar stores rex's canonical key names
@@ -822,7 +822,7 @@ std::string BindEntry::Label() const {
       if (label.action == action && label.direction == direction)
         return Localized(label.key);
     }
-    return i18n::Fmt(kAxisDirectionKeys[direction], BindRowLabel(action));
+    return I18N::Get().Fmt(kAxisDirectionKeys[direction], BindRowLabel(action));
   case BindCell::Overlay:
     return Localized(OverlayOf(*this)->labelKey);
   default:

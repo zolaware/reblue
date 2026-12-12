@@ -18,7 +18,7 @@
 #include <rex/ppc/hook.h>
 #include <rex/string/text.h>
 
-#include "core/memory_helpers.h"
+#include "core/mem.h"
 #include "engine/db/database_file.h"
 
 REX_IMPORT(__imp__std__vector_NamelistChrRow_t__Insert, NamelistChrInsert,

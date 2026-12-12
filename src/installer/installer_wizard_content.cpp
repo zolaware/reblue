@@ -53,7 +53,8 @@ void Light(bool on) {
 
 void FilenameCell(const std::filesystem::path &path) {
   if (path.empty()) {
-    ImGui::TextDisabled("%s", i18n::Text("installer.status.not_selected").c_str());
+    ImGui::TextDisabled(
+        "%s", I18N::Get().Text("installer.status.not_selected").c_str());
     return;
   }
   ImGui::TextUnformatted(path.filename().string().c_str());
@@ -76,10 +77,10 @@ void InstallerWizard::DirectoryRow(const char *heading, const char *sublabel,
   ImGui::TextUnformatted(sublabel);
   ImGui::PopStyleColor();
   ImGui::SameLine();
-  if (ImGui::Button(i18n::Text("installer.button.change").c_str()))
+  if (ImGui::Button(I18N::Get().Text("installer.button.change").c_str()))
     on_change();
 
-  PathLine(path.empty() ? i18n::Text("installer.status.not_selected")
+  PathLine(path.empty() ? I18N::Get().Text("installer.status.not_selected")
                         : path.string(),
            path.empty());
   ImGui::PopID();
@@ -87,12 +88,14 @@ void InstallerWizard::DirectoryRow(const char *heading, const char *sublabel,
 
 void InstallerWizard::DrawContent() {
   DrawTitle(
-      i18n::Text(repair_ ? "installer.title.repair" : "installer.title.main")
+      I18N::Get()
+          .Text(repair_ ? "installer.title.repair" : "installer.title.main")
           .c_str());
   ImGui::Spacing();
 
   if (repair_) {
-    ImGui::TextWrapped("%s", i18n::Text("installer.repair_notice").c_str());
+    ImGui::TextWrapped("%s",
+                       I18N::Get().Text("installer.repair_notice").c_str());
     ImGui::Spacing();
   }
 
@@ -104,24 +107,26 @@ void InstallerWizard::DrawContent() {
   }
 
   ImGui::Dummy(ImVec2(0, 10));
-  SectionHeader(i18n::Text("installer.section.install_dir").c_str());
+  SectionHeader(I18N::Get().Text("installer.section.install_dir").c_str());
   if (!repair_)
     DrawInstallMode();
   if (connector_ == InstallConnector::kPortableFile) {
     ImGui::AlignTextToFramePadding();
-    ImGui::TextUnformatted(i18n::Text("installer.install_location").c_str());
+    ImGui::TextUnformatted(
+        I18N::Get().Text("installer.install_location").c_str());
     ImGui::SameLine();
     ImGui::PushStyleColor(ImGuiCol_Text, rex::ui::ToImVec4(bd::ui::Theme::kHint));
-    ImGui::TextUnformatted(
-        i18n::Text(repair_ ? "installer.hint.existing"
-                           : "installer.hint.portable")
-            .c_str());
+    ImGui::TextUnformatted(I18N::Get()
+                               .Text(repair_ ? "installer.hint.existing"
+                                             : "installer.hint.portable")
+                               .c_str());
     ImGui::PopStyleColor();
     PathLine(install_dir_.string(), false);
   } else {
     DirectoryRow(
-        i18n::Text("installer.install_location").c_str(),
-        i18n::Text(repair_ ? "installer.hint.existing" : "installer.hint.space")
+        I18N::Get().Text("installer.install_location").c_str(),
+        I18N::Get()
+            .Text(repair_ ? "installer.hint.existing" : "installer.hint.space")
             .c_str(),
         install_dir_, "install_dir", [this]() { PickInstallDir(); });
   }
@@ -132,9 +137,9 @@ void InstallerWizard::DrawContent() {
 }
 
 void InstallerWizard::DrawDiscs() {
-  SectionHeader(i18n::Text("installer.section.sources").c_str());
+  SectionHeader(I18N::Get().Text("installer.section.sources").c_str());
 
-  const std::string remove_label = i18n::Text("installer.dlc.remove");
+  const std::string remove_label = I18N::Get().Text("installer.dlc.remove");
   const float remove_width = RemoveButtonWidth(remove_label);
 
   const ImGuiTableFlags flags =
@@ -174,7 +179,8 @@ void InstallerWizard::DrawDiscs() {
 
   ImGui::Spacing();
   ImGui::BeginDisabled(AllDiscsFilled());
-  if (ImGui::Button(i18n::Text("installer.button.add_source").c_str(), ImVec2(0, 0)))
+  if (ImGui::Button(I18N::Get().Text("installer.button.add_source").c_str(),
+                    ImVec2(0, 0)))
     PickSource();
   ImGui::EndDisabled();
   if (!sources_status_.empty()) {
@@ -185,18 +191,19 @@ void InstallerWizard::DrawDiscs() {
 }
 
 void InstallerWizard::DrawLanguages() {
-  SectionHeader(i18n::Text("installer.section.languages").c_str());
+  SectionHeader(I18N::Get().Text("installer.section.languages").c_str());
 
   if (lang_picks_.empty()) {
-    ImGui::TextDisabled("%s", i18n::Text("installer.language.none").c_str());
+    ImGui::TextDisabled("%s",
+                        I18N::Get().Text("installer.language.none").c_str());
     return;
   }
 
-  const std::string text_label = i18n::Text("installer.language.text");
+  const std::string text_label = I18N::Get().Text("installer.language.text");
   const float text_width = ImGui::GetFrameHeight() +
                            ImGui::GetStyle().ItemInnerSpacing.x +
                            ImGui::CalcTextSize(text_label.c_str()).x + 16.0f;
-  const std::string voice_label = i18n::Text("installer.language.voice");
+  const std::string voice_label = I18N::Get().Text("installer.language.voice");
   const float voice_width = ImGui::GetFrameHeight() +
                             ImGui::GetStyle().ItemInnerSpacing.x +
                             ImGui::CalcTextSize(voice_label.c_str()).x + 16.0f;
@@ -213,13 +220,13 @@ void InstallerWizard::DrawLanguages() {
 
     for (size_t i = 0; i < lang_picks_.size(); ++i) {
       LanguageChoice &pick = lang_picks_[i];
-      const bool locked = pick.code == vfs::BootLanguages::kRequired;
+      const bool locked = pick.code == BootLanguages::kRequired;
       ImGui::PushID(static_cast<int>(i));
       ImGui::TableNextRow();
 
       ImGui::TableSetColumnIndex(0);
       ImGui::AlignTextToFramePadding();
-      ImGui::TextUnformatted(i18n::LanguageName(pick.code).c_str());
+      ImGui::TextUnformatted(I18N::Get().LanguageName(pick.code).c_str());
 
       ImGui::BeginDisabled(locked);
       ImGui::TableSetColumnIndex(1);
@@ -240,40 +247,43 @@ void InstallerWizard::DrawLanguages() {
   ImGui::Spacing();
   const std::string voices = UpperJoin(disc_langs_.Voice());
   const std::string movies_label =
-      voices.empty() ? i18n::Text("installer.language.movies")
-                     : i18n::Fmt("installer.language.movies_of", voices);
+      voices.empty() ? I18N::Get().Text("installer.language.movies")
+                     : I18N::Get().Fmt("installer.language.movies_of", voices);
   ImGui::Checkbox(movies_label.c_str(), &movies_);
 }
 
 void InstallerWizard::DrawInstallMode() {
   const bool portable = connector_ == InstallConnector::kPortableFile;
-  if (ImGui::RadioButton(i18n::Text("installer.mode.installed").c_str(), !portable))
+  if (ImGui::RadioButton(I18N::Get().Text("installer.mode.installed").c_str(),
+                         !portable))
     SetPortable(false);
   ImGui::SameLine(0, 24);
   ImGui::BeginDisabled(!portable_allowed_);
-  if (ImGui::RadioButton(i18n::Text("installer.mode.portable").c_str(), portable))
+  if (ImGui::RadioButton(I18N::Get().Text("installer.mode.portable").c_str(),
+                         portable))
     SetPortable(true);
   ImGui::EndDisabled();
   if (!portable_allowed_) {
     ImGui::SameLine();
     ImGui::PushStyleColor(ImGuiCol_Text, rex::ui::ToImVec4(bd::ui::Theme::kHint));
-    ImGui::TextUnformatted(i18n::Text(!InstallConfig::PortableSupported()
-                                          ? "installer.hint.portable_packaged"
-                                          : "installer.hint.portable_readonly")
+    ImGui::TextUnformatted(I18N::Get()
+                               .Text(!InstallConfig::PortableSupported()
+                                         ? "installer.hint.portable_packaged"
+                                         : "installer.hint.portable_readonly")
                                .c_str());
     ImGui::PopStyleColor();
   }
 }
 
 void InstallerWizard::DrawDLCSection() {
-  SectionHeader(i18n::Text("installer.section.dlc").c_str());
+  SectionHeader(I18N::Get().Text("installer.section.dlc").c_str());
 
   auto &dlc = bd::vfs::VFS::Get().DLC();
   const size_t count = dlc.Count();
   if (count == 0) {
-    ImGui::TextDisabled("%s", i18n::Text("installer.dlc.none").c_str());
+    ImGui::TextDisabled("%s", I18N::Get().Text("installer.dlc.none").c_str());
   } else {
-    const std::string remove_label = i18n::Text("installer.dlc.remove");
+    const std::string remove_label = I18N::Get().Text("installer.dlc.remove");
     const float remove_width = RemoveButtonWidth(remove_label);
 
     // A checkbox against a name says what the column headings used to, so the
@@ -307,7 +317,7 @@ void InstallerWizard::DrawDLCSection() {
           dlc.Remove(i);
           dlc.Reload();
           dlc_results_.push_back(
-              {true, i18n::Fmt("installer.dlc.removed", name)});
+              {true, I18N::Get().Fmt("installer.dlc.removed", name)});
           ImGui::PopID();
           break;
         }
@@ -321,7 +331,7 @@ void InstallerWizard::DrawDLCSection() {
 
   ImGui::Spacing();
   const rex::ui::Style &style = REX_UI()->GetStyle();
-  if (ImGui::Button(i18n::Text("installer.dlc.add_file").c_str(),
+  if (ImGui::Button(I18N::Get().Text("installer.dlc.add_file").c_str(),
                     ImVec2(style.metrics.value_width, 0)))
     PickAndInstallDLC();
 

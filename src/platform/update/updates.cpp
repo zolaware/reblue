@@ -1,11 +1,11 @@
 /**
- * @file    platform/updates.cpp
+ * @file    platform/update/updates.cpp
  * @copyright Copyright (c) 2026 Tom Clay <tomc@tctechstuff.com>
  *            All rights reserved.
  * @license   BSD 3-Clause License
  *            See LICENSE file in the project root for full license text.
  */
-#include "platform/updates.h"
+#include "platform/update/updates.h"
 
 #include <algorithm>
 #include <span>
@@ -19,17 +19,16 @@
 #include <rex/string/text.h>
 #include <rex/types.h>
 
-#include "core/app_root.h"
 #include "core/build_info.h"
 #include "core/cvar_table.h"
-#include "core/i18n.h"
 #include "core/logging.h"
 #include "core/program_files.h"
 #include "core/settings.h"
-#include "platform/appimage_update.h"
-#include "platform/content_sync.h"
-#include "platform/manifest.h"
-#include "platform/package.h"
+#include "platform/update/appimage_update.h"
+#include "platform/update/content_sync.h"
+#include "platform/update/manifest.h"
+#include "platform/update/package.h"
+#include "vfs/vfs.h"
 
 namespace bd::platform {
 namespace {
@@ -285,25 +284,6 @@ const char *Updates::ErrorKey(ApplyResult result) {
   }
 }
 
-std::string Updates::StatusLine() {
-  if (Get().State() == Stage::kChecking)
-    return i18n::Text("update.status.checking");
-
-  auto &sync = ContentSync::Get();
-  switch (sync.State()) {
-  case ContentSync::Stage::kChecking:
-    return i18n::Text("update.status.content");
-  case ContentSync::Stage::kFetching: {
-    const size_t total = sync.Total();
-    const size_t done = sync.Done();
-    return i18n::Fmt("update.status.downloading", sync.Current(),
-                     done < total ? done + 1 : total, total);
-  }
-  default:
-    return {};
-  }
-}
-
 Updates::ApplyResult Updates::Applied() const { return apply_result_.load(); }
 
 u64 Updates::ApplyBytesDone() const { return apply_done_.load(); }
@@ -372,7 +352,7 @@ Updates::ApplyResult Updates::Apply() {
           manifest->app_version, appimage.string());
   return ApplyResult::kStaged;
 #else
-  const auto zip = bd::CacheRootFor(install_root_) / "update" /
+  const auto zip = vfs::Paths::FromInstall(install_root_).Cache() / "update" /
                    ("reblue-" + manifest->app_version + ".zip");
   const auto staging = install_root_ / kStagingDir;
 

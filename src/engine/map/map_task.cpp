@@ -15,7 +15,7 @@
 #include <rex/utility.h>
 
 #include "core/logging.h"
-#include "core/memory_helpers.h"
+#include "core/mem.h"
 #include "engine/gfx/visual_object.h"
 
 REX_IMPORT(__imp__PartsLocate__Create, PartsLocateCreate,

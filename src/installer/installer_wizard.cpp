@@ -21,7 +21,6 @@
 #include <span>
 #include <functional>
 
-#include "core/app_root.h"
 #include "core/cvar_table.h"
 #include "core/i18n.h"
 #include "core/logging.h"
@@ -85,7 +84,7 @@ InstallerWizard::InstallerWizard(
     : on_done_(std::move(on_done)),
       repair_(repair), install_dir_(default_install_dir) {
   // No engine yet, so this resolves to the bd_language cvar or the OS language.
-  i18n::SyncLocale();
+  I18N::Get().SyncLocale();
 
   update_check_ = bd::cvars::Get().update_check.Get();
 
@@ -139,7 +138,7 @@ void InstallerWizard::Finish(bool completed) {
 void InstallerWizard::AddSource(const std::filesystem::path &file) {
   auto image = DiscImage::Open(file);
   if (!image) {
-    sources_status_ = i18n::Text("installer.status.bad_image");
+    sources_status_ = I18N::Get().Text("installer.status.bad_image");
     return;
   }
 
@@ -161,7 +160,7 @@ void InstallerWizard::AddSource(const std::filesystem::path &file) {
       continue;
     discs_[i].source = file;
     discs_[i].fingerprint = image->Fingerprint(i + 1);
-    discs_[i].languages = vfs::BootLanguages::FromDisc(image->container(), *root);
+    discs_[i].languages = BootLanguages::FromDisc(image->container(), *root);
     Join(added, kDiscLabels[i]);
   }
   RefreshLanguageChoices();
@@ -169,11 +168,12 @@ void InstallerWizard::AddSource(const std::filesystem::path &file) {
   if (!refused.empty())
     sources_status_ = refused;
   else if (carried.empty())
-    sources_status_ = i18n::Text("installer.status.not_blue_dragon");
+    sources_status_ = I18N::Get().Text("installer.status.not_blue_dragon");
   else if (added.empty())
-    sources_status_ = i18n::Fmt("installer.status.already_added", carried);
+    sources_status_ =
+        I18N::Get().Fmt("installer.status.already_added", carried);
   else
-    sources_status_ = i18n::Fmt("installer.status.added", added);
+    sources_status_ = I18N::Get().Fmt("installer.status.added", added);
 }
 
 void InstallerWizard::RemoveSource(int index) {
@@ -187,12 +187,12 @@ void InstallerWizard::RemoveSource(int index) {
 }
 
 void InstallerWizard::RefreshLanguageChoices() {
-  std::vector<vfs::BootLanguages> filled;
+  std::vector<BootLanguages> filled;
   for (const auto &slot : discs_) {
     if (slot.Filled())
       filled.push_back(slot.languages);
   }
-  disc_langs_ = vfs::BootLanguages::Union(filled);
+  disc_langs_ = BootLanguages::Union(filled);
 
   std::vector<LanguageChoice> rebuilt;
   for (const auto &code : disc_langs_.All()) {
@@ -206,7 +206,7 @@ void InstallerWizard::RefreshLanguageChoices() {
       choice.voice = on_voice && old.voice;
       break;
     }
-    if (code == vfs::BootLanguages::kRequired) {
+    if (code == BootLanguages::kRequired) {
       choice.text = on_text;
       choice.voice = on_voice;
     }
@@ -215,7 +215,7 @@ void InstallerWizard::RefreshLanguageChoices() {
   std::stable_partition(
       rebuilt.begin(), rebuilt.end(),
       [](const LanguageChoice &choice) {
-        return choice.code == vfs::BootLanguages::kRequired;
+        return choice.code == BootLanguages::kRequired;
       });
   lang_picks_ = std::move(rebuilt);
 }
@@ -223,7 +223,8 @@ void InstallerWizard::RefreshLanguageChoices() {
 InstallSelection InstallerWizard::BuildSelection() const {
   if (repair_)
     return InstallSelection::FromInstall(
-        std::filesystem::absolute(install_dir_) / "game");
+        vfs::Paths::FromInstall(std::filesystem::absolute(install_dir_))
+            .Game());
   return {.languages = lang_picks_, .movies = movies_};
 }
 
@@ -238,9 +239,9 @@ bool InstallerWizard::InputsReady() const {
 
 void InstallerWizard::PickSource() {
   auto picked = REX_UI()->ShowFileDialog(
-      {.title = i18n::Text("installer.dialog.select_source"),
-       .filters = {{i18n::Text("installer.filter.any"), "*"},
-                   {i18n::Text("installer.filter.iso"), "iso"}}});
+      {.title = I18N::Get().Text("installer.dialog.select_source"),
+       .filters = {{I18N::Get().Text("installer.filter.any"), "*"},
+                   {I18N::Get().Text("installer.filter.iso"), "iso"}}});
   if (!picked || picked->empty())
     return;
   AddSource(picked->front());
@@ -249,7 +250,7 @@ void InstallerWizard::PickSource() {
 void InstallerWizard::PickInstallDir() {
   auto picked = REX_UI()->ShowFileDialog(
       {.mode = rex::ui::FileDialogConfig::Mode::kOpenFolder,
-       .title = i18n::Text("installer.dialog.select_folder")});
+       .title = I18N::Get().Text("installer.dialog.select_folder")});
   if (!picked || picked->empty())
     return;
   install_dir_ = picked->front();
@@ -283,18 +284,9 @@ void InstallerWizard::StartInstall() {
   page_ = Page::Installing;
 
   const auto abs_install = std::filesystem::absolute(install_dir_);
-  const auto abs_game = abs_install / "game";
-  const auto abs_user = abs_install / "user";
+  const auto abs_game = vfs::Paths::FromInstall(abs_install).Game();
   REXBD_INFO("InstallerWizard: install root -> '{}'", abs_install.string());
   REXBD_INFO("InstallerWizard:   game data  -> '{}'", abs_game.string());
-  REXBD_INFO("InstallerWizard:   user data  -> '{}'", abs_user.string());
-
-  std::error_code ec;
-  std::filesystem::create_directories(abs_user / "dlc", ec);
-  if (ec) {
-    REXBD_WARN("InstallerWizard: could not create user/dlc dir '{}': {}",
-            (abs_user / "dlc").string(), ec.message());
-  }
 
   std::array<std::filesystem::path, kDiscCount> sources;
   for (int i = 0; i < kDiscCount; ++i)
@@ -304,15 +296,17 @@ void InstallerWizard::StartInstall() {
                                           BuildSelection(), progress_);
   } catch (const std::system_error &e) {
     REXBD_ERROR("Installer::RunAsync failed to spawn worker: {}", e.what());
-    progress_.SetError(i18n::Fmt("installer.error.spawn", e.what()));
+    progress_.SetError(I18N::Get().Fmt("installer.error.spawn", e.what()));
     progress_.failed.store(true);
     progress_.complete.store(true);
   }
 }
 
 void InstallerWizard::StartIndexRebuild() {
-  const auto game_root = std::filesystem::absolute(install_dir_) / "game";
-  const auto cache_root = bd::CacheRootFor(game_root.parent_path());
+  const auto paths =
+      vfs::Paths::FromInstall(std::filesystem::absolute(install_dir_));
+  const auto game_root = paths.Game();
+  const auto cache_root = paths.Cache();
 
   index_rebuild_done_.store(false);
   page_ = Page::RebuildingIndex;
@@ -434,17 +428,19 @@ void InstallerWizard::DrawFooter() {
   // The first page has nothing to go back to, so its left edge is the way out
   // of the wizard instead.
   if (page_ == Page::Content) {
-    if (ImGui::Button(i18n::Text("installer.button.exit").c_str(), kButton))
+    if (ImGui::Button(I18N::Get().Text("installer.button.exit").c_str(),
+                      kButton))
       Finish(false);
     ImGui::SameLine();
     ImGui::SetCursorPosX(ImGui::GetCursorPosX() +
                          ImGui::GetContentRegionAvail().x - kButtonWidth);
-    if (ImGui::Button(i18n::Text("installer.button.next").c_str(), kButton))
+    if (ImGui::Button(I18N::Get().Text("installer.button.next").c_str(),
+                      kButton))
       page_ = Page::Options;
     return;
   }
 
-  if (ImGui::Button(i18n::Text("installer.button.back").c_str(), kButton))
+  if (ImGui::Button(I18N::Get().Text("installer.button.back").c_str(), kButton))
     page_ = Page::Content;
 
   // Repair mode offers one more way on: an install whose discs still check out
@@ -456,13 +452,15 @@ void InstallerWizard::DrawFooter() {
                        forward * kButtonWidth - (forward - 1) * kGap);
 
   if (repair_) {
-    if (ImGui::Button(i18n::Text("installer.button.done").c_str(), kButton))
+    if (ImGui::Button(I18N::Get().Text("installer.button.done").c_str(),
+                      kButton))
       StartIndexRebuild();
     ImGui::SameLine(0, kGap);
   }
   ImGui::BeginDisabled(!InputsReady());
-  if (ImGui::Button(i18n::Text(repair_ ? "installer.button.repair"
-                                       : "installer.button.install")
+  if (ImGui::Button(I18N::Get()
+                        .Text(repair_ ? "installer.button.repair"
+                                      : "installer.button.install")
                         .c_str(),
                     kButton))
     StartInstall();
@@ -474,8 +472,8 @@ void InstallerWizard::InitDLCCatalog() {
   // reaching for VFS::Get().Init(): that call also opens the access log and
   // prunes the user's detail_*.csv files, which at wizard time would run
   // against default settings, not the profile's, and do so on the UI thread.
-  const bd::vfs::Paths paths(std::filesystem::absolute(install_dir_) / "game",
-                             {});
+  const auto paths =
+      vfs::Paths::FromInstall(std::filesystem::absolute(install_dir_));
   auto &dlc = bd::vfs::VFS::Get().DLC();
   dlc.Init(paths.DLC());
   dlc.Reload();
@@ -483,8 +481,8 @@ void InstallerWizard::InitDLCCatalog() {
 
 void InstallerWizard::PickAndInstallDLC() {
   auto picked = REX_UI()->ShowFileDialog(
-      {.title = i18n::Text("installer.dialog.select_dlc"),
-       .filters = {{i18n::Text("installer.filter.dlc"), "*"}}});
+      {.title = I18N::Get().Text("installer.dialog.select_dlc"),
+       .filters = {{I18N::Get().Text("installer.filter.dlc"), "*"}}});
   if (!picked || picked->empty())
     return;
   const std::filesystem::path file = picked->front();
@@ -496,12 +494,13 @@ void InstallerWizard::PickAndInstallDLC() {
     return;
   }
   if (!bd::vfs::VFS::Get().DLC().Install(file)) {
-    dlc_results_.push_back({false, i18n::Fmt("installer.dlc.install_failed",
-                                             validation.display_name)});
+    dlc_results_.push_back(
+        {false, I18N::Get().Fmt("installer.dlc.install_failed",
+                                validation.display_name)});
     return;
   }
   dlc_results_.push_back(
-      {true, i18n::Fmt("installer.dlc.added", validation.display_name)});
+      {true, I18N::Get().Fmt("installer.dlc.added", validation.display_name)});
 }
 
 } // namespace bd::installer

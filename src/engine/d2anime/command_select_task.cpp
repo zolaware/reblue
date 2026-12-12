@@ -14,7 +14,7 @@
 #include <rex/kernel/types/memory.h>
 #include <rex/types.h>
 
-#include "core/memory_helpers.h"
+#include "core/mem.h"
 #include "engine/d2anime/anime_menu.h"
 #include "engine/d2anime/anime_mouse.h"
 

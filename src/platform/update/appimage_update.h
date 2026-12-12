@@ -1,5 +1,5 @@
 /**
- * @file    platform/appimage_update.h
+ * @file    platform/update/appimage_update.h
  * @brief   Validation and atomic replacement of a running AppImage.
  *
  * @copyright Copyright (c) 2026 Rien Gupta <rgupta9@scu.edu>

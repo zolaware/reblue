@@ -10,8 +10,7 @@
 #include <rex/ppc/hook.h>
 #include <rex/ppc/stack.h>
 
-#include "core/guest_global.h"
-#include "core/memory_helpers.h"
+#include "core/mem.h"
 
 REX_IMPORT(__imp__bdPlaySoundEffect, PlaySoundEffect, u32(u32));
 REX_IMPORT(__imp__bdSoundEffectIdByName, SoundEffectIdByName, u32(u32));

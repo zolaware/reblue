@@ -1,11 +1,11 @@
 /**
- * @file    platform/content_sync.cpp
+ * @file    platform/update/content_sync.cpp
  * @copyright Copyright (c) 2026 Tom Clay <tomc@tctechstuff.com>
  *            All rights reserved.
  * @license   BSD 3-Clause License
  *            See LICENSE file in the project root for full license text.
  */
-#include "platform/content_sync.h"
+#include "platform/update/content_sync.h"
 
 #include <algorithm>
 #include <filesystem>
@@ -17,8 +17,8 @@
 
 #include "core/build_info.h"
 #include "core/logging.h"
-#include "platform/manifest.h"
-#include "platform/package.h"
+#include "platform/update/manifest.h"
+#include "platform/update/package.h"
 #include "vfs/vfs.h"
 
 namespace bd::platform {

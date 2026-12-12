@@ -11,8 +11,7 @@
 #include <rex/string/text.h>
 #include <rex/types.h>
 
-#include "core/guest_global.h"
-#include "core/memory_helpers.h"
+#include "core/mem.h"
 #include "core/shared_globals.h"
 
 namespace bd::vfs {

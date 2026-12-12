@@ -14,7 +14,7 @@
 #include <set>
 #include <utility>
 
-#include "core/memory_helpers.h"
+#include "core/mem.h"
 #include "engine/gmk/item_set.h"
 #include "engine/script/script_vars.h"
 #include "engine/state_layout.h"

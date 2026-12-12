@@ -14,14 +14,14 @@
 #include <vector>
 
 #include "engine/engine.h"
-#include "ui/dev_panel/skill_edit.h"
+#include "ui/dev_panel/skill_form.h"
 #include "ui/dev_panel/widgets.h"
 
 namespace bd::ui {
 
 class PresentationSection {
 public:
-  void Draw(SkillEdit &cur, const engine::PanelSnapshot &panel,
+  void Draw(SkillForm &cur, const engine::PanelSnapshot &panel,
             const std::vector<engine::PanelIssue> &issues);
 
 private:

@@ -14,7 +14,7 @@
 #include <rex/ppc/hook.h>
 #include <rex/types.h>
 
-#include "core/memory_helpers.h"
+#include "core/mem.h"
 #include "engine/chara/field_player_entity.h"
 #include "engine/game.h"
 #include "engine/gmk/gimmicks.h"

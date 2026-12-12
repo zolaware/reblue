@@ -42,13 +42,13 @@ namespace {
 // Camp__Config__MainTask__BuildRows zeroes FontSizeAlpha for locale 1 through 5
 // and 9, leaving Japanese and the three CJK locales.
 bool TextSizeHidden() {
-  const u32 locale = i18n::CurrentLocale();
+  const u32 locale = I18N::Get().Locale();
   return locale != engine::kLocaleJP &&
          (locale < engine::kLocaleKR || locale > engine::kLocaleCN);
 }
 
 // The same pass zeroes KanaAlpha whenever the locale is not Japanese.
-bool RubyHidden() { return i18n::CurrentLocale() != engine::kLocaleJP; }
+bool RubyHidden() { return I18N::Get().Locale() != engine::kLocaleJP; }
 
 // The stock screen zeroes VoiceAlpha unconditionally, so the disc offers the
 // voice track on its load screen alone. reblue shows the row whenever

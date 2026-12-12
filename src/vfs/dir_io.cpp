@@ -19,7 +19,7 @@
 #include <rex/types.h>
 
 #include "core/logging.h"
-#include "core/memory_helpers.h"
+#include "core/mem.h"
 #include "vfs/file_system.h"
 #include "vfs/vfs.h"
 

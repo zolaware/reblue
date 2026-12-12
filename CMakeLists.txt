@@ -149,7 +149,7 @@ if(REBLUE_PCH)
             rex/ppc/hook.h rex/types.h)
         list(APPEND pch_headers "$<$<COMPILE_LANGUAGE:CXX>:<${header}$<ANGLE-R>>")
     endforeach()
-    foreach(header IN ITEMS core/logging.h core/memory_helpers.h)
+    foreach(header IN ITEMS core/logging.h core/mem.h)
         list(APPEND pch_headers
             "$<$<COMPILE_LANGUAGE:CXX>:${CMAKE_CURRENT_SOURCE_DIR}/src/${header}>")
     endforeach()
@@ -197,7 +197,8 @@ foreach(target IN LISTS REBLUE_COMMON_TARGETS REBLUE_TARGETS)
         # build that forces zones on has to pull it in itself.
         $<${REBLUE_PROFILING_ON}:rex::TracyClient>)
 
-    # platform/http.cpp is shared, so this has to reach the object library too.
+    # platform/update/http.cpp is shared, so this has to reach the object
+    # library too.
     if(NOT WIN32 AND CURL_FOUND)
         # Config mode sets the target, module mode the variable.
         if(TARGET CURL::libcurl)

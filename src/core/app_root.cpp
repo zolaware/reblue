@@ -8,7 +8,6 @@
 #include "core/cvar_table.h"
 #include "core/app_root.h"
 
-#include <rex/path_settings.h>
 #include <rex/platform/file.h>
 #include <rex/platform/process.h>
 #include <rex/string/text.h>
@@ -39,24 +38,17 @@ void SetAppRoot(const std::filesystem::path &root) {
     g_app_root_override = root;
 }
 
-std::filesystem::path CacheRootFor(const std::filesystem::path &root) {
-  const auto &cache_root = REX_PATHS().cache_root;
-  if (cache_root.GetLayer() > rex::SettingLayer::kTitle) {
-    if (std::filesystem::path chosen = cache_root.Get(); !chosen.empty())
-      return chosen;
-  }
-  return root / "cache";
-}
-
-std::filesystem::path ProfileRootFor(const std::filesystem::path &root,
-                                     std::string_view profile) {
-  return root / "profiles" / rex::platform::SanitizeFolderName(profile);
-}
-
 std::filesystem::path AppRootFolder() {
+  if (CvarIsSet("app.root"))
+    return rex::string::to_path(CvarGet("app.root"));
   if (!g_app_root_override.empty())
     return g_app_root_override;
-  return rex::string::to_path(CvarGet("app.root"));
+  // GetAppRoot creates a file to test the folder, so it runs once.
+  static const std::filesystem::path sdk_root = [] {
+    std::filesystem::path root = rex::platform::GetAppRoot("reblue");
+    return root.empty() ? rex::platform::GetExecutableFolder() : root;
+  }();
+  return sdk_root;
 }
 
 } // namespace bd

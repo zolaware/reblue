@@ -10,7 +10,7 @@
 #include <cstddef>
 #include <iterator>
 
-#include "core/memory_helpers.h"
+#include "core/mem.h"
 #include "engine/battle/ene_pty_task.h"
 #include "gpu/gpu.h"
 

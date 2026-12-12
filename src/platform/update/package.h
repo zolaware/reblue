@@ -1,5 +1,5 @@
 /**
- * @file    platform/package.h
+ * @file    platform/update/package.h
  * @brief   Download, verify and unpack a signed-by-hash zip. Shared by the
  *          app updater and the content sync.
  *
@@ -13,7 +13,7 @@
 #include <filesystem>
 #include <string>
 
-#include "platform/http.h"
+#include "platform/update/http.h"
 
 namespace bd::platform {
 

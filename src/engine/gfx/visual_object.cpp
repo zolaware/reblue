@@ -26,8 +26,7 @@
 #include <rex/ppc/hook.h>
 #include <rex/types.h>
 
-#include "core/guest_global.h"
-#include "core/memory_helpers.h"
+#include "core/mem.h"
 #include "engine/frame_clock.h"
 #include "engine/interp_track.h"
 #include "engine/iss/iss_event.h"

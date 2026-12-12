@@ -14,7 +14,7 @@
 
 #include <rex/ppc/hook.h>
 
-#include "core/memory_helpers.h"
+#include "core/mem.h"
 
 // Both take the gimmick instance, three floats and a part index, where an
 // index below zero means every part.

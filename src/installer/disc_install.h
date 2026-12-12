@@ -9,7 +9,7 @@
  */
 #pragma once
 
-#include "installer/install_registry.h"
+#include "installer/install_config.h"
 
 #include <array>
 #include <atomic>

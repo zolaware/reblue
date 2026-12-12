@@ -4,7 +4,7 @@
  *            All rights reserved.
  * @license   BSD 3-Clause - see LICENSE
  */
-#include "core/memory_helpers.h"
+#include "core/mem.h"
 
 #include <cstddef>
 

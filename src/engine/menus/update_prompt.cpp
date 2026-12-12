@@ -16,6 +16,7 @@
 #include "core/settings.h"
 #include "engine/d2anime/d2anime.h"
 #include "platform/platform.h"
+#include "ui/ui.h"
 
 namespace bd::engine {
 
@@ -69,7 +70,7 @@ void UpdatePrompt::Release() {
 }
 
 void UpdatePrompt::ShowCheckLine() {
-  NoticePopup().Show(Layout(0), Updates::StatusLine());
+  NoticePopup().Show(Layout(0), bd::ui::UpdateStatusOverlay::Line());
 }
 
 void UpdatePrompt::EnterOffers() {
@@ -86,10 +87,10 @@ void UpdatePrompt::EnterOffers() {
       NoticePopup().Kill();
       if (ConfirmPopup().Create(
               Layout(0),
-              i18n::Fmt("update.prompt.app", appVersion_,
-                        i18n::Bytes(appBytes_))
+              I18N::Get()
+                  .Fmt("update.prompt.app", appVersion_, I18N::Bytes(appBytes_))
                   .c_str(),
-              i18n::Text("update.prompt.app_ask").c_str())) {
+              I18N::Get().Text("update.prompt.app_ask").c_str())) {
         SetState(Phase::kAppOffer);
         return;
       }
@@ -111,10 +112,11 @@ void UpdatePrompt::EnterContentOffer() {
   NoticePopup().Kill();
   if (!ConfirmPopup().Create(
           Layout(0),
-          i18n::Fmt("update.prompt.content", sync.PendingCount(),
-                    i18n::Bytes(sync.PendingBytes()))
+          I18N::Get()
+              .Fmt("update.prompt.content", sync.PendingCount(),
+                   I18N::Bytes(sync.PendingBytes()))
               .c_str(),
-          i18n::Text("update.prompt.content_ask").c_str())) {
+          I18N::Get().Text("update.prompt.content_ask").c_str())) {
     REXBD_WARN("update the offer window would not open, skipping the offer");
     sync.Decline();
     Release();
@@ -134,7 +136,7 @@ void UpdatePrompt::Reset() {
 void UpdatePrompt::Open(const Task &parent) {
   auto &updates = Updates::Get();
   // The title's own draw syncs the locale at its menu, which is behind this.
-  bd::i18n::SyncLocale();
+  bd::I18N::Get().SyncLocale();
   updates.BeginCheck();
   if (updates.State() == Updates::Stage::kIdle) {
     REXBD_INFO("update no check to run at the title, letting the engine "
@@ -233,19 +235,19 @@ void UpdatePrompt::Step() {
       const u64 total = updates.ApplyBytesTotal();
       const u64 done = updates.ApplyBytesDone();
       const u64 percent = total == 0 ? 0 : done * 100 / total;
-      NoticePopup().Show(Layout(0), i18n::Fmt("update.prompt.downloading",
-                                              appVersion_, percent));
+      NoticePopup().Show(Layout(0), I18N::Get().Fmt("update.prompt.downloading",
+                                                    appVersion_, percent));
       return;
     }
     if (updates.Applied() == Updates::ApplyResult::kStaged) {
-      NoticePopup().Show(Layout(0), i18n::Text("update.prompt.staged"));
+      NoticePopup().Show(Layout(0), I18N::Get().Text("update.prompt.staged"));
       SetState(Phase::kAppStaged);
       // The swap runs at startup, so the restart is what applies it.
       bd::platform::WarmReboot::Get().Request();
       return;
     }
     const auto lines = AnimeData::WrapText(
-        i18n::Text(Updates::ErrorKey(updates.Applied())),
+        I18N::Get().Text(Updates::ErrorKey(updates.Applied())),
         SysMesVars::kNoticeFontW, SysMesVars::kNoticeTextW, 2);
     NoticePopup().Show(Layout(0), lines.empty() ? std::string() : lines[0],
                        lines.size() > 1 ? lines[1] : std::string());
@@ -281,7 +283,7 @@ void UpdatePrompt::Step() {
       Release();
       return;
     }
-    NoticePopup().Show(Layout(0), Updates::StatusLine());
+    NoticePopup().Show(Layout(0), bd::ui::UpdateStatusOverlay::Line());
     return;
   }
 }

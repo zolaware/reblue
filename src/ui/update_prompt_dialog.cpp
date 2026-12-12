@@ -40,7 +40,7 @@ bool UpdatePromptDialog::Draw(ImGuiIO &) {
   // Auto height, pinned width: the download view is taller than the offer, and
   // a height fixed on the first frame gets a scrollbar instead of growing.
   ImGui::SetNextWindowSizeConstraints(ImVec2(520, 0), ImVec2(520, FLT_MAX));
-  if (!ImGui::Begin(i18n::Text("update.title").c_str(), nullptr,
+  if (!ImGui::Begin(I18N::Get().Text("update.title").c_str(), nullptr,
                     ImGuiWindowFlags_NoCollapse |
                         ImGuiWindowFlags_AlwaysAutoResize)) {
     ImGui::End();
@@ -53,7 +53,7 @@ bool UpdatePromptDialog::Draw(ImGuiIO &) {
       accepted_ ? updates.ApplyState() : Updates::ApplyStage::kIdle;
 
   if (stage == Updates::ApplyStage::kWorking) {
-    ImGui::TextUnformatted(i18n::Text("update.downloading").c_str());
+    ImGui::TextUnformatted(I18N::Get().Text("update.downloading").c_str());
     ImGui::Spacing();
     const u64 total = updates.ApplyBytesTotal();
     const u64 done = updates.ApplyBytesDone();
@@ -61,8 +61,8 @@ bool UpdatePromptDialog::Draw(ImGuiIO &) {
         total == 0 ? 0.0f
                    : static_cast<float>(done) / static_cast<float>(total);
     ImGui::ProgressBar(fraction, ImVec2(-FLT_MIN, 0), nullptr);
-    ImGui::Text("%s / %s", i18n::Bytes(done).c_str(),
-                i18n::Bytes(total).c_str());
+    ImGui::Text("%s / %s", I18N::Bytes(done).c_str(),
+                I18N::Bytes(total).c_str());
     ImGui::End();
     return true;
   }
@@ -70,8 +70,8 @@ bool UpdatePromptDialog::Draw(ImGuiIO &) {
   if (stage == Updates::ApplyStage::kDone) {
     const auto result = updates.Applied();
     if (result == Updates::ApplyResult::kStaged) {
-      ImGui::TextWrapped("%s",
-                         i18n::Fmt("update.staged", ctx_.version).c_str());
+      ImGui::TextWrapped(
+          "%s", I18N::Get().Fmt("update.staged", ctx_.version).c_str());
       ImGui::End();
       // The swap runs at startup, so the restart is what applies it.
       if (!reboot_requested_) {
@@ -81,13 +81,14 @@ bool UpdatePromptDialog::Draw(ImGuiIO &) {
       return true;
     }
     ImGui::PushStyleColor(ImGuiCol_Text, rex::ui::ToImVec4(Theme::kError));
-    ImGui::TextWrapped("%s", i18n::Text(Updates::ErrorKey(result)).c_str());
+    ImGui::TextWrapped("%s",
+                       I18N::Get().Text(Updates::ErrorKey(result)).c_str());
     ImGui::PopStyleColor();
     ImGui::Spacing();
     ImGui::Separator();
     ImGui::Spacing();
     const float closeWidth = REX_UI()->GetStyle().metrics.button_width;
-    if (ImGui::Button(i18n::Text("update.close").c_str(),
+    if (ImGui::Button(I18N::Get().Text("update.close").c_str(),
                       ImVec2(closeWidth, 0))) {
       ImGui::End();
       return false;
@@ -97,17 +98,20 @@ bool UpdatePromptDialog::Draw(ImGuiIO &) {
   }
 
   ImGui::TextWrapped(
-      "%s",
-      i18n::Fmt("update.body", ctx_.version, i18n::Bytes(ctx_.size)).c_str());
+      "%s", I18N::Get()
+                .Fmt("update.body", ctx_.version, I18N::Bytes(ctx_.size))
+                .c_str());
   ImGui::Spacing();
   ImGui::Separator();
   ImGui::Spacing();
-  if (ImGui::Button(i18n::Text("update.accept").c_str(), ImVec2(140, 0))) {
+  if (ImGui::Button(I18N::Get().Text("update.accept").c_str(),
+                    ImVec2(140, 0))) {
     accepted_ = true;
     updates.BeginApply();
   }
   ImGui::SameLine();
-  if (ImGui::Button(i18n::Text("update.decline").c_str(), ImVec2(140, 0))) {
+  if (ImGui::Button(I18N::Get().Text("update.decline").c_str(),
+                    ImVec2(140, 0))) {
     ImGui::End();
     return false;
   }

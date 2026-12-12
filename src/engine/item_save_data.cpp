@@ -19,7 +19,7 @@
 #include <rex/ppc/midasm.h>
 
 #include "core/logging.h"
-#include "core/memory_helpers.h"
+#include "core/mem.h"
 #include "engine/battle/battle_task.h"
 #include "engine/chara/chara.h"
 #include "engine/battle/ene_task.h"

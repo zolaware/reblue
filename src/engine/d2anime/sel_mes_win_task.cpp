@@ -16,7 +16,7 @@
 
 #include "core/i18n.h"
 #include "core/logging.h"
-#include "core/memory_helpers.h"
+#include "core/mem.h"
 #include "engine/d2anime/anime_data.h"
 #include "engine/d2anime/d2anime_task.h"
 
@@ -65,10 +65,11 @@ bool SelMesWinTask::Create(const Task &parent, const char *q1, const char *q2,
   vb.SetText("RBDEL_SQ1", q1);
   vb.SetText("RBDEL_SQ2", q2 ? q2 : "");
   vb.SetText("RBDEL_SQ3", q3 ? q3 : "");
-  vb.SetText("RBDEL_SA1", a1 ? std::string_view(a1)
-                             : std::string_view(i18n::Text("common.yes")));
+  vb.SetText("RBDEL_SA1",
+             a1 ? std::string_view(a1)
+                : std::string_view(I18N::Get().Text("common.yes")));
   vb.SetText("RBDEL_SA2", a2 ? std::string_view(a2)
-                             : std::string_view(i18n::Text("common.no")));
+                             : std::string_view(I18N::Get().Text("common.no")));
 
   // The call bridges address the PPC stack of the calling title thread.
   rex::ppc::StackFrame frame;

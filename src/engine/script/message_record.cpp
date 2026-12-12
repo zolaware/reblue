@@ -19,7 +19,7 @@
 #include <rex/ppc/hook.h>
 #include <rex/string/text.h>
 
-#include "core/memory_helpers.h"
+#include "core/mem.h"
 
 // The stock message record lookup and the name lookup the plate uses, called
 // past the hooks on them.

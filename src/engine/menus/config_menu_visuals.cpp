@@ -116,14 +116,16 @@ void ConfigMenu::UpdateDetailPanel(int index) {
   Screen().SetFloat("detail.DescDrop",
                     preview ? DetailTemplate::kPreviewDrop : 0);
   SetPanel("detail", info.name,
-           info.description.empty() ? i18n::Text("menu.detail.no_description")
-                                    : info.description,
+           info.description.empty()
+               ? I18N::Get().Text("menu.detail.no_description")
+               : info.description,
            preview ? DetailTemplate::kDescLinesWithPreview
                    : DetailTemplate::kDescLines,
-           {info.author.empty() ? i18n::Text("menu.detail.unknown_author")
+           {info.author.empty() ? I18N::Get().Text("menu.detail.unknown_author")
                                 : info.author,
-            info.version.empty() ? std::string()
-                                 : i18n::Fmt("menu.pack.version", info.version),
+            info.version.empty()
+                ? std::string()
+                : I18N::Get().Fmt("menu.pack.version", info.version),
             info.created});
 
   if (!preview) {
@@ -226,7 +228,7 @@ void ConfigMenu::ShowLanguageFeatures(int index) {
   SetLanguageProgress(std::string());
   for (int i = 0; i < DlcDetailTemplate::kFeatureCount; ++i) {
     Screen().SetText(var(DlcDetailTemplate::kFeatureNameVars[i]).c_str(),
-                     shown ? i18n::Text(features[i].key) : std::string());
+                     shown ? I18N::Get().Text(features[i].key) : std::string());
     Screen().SetFloat(var(DlcDetailTemplate::kFeatureOnVars[i]).c_str(),
                       shown && features[i].installed ? 1.0 : -1.0);
     Screen().SetFloat(var(DlcDetailTemplate::kFeatureOffVars[i]).c_str(),
@@ -243,9 +245,10 @@ void ConfigMenu::UpdateLanguageDetail(int index) {
   ShowLanguageFeatures(index);
   SetPanel("dlcdetail", LanguageName(index), std::string(),
            DlcDetailTemplate::kDescLines,
-           {i18n::Fmt("menu.language.on_disk", LanguageSize(index)),
-            LanguageRemovable(index) ? std::string()
-                                     : i18n::Text("menu.language.required")});
+           {I18N::Get().Fmt("menu.language.on_disk", LanguageSize(index)),
+            LanguageRemovable(index)
+                ? std::string()
+                : I18N::Get().Text("menu.language.required")});
 }
 
 // A pack's manifest entry and its content.toml carry an id and a version and
@@ -261,7 +264,7 @@ void ConfigMenu::UpdatePackDetail(int index) {
   SetPanel("dlcdetail", PackName(index), std::string(),
            DlcDetailTemplate::kDescLines,
            {PackVersion(index), PackSize(index),
-            PackUpdateReady(index) ? i18n::Text("menu.state.update_ready")
+            PackUpdateReady(index) ? I18N::Get().Text("menu.state.update_ready")
                                    : std::string()});
 }
 
@@ -347,10 +350,10 @@ void ConfigMenu::UpdateCaptions() {
   layout.captionVis.set(name && count > 0 ? 1.0 : -1.0);
   const bool noData = empty && count == 0;
   layout.noDataVis.set(noData ? 1.0 : -1.0);
-  layout.noData.set(noData ? i18n::Text(empty) : std::string());
-  layout.captionName.set(name ? i18n::Text(name) : std::string());
+  layout.noData.set(noData ? I18N::Get().Text(empty) : std::string());
+  layout.captionName.set(name ? I18N::Get().Text(name) : std::string());
   for (int col = 0; col < kTableColumns; ++col)
-    layout.captionCols[col].set(cols[col] ? i18n::Text(cols[col])
+    layout.captionCols[col].set(cols[col] ? I18N::Get().Text(cols[col])
                                           : std::string());
 }
 
@@ -376,28 +379,29 @@ void ConfigMenu::ShowExtrasOverview(bool show) {
           : 0;
 
   std::string contentNote =
-      dlc.Count() > 0 ? i18n::Fmt("menu.extras.dlc_enabled", dlcEnabled)
+      dlc.Count() > 0 ? I18N::Get().Fmt("menu.extras.dlc_enabled", dlcEnabled)
                       : std::string();
   if (offered > 0) {
     if (!contentNote.empty())
       contentNote += ", ";
-    contentNote += i18n::Fmt("menu.extras.offered", offered);
+    contentNote += I18N::Get().Fmt("menu.extras.offered", offered);
   }
 
   // In ConfigLayout::kExtrasKeys order.
   const std::string counts[] = {
-      i18n::Fmt("menu.extras.enabled", modsEnabled),
-      i18n::Fmt("menu.extras.dlc_packs", dlc.Count(), PackCount()),
-      i18n::Fmt("menu.extras.of", achv.unlocked, achv.total),
-      i18n::Fmt("menu.extras.installed", LanguageCount())};
+      I18N::Get().Fmt("menu.extras.enabled", modsEnabled),
+      I18N::Get().Fmt("menu.extras.dlc_packs", dlc.Count(), PackCount()),
+      I18N::Get().Fmt("menu.extras.of", achv.unlocked, achv.total),
+      I18N::Get().Fmt("menu.extras.installed", LanguageCount())};
   const std::string notes[] = {
-      i18n::Fmt("menu.extras.installed", mods.Count()), contentNote,
+      I18N::Get().Fmt("menu.extras.installed", mods.Count()), contentNote,
       std::string(), std::string()};
   static_assert(std::extent_v<decltype(counts)> == ConfigLayout::kExtrasCount);
   static_assert(std::extent_v<decltype(notes)> == ConfigLayout::kExtrasCount);
 
   for (int tile = 0; tile < ConfigLayout::kExtrasCount; ++tile) {
-    layout.extrasName[tile].set(i18n::Text(ConfigLayout::kExtrasKeys[tile]));
+    layout.extrasName[tile].set(
+        I18N::Get().Text(ConfigLayout::kExtrasKeys[tile]));
     layout.extrasCount[tile].set(counts[tile]);
     layout.extrasNote[tile].set(notes[tile]);
   }
@@ -435,8 +439,8 @@ void ConfigMenu::UpdateAchvDetail(int cursor) {
   Screen().SetFloat("dlcdetail.start", 1.0);
   ShowLanguageFeatures(-1);
   SetPanel("dlcdetail", row.label, row.desc, DlcDetailTemplate::kDescLines,
-           {i18n::Text(row.unlocked ? "menu.state.unlocked"
-                                    : "menu.state.locked"),
+           {I18N::Get().Text(row.unlocked ? "menu.state.unlocked"
+                                          : "menu.state.locked"),
             std::format("{}G", row.gamerscore)});
 }
 
@@ -450,9 +454,10 @@ void ConfigMenu::UpdateDescPanel() {
   const bool restart = row >= 0 && model.RestartBound(settings_page_, row);
   auto &layout = GetLayout();
   layout.pendingVis.set(count > 0 ? 1.0 : -1.0);
-  layout.pendingNote.set(count == 1  ? i18n::Text("menu.pending_one")
-                         : count > 1 ? i18n::Fmt("menu.pending_many", count)
-                                     : std::string());
+  layout.pendingNote.set(count == 1 ? I18N::Get().Text("menu.pending_one")
+                         : count > 1
+                             ? I18N::Get().Fmt("menu.pending_many", count)
+                             : std::string());
   layout.restartVis.set(restart ? 1.0 : -1.0);
   layout.descVis.set(restart || count > 0 || !layout.rowDesc.value().empty()
                          ? 1.0
@@ -593,7 +598,7 @@ void ConfigMenu::FillSideLists() {
     MenuEntries &entries = entries_[id];
     entries.Resize(Menu(id), count);
     for (int i = 0; i < count; ++i)
-      entries.SetString(i, "Name", i18n::Text(keys[i]));
+      entries.SetString(i, "Name", I18N::Get().Text(keys[i]));
   };
   fill(kSectionMenu, GetLayout().SectionCount(), ConfigLayout::kSectionKeys);
   fill(kExtrasMenu, ConfigLayout::kExtrasCount, ConfigLayout::kExtrasKeys);
@@ -654,9 +659,9 @@ void ConfigMenu::RefreshDLCVisuals() {
   MenuEntries &entries = entries_[kDLCMenu];
   const size_t count = ContentRowCount();
   auto &dlc = vfs::VFS::Get().DLC();
-  const std::string installed = i18n::Text("menu.state.installed");
-  const std::string update = i18n::Text("menu.state.update_ready");
-  const std::string packs = i18n::Text("menu.header.content_packs");
+  const std::string installed = I18N::Get().Text("menu.state.installed");
+  const std::string update = I18N::Get().Text("menu.state.update_ready");
+  const std::string packs = I18N::Get().Text("menu.header.content_packs");
   const int breakSlot = ContentBreakSlot();
   entries.Resize(list, static_cast<int>(count));
   for (int i = 0; i < entries.Count(); ++i) {
@@ -693,8 +698,8 @@ void ConfigMenu::RefreshLangVisuals() {
   AnimeMenu list = Menu(kLangMenu);
   MenuEntries &entries = entries_[kLangMenu];
   const size_t count = LanguageCount();
-  const std::string installed = i18n::Text("menu.state.installed");
-  const std::string required = i18n::Text("menu.language.required");
+  const std::string installed = I18N::Get().Text("menu.state.installed");
+  const std::string required = I18N::Get().Text("menu.language.required");
   entries.Resize(list, static_cast<int>(count));
   for (int i = 0; i < entries.Count(); ++i) {
     SetTableRow(entries, i, LanguageName(i), kTableLabelCellW, std::string(),
@@ -786,7 +791,7 @@ void ConfigMenu::FillSettingsPage(SettingsPage page) {
     entries.SetFloat(slot, "SldVis", -1.0f);
 
     if (ui == RowUi::Action) {
-      setButton(slot, 0, i18n::Text(ActionKey(model.RowAction(page, i))),
+      setButton(slot, 0, I18N::Get().Text(ActionKey(model.RowAction(page, i))),
                 kWndBtnOff, disabled);
       hideButtons(slot, 1);
       continue;
@@ -839,7 +844,7 @@ void ConfigMenu::RefreshKeybindVisuals() {
     layout.kbGroupLabel[g].set(BindEntry::GroupLabel(g));
     layout.kbGroupWnd[g].set(g == group ? kWndFrame : kWndBtnOff);
   }
-  layout.kbCaptionAction.set(i18n::Text("settings.binds.action"));
+  layout.kbCaptionAction.set(I18N::Get().Text("settings.binds.action"));
   for (int device = 0; device < kBindDeviceCount; ++device)
     layout.kbCaptionDevice[device].set(BindEntry::DeviceLabel(device));
 

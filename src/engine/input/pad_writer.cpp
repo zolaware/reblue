@@ -6,8 +6,7 @@
 #include <rex/types.h>
 
 #include "core/cvar_table.h"
-#include "core/guest_global.h"
-#include "core/memory_helpers.h"
+#include "core/mem.h"
 #include "engine/cutscene_pause.h"
 #include "engine/input/action_state.h"
 #include "engine/input/actions.h"

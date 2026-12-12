@@ -24,7 +24,7 @@
 #include <utility>
 #include <vector>
 
-#include "core/memory_helpers.h"
+#include "core/mem.h"
 
 #include "gpu/host_heap.h"
 #include "gpu/resources.h"

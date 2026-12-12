@@ -19,7 +19,7 @@
 #include <rex/exit_code.h>
 #include <rex/types.h>
 
-#include "installer/install_registry.h"
+#include "installer/install_config.h"
 
 namespace bd::installer {
 
