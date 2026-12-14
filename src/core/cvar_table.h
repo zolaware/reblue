@@ -155,9 +155,9 @@ public:
                          static_cast<f64>(bd::BloomQuality::High)});
   REX_SETTING(i32, reflection_quality,
               static_cast<i32>(bd::kDefaultSettings.reflectionQuality),
-              "How far a planar reflection grows past the size BD authored: 0 "
-              "= not at all, 1 = with the render resolution, 2 = with "
-              "supersampling too.",
+              "Planar reflection width: 0 = the size BD authored, 1 = twice "
+              "it, up to the scene's width, 2 = the scene's width for every "
+              "reflection, supersampling included.",
               rex::Range{static_cast<f64>(bd::ReflectionQuality::Low),
                          static_cast<f64>(bd::ReflectionQuality::High)});
   REX_SETTING(bool, ntsc_filter, false,

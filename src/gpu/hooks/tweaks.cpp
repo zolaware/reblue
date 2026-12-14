@@ -233,6 +233,11 @@ REX_MIDASM_BRANCH(bdSceneTilingSuppressHook, ()) { return true; }
 REX_MIDASM_AT(bdSceneTilingSuppressHook, kbdSceneTilingSuppressHook, before,
               kbdSceneTilingSuppressHook_Target);
 
+// BD sizes each plane reflection from its authored scale, scale x 320 wide
+// between 128 and 1280, so most mirrors draw below the 1280 x 720 scene they
+// sit in. Medium doubles that size, up to the scene's width. High gives every
+// reflection the scene's width, supersampling included. Every reflection is
+// then host-scaled like the scene.
 REX_MIDASM_HOOK(bdReflectionResolutionScaleHook,
                 (rex::memory::MappedPtr<PlaneReflectInfo_t> info)) {
   if (!info)
@@ -245,13 +250,13 @@ REX_MIDASM_HOOK(bdReflectionResolutionScaleHook,
       static_cast<bd::ReflectionQuality>(
           bd::cvars::Get().reflection_quality.Get());
   if (quality != bd::ReflectionQuality::Low) {
-    const f64 rate = quality == bd::ReflectionQuality::High
-                         ? bd::gpu::SceneRenderScale()
-                         : 1.0;
-    const u32 scene_w =
-        static_cast<u32>(bd::gpu::kDesignCanvasWidth * rate) & ~31u;
-    const u32 scaled =
-        std::min(static_cast<u32>(stock * rate + 0.5) & ~31u, scene_w);
+    constexpr u32 kMediumGrowth = 2;
+    const u32 scene_w = static_cast<u32>(bd::gpu::kDesignCanvasWidth *
+                                         bd::gpu::SceneRenderScale()) &
+                        ~31u;
+    const u32 scaled = quality == bd::ReflectionQuality::High
+                           ? scene_w
+                           : std::min(stock * kMediumGrowth, scene_w);
     if (scaled > stock)
       width = scaled;
   }
