@@ -106,7 +106,7 @@ bool CreateBackBufferTexture(VideoState &s, GuestTexture *bb, u32 w, u32 h) {
     return false;
   }
 
-  InvalidateTextureFramebuffersLocked(s, bb);
+  RemoveTextureFramebuffersLocked(s, bb);
   if (bb->descriptorIndex != kInvalidDescriptorIndex) {
     s.texture_descriptor_set->setTexture(
         bb->descriptorIndex, texture.get(),

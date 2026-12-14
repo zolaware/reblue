@@ -165,30 +165,41 @@ void Video::ParkBufferUntilFence(std::unique_ptr<plume::RenderBuffer> buffer) {
   s.buffer_graveyard[Video::RetireSlot("buffer")].push_back(std::move(buffer));
 }
 
-void InvalidateTextureFramebuffersLocked(VideoState &s, GuestTexture *dead) {
-  if (dead->framebufferAttached) {
-    REX_PROFILE_SCOPE("FbCacheInvalidate");
-    const plume::RenderTexture *deadTex = dead->texture;
-    for (auto it = s.framebuffer_owners.begin();
-         it != s.framebuffer_owners.end();) {
-      GuestTexture *owner = *it;
-      if (owner == dead) {
-        owner->framebuffers.clear();
-        it = s.framebuffer_owners.erase(it);
-      } else {
-        if (deadTex)
-          owner->framebuffers.erase(deadTex);
-        if (owner->framebuffers.empty())
-          it = s.framebuffer_owners.erase(it);
-        else
-          ++it;
-      }
+std::vector<std::unique_ptr<plume::RenderFramebuffer>>
+RemoveTextureFramebuffersLocked(VideoState &s, GuestTexture *dead) {
+  std::vector<std::unique_ptr<plume::RenderFramebuffer>> retired;
+  if (!dead->framebufferAttached)
+    return retired;
+
+  REX_PROFILE_SCOPE("FbCacheInvalidate");
+  const plume::RenderTexture *dead_texture = dead->texture;
+  for (auto it = s.framebuffer_owners.begin();
+       it != s.framebuffer_owners.end();) {
+    GuestTexture *owner = *it;
+    if (owner == dead) {
+      for (auto &entry : owner->framebuffers)
+        retired.push_back(std::move(entry.second));
+      owner->framebuffers.clear();
+    } else if (dead_texture) {
+      if (auto entry = owner->framebuffers.extract(dead_texture); !entry.empty())
+        retired.push_back(std::move(entry.mapped()));
     }
+    if (owner->framebuffers.empty())
+      it = s.framebuffer_owners.erase(it);
+    else
+      ++it;
   }
+  return retired;
 }
 
 void RetireTextureBindingsLocked(VideoState &s, GuestTexture *dead) {
-  InvalidateTextureFramebuffersLocked(s, dead);
+  auto framebuffers = RemoveTextureFramebuffersLocked(s, dead);
+  if (!framebuffers.empty()) {
+    auto &graveyard =
+        s.framebuffer_graveyard[Video::RetireSlot("framebuffer")];
+    for (auto &fb : framebuffers)
+      graveyard.push_back(std::move(fb));
+  }
   ReleaseTextureSRVLocked(s, dead);
   if (dead->companion2D) {
     ReleaseTextureSRVLocked(s, dead->companion2D.get());

@@ -168,6 +168,7 @@ void DrainTextureBacklog(VideoState &s) {
 void DrainSlot(VideoState &s, u32 slot) {
   {
     std::lock_guard lock(s.mutex);
+    s.framebuffer_graveyard[slot].clear();
     s.texture_view_graveyard[slot].clear();
     for (auto &tex : s.texture_graveyard[slot])
       s.texture_free_backlog.push_back(std::move(tex));
@@ -214,6 +215,7 @@ void DrainAllSlots(VideoState &s) {
     DrainSlot(s, slot);
   std::lock_guard lock(s.mutex);
   for (u32 slot = 0; slot < kNumFrames; ++slot) {
+    s.framebuffer_graveyard[slot].clear();
     s.texture_view_graveyard[slot].clear();
     s.texture_graveyard[slot].clear();
     s.buffer_graveyard[slot].clear();
