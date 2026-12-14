@@ -92,9 +92,12 @@ u64 LanguageBytesOnDisk(const std::filesystem::path &game,
   const auto files = vfs::BootLanguages::Files(code);
   u64 total = 0;
   std::error_code ec;
-  const u64 packmem = fs::file_size(game / files.pack, ec);
-  if (!ec)
-    total += packmem;
+  for (const fs::path &file :
+       {files.pack, files.textArchive, files.voiceArchive}) {
+    const u64 size = fs::file_size(game / file, ec);
+    if (!ec)
+      total += size;
+  }
 
   for (const fs::path &dir : {files.memory, files.stream})
     total += DirectoryBytes(game / dir);

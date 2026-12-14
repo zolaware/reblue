@@ -130,40 +130,29 @@ void AppendStamped(std::string &material, u64 value) {
 // for the duration of that call.
 template <typename Fn>
 bool ForEachIPKRecord(const std::filesystem::path &path, Fn &&fn) {
-  const auto head = rex::platform::ReadHostFile(path, 0, sizeof(IPKHeader_t));
+  const auto head = rex::platform::ReadHostFile(path, 0, IPKMount::kHeaderSize);
   if (!head)
     return false;
-
-  IPKHeader_t header;
-  if (head->size() != sizeof(header) ||
-      std::memcmp(head->data(), "IPK1", sizeof(header.magic)) != 0) {
+  const u64 table_size = IPKMount::TableSize(*head);
+  if (table_size == 0) {
     REXBD_WARN("vfs not an IPK1 archive: {}", path.string());
     return false;
   }
-  std::memcpy(&header, head->data(), sizeof(header));
-  if (header.count == 0)
-    return true;
 
   // The count is a disc word. The read stops at the end of the file and bounds
   // the allocation. One read costs less than a run of 96-byte reads.
-  const auto bytes = rex::platform::ReadHostFile(
-      path, sizeof(IPKHeader_t), u64{header.count} * sizeof(IPKRecord_t));
-  if (!bytes)
+  const auto table = rex::platform::ReadHostFile(path, 0, table_size);
+  if (!table)
     return false;
-  std::vector<IPKRecord_t> table(bytes->size() / sizeof(IPKRecord_t));
-  if (!table.empty())
-    std::memcpy(table.data(), bytes->data(),
-                table.size() * sizeof(IPKRecord_t));
-
-  for (const IPKRecord_t &record : table) {
-    const size_t name_len = ::strnlen(record.name, sizeof(record.name));
-    if (name_len == 0 || record.size == 0)
-      continue;
-
-    fn(Key::FromRelative(std::string_view(record.name, name_len)), record);
-  }
+  for (const IPKRecord &record : IPKMount::Records(*table))
+    fn(Key::FromRelative(record.name), record);
   return true;
 }
+
+constexpr char kIPKMagic[4] = {'I', 'P', 'K', '1'};
+
+// The data alignment of the original archives.
+constexpr u32 kIPKAlign = 0x80;
 
 } // namespace
 
@@ -246,9 +235,9 @@ std::shared_ptr<IPKMount> IPKMount::Open(const std::filesystem::path &path,
   mount->prefix_ = std::move(key_prefix);
 
   const bool ok =
-      ForEachIPKRecord(path, [&](Key key, const IPKRecord_t &record) {
+      ForEachIPKRecord(path, [&](Key key, const IPKRecord &record) {
         Record r;
-        r.compressed = record.compressed != 0;
+        r.compressed = record.compressed;
         r.zsize = record.zsize;
         r.offset = record.offset;
         r.size = record.size;
@@ -264,6 +253,80 @@ std::shared_ptr<IPKMount> IPKMount::Open(const std::filesystem::path &path,
   mount->mapped_ = rex::memory::MappedMemory::Open(
       path, rex::memory::MappedMemory::Mode::kRead);
   return mount;
+}
+
+u64 IPKMount::TableSize(std::span<const u8> head) {
+  IPKHeader_t header;
+  if (head.size() < sizeof(header) ||
+      std::memcmp(head.data(), kIPKMagic, sizeof(kIPKMagic)) != 0)
+    return 0;
+  std::memcpy(&header, head.data(), sizeof(header));
+  return sizeof(IPKHeader_t) + u64{header.count} * sizeof(IPKRecord_t);
+}
+
+std::vector<IPKRecord> IPKMount::Records(std::span<const u8> table) {
+  std::vector<IPKRecord> out;
+  if (TableSize(table) == 0)
+    return out;
+  IPKHeader_t header;
+  std::memcpy(&header, table.data(), sizeof(header));
+  const size_t count =
+      std::min<size_t>(header.count, (table.size() - sizeof(IPKHeader_t)) /
+                                         sizeof(IPKRecord_t));
+  out.reserve(count);
+  for (size_t i = 0; i < count; ++i) {
+    IPKRecord_t raw;
+    std::memcpy(&raw, table.data() + sizeof(IPKHeader_t) + i * sizeof(raw),
+                sizeof(raw));
+    const size_t name_len = ::strnlen(raw.name, sizeof(raw.name));
+    if (name_len == 0 || raw.size == 0)
+      continue;
+    out.push_back({.name = std::string(raw.name, name_len),
+                   .offset = raw.offset,
+                   .zsize = raw.zsize,
+                   .size = raw.size,
+                   .timestamp = raw.timestamp,
+                   .compressed = raw.compressed != 0});
+  }
+  return out;
+}
+
+std::vector<u8> IPKMount::Build(std::span<const IPKStoredRecord> records) {
+  const auto align = [](u64 at) {
+    return (at + kIPKAlign - 1) & ~u64{kIPKAlign - 1};
+  };
+
+  std::vector<IPKRecord_t> table(records.size());
+  u64 at = align(sizeof(IPKHeader_t) + table.size() * sizeof(IPKRecord_t));
+  for (size_t i = 0; i < records.size(); ++i) {
+    const IPKStoredRecord &in = records[i];
+    IPKRecord_t &raw = table[i];
+    std::memcpy(raw.name, in.record.name.data(),
+                std::min(in.record.name.size(), sizeof(raw.name)));
+    raw.compressed = in.record.compressed ? 1 : 0;
+    raw.zsize = static_cast<u32>(in.stored.size());
+    raw.offset = static_cast<u32>(at);
+    raw.size = in.record.size;
+    raw.timestamp = in.record.timestamp;
+    at = align(at + in.stored.size());
+  }
+
+  std::vector<u8> out(at);
+  IPKHeader_t header{};
+  std::memcpy(header.magic, kIPKMagic, sizeof(kIPKMagic));
+  header.align = kIPKAlign;
+  header.count = static_cast<u32>(table.size());
+  header.total = static_cast<u32>(out.size());
+  std::memcpy(out.data(), &header, sizeof(header));
+  if (!table.empty())
+    std::memcpy(out.data() + sizeof(header), table.data(),
+                table.size() * sizeof(IPKRecord_t));
+  for (size_t i = 0; i < records.size(); ++i) {
+    const std::vector<u8> &stored = records[i].stored;
+    if (!stored.empty())
+      std::memcpy(out.data() + table[i].offset, stored.data(), stored.size());
+  }
+  return out;
 }
 
 std::vector<Key> IPKMount::Keys() const {
@@ -419,7 +482,7 @@ void ShippedPackMount::BuildIndex() {
     blob.insert(blob.end(), text.begin(), text.end());
     return std::pair<u32, u32>(offset, static_cast<u32>(text.size()));
   };
-  const auto add = [&](std::string_view name, const IPKRecord_t &record,
+  const auto add = [&](std::string_view name, const IPKRecord &record,
                        u32 archive, u32 flags) {
     Entry entry;
     std::tie(entry.name_off, entry.name_len) = intern(name);
@@ -427,14 +490,14 @@ void ShippedPackMount::BuildIndex() {
     entry.offset = record.offset;
     entry.zsize = record.zsize;
     entry.size = record.size;
-    entry.flags = flags | (record.compressed != 0 ? kEntryCompressed : 0);
+    entry.flags = flags | (record.compressed ? kEntryCompressed : 0);
     entries.push_back(entry);
   };
 
   for (u32 archive = 0; archive < archives_.size(); ++archive) {
     ForEachIPKRecord(archives_[archive], [&, archive](
                                              Key key,
-                                             const IPKRecord_t &record) {
+                                             const IPKRecord &record) {
       const std::string_view name = key.str();
 
       // A leading bd_root\ / bd_pack_common\ segment names the point the

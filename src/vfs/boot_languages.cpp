@@ -13,10 +13,15 @@
 
 #include <algorithm>
 #include <array>
+#include <format>
 #include <iterator>
+#include <system_error>
 
 #include "core/i18n.h"
+#include "core/logging.h"
 #include "core/xcontent.h"
+#include "vfs/mounts.h"
+#include "vfs/vfs.h"
 
 namespace bd::vfs {
 
@@ -30,6 +35,64 @@ constexpr std::string_view kMovieTag = "[MovieVoice]";
 
 constexpr std::array<std::string_view, 3> kSingleCodeTags = {
     "[DefaultLanguage]", "[BGM]", "[Lip]"};
+
+constexpr std::string_view kNecessityArchive = "!necessity.ipk";
+
+// Under pack, where ShippedPackMount serves their records.
+constexpr std::string_view kAddedLanguageDir = "languages";
+
+constexpr std::string_view kNecessityDir = "!necessity";
+
+// The engine loads these by locale from !necessity, and packmem_xx.ipk holds
+// none of them. Every original text language of the US_DE_ES, US_FR_JP and
+// KR_JP_TW discs carries all of them. KR_JP_TW has no font_01_01_tw.kng. The
+// list leaves the .kng out.
+struct BootRecord {
+  std::string_view stem;
+  std::string_view extension;
+};
+constexpr std::array<BootRecord, 6> kBootRecords = {{
+    {"common_", ".u16"},
+    {"namelist_chr_", ".u16"},
+    {"namelist_map_", ".u16"},
+    {"sdw_fix_new_", ".u16"},
+    {"font_01_01_", ".dds"},
+    {"font_01_01_", ".gly"},
+}};
+
+bool AddArchiveNames(const fs::path &path, std::set<std::string> &out) {
+  const auto archive = IPKMount::Open(path);
+  if (!archive)
+    return false;
+  for (const Key &key : archive->Keys()) {
+    const std::string_view name = key.str();
+    const size_t slash = name.rfind('\\');
+    out.emplace(slash == std::string_view::npos ? name
+                                                : name.substr(slash + 1));
+  }
+  return true;
+}
+
+void AddOverlayNames(const fs::path &root, std::set<std::string> &out) {
+  std::error_code ec;
+  for (fs::directory_iterator it(root, ec), end; !ec && it != end;
+       it.increment(ec)) {
+    const fs::path necessity = it->path() / kNecessityDir;
+    std::error_code probe;
+    if (!fs::is_directory(necessity, probe))
+      continue;
+    std::error_code walk;
+    for (fs::recursive_directory_iterator
+             file(necessity, fs::directory_options::skip_permission_denied,
+                  walk),
+         last;
+         !walk && file != last; file.increment(walk)) {
+      if (file->is_regular_file(probe))
+        out.insert(rex::string::utf8_lower_ascii(
+            rex::string::PathToUTF8(file->path().filename())));
+    }
+  }
+}
 
 bool IsKnownLang(std::string_view code) {
   return std::any_of(
@@ -108,9 +171,79 @@ bool Carries(const std::vector<std::string> &line, std::string_view code) {
 
 BootLanguages::LanguageFiles BootLanguages::Files(std::string_view code) {
   const std::string lang(code);
+  const fs::path added = fs::path("pack") / kAddedLanguageDir;
   return {.pack = fs::path("pack") / ("packmem_" + lang + ".ipk"),
           .memory = "snd_memory_" + lang,
-          .stream = "snd_stream_" + lang};
+          .stream = "snd_stream_" + lang,
+          .textArchive = added / (lang + "_text.ipk"),
+          .voiceArchive = added / (lang + "_voice.ipk")};
+}
+
+std::set<std::string> BootLanguages::BootRecords(const Paths &paths) {
+  std::set<std::string> out;
+  const fs::path pack = paths.Game() / "pack";
+  if (!AddArchiveNames(pack / kNecessityArchive, out))
+    return {};
+
+  std::error_code ec;
+  for (fs::directory_iterator it(pack / kAddedLanguageDir, ec), end;
+       !ec && it != end; it.increment(ec)) {
+    if (rex::string::utf8_lower_ascii(
+            rex::string::PathToUTF8(it->path().extension())) == ".ipk")
+      AddArchiveNames(it->path(), out);
+  }
+  if (!paths.Mods().empty())
+    AddOverlayNames(paths.Mods(), out);
+  if (const fs::path cache = paths.Cache(); !cache.empty())
+    AddOverlayNames(cache / "content", out);
+  return out;
+}
+
+bool BootLanguages::HasCompleteText(const Paths &paths,
+                                    const std::set<std::string> &records,
+                                    std::string_view code) {
+  std::error_code ec;
+  if (!fs::is_regular_file(paths.Game() / Files(code).pack, ec))
+    return false;
+  return std::all_of(kBootRecords.begin(), kBootRecords.end(),
+                     [&records, code](const BootRecord &record) {
+                       return records.contains(std::format(
+                           "{}{}{}", record.stem, code, record.extension));
+                     });
+}
+
+std::vector<std::string> BootLanguages::RemoveIncomplete(const Paths &paths) {
+  std::vector<std::string> removed;
+  const std::set<std::string> records = BootRecords(paths);
+  if (records.empty())
+    return removed;
+
+  const fs::path ini = paths.Game() / "bd_boot.ini";
+  BootLanguages installed = FromFile(ini);
+  const std::vector<std::string> text = installed.text_;
+  for (const std::string &code : text) {
+    if (!installed.Removable(code) || HasCompleteText(paths, records, code))
+      continue;
+
+    REXBD_ERROR("Removing the incomplete {} text. The install lacks part of "
+                "its text files.",
+                rex::string::utf8_upper_ascii(code));
+    const LanguageFiles files = Files(code);
+    for (const fs::path &file : {files.pack, files.textArchive}) {
+      std::error_code ec;
+      fs::remove(paths.Game() / file, ec);
+      if (ec)
+        REXBD_ERROR("Could not remove '{}' ({})",
+                    (paths.Game() / file).string(), ec.message());
+    }
+
+    std::erase(installed.text_, code);
+    removed.push_back(code);
+  }
+
+  if (!removed.empty() && !installed.Flush(ini))
+    REXBD_ERROR("Could not rewrite '{}'", ini.string());
+  return removed;
 }
 
 BootLanguages BootLanguages::FromIni(std::string_view text) {

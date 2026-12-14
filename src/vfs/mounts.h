@@ -15,8 +15,10 @@
 
 #include <filesystem>
 #include <functional>
+#include <span>
 #include <string>
 #include <unordered_map>
+#include <vector>
 
 namespace bd::vfs {
 
@@ -57,6 +59,24 @@ private:
   std::unordered_map<Key, std::filesystem::path> entries_;
 };
 
+// One record of an IPK1 archive as its table lists it. The stored bytes run
+// 'zsize' bytes from 'offset', deflated when 'compressed', and inflate to
+// 'size' bytes.
+struct IPKRecord {
+  std::string name;
+  u32 offset = 0;
+  u32 zsize = 0;
+  u32 size = 0;
+  u32 timestamp = 0;
+  bool compressed = false;
+};
+
+// A record with its stored bytes, for IPKMount::Build.
+struct IPKStoredRecord {
+  IPKRecord record;
+  std::vector<u8> stored;
+};
+
 // One IPK1 archive. The record table is parsed once on open and entry bytes are
 // inflated per read, so only the index stays resident.
 //
@@ -70,6 +90,20 @@ public:
   // Null if the file is missing or is not an IPK1 archive.
   static std::shared_ptr<IPKMount> Open(const std::filesystem::path &path,
                                         Key key_prefix = {});
+
+  static constexpr size_t kHeaderSize = 0x10;
+
+  // The length of the header and record table of the archive whose first
+  // kHeaderSize bytes are 'head'. Zero when 'head' is not an IPK1 header.
+  static u64 TableSize(std::span<const u8> head);
+
+  // The named, non-empty records in 'table', an archive's header and record
+  // table.
+  static std::vector<IPKRecord> Records(std::span<const u8> table);
+
+  // An archive holding each record's stored bytes as given, at offsets it
+  // assigns.
+  static std::vector<u8> Build(std::span<const IPKStoredRecord> records);
 
   std::optional<u64> Stat(const Key &key) const override;
   std::optional<std::vector<u8>> Read(const Key &key) const override;

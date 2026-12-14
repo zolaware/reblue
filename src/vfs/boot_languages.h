@@ -23,16 +23,41 @@ struct ContainerNode;
 
 namespace bd::vfs {
 
+class Paths;
+
 class BootLanguages {
 public:
   // Every install keeps it, so it is never removable.
   static constexpr std::string_view kRequired = "us";
 
-  // Where a language's files sit, relative to the game root.
+  // Where a language's files sit, relative to the game root. The archives
+  // every language shares hold a language's records only on its original
+  // disc set. A language added from another set keeps them in its own text
+  // and voice archives.
   struct LanguageFiles {
-    std::filesystem::path pack, memory, stream;
+    std::filesystem::path pack, memory, stream, textArchive, voiceArchive;
   };
   static LanguageFiles Files(std::string_view code);
+
+  // The record names in the game's pack/!necessity.ipk and in every added
+  // language's archives, and the file names under the !necessity folder of
+  // every mod and content pack, enabled or not. Empty when !necessity.ipk is
+  // missing or unreadable.
+  static std::set<std::string> BootRecords(const Paths &paths);
+
+  // Whether the install holds text language 'code' whole. That is its packmem
+  // archive, and the !necessity text tables and font named in 'records' from
+  // BootRecords. Without a table the engine stops with a file load error, and
+  // without the font it draws no text.
+  static bool HasCompleteText(const Paths &paths,
+                              const std::set<std::string> &records,
+                              std::string_view code);
+
+  // Removes the packmem archive, the text archive and the [Language] entry of
+  // each text language the install does not hold whole. Its voice stays.
+  // Returns the codes removed. A required language is never removed, and
+  // nothing is removed when !necessity.ipk cannot be read.
+  static std::vector<std::string> RemoveIncomplete(const Paths &paths);
 
   static BootLanguages FromIni(std::string_view text);
   static BootLanguages FromFile(const std::filesystem::path &file);

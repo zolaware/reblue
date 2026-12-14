@@ -7,6 +7,7 @@
  */
 #include "reblue_app.h"
 
+#include <algorithm>
 #include <chrono>
 #include <filesystem>
 #include <format>
@@ -176,6 +177,7 @@ rex::Result<void> ReblueApp::OnInit() {
 void ReblueApp::ApplyLaunchSettings() {
   language_ =
       bd::platform::UserLanguage::FromSetting(bd::cvars::Get().language.Get());
+  RepairLanguages();
   auto &user_language = GetTitleRuntime().GetKernelSettings().user_language;
   if (auto set = user_language.Set(language_.xLanguage); !set)
     REXBD_WARN("{}", set.error().message);
@@ -204,6 +206,28 @@ void ReblueApp::ApplyLaunchSettings() {
       continue;
     if (auto reset = (*bind)->Reset(); !reset)
       REXBD_WARN("{}", reset.error().message);
+  }
+}
+
+void ReblueApp::RepairLanguages() {
+  const std::filesystem::path game =
+      GetTitleRuntime().GetTitlePaths().game_root.Get();
+  if (game.empty())
+    return;
+
+  const std::string code =
+      bd::engine::Locale::FromXLanguage(language_.xLanguage).CodeLower();
+  const std::vector<std::string> removed =
+      bd::vfs::BootLanguages::RemoveIncomplete(bd::vfs::Paths(game, {}));
+  if (std::find(removed.begin(), removed.end(), code) == removed.end())
+    return;
+
+  REXBD_ERROR("Language {} is incomplete. Booting in English.",
+              rex::string::utf8_upper_ascii(code));
+  language_.xLanguage = static_cast<u32>(rex::kernel::XLanguage::kEnglish);
+  if (!language_.autodetected) {
+    (void)bd::CvarReset(bd::cvars::Get().language.GetName());
+    bd::cvars::Get().Flush();
   }
 }
 

@@ -589,6 +589,131 @@ bool RunCopyLoop(const InstallPlan &plan, const fs::path &game_data_dest,
   return !progress.failed.load() && !progress.canceled.load();
 }
 
+// 'length' bytes of a disc file from 'offset'. Empty on a short read.
+std::vector<u8> ReadDiscBytes(const DiscEntry &entry, u64 offset, u64 length) {
+  const u64 size = entry.node->info.size;
+  if (offset > size || length > size - offset)
+    return {};
+  std::vector<u8> out(static_cast<size_t>(length));
+  if (out.empty())
+    return out;
+  const auto read = entry.container->Read(*entry.node, offset, out);
+  if (!read || *read != out.size())
+    return {};
+  return out;
+}
+
+// The engine builds a voice language's lip sync names from the voice type
+// ('%s%s.lip') and names its staff roll list sequence\staff\voicelist_yy.u16.
+// Every other record with a language suffix belongs to that language's text.
+bool IsVoiceRecord(std::string_view stem, std::string_view extension) {
+  return extension == ".lip" || stem.starts_with("voicelist_");
+}
+
+// The archives every language shares, on every disc of the set.
+std::vector<std::pair<std::string, DiscEntry>>
+SharedArchives(const DiscRoots &roots) {
+  std::vector<std::pair<std::string, DiscEntry>> archives;
+  for (const DiscEntry &root : roots) {
+    std::vector<std::pair<std::string, DiscEntry>> files;
+    CollectDiscFiles(root, "", files);
+    for (auto &[path, entry] : files) {
+      const std::string lower = rex::string::utf8_lower_ascii(path);
+      const std::string_view name =
+          std::string_view(lower).substr(lower.rfind('/') + 1);
+      if (lower.ends_with(kIPKExt) && !name.starts_with("packmem_"))
+        archives.emplace_back(std::move(path), entry);
+    }
+  }
+  return archives;
+}
+
+// A language's records in the archives every language shares are its text,
+// fonts, tutorial screens and title logos, and its voice's lip sync. Only the
+// installed set's shared archives are on disk. Each language in 'languages'
+// gets its records in a text and a voice archive of its own. Counts one file
+// done per archive in 'archives'.
+bool CopySharedRecords(
+    const std::vector<std::pair<std::string, DiscEntry>> &archives,
+    const std::vector<LanguageChoice> &languages, const fs::path &game,
+    InstallProgress &progress) {
+  if (std::ranges::none_of(languages, [](const LanguageChoice &lang) {
+        return lang.text || lang.voice;
+      })) {
+    progress.files_done.fetch_add(archives.size());
+    return true;
+  }
+
+  struct Output {
+    std::vector<vfs::IPKStoredRecord> records;
+    std::set<std::string> names;
+  };
+  std::map<fs::path, Output> outputs;
+  for (const auto &[path, entry] : archives) {
+    if (progress.canceled.load())
+      return false;
+    progress.SetCurrentFile(path);
+
+    const u64 table_size = vfs::IPKMount::TableSize(
+        ReadDiscBytes(entry, 0, vfs::IPKMount::kHeaderSize));
+    const std::vector<u8> table =
+        table_size ? ReadDiscBytes(entry, 0, table_size) : std::vector<u8>{};
+    for (const vfs::IPKRecord &record : vfs::IPKMount::Records(table)) {
+      const std::string lower = rex::string::utf8_lower_ascii(record.name);
+      const size_t slash = lower.rfind('\\');
+      const std::string_view base =
+          slash == std::string::npos
+              ? std::string_view(lower)
+              : std::string_view(lower).substr(slash + 1);
+      const size_t dot = base.rfind('.');
+      const std::string_view stem = base.substr(0, dot);
+      const std::string_view extension =
+          dot == std::string_view::npos ? std::string_view{}
+                                        : base.substr(dot);
+      const bool voice = IsVoiceRecord(stem, extension);
+
+      for (const LanguageChoice &lang : languages) {
+        if (!(voice ? lang.voice : lang.text) ||
+            !stem.ends_with("_" + lang.code))
+          continue;
+        const auto files = vfs::BootLanguages::Files(lang.code);
+        Output &out = outputs[voice ? files.voiceArchive : files.textArchive];
+        if (!out.names.insert(lower).second)
+          break;
+        std::vector<u8> stored =
+            ReadDiscBytes(entry, record.offset, record.zsize);
+        if (stored.size() != record.zsize) {
+          REXBD_ERROR("Could not read {} from {}", record.name, path);
+          progress.SetError(
+              I18N::Get().Fmt("installer.error.copy_failed", record.name));
+          progress.failed.store(true);
+          return false;
+        }
+        out.records.push_back({.record = record, .stored = std::move(stored)});
+        break;
+      }
+    }
+    progress.files_done.fetch_add(1);
+  }
+
+  for (const auto &[relative, out] : outputs) {
+    const fs::path dest = game / relative;
+    progress.SetCurrentFile(rex::string::PathToUTF8(relative));
+    std::error_code ec;
+    fs::create_directories(dest.parent_path(), ec);
+    if (!rex::platform::WriteHostFile(dest, vfs::IPKMount::Build(out.records))) {
+      REXBD_ERROR("Could not write {}", dest.string());
+      progress.SetError(I18N::Get().Fmt("installer.error.copy_failed",
+                                        rex::string::PathToUTF8(relative)));
+      progress.failed.store(true);
+      return false;
+    }
+    REXBD_INFO("Language records: {} ({} records)",
+               rex::string::PathToUTF8(relative), out.records.size());
+  }
+  return true;
+}
+
 std::array<vfs::BootLanguages, kDiscCount>
 DiscLanguages(const DiscRoots &roots) {
   std::array<vfs::BootLanguages, kDiscCount> out;
@@ -831,7 +956,8 @@ std::thread Installer::AddLanguagesAsync(
       plan.AddMovies(roots, manifest);
     }
 
-    progress.files_total.store(plan.items.size());
+    const auto archives = SharedArchives(roots);
+    progress.files_total.store(plan.items.size() + archives.size());
     progress.bytes_total.store(plan.total_bytes);
 
     std::string joined;
@@ -856,6 +982,45 @@ std::thread Installer::AddLanguagesAsync(
 
     size_t skipped = 0;
     if (!RunCopyLoop(plan, game_data_dest, progress, skipped)) {
+      progress.complete.store(true);
+      return;
+    }
+
+    // Text the install holds whole is not copied again. A selected
+    // language whose voice is installed without its voice archive gets one.
+    const vfs::Paths paths(game_data_dest, {});
+    const std::set<std::string> held = vfs::BootLanguages::BootRecords(paths);
+    const vfs::BootLanguages before =
+        vfs::BootLanguages::FromFile(game_data_dest / "bd_boot.ini");
+    std::vector<LanguageChoice> shared;
+    for (const LanguageChoice &lang : selection.languages) {
+      const auto files = vfs::BootLanguages::Files(lang.code);
+      std::error_code ec;
+      shared.push_back(
+          {.code = lang.code,
+           .text = lang.text && !vfs::BootLanguages::HasCompleteText(
+                                    paths, held, lang.code),
+           .voice = lang.voice ||
+                    (before.HasVoice(lang.code) &&
+                     !fs::exists(game_data_dest / files.voiceArchive, ec))});
+    }
+    if (!CopySharedRecords(archives, shared, game_data_dest, progress)) {
+      progress.complete.store(true);
+      return;
+    }
+
+    const std::set<std::string> records = vfs::BootLanguages::BootRecords(paths);
+    for (const std::string &code : chosen.text) {
+      if (vfs::BootLanguages::HasCompleteText(paths, records, code))
+        continue;
+      REXBD_ERROR("Language {} text is incomplete after the copy. bd_boot.ini "
+                  "is left as it was.",
+                  rex::string::utf8_upper_ascii(code));
+      progress.SetError(I18N::Get().Fmt(
+          "installer.error.copy_failed",
+          rex::string::PathToUTF8(
+              vfs::BootLanguages::Files(code).textArchive)));
+      progress.failed.store(true);
       progress.complete.store(true);
       return;
     }
@@ -886,9 +1051,10 @@ std::thread Installer::RemoveLanguageAsync(const fs::path &game_data_dest,
                                            InstallProgress &progress) {
   return Guarded(progress, [game_data_dest, lang, &progress]() {
     const auto files = vfs::BootLanguages::Files(lang);
-    const std::array<fs::path, 3> targets = {game_data_dest / files.pack,
-                                             game_data_dest / files.memory,
-                                             game_data_dest / files.stream};
+    const std::array<fs::path, 5> targets = {
+        game_data_dest / files.pack, game_data_dest / files.memory,
+        game_data_dest / files.stream, game_data_dest / files.textArchive,
+        game_data_dest / files.voiceArchive};
 
     progress.files_total.store(targets.size());
 

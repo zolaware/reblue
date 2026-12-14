@@ -116,6 +116,10 @@ private:
 
   void ApplyLaunchSettings();
 
+  // Removes the text of each language the install holds only part of, and
+  // boots English when the chosen language is one of them.
+  void RepairLanguages();
+
   // Clears the app state a restart replaces, before the next launch.
   void ResetHostState();
 
