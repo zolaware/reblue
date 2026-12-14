@@ -166,24 +166,27 @@ void Video::ParkBufferUntilFence(std::unique_ptr<plume::RenderBuffer> buffer) {
 }
 
 void InvalidateTextureFramebuffersLocked(VideoState &s, GuestTexture *dead) {
-  if (dead->framebufferAttached) {
-    REX_PROFILE_SCOPE("FbCacheInvalidate");
-    const plume::RenderTexture *deadTex = dead->texture;
-    for (auto it = s.framebuffer_owners.begin();
-         it != s.framebuffer_owners.end();) {
-      GuestTexture *owner = *it;
-      if (owner == dead) {
-        owner->framebuffers.clear();
-        it = s.framebuffer_owners.erase(it);
-      } else {
-        if (deadTex)
-          owner->framebuffers.erase(deadTex);
-        if (owner->framebuffers.empty())
-          it = s.framebuffer_owners.erase(it);
-        else
-          ++it;
-      }
+  if (!dead->framebufferAttached)
+    return;
+
+  REX_PROFILE_SCOPE("FbCacheInvalidate");
+  auto &retired = s.framebuffer_graveyard[Video::RetireSlot("framebuffer")];
+  const plume::RenderTexture *dead_texture = dead->texture;
+  for (auto it = s.framebuffer_owners.begin();
+       it != s.framebuffer_owners.end();) {
+    GuestTexture *owner = *it;
+    if (owner == dead) {
+      for (auto &entry : owner->framebuffers)
+        retired.push_back(std::move(entry.second));
+      owner->framebuffers.clear();
+    } else if (dead_texture) {
+      if (auto entry = owner->framebuffers.extract(dead_texture); !entry.empty())
+        retired.push_back(std::move(entry.mapped()));
     }
+    if (owner->framebuffers.empty())
+      it = s.framebuffer_owners.erase(it);
+    else
+      ++it;
   }
 }
 

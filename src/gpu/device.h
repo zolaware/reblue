@@ -301,6 +301,8 @@ struct VideoState {
 
   // Cleared in DrainSlot on the slot's fence, which on a single queue also
   // covers the other slot's earlier submission.
+  std::vector<std::unique_ptr<plume::RenderFramebuffer>>
+      framebuffer_graveyard[kNumFrames];
   std::vector<std::unique_ptr<plume::RenderTexture>>
       texture_graveyard[kNumFrames];
   std::vector<std::unique_ptr<plume::RenderTextureView>>
