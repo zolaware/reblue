@@ -14,6 +14,7 @@
 #include "engine/menus/settings_rows.h"
 
 #include <algorithm>
+#include <array>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -180,6 +181,7 @@ struct SettingsModel::State {
     bool builtValid = false; // built from a parsed boot config
     std::string builtCode;
     u32 builtLocale = 0;
+    u32 builtMask = 0;
   };
 
   // The VoiceLanguage row's options, from bd_boot.ini's [Voice] section, which
@@ -190,7 +192,8 @@ struct SettingsModel::State {
   struct VoiceList {
     SettingOption opts[engine::kLocaleCount] = {};
     int count = 0;
-    int builtCount = -1;
+    bool built = false;
+    std::array<u32, engine::kLocaleCount> builtLocales = {};
   };
 
   // The Monitor row's options, numbered the way the SDK's monitor cvar numbers
@@ -320,15 +323,15 @@ struct SettingsModel::State {
     LangList &list = langs;
     const std::string cur = bd::cvars::Get().language.Get();
     const u32 uiLocale = I18N::Get().Locale();
+    const engine::Language language;
+    const u32 available = language.AvailableMask();
     if (list.builtValid && list.builtCode == cur &&
-        list.builtLocale == uiLocale)
+        list.builtLocale == uiLocale && list.builtMask == available)
       return list;
 
-    const engine::Language language;
     // Before the guest has parsed the boot config there is nothing to narrow
     // by, so offer everything rather than an empty row.
-    u32 mask =
-        language ? language.AvailableMask() : (1u << engine::kLocaleCount) - 1;
+    u32 mask = language ? available : (1u << engine::kLocaleCount) - 1;
     const u32 curLocale = LocaleOfCode(cur);
     if (curLocale != kNoLocale)
       mask |= 1u << curLocale; // never hide what is already set
@@ -360,6 +363,7 @@ struct SettingsModel::State {
     list.builtValid = static_cast<bool>(language);
     list.builtCode = cur;
     list.builtLocale = uiLocale;
+    list.builtMask = available;
     return list;
   }
 
@@ -368,19 +372,24 @@ struct SettingsModel::State {
     const engine::Language language;
     const int count = std::min(static_cast<int>(language.VoiceCount()),
                                static_cast<int>(engine::kLocaleCount));
-    if (list.builtCount == count)
+    std::array<u32, engine::kLocaleCount> locales;
+    locales.fill(engine::kLocaleCount);
+    for (int type = 1; type <= count; ++type)
+      locales[static_cast<size_t>(type - 1)] = language.VoiceLocale(type).Id();
+    if (list.built && list.builtLocales == locales)
       return list;
 
     list.count = 0;
     for (int type = 1; type <= count; ++type) {
-      const u32 voice = language.VoiceLocale(type).Id();
+      const u32 voice = locales[static_cast<size_t>(type - 1)];
       if (voice >= engine::kLocaleCount)
         continue;
       list.opts[list.count++] = {.num = static_cast<double>(type),
                                  .key = LocaleKey(voice)};
     }
 
-    list.builtCount = count;
+    list.built = true;
+    list.builtLocales = locales;
     return list;
   }
 
