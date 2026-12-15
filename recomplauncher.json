@@ -462,6 +462,19 @@
       "defaults": {"bd/shadow_distance": "3.0", "bd/shadow_dimension": "4096"}
     },
     {
+      "id": "enhanced_shadows",
+      "label": "Enhanced Shadows",
+      "help": "A second, sharper shadow map around the player, at the cost of an extra shadow pass. Medium needs Shadow Quality 2x and High 3x, and a higher choice runs at the highest one allowed. Only sunlight shadows outside cutscenes are enhanced.",
+      "group": "Graphics",
+      "choices": [
+        {"label": "Off", "set": {"bd/enhanced_shadows": "0"}},
+        {"label": "Low", "set": {"bd/enhanced_shadows": "1"}},
+        {"label": "Medium", "set": {"bd/enhanced_shadows": "2"}},
+        {"label": "High", "set": {"bd/enhanced_shadows": "3"}}
+      ],
+      "defaults": {"bd/enhanced_shadows": "3"}
+    },
+    {
       "id": "reflections",
       "label": "Reflections",
       "help": "Reflection resolution. Low matches the original game.",

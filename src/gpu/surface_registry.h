@@ -26,6 +26,11 @@ public:
   static void ExemptNext(u32 width, u32 height);
   static bool TakeExemption(u32 width, u32 height);
 
+  // Surfaces created on this thread while a pool other than 0 is set come from
+  // that pool only. A pass that must not take the surface another pass's
+  // resolve still lives in, and copy it out first, gets one of its own.
+  static void SetPool(u8 pool);
+
   static void Tick();
 
   // Destroys every surface in the pool, held or idle.

@@ -32,6 +32,7 @@
 #include "engine/graphics/free_dfs_task.h"
 #include "engine/graphics/interp_track.h"
 #include "engine/graphics/scene_node.h"
+#include "engine/graphics/shadow_map_info.h"
 #include "engine/graphics/visual_render.h"
 #include "engine/iss/iss_event.h"
 #include "engine/state_layout.h"
@@ -42,7 +43,6 @@ namespace bd::engine {
 namespace addr {
 REX_GUEST_GLOBAL((be_u32[16]), kShadowLightView, 0x82DD6144);
 REX_GUEST_GLOBAL((be_u32[16]), kRenderView, 0x82DE87E0);
-REX_GUEST_GLOBAL((be_f32[3]), kShaderEye, 0x82DE8770);
 REX_GUEST_GLOBAL((be_u32[16]), kCubeShadowLightView, 0x82776DA8);
 inline constexpr u32 kWaterBottomLightView = 0x82776F34;
 inline constexpr u32 kReflectSlots = 0x82DD7170;
@@ -270,6 +270,8 @@ bool CameraViewParams::InShadowDepthPass() {
   return isSun || isCube;
 }
 
+u32 CameraViewParams::SubmittingView() { return t_renderViewObj; }
+
 void CameraViewParams::ServeCameraMatrices(u32 &viewPtr, u32 &projPtr) {
   REX_PROFILE_SCOPE("ServeCameraMatrices");
   const u32 viewVa = viewPtr;
@@ -279,6 +281,12 @@ void CameraViewParams::ServeCameraMatrices(u32 &viewPtr, u32 &projPtr) {
   if (ReflectSlotView(viewVa))
     return;
   if (GlobalLightView(viewVa)) {
+    // The stabilized sun view moves only in whole shadow texels, and a lerp
+    // between two snapped views falls between texels. Casters and receivers
+    // both take the live view, so the map needs no smoothing.
+    if (viewVa == addr::kShadowLightView.GetAddress() &&
+        ShadowMapInfo::Stabilized())
+      return;
     ServeGlobalView(live, viewVa);
     return;
   }

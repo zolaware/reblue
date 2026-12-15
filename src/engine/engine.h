@@ -21,6 +21,7 @@
 #include "engine/graphics/camera_view.h"
 #include "engine/graphics/frame_interp.h"
 #include "engine/graphics/free_dfs_task.h"
+#include "engine/graphics/shadow_map_info.h"
 #include "engine/graphics/visual_object.h"
 #include "engine/graphics/visual_render.h"
 #include "engine/input/actions.h"

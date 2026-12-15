@@ -11,12 +11,19 @@
 
 #include <cstddef>
 
+#include <rex/kernel/memory_view.h>
 #include <rex/types.h>
 
 #include "engine/graphics/frame_interp.h"
 #include "engine/object.h"
 
 namespace bd::engine {
+
+namespace addr {
+// The eye the shaders read, the start of the active camera bdBuildViewMatrix
+// fills.
+REX_GUEST_GLOBAL((be_f32[3]), kShaderEye, 0x82DE8770);
+} // namespace addr
 
 struct CameraViewParams_t {
   /* 0x000 */ u8 _pad000[0xA0];
@@ -96,6 +103,10 @@ public:
 
   // The render view holds the sun or the cube shadow light's view.
   static bool InShadowDepthPass();
+
+  // The CameraViewParams of the view being submitted on this thread, or 0
+  // outside a view submit. BD rebuilds the sun light view once per view.
+  static u32 SubmittingView();
 
   static void Prune(const FrameInterp::Lock &);
 

@@ -19,17 +19,6 @@
 
 namespace bd::engine {
 
-// Visual::ShadowMapInfo. IDA's 0x1A0 is a lower bound. Only the fields read are
-// named. In the first entry, texture2 is the subsurface scattering texture the
-// prepass resolves into.
-struct ShadowMapInfo_t {
-  u8 _pad00[0x0C];
-  be_u32 texture;
-  be_u32 texture2;
-};
-static_assert(offsetof(ShadowMapInfo_t, texture) == 0x0C);
-static_assert(offsetof(ShadowMapInfo_t, texture2) == 0x10);
-
 class VisualRender : public Object {
 public:
   VisualRender() = default;
@@ -49,6 +38,8 @@ public:
   static f32 SceneRenderScale();
   bool SetRenderRate(f32 v);
   bool SetFSAA(bool on);
+  // Whether the sun shadow pass draws its render list.
+  bool DrawsShadowList() const;
 
   // The HUD anchor tracks, defined in visual_render.cpp.
   struct HostState;

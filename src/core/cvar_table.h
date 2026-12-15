@@ -173,6 +173,15 @@ public:
               "512/1024/2048/4096/8192.",
               rex::Range{512, 8192},
               rex::Allowed("512", "1024", "2048", "4096", "8192"));
+  REX_SETTING(i32, enhanced_shadows,
+              static_cast<i32>(bd::kDefaultSettings.enhancedShadows),
+              "A second, sharper sun shadow map around the player: 0 off, "
+              "1 low, 2 medium, 3 high (2, 4 or 8 times sharper than Shadow "
+              "Quality 1x). Lowered to what bd.shadow_dimension allows: "
+              "1024 low, 2048 medium, 4096 high. Only the sun's shadow "
+              "outside event scenes gets it.",
+              rex::Range{static_cast<f64>(bd::EnhancedShadows::Off),
+                         static_cast<f64>(bd::EnhancedShadows::High)});
   REX_SETTING(f64, shadow_distance,
               static_cast<f64>(bd::kDefaultSettings.shadowDistance),
               "Sun shadow draw-distance multiplier (1.0 = X360 native).",

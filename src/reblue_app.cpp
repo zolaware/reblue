@@ -139,6 +139,7 @@ rex::Result<void> ReblueApp::OnInit() {
   bd::engine::Gimmicks::Get().Init();
   bd::engine::GmkWindow::Get().Init();
   bd::engine::VisualRender::Init();
+  bd::engine::ShadowMapInfo::Init();
 
   REXBD_INFO("re:Blue v" REBLUE_VERSION_STRING " [" REXGLUE_BUILD_CONFIG
           "] " REBLUE_BUILD_PLATFORM);

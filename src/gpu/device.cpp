@@ -189,6 +189,29 @@ void DenyDebugMessages(plume::RenderDevice *device) {
 }
 #endif
 
+bool SupportsShadowComparison(plume::RenderDevice *device,
+                              [[maybe_unused]] plume::RenderFormat format) {
+#if defined(REBLUE_D3D12)
+  D3D12_FEATURE_DATA_FORMAT_SUPPORT support{};
+  support.Format = format == plume::RenderFormat::D24_UNORM_S8_UINT
+                       ? DXGI_FORMAT_R24_UNORM_X8_TYPELESS
+                       : DXGI_FORMAT_R32_FLOAT_X8X24_TYPELESS;
+  auto *dev = static_cast<plume::D3D12Device *>(device);
+  return SUCCEEDED(dev->d3d->CheckFeatureSupport(D3D12_FEATURE_FORMAT_SUPPORT,
+                                                &support, sizeof(support))) &&
+         (support.Support1 & D3D12_FORMAT_SUPPORT1_SHADER_SAMPLE_COMPARISON);
+#else
+  // PickDepthStencilFormat takes D32 on Vulkan.
+  const auto *dev = static_cast<plume::VulkanDevice *>(device);
+  VkFormatProperties props{};
+  vkGetPhysicalDeviceFormatProperties(dev->physicalDevice,
+                                      VK_FORMAT_D32_SFLOAT_S8_UINT, &props);
+  constexpr auto required = VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT |
+                            VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT;
+  return (props.optimalTilingFeatures & required) == required;
+#endif
+}
+
 plume::RenderFormat
 PickDepthStencilFormat([[maybe_unused]] plume::RenderDevice *device) {
 #if defined(REBLUE_D3D12)
@@ -362,6 +385,10 @@ bool Video::CreateHostDevice(const rex::NativeWindow &window, u32 window_w,
     // bd_msaa is clamped to the color/depth intersection. Everything
     // shader-resolves, so no hardware resolve capability is needed.
     s.depth_stencil_format = PickDepthStencilFormat(s.device.get());
+    s.shadow_comparison_supported =
+        SupportsShadowComparison(s.device.get(), s.depth_stencil_format);
+    if (!s.shadow_comparison_supported)
+      REXBD_WARN("Sun shadow comparison unavailable, using manual PCF");
     s.scene_color_format = plume::RenderFormat::R16G16B16A16_FLOAT;
     const auto color_counts =
         s.device->getSampleCountsSupported(s.scene_color_format);

@@ -307,6 +307,26 @@ bool BuildPipelineLayout(VideoState &s) {
   layout_builder.addDescriptorSet(occlusion_set_builder);
 #endif
 
+  // A separate immutable sampler excludes comparison state from the game's
+  // sampler cache. D3D12 folds set 4 into the root signature as s0, space4.
+  auto shadow = ClampSamplerDesc(plume::RenderFilter::LINEAR,
+                                 plume::RenderMipmapMode::NEAREST);
+  shadow.comparisonEnabled = true;
+  shadow.comparisonFunc = plume::RenderComparisonFunction::LESS;
+  s.shadow_sampler = s.device->createSampler(shadow);
+  if (!s.shadow_sampler)
+    return false;
+  plume::RenderDescriptorSetBuilder shadow_set;
+  shadow_set.begin();
+  shadow_set.addImmutableSampler(0, s.shadow_sampler.get());
+  shadow_set.end();
+#if !defined(REBLUE_D3D12)
+  // Vulkan set 4 belongs to the occlusion counter.
+  s.shadow_sampler_set = shadow_set.create(s.device.get());
+  if (!s.shadow_sampler_set)
+    return false;
+#endif
+  layout_builder.addDescriptorSet(shadow_set);
   layout_builder.end();
   s.pipeline_layout = layout_builder.create(s.device.get());
   if (!s.pipeline_layout) {

@@ -64,6 +64,9 @@ void BeginCommandList(VideoState &s) {
   s.command_list->setGraphicsDescriptorSet(s.texture_descriptor_set.get(), 1);
   s.command_list->setGraphicsDescriptorSet(s.texture_descriptor_set.get(), 2);
   s.command_list->setGraphicsDescriptorSet(s.sampler_descriptor_set.get(), 3);
+#if !defined(REBLUE_D3D12)
+  s.command_list->setGraphicsDescriptorSet(s.shadow_sampler_set.get(), 5);
+#endif
   GpuTimerBegin(s.device.get(), s.command_list);
   s.command_list_open = true;
   s.dirtyStates.vertexStreamFirst = 0;

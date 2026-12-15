@@ -38,6 +38,7 @@ struct PendingExemption {
   u32 height = 0;
 };
 thread_local PendingExemption t_exempt_next;
+thread_local u8 t_pool = 0;
 
 struct Key {
   u64 shape = 0;
@@ -54,12 +55,13 @@ struct KeyHash {
 };
 
 Key MakeKey(u32 width, u32 height, u32 plume_format, u32 sample_count,
-            bool is_depth, bool exempt, u32 host_width, u32 host_height) {
+            bool is_depth, bool exempt, u8 pool, u32 host_width,
+            u32 host_height) {
   return {(u64(width & 0xFFFF)) | (u64(height & 0xFFFF) << 16) |
               (u64(plume_format & 0xFF) << 32) |
               (u64(sample_count & 0xF) << 40) |
               (u64(is_depth ? 1u : 0u) << 44) |
-              (u64(exempt ? 1u : 0u) << 45),
+              (u64(exempt ? 1u : 0u) << 45) | (u64(pool) << 46),
           (u64(host_width) << 32) | host_height};
 }
 
@@ -85,7 +87,8 @@ bool Held(const GuestTexture *surface) {
 
 GuestTexture *CreateSurface(u32 width, u32 height, u32 guest_format,
                             plume::RenderFormat plume_format, u32 sample_count,
-                            float scale_x, float scale_y, bool exempt) {
+                            float scale_x, float scale_y, bool exempt,
+                            u8 pool) {
   const bool is_depth = IsDepthFormat(plume_format);
   auto *surface = HostResourceHeap::Alloc<GuestTexture>(
       is_depth ? ResourceType::DepthStencil : ResourceType::RenderTarget);
@@ -98,6 +101,7 @@ GuestTexture *CreateSurface(u32 width, u32 height, u32 guest_format,
 
   surface->SetScale(scale_x, scale_y);
   surface->scaleExempt = exempt;
+  surface->surfacePool = pool;
   surface->SetSize(width, height);
   const plume::RenderMultisampling multisampling(
       static_cast<plume::RenderSampleCounts>(sample_count));
@@ -155,7 +159,7 @@ Key KeyOf(const GuestTexture *surface) {
                  static_cast<u32>(surface->format),
                  static_cast<u32>(surface->sampleCount),
                  IsDepthFormat(surface->format), surface->scaleExempt,
-                 surface->hostWidth, surface->hostHeight);
+                 surface->surfacePool, surface->hostWidth, surface->hostHeight);
 }
 
 void ResetIssuedSurface(GuestTexture *surface, u32 guest_format,
@@ -196,7 +200,7 @@ GuestTexture *SurfaceRegistry::Get(u32 width, u32 height, u32 guest_format,
   if (!exempt)
     Output::HostScale(scale_x, scale_y);
   const Key key = MakeKey(width, height, static_cast<u32>(plume_format),
-                          sample_count, is_depth, exempt,
+                          sample_count, is_depth, exempt, t_pool,
                           GuestTexture::HostExtent(width, scale_x),
                           GuestTexture::HostExtent(height, scale_y));
   Registry &r = registry();
@@ -213,7 +217,7 @@ GuestTexture *SurfaceRegistry::Get(u32 width, u32 height, u32 guest_format,
     }
     if (!surface) {
       surface = CreateSurface(width, height, guest_format, plume_format,
-                              sample_count, scale_x, scale_y, exempt);
+                              sample_count, scale_x, scale_y, exempt, t_pool);
       if (!surface) {
         if (entries.empty())
           r.surfaces.erase(key);
@@ -230,6 +234,8 @@ GuestTexture *SurfaceRegistry::Get(u32 width, u32 height, u32 guest_format,
 void SurfaceRegistry::ExemptNext(u32 width, u32 height) {
   t_exempt_next = {true, width, height};
 }
+
+void SurfaceRegistry::SetPool(u8 pool) { t_pool = pool; }
 
 bool SurfaceRegistry::TakeExemption(u32 width, u32 height) {
   const PendingExemption pending = t_exempt_next;

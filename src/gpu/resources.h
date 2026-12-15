@@ -94,6 +94,8 @@ struct GuestTexture : rex::NonCopyable {
   bool reflection = false;
   // Set by the shadow creation sites, which have a size setting of their own.
   bool scaleExempt = false;
+  // The SurfaceRegistry pool a surface was created in, 0 for the shared one.
+  u8 surfacePool = 0;
   // Any CPU write marks content that a recreate at another size would lose.
   bool cpuWritten = false;
   // The first GPU write decides once whether this texture takes the host scale.

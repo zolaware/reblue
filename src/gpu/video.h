@@ -185,6 +185,26 @@ public:
   // their stock sizes.
   static void InvalidateStageCaches();
 
+  // The near sun map the receivers of the view being drawn sample: the game
+  // texture it resolved into, and the far map's UV and depth mapped onto it
+  // (uv * uv[0..1] + uv[2..3], depth * depth[0] + depth[1]). The engine sets it
+  // after the near pass and clears it when the next view builds its far map.
+  // A texture of 0 means the view has none.
+  struct SunShadowNear {
+    u32 texture = 0;
+    f32 uv[4]{1.0f, 1.0f, 0.0f, 0.0f};
+    f32 depth[2]{1.0f, 0.0f};
+    f32 band = 0.0f;
+  };
+  static void SetSunShadowNear(const SunShadowNear &nearMap);
+
+  // Around the near sun map's pass. Its depth surface comes from a pool of its
+  // own, so neither pass takes the surface the other's resolve still lives in
+  // and copies it out first. Begin detaches the near texture's last resolve
+  // without copying it, since the pass replaces it.
+  static void BeginSunShadowNearPass(u32 texture_va);
+  static void EndSunShadowNearPass();
+
   // Persistent index buffer expanding X360 D3DPT_QUADLIST (prim type 13) quads
   // into triangle pairs. Lazily created, and nullptr before the host device
   // exists. Draws beyond QuadlistMaxQuads must be clamped.

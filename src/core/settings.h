@@ -44,6 +44,15 @@ enum class ReflectionQuality : i32 {
   High = 2,
 };
 
+// The near sun shadow map: off, or 2, 4 or 8 times sharper than Shadow
+// Quality 1x around the player.
+enum class EnhancedShadows : i32 {
+  Off = 0,
+  Low = 1,
+  Medium = 2,
+  High = 3,
+};
+
 enum class QualityPreset : u32 {
   Low = 0,
   Medium = 1,
@@ -78,9 +87,44 @@ constexpr const char *ToString(ReflectionQuality quality) {
   return ToString(static_cast<QualityPreset>(quality));
 }
 
+constexpr const char *ToString(EnhancedShadows level) {
+  return level == EnhancedShadows::Off
+             ? "opt.off"
+             : ToString(static_cast<QualityPreset>(static_cast<i32>(level) - 1));
+}
+
+// How many times sharper than Shadow Quality 1x the near map is.
+constexpr i32 EnhancedShadowsSharpness(EnhancedShadows level) {
+  return level == EnhancedShadows::Off ? 1 : 1 << static_cast<i32>(level);
+}
+
+// The near map has the Shadow Quality step's resolution, so the sharper it is
+// the less it covers. Below half the 1x shadow area it is a patch under the
+// player's feet, so a step allows the levels that keep at least that:
+// 1024 Low, 2048 Medium, 4096 and up High.
+constexpr EnhancedShadows MaxEnhancedShadows(i32 shadowDimension) {
+  constexpr i32 kTexelsPerHalfReach = 512;
+  EnhancedShadows best = EnhancedShadows::Off;
+  for (i32 level = 1; level <= static_cast<i32>(EnhancedShadows::High);
+       ++level) {
+    const auto l = static_cast<EnhancedShadows>(level);
+    if (EnhancedShadowsSharpness(l) * kTexelsPerHalfReach <= shadowDimension)
+      best = l;
+  }
+  return best;
+}
+
+// The level in effect: the chosen one, lowered to what the step allows. The
+// choice itself is kept, so raising Shadow Quality brings it back.
+constexpr EnhancedShadows EffectiveEnhancedShadows(EnhancedShadows chosen,
+                                                   i32 shadowDimension) {
+  const EnhancedShadows max = MaxEnhancedShadows(shadowDimension);
+  return static_cast<i32>(chosen) < static_cast<i32>(max) ? chosen : max;
+}
+
 inline constexpr f64 kMaxShadowDistance = 6.0;
 
-// The seven settings a preset spans, in cost order from Low. The AA path is
+// The eight settings a preset spans, in cost order from Low. The AA path is
 // the expensive one, so Low and Medium stay on multisampling and High and
 // Ultra step onto supersampling on top of it. The 8192 shadow map costs real
 // VRAM and fill, so it is Ultra only. Anisotropic filtering is near-free on
@@ -94,18 +138,26 @@ struct PresetBundle {
   i32 shadowDimension;
   BloomQuality bloomQuality;
   ReflectionQuality reflectionQuality;
+  EnhancedShadows enhancedShadows;
 };
 
 inline constexpr PresetBundle kPresets[kQualityPresetCount] = {
     /* Low    */ {1, 0, 16, 1.0, 1024, BloomQuality::Low,
-                  ReflectionQuality::Low},
+                  ReflectionQuality::Low, EnhancedShadows::Low},
     /* Medium */ {1, 4, 16, 3.0, 4096, BloomQuality::Medium,
-                  ReflectionQuality::Medium},
+                  ReflectionQuality::Medium, EnhancedShadows::High},
     /* High   */ {2, 4, 16, 3.0, 4096, BloomQuality::High,
-                  ReflectionQuality::High},
+                  ReflectionQuality::High, EnhancedShadows::High},
     /* Ultra  */ {2, 8, 16, 4.0, 8192, BloomQuality::High,
-                  ReflectionQuality::High},
+                  ReflectionQuality::High, EnhancedShadows::High},
 };
+// Every preset takes the highest level its Shadow Quality allows.
+static_assert([] {
+  for (const PresetBundle &p : kPresets)
+    if (p.enhancedShadows != MaxEnhancedShadows(p.shadowDimension))
+      return false;
+  return true;
+}());
 
 // Every graphics default in core/cvar_table.h comes from this bundle, so the
 // settings a fresh install boots on are a named tier rather than a set of

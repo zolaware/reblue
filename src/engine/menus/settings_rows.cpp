@@ -66,7 +66,10 @@ QualityPreset Preset() {
             kShadowDistanceEpsilon &&
         c.shadow_dimension.Get() == p.shadowDimension &&
         c.bloom_quality.Get() == static_cast<i32>(p.bloomQuality) &&
-        c.reflection_quality.Get() == static_cast<i32>(p.reflectionQuality)) {
+        c.reflection_quality.Get() == static_cast<i32>(p.reflectionQuality) &&
+        EffectiveEnhancedShadows(
+            static_cast<EnhancedShadows>(c.enhanced_shadows.Get()),
+            c.shadow_dimension.Get()) == p.enhancedShadows) {
       return static_cast<QualityPreset>(i);
     }
   }
@@ -91,6 +94,9 @@ bool SetPreset(QualityPreset preset) {
   ok = c.anisotropy.Set(p.anisotropy).has_value() && ok;
   ok = SetShadowQuality(p.shadowDistance, p.shadowDimension) && ok;
   ok = c.bloom_quality.Set(static_cast<i32>(p.bloomQuality)).has_value() && ok;
+  ok = c.enhanced_shadows.Set(static_cast<i32>(p.enhancedShadows))
+           .has_value() &&
+       ok;
   ok = c.reflection_quality.Set(static_cast<i32>(p.reflectionQuality))
            .has_value() &&
        ok;
@@ -442,6 +448,17 @@ constexpr SettingOption kReflectionQuality[] = {
     {.text = "High",
      .num = static_cast<double>(static_cast<i32>(ReflectionQuality::High)),
      .key = bd::ToString(ReflectionQuality::High)}};
+constexpr SettingOption EnhancedShadowsOption(EnhancedShadows level,
+                                              const char *text) {
+  return {.text = text,
+          .num = static_cast<double>(static_cast<i32>(level)),
+          .key = bd::ToString(level)};
+}
+constexpr SettingOption kEnhancedShadows[] = {
+    EnhancedShadowsOption(EnhancedShadows::Off, "Off"),
+    EnhancedShadowsOption(EnhancedShadows::Low, "Low"),
+    EnhancedShadowsOption(EnhancedShadows::Medium, "Medium"),
+    EnhancedShadowsOption(EnhancedShadows::High, "High")};
 constexpr SettingOption kShadowQuality[] = {
     {.text = "1x", .num = 1.0, .num2 = 1024},
     {.text = "2x", .num = 2.0, .num2 = 2048},
@@ -853,7 +870,43 @@ constexpr SettingRow kVideoSettings[] = {
                      DefaultRow<BdSetting<&cvars::Table::shadow_distance>>},
      .ui = RowUi::SliderSteps,
      .options = kShadowQuality,
-     .count = OptCount(kShadowQuality)},
+     .count = OptCount(kShadowQuality),
+     // Written as it is adjusted, so the Enhanced Shadows row below shows the
+     // levels the new step allows right away.
+     .commit = RowCommit::Preview},
+    // Shows the level in effect and grays out the ones Shadow Quality does
+    // not allow. The chosen level stays saved, so raising Shadow Quality
+    // brings it back.
+    {.label = "settings.graphics.enhanced_shadows.label",
+     .group = "menu.header.quality",
+     .desc = "settings.graphics.enhanced_shadows.desc",
+     .binding = {.get =
+                     [] {
+                       const auto &c = bd::cvars::Get();
+                       return static_cast<double>(static_cast<i32>(
+                           EffectiveEnhancedShadows(
+                               static_cast<EnhancedShadows>(
+                                   c.enhanced_shadows.Get()),
+                               c.shadow_dimension.Get())));
+                     },
+                 .set =
+                     [](double v) {
+                       return bd::cvars::Get()
+                           .enhanced_shadows.Set(static_cast<i32>(v))
+                           .has_value();
+                     },
+                 .defaultValue =
+                     DefaultRow<BdSetting<&cvars::Table::enhanced_shadows>>},
+     .ui = RowUi::SliderSteps,
+     .options = kEnhancedShadows,
+     .count = OptCount(kEnhancedShadows),
+     .optionDisabled =
+         [](const SettingOption &o) {
+           return static_cast<i32>(o.num) >
+                  static_cast<i32>(MaxEnhancedShadows(
+                      bd::cvars::Get().shadow_dimension.Get()));
+         },
+     .commit = RowCommit::Preview},
     {.label = "settings.graphics.reflections.label",
      .group = "menu.header.quality",
      .desc = "settings.graphics.reflections.desc",

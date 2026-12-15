@@ -118,6 +118,18 @@ struct VideoState {
   // block reads via vk::RawBufferLoad, and [24,88) is the helper block. Slot 4
   // is the occlusion counter UAV (per-frame set, bound only for the occlusion
   // count draw).
+  // The immutable sampler must outlive the layout and its descriptor set.
+  std::unique_ptr<plume::RenderSampler> shadow_sampler;
+  std::unique_ptr<plume::RenderDescriptorSet> shadow_sampler_set;
+  bool shadow_comparison_supported = false;
+  // The near sun map the view being drawn samples, set by
+  // Video::SetSunShadowNear. A null texture means the view has none.
+  struct SunShadowNear {
+    GuestTexture *texture = nullptr;
+    f32 uv[4]{};
+    f32 depth[2]{};
+    f32 band = 0.0f;
+  } sun_shadow_near;
   std::unique_ptr<plume::RenderPipelineLayout> pipeline_layout;
   std::unique_ptr<plume::RenderPipeline> gamma_correction_pipeline;
   std::unique_ptr<plume::RenderShader> gamma_correction_ps;

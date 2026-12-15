@@ -28,6 +28,7 @@
 #include "gpu/d3d.h"
 #include "gpu/device.h"
 #include "gpu/frame.h"
+#include "gpu/host_resource_heap.h"
 #include "gpu/hooks/tweaks.h"
 #include "gpu/sampler_cache.h"
 #include "core/cvar_table.h"
@@ -91,6 +92,7 @@ struct TextureSlotCache {
   float scaleY[16]{};
   // Slots whose sampled texture has a descriptor. Only these take a sampler.
   u32 sampledSlots = 0;
+  u32 comparisonSlots = 0;
   u32 clamp3DSlots = 0;
   u32 scaledSlots = 0;
   u64 generation = 0;
@@ -332,6 +334,7 @@ void TextureSlotCache::Recompute(const VideoState &vs, u32 i) {
   texture3D[i] = kNullTexture3DDescriptorIndex;
   textureCube[i] = kNullTextureCubeDescriptorIndex;
   sampledSlots &= ~bit;
+  comparisonSlots &= ~bit;
   clamp3DSlots &= ~bit;
   scaledSlots &= ~bit;
 
@@ -354,6 +357,9 @@ void TextureSlotCache::Recompute(const VideoState &vs, u32 i) {
     case plume::RenderTextureViewDimension::UNKNOWN:
     default:
       texture2D[i] = tex->descriptorIndex;
+      if (vs.shadow_comparison_supported && tex->format == vs.depth_stencil_format &&
+          tex->sampleCount == plume::RenderSampleCount::COUNT_1)
+        comparisonSlots |= bit;
       // BD static reflection cubes bind as a 2D atlas yet the water/glass
       // shader cube-fetches the slot, so publish the sliced TextureCube
       // companion so tfetchCube resolves a real cube, not the null cube.
@@ -544,6 +550,19 @@ ConstantAllocation UploadSharedConstants(u32 device_guest) {
       vs.vertex_declaration ? vs.vertex_declaration->sintTexcoords : 0u;
 
   s.shared.shadowPcfScale = s.shadowPcfScale;
+  // The sun map's compares run in the sampler where the device supports it.
+  s.shared.shadowComparisonSlots = c.comparisonSlots;
+  // The near map is sampled where its resolve left it.
+  s.shared.shadowNearBand = 0.0f;
+  if (const auto &nearMap = vs.sun_shadow_near; nearMap.texture) {
+    const GuestTexture *sampled = SampledTexture(vs, nearMap.texture);
+    if (sampled && sampled->descriptorIndex != kInvalidDescriptorIndex) {
+      s.shared.shadowNearIndex = sampled->descriptorIndex;
+      s.shared.shadowNearBand = nearMap.band;
+      std::copy_n(nearMap.uv, 4, s.shared.shadowNearUV);
+      std::copy_n(nearMap.depth, 2, s.shared.shadowNearDepth);
+    }
+  }
 
   // Viewport extent, not the render target's: the NDC->pixel mapping this
   // cancels is the viewport's. +x/-y = half a pixel right and down.

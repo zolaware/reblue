@@ -61,8 +61,20 @@ struct SharedConstants {
   float fetchScaleX{1.0f}; // c22.y, byte 356
   float fetchScaleY{1.0f}; // c22.z, byte 360
   u32 _pad_c22_w{};        // c22.w, byte 364
+  u32 shadowComparisonSlots{}; // c23.x, byte 368
+  // The near sun map, read by makeShadowFilterState. Band 0 leaves it off.
+  u32 shadowNearIndex{};  // c23.y, byte 372
+  float shadowNearBand{}; // c23.z, byte 376
+  u32 _pad_c23_w{};       // c23.w, byte 380
+  float shadowNearUV[4]{1.0f, 1.0f, 0.0f, 0.0f}; // c24, byte 384
+  float shadowNearDepth[2]{1.0f, 0.0f};          // c25.xy, byte 400
+  u32 _pad_c25[2]{};
 };
-REX_STATIC_ASSERT_SIZE(SharedConstants, 0x170);
+REX_STATIC_ASSERT_SIZE(SharedConstants, 0x1A0);
+static_assert(offsetof(SharedConstants, shadowComparisonSlots) == 368);
+static_assert(offsetof(SharedConstants, shadowNearIndex) == 372);
+static_assert(offsetof(SharedConstants, shadowNearUV) == 384);
+static_assert(offsetof(SharedConstants, shadowNearDepth) == 400);
 static_assert(offsetof(SharedConstants, pixelScaleInvX) == 0x158);
 static_assert(offsetof(SharedConstants, scaledFetchSlots) == 0x160);
 static_assert(offsetof(SharedConstants, fetchScaleX) == 0x164);

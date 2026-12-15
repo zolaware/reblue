@@ -22,6 +22,7 @@
 #include "engine/battle/battle_camera_task.h"
 #include "engine/chara/chara.h"
 #include "engine/game/game.h"
+#include "engine/graphics/shadow_map_info.h"
 #include "engine/graphics/visual_object.h"
 #include "engine/graphics/visual_render.h"
 #include "engine/state_layout.h"

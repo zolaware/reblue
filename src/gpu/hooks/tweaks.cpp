@@ -26,6 +26,7 @@
 #include "core/mem.h"
 #include "gpu/d3d.h"
 #include "gpu/device.h"
+#include "gpu/frame.h"
 #include "gpu/host_resource_heap.h"
 #include "gpu/output.h"
 #include "core/cvar_table.h"
@@ -213,6 +214,29 @@ f64 ShadowCoverageScale() {
              : bd::cvars::Get().shadow_distance.Get();
 }
 
+void Video::SetSunShadowNear(const SunShadowNear &nearMap) {
+  auto &s = state();
+  std::lock_guard lock(s.mutex);
+  auto &held = s.sun_shadow_near;
+  held.texture =
+      nearMap.texture ? HostResourceHeap::FromGuest<GuestTexture>(nearMap.texture)
+                      : nullptr;
+  std::copy_n(nearMap.uv, 4, held.uv);
+  std::copy_n(nearMap.depth, 2, held.depth);
+  held.band = nearMap.band;
+}
+
+void Video::BeginSunShadowNearPass(u32 texture_va) {
+  constexpr u8 kSunShadowNearPool = 1;
+  SurfaceRegistry::SetPool(kSunShadowNearPool);
+  auto &s = state();
+  std::lock_guard lock(s.mutex);
+  if (auto *texture = HostResourceHeap::FromGuest<GuestTexture>(texture_va))
+    DetachSourceSurfaceLocked(s, texture);
+}
+
+void Video::EndSunShadowNearPass() { SurfaceRegistry::SetPool(0); }
+
 f32 SceneRenderScale() {
   return g_sceneRenderScale ? g_sceneRenderScale() : 1.0f;
 }
@@ -355,17 +379,6 @@ REX_MIDASM_HOOK(bdSsScatterTextureResizeHook, (u32 textureVA)) {
 }
 REX_MIDASM_AT(bdSsScatterTextureResizeHook, kbdSsScatterTextureResizeHook,
               before, r6);
-
-// f1 is the sun frustum's coverage scale, and BD's own curve saturates at a
-// half-extent of ~512 world units, dropping distant casters laterally. Scaling
-// it widens the fov of the virtual sun eye. 1.0 leaves BD's coverage alone.
-REX_MIDASM_HOOK(bdShadowCoverageScaleHook, (PPCRegister &f1)) {
-  const f64 cov = bd::gpu::ShadowCoverageScale();
-  if (cov != 1.0)
-    f1.f64 *= cov;
-}
-REX_MIDASM_AT(bdShadowCoverageScaleHook, kbdShadowCoverageScaleHook, before,
-              f1);
 
 // The composite blur scale c27.y, stored at 4(r11) just above. The composite
 // squares it to size the circle of confusion it picks a blur LOD with, so the

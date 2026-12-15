@@ -181,6 +181,7 @@ void Video::DetachTitle() {
   }
 
   DrainAllSlots(s);
+  s.sun_shadow_near = {};
   SurfaceRegistry::Clear();
   EvictAllNativeTextures();
   const auto entries = HostResourceHeap::Entries();

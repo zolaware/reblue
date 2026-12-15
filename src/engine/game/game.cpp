@@ -39,6 +39,7 @@
 #include "engine/graphics/free_dfs_task.h"
 #include "engine/graphics/light_system.h"
 #include "engine/graphics/scene_node.h"
+#include "engine/graphics/shadow_map_info.h"
 #include "engine/graphics/ssscattering_object.h"
 #include "engine/graphics/visual_object.h"
 #include "engine/graphics/visual_render.h"
@@ -122,6 +123,7 @@ void Game::AttachTitle() {
   ItemDrop::AttachTitle();
   FreeDfsTask::AttachTitle();
   VisualRender::AttachTitle();
+  ShadowMapInfo::AttachTitle();
   VisualObject::AttachTitle();
   CameraViewParams::AttachTitle();
   SceneNode::AttachTitle();
@@ -174,6 +176,7 @@ void Game::DetachTitle() {
   SceneNode::DetachTitle();
   CameraViewParams::DetachTitle();
   VisualObject::DetachTitle();
+  ShadowMapInfo::DetachTitle();
   VisualRender::DetachTitle();
   FreeDfsTask::DetachTitle();
   ItemDrop::DetachTitle();

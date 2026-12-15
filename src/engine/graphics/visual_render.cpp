@@ -206,7 +206,9 @@ struct VisualRender_t {
   /* 0x1B48 */ be_f32 screenPosY;
   /* 0x1B4C */ u8 _pad1B4C[0x1B58 - 0x1B4C];
   /* 0x1B58 */ be_f32 safeRate;
-  /* 0x1B5C */ u8 _pad1B5C[0x1BC4 - 0x1B5C];
+  /* 0x1B5C */ u8 _pad1B5C[0x1B68 - 0x1B5C];
+  /* 0x1B68 */ be_u32 shadowList;
+  /* 0x1B6C */ u8 _pad1B6C[0x1BC4 - 0x1B6C];
   /* 0x1BC4 */ be_f32 renderRate;
   /* 0x1BC8 */ be_u32 fsaa;
 };
@@ -216,6 +218,7 @@ static_assert(offsetof(VisualRender_t, brightness) == 0x1B2C);
 static_assert(offsetof(VisualRender_t, screenPosX) == 0x1B44);
 static_assert(offsetof(VisualRender_t, screenPosY) == 0x1B48);
 static_assert(offsetof(VisualRender_t, safeRate) == 0x1B58);
+static_assert(offsetof(VisualRender_t, shadowList) == 0x1B68);
 static_assert(offsetof(VisualRender_t, renderRate) == 0x1BC4);
 static_assert(offsetof(VisualRender_t, fsaa) == 0x1BC8);
 
@@ -322,10 +325,12 @@ void VisualRender::Init() {
         renderPass = mem::try_field<u32>(
             va, offsetof(VisualObject_t, renderPass), renderPass);
       });
-  Events::Subscribe<PostMapLoaded>(
-      [](const PostMapLoaded &) { gpu::Video::InvalidateStageCaches(); });
-  Events::Subscribe<PreMapUnloaded>(
-      [](const PreMapUnloaded &) { gpu::Video::InvalidateStageCaches(); });
+  Events::Subscribe<PostMapLoaded>([](const PostMapLoaded &) {
+    gpu::Video::InvalidateStageCaches();
+  });
+  Events::Subscribe<PreMapUnloaded>([](const PreMapUnloaded &) {
+    gpu::Video::InvalidateStageCaches();
+  });
 }
 
 void VisualRender::AttachTitle() {
@@ -379,6 +384,11 @@ bool VisualRender::SetSafeRate(f32 v) {
     return false;
   self->safeRate = v;
   return true;
+}
+
+bool VisualRender::DrawsShadowList() const {
+  const auto *self = Self<VisualRender_t>();
+  return self && self->shadowList != 0;
 }
 
 f32 VisualRender::RenderRate() const {
@@ -566,12 +576,3 @@ REX_DETOUR(VisualRender__ctor, u32, (u32 self)) {
   return result;
 }
 
-REX_MIDASM_HOOK(bdShadowMapTextureResizeHook,
-                (bd::engine::ShadowMapInfo_t * info)) {
-  if (!info)
-    return;
-  const u32 d = static_cast<u32>(bd::cvars::Get().shadow_dimension.Get());
-  bd::gpu::Video::ResizeTexture(static_cast<u32>(info->texture), d, d);
-}
-REX_MIDASM_AT(bdShadowMapTextureResizeHook, kbdShadowMapTextureResizeHook,
-              before, r31);
