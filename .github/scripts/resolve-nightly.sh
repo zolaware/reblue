@@ -5,7 +5,7 @@
 # already there and skips the build.
 #
 # In:  SDK_REPO, SDK_NIGHTLY_PREFIX, REBLUE_NIGHTLY_PREFIX, REPO, GH_TOKEN,
-#      GITHUB_OUTPUT, SDK_REF (default latest-nightly)
+#      GITHUB_OUTPUT
 # Out: should_build, dev_sha, dev_short, sdk_tag, sdk_short, version, tag_name,
 #      asset_base, prev_nightly_sha
 set -euo pipefail
@@ -14,7 +14,7 @@ dev_sha=$(git rev-parse HEAD)
 dev_short="${dev_sha:0:8}"
 
 resolved=$(mktemp)
-SDK_REF="${SDK_REF:-latest-nightly}" ASSET_TAG="" GITHUB_OUTPUT="${resolved}" \
+SDK_REF=latest-nightly ASSET_TAG="" GITHUB_OUTPUT="${resolved}" \
   bash "$(dirname "$0")/resolve.sh"
 version=$(sed -n 's/^version=//p' "${resolved}")
 sdk_tag=$(sed -n 's/^sdk_tag=//p' "${resolved}")

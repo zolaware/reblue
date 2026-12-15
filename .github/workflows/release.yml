@@ -1,8 +1,7 @@
 name: Release
 
 # Push a v* tag and it builds Windows and Linux, then publishes the tag as a
-# release. A tag with a suffix (v0.5.0-rc1) publishes as a prerelease. A stable
-# release then starts Dev nightly CI on the same commit and SDK.
+# release. A tag with a suffix (v0.5.0-rc1) publishes as a prerelease.
 # workflow_dispatch builds the same jobs without publishing.
 #
 # macOS is off, here and in the nightly. _build-macos.yml stays put: turning it
@@ -141,17 +140,3 @@ jobs:
           R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
           R2_BUCKET: ${{ secrets.R2_BUCKET }}
         run: bash .github/scripts/publish-r2.sh
-
-      # A release build defaults to the stable channel. The nightly channel gets
-      # its own build of this commit and SDK, versioned above the release. The
-      # dispatch on the tag runs the nightly workflow as of this commit.
-      - name: Start the matching nightly
-        if: needs.verify.outputs.prerelease != 'true'
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          gh workflow run dev-nightly-ci.yml \
-            --repo "${{ github.repository }}" \
-            --ref "${{ github.ref_name }}" \
-            -f ref="${{ github.sha }}" \
-            -f sdk_ref="${{ needs.resolve.outputs.sdk_tag }}"
