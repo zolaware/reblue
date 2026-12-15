@@ -1,7 +1,20 @@
 name: Dev nightly CI
 
+# After a stable release, Release starts this on the release commit and SDK to
+# give the nightly channel the release as <version>.<run>.
 on:
-  workflow_dispatch: {}
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "Commit-ish to build (empty = the development branch)"
+        required: false
+        type: string
+        default: ""
+      sdk_ref:
+        description: "rexglue-sdk release: latest-nightly or an explicit nightly tag"
+        required: false
+        type: string
+        default: latest-nightly
 
 permissions:
   contents: write
@@ -36,19 +49,22 @@ jobs:
         id: branch
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REF: ${{ inputs.ref }}
         run: |
-          if gh api "repos/${{ github.repository }}/branches/${DEV_BRANCH}" >/dev/null 2>&1; then
+          if [ -n "${REF}" ]; then
+            echo "exists=true" >> "${GITHUB_OUTPUT}"
+          elif gh api "repos/${{ github.repository }}/branches/${DEV_BRANCH}" >/dev/null 2>&1; then
             echo "exists=true" >> "${GITHUB_OUTPUT}"
           else
             echo "::notice::no ${DEV_BRANCH} branch yet; nothing to build"
             echo "exists=false" >> "${GITHUB_OUTPUT}"
           fi
 
-      - name: Checkout development
+      - name: Checkout ${{ inputs.ref || env.DEV_BRANCH }}
         if: steps.branch.outputs.exists == 'true'
         uses: actions/checkout@v6
         with:
-          ref: ${{ env.DEV_BRANCH }}
+          ref: ${{ inputs.ref || env.DEV_BRANCH }}
           fetch-depth: 1
 
       - name: Resolve combo and decide
@@ -57,6 +73,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
+          SDK_REF: ${{ inputs.sdk_ref || 'latest-nightly' }}
         run: bash .github/scripts/resolve-nightly.sh
 
   windows:
