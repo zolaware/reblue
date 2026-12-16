@@ -171,6 +171,28 @@ bool NearFromFar(const Matrix &farMap, const Matrix &nearMap, f64 scale[3],
   return true;
 }
 
+// The near map's held view turned to the far map's rotation. BD builds each
+// rotation from the sun angles, but around its own center, so the two carry
+// different float rounding and NearFromFar can reject them until the next
+// recapture. With one rotation the maps differ only by center and coverage.
+// The near anchor keeps the view-space position the near view gave it.
+void AlignRotation(Hold &nearHold, const Hold &farHold) {
+  f64 anchor[3];
+  for (int j = 0; j < 3; ++j) {
+    anchor[j] = nearHold.view[12 + j];
+    for (int i = 0; i < 3; ++i)
+      anchor[j] += static_cast<f64>(nearHold.anchor[i]) * nearHold.view[4 * i + j];
+  }
+  for (int i = 0; i < 12; ++i)
+    nearHold.view[i] = farHold.view[i];
+  for (int j = 0; j < 3; ++j) {
+    f64 t = anchor[j];
+    for (int i = 0; i < 3; ++i)
+      t -= static_cast<f64>(nearHold.anchor[i]) * farHold.view[4 * i + j];
+    nearHold.view[12 + j] = static_cast<f32>(t);
+  }
+}
+
 } // namespace
 
 struct ShadowMapInfo::HostState {
@@ -200,6 +222,8 @@ struct ShadowMapInfo::HostState {
   // Never more than the far map's.
   f64 NearDistance() const;
   Hold &HoldFor(u32 camera, bool nearMap);
+  // This view's far hold, without creating one.
+  const Hold *FarHold(u32 camera) const;
   void FollowCenter(const Hold &hold, ShadowMapInfo_t &shadow) const;
   void Coverage(f64 &coverage, u32 camera);
   void Stabilize(u32 camera);
@@ -250,6 +274,12 @@ Hold &ShadowMapInfo::HostState::HoldFor(u32 camera, bool nearMap) {
     hold.distance = want;
   }
   return hold;
+}
+
+const Hold *ShadowMapInfo::HostState::FarHold(u32 camera) const {
+  const u64 view = CameraViewParams::SubmittingView();
+  const auto it = holds.find((view << 32) | camera);
+  return it != holds.end() ? &it->second : nullptr;
 }
 
 // Keeps the held rotation and moves the view with BD's center. The view is
@@ -338,7 +368,19 @@ void ShadowMapInfo::HostState::Stabilize(u32 camera) {
     std::copy_n(shadow->sunAngles, 2, hold.angles);
     hold.hasView = true;
   }
-  FollowCenter(hold, *shadow);
+  // The near pass runs after this view's far build, whose hold has the
+  // rotation the far map was just drawn with. Without one (no far build yet,
+  // or another sun) the near view keeps its own.
+  const Hold *farHold = nearPass ? FarHold(camera) : nullptr;
+  if (farHold && farHold->enabled && farHold->hasView &&
+      farHold->angles[0] == hold.angles[0] &&
+      farHold->angles[1] == hold.angles[1]) {
+    Hold aligned = hold;
+    AlignRotation(aligned, *farHold);
+    FollowCenter(aligned, *shadow);
+  } else {
+    FollowCenter(hold, *shadow);
+  }
   if (farSun)
     stabilized = true;
 }
