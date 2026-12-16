@@ -27,7 +27,8 @@ struct ShadowMapInfo_t {
   /* 0x010 */ be_u32 texture2;
   /* 0x014 */ be_f32 sunAngles[2];
   /* 0x01C */ u8 _pad01C[0x28 - 0x1C];
-  // Where the sun branch centers the map, pushed ahead of the player.
+  // Where the sun branch centers the map: the camera's look-at point, pushed
+  // along the camera's view.
   /* 0x028 */ be_f32 center[3];
   /* 0x034 */ u8 _pad034[0x44 - 0x34];
   // Row-vector, orthographic for the sun.
@@ -40,8 +41,11 @@ struct ShadowMapInfo_t {
   /* 0x12C */ be_u32 focusMode;
   /* 0x130 */ be_u32 focusObject;
   /* 0x134 */ u8 _pad134[0x140 - 0x134];
-  // ShadowCenterShiftK: the push ahead of the player is up to this times 100
-  // world units, along the camera's view.
+  // ShadowCenterShiftK: the push from the look-at point is at most this times
+  // 100 world units. It shrinks with a factor of the camera's angle and, below
+  // 200 units, with the camera's distance from the look-at point. Its
+  // direction takes x and z from the look-at point minus the eye, but y from
+  // the look-at point's own height.
   /* 0x140 */ be_f32 centerShiftK;
   /* 0x144 */ u8 _pad144[0x1A0 - 0x144];
 };

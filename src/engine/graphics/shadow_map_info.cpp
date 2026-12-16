@@ -82,7 +82,8 @@ constexpr u32 kShadowTextureType = 3;
 constexpr f64 kGameShadowTexels = 1024.0;
 // The part of the near map, from its edge, where it fades into the far map.
 constexpr f32 kNearBand = 0.1f;
-// BD's coverage follows the camera's distance from the focus. In play it
+// BD's coverage follows the camera's distance from its look-at point, or below
+// 1.5 units the distance to where the view ray meets the ground. In play it
 // wobbles by under 1%, but right after a load the camera has not settled and
 // the first value can be a fraction of the usual one, which would hold a tiny
 // map for the whole stage.
@@ -312,8 +313,9 @@ void ShadowMapInfo::HostState::FollowCenter(const Hold &hold,
   }
 }
 
-// coverage is the sun frustum's scale. BD's curve saturates at a half-extent
-// of about 512 world units, so the Shadow Distance setting widens it. Outside
+// coverage is the sun frustum's scale. BD's curve saturates at 1, a
+// half-extent of 512 times the scene's ShadowFovk world units, so the Shadow
+// Distance setting widens it. Outside
 // event scenes the value is held so the texel size stays fixed, and a larger
 // change takes a new coverage and view together, so the texel grid the view
 // snaps to matches the new size.
@@ -427,7 +429,7 @@ void ShadowMapInfo::HostState::DrawNear(u32 unit) {
   auto *cached = mem::try_at<CullCacheEntry_t>(cullEntry);
   shadow->texture = texture;
   cached->built = 0;
-  // The push ahead of the player is sized for the far map and can outrun the
+  // The push from the look-at point is sized for the far map and can outrun the
   // near map's half-width. Scaled by the near map's size, it sits where the
   // far map's sits relative to its own.
   shadow->centerShiftK =
