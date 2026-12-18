@@ -35,3 +35,10 @@ git clone --depth 1 \
   "https://x-access-token:${ASSETS_TOKEN}@github.com/${ASSETS_REPO}.git" assets
 git -C assets remote set-url origin "https://github.com/${ASSETS_REPO}.git"
 echo "Cloned ${ASSETS_REPO} to assets"
+
+if [ ! -f assets/asia/default.xex ] && [ -f reblue_manifest.toml ] && grep -q '^\[variant\.asia\.entrypoint\]' reblue_manifest.toml; then
+  echo "::warning::assets/asia/default.xex not found in ${ASSETS_REPO}; disabling [variant.asia.entrypoint] in reblue_manifest.toml for this build"
+  awk '/^\[variant\.asia\.entrypoint\]/{skip=1; next} /^\[/{skip=0} !skip' \
+    reblue_manifest.toml > reblue_manifest.toml.tmp
+  mv reblue_manifest.toml.tmp reblue_manifest.toml
+fi
