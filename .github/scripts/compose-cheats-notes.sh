@@ -21,6 +21,7 @@ Downloads:
   \`reblue.exe\` (DX12) and \`reblue_vk.exe\` (Vulkan).
 - \`reblue-${VERSION}-cheats-x86_64.AppImage\` - Linux amd64, including Steam Deck.
 - \`reblue-${VERSION}-cheats-aarch64.AppImage\` - Linux arm64.
+- \`reblue-${VERSION}-cheats-mac-arm64.zip\` - macOS Apple Silicon (\`reblue.app\`).
 
 This is the newest build on this repository's releases page, published on the
 moving tag \`${TAG}\`: each build replaces the one before it, so the link

@@ -1,6 +1,6 @@
 name: Cheats build
 
-# Builds the cheats branch for Windows and Linux and puts both on one rolling
+# Builds the cheats branch for Windows, Linux, and macOS (Apple Silicon) and puts them on one rolling
 # release that is also the repository's latest, so the build people are pointed
 # at in the PR thread has a Windows artifact behind it, does not rot when the
 # branch moves, and is what the releases page leads with.
@@ -155,8 +155,19 @@ jobs:
       update_channel: stable
     secrets: inherit
 
+  macos:
+    needs: [preflight, resolve]
+    uses: ./.github/workflows/_build-macos.yml
+    with:
+      ref: ${{ github.sha }}
+      arch: arm64
+      sdk_tag: ${{ needs.resolve.outputs.sdk_tag }}
+      asset_base: ${{ needs.resolve.outputs.asset_base }}
+      update_channel: stable
+    secrets: inherit
+
   publish:
-    needs: [resolve, windows, linux]
+    needs: [resolve, windows, linux, macos]
     runs-on: ubuntu-latest
     steps:
       - name: Checkout

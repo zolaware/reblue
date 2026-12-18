@@ -42,7 +42,7 @@ permissions:
 env:
   SDK_REPO: rexglue/rexglue-sdk
   SDK_TAG: ${{ inputs.sdk_tag }}
-  ASSETS_REPO: zolaware/reblue-assets
+  ASSETS_REPO: ${{ vars.ASSETS_REPO || 'zolaware/reblue-assets' }}
   # Every Mach-O in the bundle must load on this release. Raise it only once
   # every target Mac is known to be newer.
   MAX_MACOS: "13.3"
