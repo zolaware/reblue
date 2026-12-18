@@ -1229,6 +1229,7 @@
 0x823B2270 = { name = "Player__RecalcParams" }
 0x823B2A08 = { name = "Player__CalcBattleParams" }
 0x823B3618 = { name = "Player__ApplyPassiveEffect" }
+0x823B3CD0 = { name = "Player__AddExp" }
 0x823B3DD8 = { name = "Player__GetEXPForLevel", size = 0xEC }
 0x823B4600 = { name = "CharaClassTable_GetExp", size = 0xDC }
 0x823B4E40 = { name = "PlyTask__Draw", size = 0x1B8 }

@@ -10,6 +10,7 @@
 #include "engine/achievements/achievements.h"
 #include "engine/battle/battle_camera_task.h"
 #include "engine/chara/player.h"
+#include "engine/cheats.h"
 #include "engine/cutscene/cutscene_pause.h"
 #include "engine/cutscene/sofdec_player.h"
 #include "engine/db/game_tables.h"

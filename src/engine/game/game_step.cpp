@@ -14,6 +14,7 @@
 
 #include "core/frame_meter.h"
 #include "engine/battle/battle_task.h"
+#include "engine/cheats.h"
 #include "engine/cutscene/cutscene_pause.h"
 #include "engine/d2anime/anime_mouse.h"
 #include "engine/d2anime/d2anime_task.h"
@@ -52,6 +53,7 @@ REX_DETOUR(bdMainGameStep, void, (u32 step)) {
   bd::engine::Game::Get().RunTasks(bd::engine::StepPhase::After);
   bd::engine::ImpItemSkill::PollTablesReload();
   bd::engine::ActionDispatch::Get().Run();
+  bd::engine::Cheats::Get().Apply();
 }
 
 // r28 holds the dead sentinel the skipped block compares task flags against.

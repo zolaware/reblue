@@ -19,6 +19,7 @@
 #include "engine/chara/npc_task.h"
 #include "engine/chara/player.h"
 #include "engine/chara/ply_task.h"
+#include "engine/cheats.h"
 #include "engine/cutscene/cutscene_pause.h"
 #include "engine/d2anime/anime_menu.h"
 #include "engine/d2anime/anime_mouse.h"
@@ -191,6 +192,7 @@ void Game::DetachTitle() {
   Glyphs::Get().Reset();
   ButtonMap::Get().Reset();
   Achievements::Get().Reset();
+  Cheats::Get().DetachTitle();
   HudFade::Get().Reset();
 
   TitleTask::DetachTitle();

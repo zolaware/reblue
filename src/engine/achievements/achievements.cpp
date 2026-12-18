@@ -7,17 +7,21 @@
  */
 #include "engine/achievements/achievements.h"
 
+#include <filesystem>
+#include <fstream>
 #include <iterator>
 #include <string>
 #include <string_view>
 #include <vector>
 
+#include <rex/path_settings.h>
 #include <rex/ppc/image.h>
 #include <rex/kernel/title_runtime.h>
 #include <rex/xam/achievement_manager.h>
 
 #include "embedded.h"
 #include "core/logging.h"
+#include "engine/cheats.h"
 #include "engine/events.h"
 #include "engine/game/game.h"
 #include "engine/save/item_save_data.h"
@@ -161,6 +165,92 @@ void Achievements::Register() {
 }
 
 void Achievements::Reset() { s_stage.clear(); }
+
+u32 Achievements::UnlockAll() {
+  Register();
+
+  // The whole catalog, not just the rows in s_achievements. That array holds
+  // only re:Blue's own additions; the kernel manager also carries the title's
+  // XDBF achievements, and it is the manager the viewer enumerates. Awarding
+  // just the custom ones left almost every row still locked on screen.
+  rex::kernel::TitleRuntime *rt = REX_RUNTIME();
+  if (!rt) {
+    BD_CHEAT_DIAG("[cheat-diag] unlock_achievements: no title runtime");
+    return 0;
+  }
+  auto &mgr = rt->GetAchievementManager();
+
+  u32 awarded = 0;
+  u32 total = 0;
+  for (const auto &a : mgr.ListAchievements()) {
+    ++total;
+    if (mgr.IsUnlocked(a.id))
+      continue;
+    (void)mgr.UnlockAchievement(a.id, rex::xam::AchievementNotification::kShow);
+    ++awarded;
+  }
+
+  // Re-sync our own done flags off the store, so a condition that fires later
+  // does not try to award something the store already holds.
+  for (auto &a : s_achievements)
+    a.done = mgr.IsUnlocked(a.info.id);
+
+  BD_CHEAT_DIAG("[cheat-diag] unlock_achievements: {} awarded, {} in catalog",
+                awarded, total);
+  return awarded;
+}
+
+u32 Achievements::LockAll() {
+  rex::kernel::TitleRuntime *rt = REX_RUNTIME();
+  if (!rt) {
+    BD_CHEAT_DIAG("[cheat-diag] reset_achievements: no title runtime");
+    return 0;
+  }
+  auto &mgr = rt->GetAchievementManager();
+
+  u32 before = 0;
+  for (const auto &a : mgr.ListAchievements())
+    if (mgr.IsUnlocked(a.id))
+      ++before;
+
+  // The store is <profile>/achievements/<titleid>.toml. The title id is not
+  // known here, so every .toml in that directory is reset -- and only exactly
+  // ".toml", so the hand-made .toml.backup_* copies beside it are left alone.
+  std::error_code ec;
+  const auto dir =
+      std::filesystem::path(REX_PATHS().user_root.Get()) / "achievements";
+  u32 files = 0;
+  for (const auto &e : std::filesystem::directory_iterator(dir, ec)) {
+    if (!e.is_regular_file(ec) || e.path().extension() != ".toml")
+      continue;
+    std::ofstream out(e.path(), std::ios::trunc);
+    if (!out)
+      continue;
+    out << "# Achievement unlock state - managed by ReXGlue runtime\n";
+    ++files;
+  }
+  if (ec || files == 0) {
+    BD_CHEAT_DIAG("[cheat-diag] reset_achievements: no store found under {}",
+                  dir.string());
+    return before;
+  }
+
+  mgr.LoadUnlockState();
+
+  u32 after = 0;
+  for (const auto &a : mgr.ListAchievements())
+    if (mgr.IsUnlocked(a.id))
+      ++after;
+
+  for (auto &a : s_achievements)
+    a.done = mgr.IsUnlocked(a.info.id);
+
+  BD_CHEAT_DIAG("[cheat-diag] reset_achievements: {} were unlocked, {} file(s) "
+                "cleared, {} still unlocked in memory{}",
+                before, files, after,
+                after ? " [reload merged; restart to see it]" : "");
+  return after;
+}
 
 void Achievements::Init() {
   for (const EmbeddedAsset &icon : EmbeddedGroup("achievements"))

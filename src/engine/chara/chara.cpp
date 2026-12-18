@@ -191,6 +191,14 @@ u32 Chara::StatusFlags() const {
   return self ? static_cast<u32>(self->params.statusFlags) : 0;
 }
 
+bool Chara::SetStatusFlags(u32 v) {
+  auto *self = Self<Chara_t>();
+  if (!self)
+    return false;
+  self->params.statusFlags = v;
+  return true;
+}
+
 bool Chara::HasStatus(CharaStatus bit) const {
   const auto status = static_cast<CharaStatus>(StatusFlags());
   return rex::HasFlags(status, bit);
@@ -202,6 +210,17 @@ i32 Chara::StatusResist(CharaResist which) const {
     return 0;
   const auto *self = Self<Chara_t>();
   return self ? static_cast<i32>(self->params.statusResist[i]) : 0;
+}
+
+bool Chara::SetStatusResist(CharaResist which, u32 v) {
+  const u32 i = static_cast<u32>(which);
+  if (i >= kCharaResistCount)
+    return false;
+  auto *self = Self<Chara_t>();
+  if (!self)
+    return false;
+  self->params.statusResist[i] = static_cast<i8>(v);
+  return true;
 }
 
 i32 Chara::StatusResist(CharaStatus status) const {
@@ -294,6 +313,22 @@ u32 Chara::ParalyzeTurns() const {
 u32 Chara::StunTurns() const {
   const auto *self = Self<Chara_t>();
   return self ? static_cast<u32>(self->params.stunTurns) : 0;
+}
+
+bool Chara::SetParalyzeTurns(u32 v) {
+  auto *self = Self<Chara_t>();
+  if (!self)
+    return false;
+  self->params.paralyzeTurns = v;
+  return true;
+}
+
+bool Chara::SetStunTurns(u32 v) {
+  auto *self = Self<Chara_t>();
+  if (!self)
+    return false;
+  self->params.stunTurns = v;
+  return true;
 }
 
 Vec3 Chara::Position() const {

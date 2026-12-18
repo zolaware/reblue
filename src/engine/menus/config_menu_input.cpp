@@ -11,6 +11,7 @@
 #include "core/cvar_table.h"
 #include "core/i18n.h"
 #include "core/logging.h"
+#include "engine/cheats.h"
 #include "engine/d2anime/anime_mouse.h"
 #include "engine/d2anime/d2anime.h"
 #include "engine/input/binding_registry.h"
@@ -392,6 +393,9 @@ void ConfigMenu::HandleSettings() {
                          ? 0
                          : kBindPadChip;
         Transition(State::Keybinds);
+        break;
+      case SettingAction::ResetCheats:
+        Transition(State::ConfirmResetCheats);
         break;
       case SettingAction::None:
         break;
@@ -982,6 +986,27 @@ void ConfigMenu::HandleConfirmResetBinds() {
   }
 
   Transition(State::Keybinds);
+}
+
+void ConfigMenu::HandleConfirmResetCheats() {
+  if (!ConfirmPopup().Poll())
+    return;
+
+  const bool confirmed = ConfirmPopup().Confirmed();
+  ConfirmPopup().Kill();
+
+  if (confirmed) {
+    SettingsModel::Get().Discard(SettingsPage::Cheats);
+    Cheats::Get().ResetAll();
+    // Persist like any other save, so a restart does not reload the pre-reset
+    // values from reblue.toml.
+    bd::cvars::Get().Flush();
+    REXBD_DEBUG("config cheats reset to defaults");
+  } else {
+    REXBD_DEBUG("config cheat reset declined");
+  }
+
+  Transition(State::Settings);
 }
 
 } // namespace bd::engine

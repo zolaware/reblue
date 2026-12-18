@@ -34,6 +34,8 @@ public:
   u32 Gold() const;
   bool SetGold(u32 v); // clamps to 99999999
   u32 Medals() const;
+  bool SetMedals(u32 v); // clamps to 9999, as bdScriptOpMedalChange does
+  static constexpr u32 kMedalsMax = 9999;
 
   static constexpr size_t kSlotCount = 512;
 

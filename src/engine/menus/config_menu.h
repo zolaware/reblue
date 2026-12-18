@@ -57,6 +57,7 @@ public:
     ConfirmDelete,
     ConfirmReboot,
     ConfirmResetBinds,
+    ConfirmResetCheats,
     ConfirmLeave,
     ConfirmDisplay,
     Closing,
@@ -211,6 +212,7 @@ private:
   void HandleConfirmDelete();
   void HandleConfirmReboot();
   void HandleConfirmResetBinds();
+  void HandleConfirmResetCheats();
   void HandleConfirmLeave();
   void HandleConfirmDisplay();
   // Save, Apply and Reset Page, on a page of rows that hold values. True when
@@ -265,6 +267,7 @@ private:
   void EnterConfirmDelete();
   void EnterConfirmReboot();
   void EnterConfirmResetBinds();
+  void EnterConfirmResetCheats();
   void EnterConfirmLeave();
   void EnterConfirmDisplay();
   void EnterClosing();

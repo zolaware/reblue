@@ -117,9 +117,11 @@ public:
   u32 EquipCount() const;
   u32 Equipment(u32 slot) const;
   u32 UnlockedClasses() const; // ClassBit(CharaClass) per unlocked job
+  bool SetUnlockedClasses(u32 mask);
   bool IsClassUnlocked(CharaClass c) const;
   u32 ClassRank(CharaClass c) const;
   u32 ClassSP(CharaClass c) const;
+  bool SetClassSP(CharaClass c, u32 v);
 
   // The EXP total the next level needs and the SP total the class's next rank
   // needs. Empty at the cap.
@@ -144,6 +146,7 @@ public:
   std::optional<CharaClass> ActiveClass() const;
 
   u32 PermanentBonus(engine::PermanentBonus which) const;
+  bool SetPermanentBonus(engine::PermanentBonus which, u32 v);
 
   // Petrified members are skipped by the camp leader cycle and by the field
   // party walk when it picks a replacement leader.

@@ -134,6 +134,10 @@ ConfigMenu::BuildStates() {
          &ConfigMenu::NoMenu,
          &ConfigMenu::ExitConfirm, &ConfigMenu::EnterConfirmResetBinds, nullptr,
          &ConfigMenu::HandleConfirmResetBinds},
+        {State::ConfirmResetCheats, InputOwner::Config, nullptr, false, true,
+         &ConfigMenu::NoMenu,
+         &ConfigMenu::ExitConfirm, &ConfigMenu::EnterConfirmResetCheats, nullptr,
+         &ConfigMenu::HandleConfirmResetCheats},
         {State::ConfirmLeave, InputOwner::Config, nullptr, false, true,
          &ConfigMenu::NoMenu, &ConfigMenu::ExitConfirm,
          &ConfigMenu::EnterConfirmLeave, nullptr,
@@ -477,7 +481,7 @@ void ConfigMenu::Create(Task parent, Surface surface, PPCFunc *parentUpdate) {
 
   Mount();
   // The table names one list per settings page, in MenuId order.
-  static_assert(kMenuCount == kSettingsMenu + 6);
+  static_assert(kMenuCount == kSettingsMenu + 7);
   const ConfigLayout &layout = GetLayout();
   if (!Load(parent, {ConfigLayoutPath().c_str()},
             {{0, layout.sectionMenu.name},
@@ -492,7 +496,8 @@ void ConfigMenu::Create(Task parent, Surface surface, PPCFunc *parentUpdate) {
              {0, ConfigLayout::kSettingsListNames[2]},
              {0, ConfigLayout::kSettingsListNames[3]},
              {0, ConfigLayout::kSettingsListNames[4]},
-             {0, ConfigLayout::kSettingsListNames[5]}})) {
+             {0, ConfigLayout::kSettingsListNames[5]},
+             {0, ConfigLayout::kSettingsListNames[6]}})) {
     REXBD_ERROR("config LoadAsync failed");
     Unmount();
     active_ = false;
@@ -667,7 +672,9 @@ void ConfigMenu::Transition(State next) {
         else if (next == State::Keybinds ||
             next == State::KeybindCapture || next == State::Reorder ||
             next == State::ConfirmDelete || next == State::ConfirmReboot ||
-            next == State::ConfirmResetBinds || next == State::ConfirmLeave ||
+            next == State::ConfirmResetBinds ||
+            next == State::ConfirmResetCheats ||
+            next == State::ConfirmLeave ||
             next == State::ConfirmDisplay || next == State::LangAdd ||
             next == State::LangPick ||
             (Current() == State::Extras && OpensFromExtras(next))) {
@@ -974,6 +981,15 @@ void ConfigMenu::EnterConfirmResetBinds() {
                         I18N::Get().Text("menu.confirm.undone").c_str());
   ActivateOnly(kNoMenu);
   REXBD_DEBUG("config state -> CONFIRM_RESET_BINDS");
+}
+
+void ConfigMenu::EnterConfirmResetCheats() {
+  // No "cannot be undone" line: every cheat can simply be switched back on,
+  // so the question stands alone.
+  ConfirmPopup().Create(Screen(),
+                        I18N::Get().Text("menu.confirm.reset_cheats").c_str());
+  ActivateOnly(kNoMenu);
+  REXBD_DEBUG("config state -> CONFIRM_RESET_CHEATS");
 }
 
 void ConfigMenu::EnterConfirmLeave() {

@@ -635,6 +635,14 @@ u32 Player::UnlockedClasses() const {
   return self ? static_cast<u32>(self->unlockedClasses) : 0;
 }
 
+bool Player::SetUnlockedClasses(u32 mask) {
+  auto *self = Self<PlayerChara_t>();
+  if (!self)
+    return false;
+  self->unlockedClasses = mask;
+  return true;
+}
+
 bool Player::IsClassUnlocked(CharaClass c) const {
   return (UnlockedClasses() & ClassBit(c)) != 0;
 }
@@ -647,6 +655,17 @@ u32 Player::ClassRank(CharaClass c) const {
 u32 Player::ClassSP(CharaClass c) const {
   const auto *self = Self<PlayerChara_t>();
   return self ? static_cast<u32>(self->classes[static_cast<u32>(c)].sp) : 0;
+}
+
+bool Player::SetClassSP(CharaClass c, u32 v) {
+  const u32 i = static_cast<u32>(c);
+  if (i >= kCharaClassCount)
+    return false;
+  auto *self = Self<PlayerChara_t>();
+  if (!self)
+    return false;
+  self->classes[i].sp = v;
+  return true;
 }
 
 std::optional<u32> Player::NextLevelExp() const {
@@ -740,6 +759,17 @@ u32 Player::PermanentBonus(engine::PermanentBonus which) const {
   const auto *self = Self<PlayerChara_t>();
   return self ? static_cast<u32>(self->permanentBonus[static_cast<u32>(which)])
               : 0;
+}
+
+bool Player::SetPermanentBonus(engine::PermanentBonus which, u32 v) {
+  const u32 i = static_cast<u32>(which);
+  if (i >= kPermanentBonusCount)
+    return false;
+  auto *self = Self<PlayerChara_t>();
+  if (!self)
+    return false;
+  self->permanentBonus[i] = v;
+  return true;
 }
 
 bool Player::CanLead() const { return !HasStatus(CharaStatus::kPetrify); }

@@ -352,6 +352,14 @@ u32 ItemSaveData::Medals() const {
   return self ? static_cast<u32>(self->medals) : 0;
 }
 
+bool ItemSaveData::SetMedals(u32 v) {
+  auto *self = Self<ItemSaveData_t>();
+  if (!self)
+    return false;
+  self->medals = std::min(v, kMedalsMax);
+  return true;
+}
+
 size_t ItemSaveData::SlotCount() const { return kSlotCount; }
 
 ItemSaveData::Item ItemSaveData::At(size_t slot) const {

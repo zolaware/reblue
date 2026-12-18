@@ -24,9 +24,10 @@ enum class SettingsPage : int {
   Video = 2,
   Audio = 3,
   Controls = 4,
-  Extras = 5,
+  Cheats = 5,
+  Extras = 6,
 };
-inline constexpr int kSettingsPageCount = 6;
+inline constexpr int kSettingsPageCount = 7;
 
 // How a row is rendered and driven.
 enum class RowUi : int {
@@ -36,7 +37,7 @@ enum class RowUi : int {
   Action,
 };
 
-enum class SettingAction { None, Keybinds };
+enum class SettingAction { None, Keybinds, ResetCheats };
 
 // The config menus that list a row.
 enum class RowSurface : u8 { Both, InGame, Title };

@@ -81,6 +81,16 @@ rex::Result<void> StageWarp(std::string_view args);
 rex::Result<void> TablesReload(std::string_view args);
 rex::Result<void> SsScatterReset(std::string_view args);
 rex::Result<void> AOReset(std::string_view args);
+rex::Result<void> GameCheats(std::string_view args);
+rex::Result<void> GameItemTable(std::string_view args);
+rex::Result<void> GameItems(std::string_view args);
+rex::Result<void> GameOneHitKill(std::string_view args);
+rex::Result<void> GameCheatDiag(std::string_view args);
+rex::Result<void> GameStatusImmune(std::string_view args);
+rex::Result<void> GameUnlockClasses(std::string_view args);
+rex::Result<void> GameInvincible(std::string_view args);
+rex::Result<void> GameInfiniteMP(std::string_view args);
+rex::Result<void> GameInfiniteGold(std::string_view args);
 
 } // namespace bd::commands
 
@@ -318,6 +328,108 @@ public:
   REX_SETTING(bool, input_bindings, true,
               "Route input through reblue's binding layer", rex::kNoSave);
 
+  REX_SETTING(bool, cheat_diag, false,
+              "Log a line whenever a cheat acts, naming what it changed. "
+              "For checking a cheat fires; off by default.");
+  REX_SETTING(bool, cheat_invincible, false,
+              "Refill every living party member's HP each logic step. A "
+              "member already knocked out stays down.");
+  REX_SETTING(bool, cheat_infinite_mp, false,
+              "Refill every living party member's MP each logic step.");
+  REX_SETTING(bool, cheat_infinite_gold, false,
+              "Hold gold at the 99,999,999 ceiling the game clamps to.");
+  REX_SETTING(bool, cheat_status_immune, false,
+              "Hold every status resistance at the immune threshold and "
+              "clear any ailment already applied.");
+  REX_SETTING(bool, cheat_unlock_classes, false,
+              "Keep all nine classes unlocked on every roster member.");
+  REX_SETTING(bool, cheat_one_hit_kill, false,
+              "Hold every living enemy at 1 HP while a battle is up, so "
+              "the next hit that lands kills it.");
+  REX_SETTING(i32, cheat_attack_mult, 1,
+              "Multiply physical attack as the guest finishes each stat "
+              "recompute. 1 leaves it alone.",
+              rex::Range{1, 99});
+  REX_SETTING(i32, cheat_magic_attack_mult, 1,
+              "Multiply magic attack as the guest finishes each stat "
+              "recompute. 1 leaves it alone.",
+              rex::Range{1, 99});
+  REX_SETTING(i32, cheat_defence_mult, 1,
+              "Multiply physical defense as the guest finishes each stat "
+              "recompute. 1 leaves it alone.",
+              rex::Range{1, 99});
+  REX_SETTING(i32, cheat_magic_defence_mult, 1,
+              "Multiply magic defense as the guest finishes each stat "
+              "recompute. 1 leaves it alone.",
+              rex::Range{1, 99});
+  REX_SETTING(i32, cheat_agility_mult, 1,
+              "Multiply agility, which drives turn order, as the guest "
+              "finishes each stat recompute. 1 leaves it alone.",
+              rex::Range{1, 99});
+  REX_SETTING(i32, cheat_stat_bonus, 0,
+              "Flat addition held in every permanent stat bonus slot: "
+              "max HP/MP, attack, magic attack, defense, magic defense "
+              "and agility. 0 is off.",
+              rex::Range{0, 99999});
+  REX_SETTING(i32, cheat_exp_mult, 1,
+              "Multiply the EXP a battle awards. 1 leaves it alone.",
+              rex::Range{1, 99});
+  REX_SETTING(i32, cheat_sp_mult, 1,
+              "Multiply the class SP a battle awards. 1 leaves it alone.",
+              rex::Range{1, 99});
+  REX_SETTING(i32, cheat_gold_mult, 1,
+              "Multiply the gold a battle awards. 1 leaves it alone.",
+              rex::Range{1, 99});
+  REX_SETTING(i32, cheat_medals_mult, 1,
+              "Multiply the ancient medals a battle awards. 1 leaves them alone.",
+              rex::Range{1, 99});
+  REX_SETTING(bool, cheat_infinite_medals, false,
+              "Hold ancient medals at the 9999 ceiling the game clamps to.");
+  REX_SETTING(bool, cheat_infinite_items, false,
+              "Hold every occupied inventory slot at a full stack, so "
+              "nothing is spent by using or selling it.");
+  REX_SETTING(bool, cheat_give_all_items, false,
+              "Fill the inventory with one of every item the record table "
+              "knows. Runs once, then clears itself.",
+              rex::kNoSave);
+  REX_SETTING(bool, cheat_unlock_achievements, false,
+              "Award every re:Blue achievement through the same path a "
+              "condition would. Runs once, then clears itself.",
+              rex::kNoSave);
+  REX_SETTING(bool, cheat_reset_achievements, false,
+              "Re-lock every achievement by clearing the profile's unlock "
+              "store. Runs once, then clears itself.",
+              rex::kNoSave);
+  REX_SETTING(bool, cheat_give_heal, false,
+              "Grant one of every heal record. Runs once, then clears itself.",
+              rex::kNoSave);
+  REX_SETTING(bool, cheat_give_usable, false,
+              "Grant one of every usable record. Runs once, then clears itself.",
+              rex::kNoSave);
+  REX_SETTING(bool, cheat_give_spellbook, false,
+              "Grant one of every spellbook record. Runs once, then clears "
+              "itself.",
+              rex::kNoSave);
+  REX_SETTING(bool, cheat_give_arm, false,
+              "Grant one of every arm record. Runs once, then clears itself.",
+              rex::kNoSave);
+  REX_SETTING(bool, cheat_give_finger, false,
+              "Grant one of every finger record. Runs once, then clears itself.",
+              rex::kNoSave);
+  REX_SETTING(bool, cheat_give_ear, false,
+              "Grant one of every ear record. Runs once, then clears itself.",
+              rex::kNoSave);
+  REX_SETTING(bool, cheat_give_neck, false,
+              "Grant one of every neck record. Runs once, then clears itself.",
+              rex::kNoSave);
+  REX_SETTING(bool, cheat_give_chest, false,
+              "Grant one of every chest record. Runs once, then clears itself.",
+              rex::kNoSave);
+  REX_SETTING(bool, cheat_give_valuable, false,
+              "Grant one of every valuable record. Runs once, then clears "
+              "itself.",
+              rex::kNoSave);
+
   REX_COMMAND(game_mode, "Dump engine-state predicates + current stage",
               &bd::commands::GameMode);
   REX_COMMAND(game_stage, "Print the current stage name, category and id",
@@ -436,6 +548,35 @@ public:
               "Experimental: destroy and rebuild the skill, item and effect "
               "tables in place, on an idle field (devmode)",
               &bd::commands::TablesReload);
+  REX_COMMAND(game_cheats, "Print every cheat setting",
+              &bd::commands::GameCheats);
+  REX_COMMAND(game_item_table,
+              "Dump item/skill ids and names: game_item_table [lo] [hi]",
+              &bd::commands::GameItemTable);
+  REX_COMMAND(game_items,
+              "Same dump as game_item_table, under a shorter name",
+              &bd::commands::GameItems);
+  REX_COMMAND(game_one_hit_kill,
+              "Hold living enemies at 1 HP: [on|off]",
+              &bd::commands::GameOneHitKill);
+  REX_COMMAND(game_cheat_diag,
+              "Log a line whenever a cheat acts: [on|off]",
+              &bd::commands::GameCheatDiag);
+  REX_COMMAND(game_status_immune,
+              "Hold status resistances at immune: [on|off]",
+              &bd::commands::GameStatusImmune);
+  REX_COMMAND(game_unlock_classes,
+              "Keep all nine classes unlocked: [on|off]",
+              &bd::commands::GameUnlockClasses);
+  REX_COMMAND(game_invincible,
+              "Refill living party HP each step: game_invincible [on|off]",
+              &bd::commands::GameInvincible);
+  REX_COMMAND(game_infinite_mp,
+              "Refill living party MP each step: game_infinite_mp [on|off]",
+              &bd::commands::GameInfiniteMP);
+  REX_COMMAND(game_infinite_gold,
+              "Hold gold at its ceiling: game_infinite_gold [on|off]",
+              &bd::commands::GameInfiniteGold);
 
   void SetProfile(std::filesystem::path config_file);
   void Flush();

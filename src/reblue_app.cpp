@@ -129,6 +129,7 @@ rex::Result<void> ReblueApp::OnInit() {
   bd::engine::Bindings::Get().Register();
   bd::SettingsMigration::Apply();
   bd::engine::Bindings::Get().ReportParseErrors();
+  bd::engine::Cheats::Get().Init();
   bd::engine::GameOptions::Get().Init();
   bd::engine::SettingsModel::Get().Init();
 
@@ -563,6 +564,7 @@ void ReblueApp::OnShutdown() {
   bd::platform::HTTP::Shutdown();
   bd::platform::Updates::Get().Shutdown();
   bd::vfs::ContentSync::Get().Shutdown();
+  bd::engine::Cheats::Get().Shutdown();
   bd::engine::GameOptions::Get().Shutdown();
   bd::gpu::Output::Shutdown();
   ui_listener_guard_.Reset();

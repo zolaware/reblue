@@ -97,9 +97,16 @@ void HideTableLight(MenuEntries &entries, int i) {
     entries.SetFloat(i, check.gate, -1.0f);
 }
 
-// What the button on an Action row, and the A prompt beside it, read.
+// What the button on an Action row, and the A/Y prompt beside it, read.
 const char *ActionKey(SettingAction action) {
-  return action == SettingAction::Keybinds ? "footer.configure" : "footer.open";
+  switch (action) {
+  case SettingAction::Keybinds:
+    return "footer.configure";
+  case SettingAction::ResetCheats:
+    return "footer.reset";
+  default:
+    return "footer.open";
+  }
 }
 
 } // namespace
@@ -583,6 +590,7 @@ void ConfigMenu::UpdateFooter() {
   case State::ConfirmDelete:
   case State::ConfirmReboot:
   case State::ConfirmResetBinds:
+  case State::ConfirmResetCheats:
   case State::ConfirmLeave:
   case State::ConfirmDisplay:
     SetFooter({});

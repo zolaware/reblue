@@ -685,7 +685,8 @@ public:
   static constexpr const char *kSectionKeys[] = {
       "settings.page.game",     "settings.page.ui",
       "settings.page.video",    "settings.page.audio",
-      "settings.page.controls", "settings.page.extras"};
+      "settings.page.controls", "settings.page.cheats",
+      "settings.page.extras"};
   // Every section the title screen offers. A surface that shows fewer takes a
   // prefix of this, so Extras comes last.
   static constexpr int kSectionCount =
@@ -696,8 +697,8 @@ public:
 
   // Engine names of the per-page settings menus, indexed by SettingsPage.
   static constexpr const char *kSettingsListNames[kSettingsPageCount] = {
-      "GameList",  "UIList",       "VideoList",
-      "AudioList", "ControlsList", "ExtrasList"};
+      "GameList",     "UIList",     "VideoList", "AudioList",
+      "ControlsList", "CheatsList", "ExtrasList"};
 
   static constexpr int kSectionMenuH =
       kSectionCount * kSectionRowH + (kSectionCount - 1) * kSectionRowGap;

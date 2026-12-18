@@ -459,12 +459,14 @@ public:
   CharaStats Stats() const;
   u32 StatusFlags() const;
   bool HasStatus(CharaStatus bit) const;
+  bool SetStatusFlags(u32 v);
 
   // Signed. At kResistImmune and above the matching status cannot be applied,
   // and below zero it is more likely. The second is zero for a status with no
   // resist.
   i32 StatusResist(CharaResist which) const;
   i32 StatusResist(CharaStatus status) const;
+  bool SetStatusResist(CharaResist which, u32 v);
   u32 ElementDefense(CharaElement which) const;
 
   // The signed resist the damage formula reads for one bit of an effect's
@@ -485,6 +487,8 @@ public:
   // set.
   u32 ParalyzeTurns() const;
   u32 StunTurns() const;
+  bool SetParalyzeTurns(u32 v);
+  bool SetStunTurns(u32 v);
 
   Vec3 Position() const;
   Vec3 Rotation() const;
