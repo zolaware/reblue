@@ -11,18 +11,19 @@
  */
 #include "gpu/device.h"
 
-#include <atomic>
 #include <memory>
 #include <mutex>
 
 #include <plume_render_interface.h>
-#include <rex/runtime.h>
+#include <rex/platform/perf.h>
+#include <rex/memory.h>
+#include <rex/kernel/title_runtime.h>
 
-#include "core/profiling.h"
 
 #include "core/logging.h"
 #include "gpu/frame.h"
 #include "gpu/host_resource_heap.h"
+#include "core/mem.h"
 
 namespace bd::gpu {
 
@@ -41,12 +42,12 @@ void DetachMirrorsLocked(VideoState &s, GuestTexture *dead) {
     s.scene_depth = nullptr;
   if (s.last_resolved_dst == dead)
     s.last_resolved_dst = nullptr;
-  for (auto &slot : s.textures) {
-    if (slot == dead)
-      slot = nullptr;
+  for (u32 i = 0; i < 16; ++i) {
+    if (s.textures[i] == dead)
+      s.BindTextureSlot(i, nullptr);
   }
   if (dead->mappedMemory) {
-    REX_KERNEL_MEMORY()->SystemHeapFree(dead->mappedMemory);
+    bd::mem::SystemFree(dead->mappedMemory);
     dead->mappedMemory = 0;
   }
   s.draw_framebuffer_bound = false;
@@ -59,15 +60,11 @@ bool DrainResolveLinksLocked(VideoState &s, GuestTexture *tex,
   for (GuestTexture *dst : tex->destinationTextures) {
     if (dst && dst->sourceSurface == tex) {
       if (!dst->pendingDestroy) {
-        static std::atomic<u32> s_lost{0};
-        const u32 n = s_lost.fetch_add(1, std::memory_order_relaxed);
-        if (n < 8) {
-          BD_WARN("#{} unmaterialized resolve link into {}x{} fmt={} dropped "
-                  "(content lost)",
-                  n, dst->width, dst->height, u32(dst->format));
-        }
+        REXBD_WARN_FIRST(8, "unmaterialized resolve link into {}x{} fmt={} dropped "
+                            "(content lost)",
+                         dst->width, dst->height, u32(dst->format));
       }
-      dst->sourceSurface = nullptr;
+      dst->SetSourceSurface(nullptr);
     }
   }
   tex->destinationTextures.clear();
@@ -82,7 +79,7 @@ void ParkTextureGPUObjects(GuestTexture *tex) {
   if (tex->textureHolder) {
     Video::ParkTextureUntilFence(std::move(tex->textureHolder));
   }
-  tex->texture = nullptr;
+  tex->SetTexture(nullptr);
   if (tex->textureView) {
     Video::ParkTextureUntilFence(std::move(tex->textureView));
   }
@@ -93,14 +90,14 @@ void ParkTextureGPUObjects(GuestTexture *tex) {
 }
 
 void DestroyResourceNow(u32 guest_va, ResourceType type) {
-  auto *memory = REX_KERNEL_MEMORY();
-  void *host = memory->TranslateVirtual<void *>(guest_va);
+  void *host = bd::mem::at<u8>(guest_va);
   switch (type) {
   case ResourceType::Texture:
   case ResourceType::VolumeTexture:
   case ResourceType::RenderTarget:
   case ResourceType::DepthStencil: {
     auto *tex = static_cast<GuestTexture *>(host);
+    Video::ForgetPromoted(tex);
     Video::NotifyTextureDestroyed(tex);
     ParkTextureGPUObjects(tex);
     HostResourceHeap::Free(tex);
@@ -114,35 +111,48 @@ void DestroyResourceNow(u32 guest_va, ResourceType type) {
       Video::ParkBufferUntilFence(std::move(buf->buffer));
     }
     if (buf->ownsMirror && buf->guestMirrorVa) {
-      memory->SystemHeapFree(buf->guestMirrorVa);
+      bd::mem::SystemFree(buf->guestMirrorVa);
     }
     HostResourceHeap::Free(buf);
     break;
   }
-  case ResourceType::VertexDeclaration:
-    HostResourceHeap::Free(static_cast<GuestVertexDeclaration *>(host));
-    break;
+  // Only Video::DetachTitle destroys these. The engine never releases them.
   case ResourceType::VertexShader:
   case ResourceType::PixelShader:
     HostResourceHeap::Free(static_cast<GuestShader *>(host));
+    break;
+  case ResourceType::VertexDeclaration:
+    HostResourceHeap::Free(static_cast<GuestVertexDeclaration *>(host));
+    break;
+  default:
     break;
   }
 }
 
 void Video::ParkTextureUntilFence(std::unique_ptr<plume::RenderTexture> tex) {
-  if (!tex)
-    return;
-  auto &s = state();
-  std::lock_guard lock(s.mutex);
-  s.texture_graveyard[Video::RetireSlot("texture")].push_back(std::move(tex));
+  std::lock_guard lock(state().mutex);
+  ParkTextureUntilFenceLocked(std::move(tex));
 }
 
 void Video::ParkTextureUntilFence(
     std::unique_ptr<plume::RenderTextureView> view) {
+  std::lock_guard lock(state().mutex);
+  ParkTextureUntilFenceLocked(std::move(view));
+}
+
+void Video::ParkTextureUntilFenceLocked(
+    std::unique_ptr<plume::RenderTexture> tex) {
+  if (!tex)
+    return;
+  auto &s = state();
+  s.texture_graveyard[Video::RetireSlot("texture")].push_back(std::move(tex));
+}
+
+void Video::ParkTextureUntilFenceLocked(
+    std::unique_ptr<plume::RenderTextureView> view) {
   if (!view)
     return;
   auto &s = state();
-  std::lock_guard lock(s.mutex);
   s.texture_view_graveyard[Video::RetireSlot("texture view")].push_back(
       std::move(view));
 }
@@ -155,25 +165,40 @@ void Video::ParkBufferUntilFence(std::unique_ptr<plume::RenderBuffer> buffer) {
   s.buffer_graveyard[Video::RetireSlot("buffer")].push_back(std::move(buffer));
 }
 
-void RetireTextureBindingsLocked(VideoState &s, GuestTexture *dead) {
-  if (dead->framebufferAttached) {
-    BD_CPU_ZONE("FbCacheInvalidate");
-    const plume::RenderTexture *deadTex = dead->texture;
-    for (auto it = s.framebuffer_owners.begin();
-         it != s.framebuffer_owners.end();) {
-      GuestTexture *owner = *it;
-      if (owner == dead) {
-        owner->framebuffers.clear();
-        it = s.framebuffer_owners.erase(it);
-      } else {
-        if (deadTex)
-          owner->framebuffers.erase(deadTex);
-        if (owner->framebuffers.empty())
-          it = s.framebuffer_owners.erase(it);
-        else
-          ++it;
-      }
+std::vector<std::unique_ptr<plume::RenderFramebuffer>>
+RemoveTextureFramebuffersLocked(VideoState &s, GuestTexture *dead) {
+  std::vector<std::unique_ptr<plume::RenderFramebuffer>> retired;
+  if (!dead->framebufferAttached)
+    return retired;
+
+  REX_PROFILE_SCOPE("FbCacheInvalidate");
+  const plume::RenderTexture *dead_texture = dead->texture;
+  for (auto it = s.framebuffer_owners.begin();
+       it != s.framebuffer_owners.end();) {
+    GuestTexture *owner = *it;
+    if (owner == dead) {
+      for (auto &entry : owner->framebuffers)
+        retired.push_back(std::move(entry.second));
+      owner->framebuffers.clear();
+    } else if (dead_texture) {
+      if (auto entry = owner->framebuffers.extract(dead_texture); !entry.empty())
+        retired.push_back(std::move(entry.mapped()));
     }
+    if (owner->framebuffers.empty())
+      it = s.framebuffer_owners.erase(it);
+    else
+      ++it;
+  }
+  return retired;
+}
+
+void RetireTextureBindingsLocked(VideoState &s, GuestTexture *dead) {
+  auto framebuffers = RemoveTextureFramebuffersLocked(s, dead);
+  if (!framebuffers.empty()) {
+    auto &graveyard =
+        s.framebuffer_graveyard[Video::RetireSlot("framebuffer")];
+    for (auto &fb : framebuffers)
+      graveyard.push_back(std::move(fb));
   }
   ReleaseTextureSRVLocked(s, dead);
   if (dead->companion2D) {
@@ -190,6 +215,9 @@ void Video::RetireTextureBindings(GuestTexture *tex) {
   auto &s = state();
   std::lock_guard lock(s.mutex);
   RetireTextureBindingsLocked(s, tex);
+  tex->pendingGPURead =
+      DrainResolveLinksLocked(s, tex, /*aliasable_only=*/true);
+  s.draw_framebuffer_bound = false;
 }
 
 void Video::NotifyTextureDestroyed(GuestTexture *dead) {

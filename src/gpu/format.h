@@ -9,7 +9,8 @@
  */
 #pragma once
 
-#include <rex/graphics/xenos.h>
+#include <rex/xenos/format.h>
+#include <rex/xenos/state.h>
 #include <rex/types.h>
 
 #include <plume_render_interface.h>
@@ -20,7 +21,7 @@ namespace bd::gpu {
 // same format that BD also emits.
 enum class D3DFormat : u32 {
   kA16B16G16R16F = 0x1A22AB60,
-  kA16B16G16R16FAlt = 0x1A2201BF,
+  kA2B10G10R10FEDRAM = 0x1A2201BF,
   kA8B8G8R8 = 0x1A200186,
   kA8R8G8B8 = 0x18280186,
   kX8R8G8B8 = 0x28280086,
@@ -29,7 +30,7 @@ enum class D3DFormat : u32 {
   kBD2101010As16161616 = 0x182801B6,
   // BD also reaches ConvertGuestFormat with the raw GPUTEXTUREFORMAT byte.
   kBare2101010As16161616 =
-      u32(rex::graphics::xenos::TextureFormat::k_2_10_10_10_AS_16_16_16_16),
+      u32(rex::xenos::TextureFormat::k_2_10_10_10_AS_16_16_16_16),
   kD24FS8 = 0x1A220197,
   kD24S8 = 0x2D200196,
   kR32F = 0x2DA2ABA4,

@@ -29,20 +29,21 @@ struct ContentPack {
 };
 
 // A content pack is re:Blue's to install and update, where a mod is the
-// user's. They live in the cache, one directory per pack, and mount below mods
-// so a user mod still overrides one. A wiped cache costs a re-download and
-// nothing else. This owns the whole layout under its root.
-//
-// One thread at a time: VFS::Init scans and mounts, and from there the content
-// sync's thread is the only caller. FileSystem carries its own lock, so the
-// mounts are safe to swap under a running game, and the pack list carries one
-// of its own.
+// user's. Packs live in the cache, one directory per pack, and mount below mods
+// so a user mod still overrides one. A wiped cache costs a re-download. This
+// owns the whole layout under its root. Callers run one at a time. VFS::Init
+// scans and mounts, then the content sync's thread is the only caller.
+// FileSystem has its own lock, so mounts are safe to swap under a running game,
+// and the pack list has one of its own.
 class ContentCatalog {
 public:
   void Init(const std::filesystem::path &root, FileSystem &files);
 
   // Re-scans and re-mounts.
   void Reload();
+
+  // The installed packs, in id order.
+  std::vector<ContentPack> Packs() const;
 
   // 0 when no pack with that id is installed.
   i64 InstalledVersion(std::string_view id) const;
@@ -52,6 +53,10 @@ public:
 
   // Where a fetch unpacks a pack before it is fit to mount.
   std::filesystem::path StagingDirFor(std::string_view id) const;
+
+  // Writes the version file a Reload reads back into the pack's staging
+  // directory.
+  bool Stamp(std::string_view id, i64 version);
 
   // Where a fetch parks the zip it is verifying.
   std::filesystem::path DownloadPathFor(std::string_view id, i64 version) const;
@@ -66,8 +71,6 @@ private:
   size_t Mount();
   void Unmount();
   void Discover();
-
-  std::vector<ContentPack> Snapshot() const;
 
   std::filesystem::path root_;
   FileSystem *files_ = nullptr;

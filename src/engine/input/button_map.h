@@ -22,6 +22,9 @@ public:
 
   void Install();
 
+  // After the title unloaded. Clears the row address and the installed map.
+  void Reset();
+
   u32 GeneralRowVA() const { return rowVA_; }
 
 private:

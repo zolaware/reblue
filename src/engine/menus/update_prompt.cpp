@@ -5,21 +5,25 @@
  * @license   BSD 3-Clause License
  *            See LICENSE file in the project root for full license text.
  */
+#include "core/cvar_table.h"
 #include "engine/menus/update_prompt.h"
 
+#include <chrono>
 #include <string>
 
 #include "core/i18n.h"
 #include "core/logging.h"
 #include "core/settings.h"
-#include "core/text_wrap.h"
+#include "engine/d2anime/d2anime.h"
+#include "engine/text/game_text.h"
 #include "platform/platform.h"
+#include "vfs/vfs.h"
 
 namespace bd::engine {
 
 namespace {
 
-using Sync = bd::platform::ContentSync;
+using Sync = bd::vfs::ContentSync;
 using Updates = bd::platform::Updates;
 
 // Nothing that hangs may hold the boot: past these the title carries on.
@@ -27,9 +31,6 @@ constexpr auto kCheckTimeout = std::chrono::seconds(25);
 constexpr auto kLoadTimeout = std::chrono::seconds(3);
 // The notice window takes no input, so an error stands for this long instead.
 constexpr auto kErrorHold = std::chrono::seconds(8);
-
-// One line of the notice window at its 870px width.
-constexpr int kNoticeLineChars = 50;
 
 constexpr const char *kMount = "ui:update-prompt";
 constexpr const char *kCsvDir = "d2anime\\reblue\\";
@@ -47,18 +48,11 @@ private:
 
 PromptLayout s_layout;
 
-const char *ErrorKey(Updates::ApplyResult result) {
-  switch (result) {
-  case Updates::ApplyResult::kDownloadFailed:
-    return "update.error.download_failed";
-  case Updates::ApplyResult::kHashMismatch:
-    return "update.error.hash_mismatch";
-  default:
-    return "update.error.apply_failed";
-  }
-}
-
 } // namespace
+
+UpdatePrompt::UpdatePrompt() = default;
+
+UpdatePrompt::~UpdatePrompt() = default;
 
 UpdatePrompt &UpdatePrompt::Get() {
   static UpdatePrompt s;
@@ -66,212 +60,233 @@ UpdatePrompt &UpdatePrompt::Get() {
 }
 
 bool UpdatePrompt::Active() const {
-  const Phase phase = phase_.load();
+  const Phase phase = Current();
   return phase != Phase::kIdle && phase != Phase::kDone;
 }
 
-// Dropped, not killed: the engine frees them with the host task they hang off.
-bool UpdatePrompt::Release() {
-  notice_.Drop();
-  confirm_.Drop();
-  if (host_)
-    host_.Kill();
-  host_ = D2AnimeTask();
+void UpdatePrompt::Release() {
+  Close();
   LayoutMount::Remove(kMount);
-  phase_.store(Phase::kDone);
-  return false;
+  SetState(Phase::kDone);
 }
 
 void UpdatePrompt::ShowCheckLine() {
-  const bool app = Updates::Get().State() == Updates::Stage::kChecking;
-  notice_.Show(
-      host_,
-      i18n::Text(app ? "update.status.checking" : "update.status.content"));
+  NoticePopup().Show(Layout(0), Sync::Get().StatusLine());
 }
 
-bool UpdatePrompt::EnterOffers() {
+void UpdatePrompt::EnterOffers() {
   auto &updates = Updates::Get();
   if (updates.CanApply() && updates.HasNewer()) {
     if (const auto newer = updates.Newer()) {
-      app_version_ = newer->version;
-      app_bytes_ = 0;
+      appVersion_ = newer->version;
+      appBytes_ = 0;
       if (const auto manifest = updates.Current())
         if (const auto *artifact = manifest->ArtifactForThisPlatform())
-          app_bytes_ = artifact->size;
+          appBytes_ = artifact->size;
 
-      BD_INFO("[update] offering v{} at the title", app_version_);
-      notice_.Kill();
-      if (confirm_.Create(host_,
-                          i18n::Fmt("update.prompt.app", app_version_,
-                                    i18n::Bytes(app_bytes_))
-                              .c_str(),
-                          i18n::Text("update.prompt.app_ask").c_str())) {
-        phase_.store(Phase::kAppOffer);
-        return true;
+      REXBD_INFO("update offering v{} at the title", appVersion_);
+      NoticePopup().Kill();
+      if (ConfirmPopup().Create(
+              Layout(0),
+              I18N::Get()
+                  .Fmt("update.prompt.app", appVersion_, I18N::Bytes(appBytes_))
+                  .c_str(),
+              I18N::Get().Text("update.prompt.app_ask").c_str())) {
+        SetState(Phase::kAppOffer);
+        return;
       }
-      BD_WARN("[update] the offer window would not open, skipping the offer");
+      REXBD_WARN("update the offer window would not open, skipping the offer");
     }
   }
-  return EnterContentOffer();
+  EnterContentOffer();
 }
 
-bool UpdatePrompt::EnterContentOffer() {
+void UpdatePrompt::EnterContentOffer() {
   auto &sync = Sync::Get();
   if (sync.State() != Sync::Stage::kPending) {
-    BD_INFO("[update] nothing left to offer, letting the engine through");
-    return Release();
+    REXBD_INFO("update nothing left to offer, letting the engine through");
+    Release();
+    return;
   }
 
-  BD_INFO("[update] offering {} content pack(s)", sync.PendingCount());
-  notice_.Kill();
-  if (!confirm_.Create(host_,
-                       i18n::Fmt("update.prompt.content", sync.PendingCount(),
-                                 i18n::Bytes(sync.PendingBytes()))
-                           .c_str(),
-                       i18n::Text("update.prompt.content_ask").c_str())) {
-    BD_WARN("[update] the offer window would not open, skipping the offer");
+  REXBD_INFO("update offering {} content pack(s)", sync.PendingCount());
+  NoticePopup().Kill();
+  if (!ConfirmPopup().Create(
+          Layout(0),
+          I18N::Get()
+              .Fmt("update.prompt.content", sync.PendingCount(),
+                   I18N::Bytes(sync.PendingBytes()))
+              .c_str(),
+          I18N::Get().Text("update.prompt.content_ask").c_str())) {
+    REXBD_WARN("update the offer window would not open, skipping the offer");
     sync.Decline();
-    return Release();
+    Release();
+    return;
   }
-  phase_.store(Phase::kContentOffer);
-  return true;
+  SetState(Phase::kContentOffer);
+}
+
+void UpdatePrompt::Reset() {
+  const Phase phase = Current();
+  HostMainTask::Reset();
+  // The check runs once per process, so the next launch is not held for it.
+  if (phase != Phase::kIdle)
+    SetState(Phase::kDone);
+}
+
+void UpdatePrompt::Open(const Task &parent) {
+  auto &updates = Updates::Get();
+  // The title's own draw syncs the locale at its menu, which is behind this.
+  GameText::Get().SyncLocale();
+  updates.BeginCheck();
+  if (updates.State() == Updates::Stage::kIdle) {
+    REXBD_INFO("update no check to run at the title, letting the engine "
+               "through (bd_update_check={}, endpoint '{}')",
+               bd::cvars::Get().update_check.Get(), bd::GetUpdateURL());
+    SetState(Phase::kDone);
+    return;
+  }
+
+  // The provider runs per read and the layout outlives it, so the mount
+  // object has nothing to keep.
+  LayoutMount(kCsvDir).Add(kCsvName, &s_layout).Publish(kMount);
+  const std::string csv = std::string(kCsvDir) + kCsvName;
+  if (!Load(parent, {csv.c_str()}, {}, kNoFrameLimit, kLoadTimeout)) {
+    REXBD_WARN("update the prompt's own screen would not load, skipping it");
+    Release();
+    return;
+  }
+  REXBD_INFO("update holding the title for the check");
+  SetState(Phase::kLoading);
 }
 
 bool UpdatePrompt::Hold(const Task &parent) {
+  switch (Current()) {
+  case Phase::kIdle:
+    Open(parent);
+    break;
+  case Phase::kDone:
+    return false;
+  default:
+    HostMainTask::Update();
+    break;
+  }
+  return Current() != Phase::kDone;
+}
+
+void UpdatePrompt::Step() {
   auto &updates = Updates::Get();
   auto &sync = Sync::Get();
   const auto now = std::chrono::steady_clock::now();
 
-  switch (phase_.load()) {
-  case Phase::kIdle: {
-    // The title's own draw syncs the locale at its menu, which is behind this.
-    bd::i18n::SyncLocale();
-    updates.BeginCheck();
-    if (updates.State() == Updates::Stage::kIdle) {
-      BD_INFO("[update] no check to run at the title, letting the engine "
-              "through (bd_update_check={}, endpoint '{}')",
-              bd::Settings::Get().UpdateCheck(),
-              bd::Settings::Get().UpdateUrl());
-      phase_.store(Phase::kDone);
-      return false;
-    }
-
-    // The provider runs per read and the layout outlives it, so the mount
-    // object has nothing to keep.
-    LayoutMount(kCsvDir).Add(kCsvName, &s_layout).Publish(kMount);
-    const std::string csv = std::string(kCsvDir) + kCsvName;
-    host_ = D2AnimeTask::Load(parent, csv.c_str(), D2AnimeTask::Reveal::Held);
-    if (!host_) {
-      BD_WARN("[update] the prompt's own screen would not load, skipping it");
-      return Release();
-    }
-    BD_INFO("[update] holding the title for the check");
-    deadline_ = now + kLoadTimeout;
-    phase_.store(Phase::kLoading);
-    return true;
-  }
+  switch (Current()) {
+  case Phase::kIdle:
+  case Phase::kDone:
+  case Phase::kAppStaged:
+    return;
 
   case Phase::kLoading:
-    if (!host_)
-      return Release();
-    if (!host_.IsReady()) {
-      if (now < deadline_)
-        return true;
-      BD_WARN("[update] the prompt's own screen did not parse, skipping it");
-      return Release();
+    switch (Init()) {
+    case InitStatus::Waiting:
+      return;
+    case InitStatus::Failed:
+      REXBD_WARN("update the prompt's own screen did not parse, skipping it");
+      Release();
+      return;
+    case InitStatus::Ready:
+      break;
     }
     // Draws nothing itself, but a hidden parent takes its windows with it.
-    host_.SetVisibleAndPlay(true);
+    Reveal();
     ShowCheckLine();
     deadline_ = now + kCheckTimeout;
-    phase_.store(Phase::kChecking);
-    return true;
+    SetState(Phase::kChecking);
+    return;
 
   case Phase::kChecking: {
     const bool waiting = updates.State() != Updates::Stage::kDone ||
                          sync.State() == Sync::Stage::kChecking;
-    if (!waiting)
-      return EnterOffers();
+    if (!waiting) {
+      EnterOffers();
+      return;
+    }
     ShowCheckLine();
     if (now < deadline_)
-      return true;
-    BD_WARN("[update] the startup check did not answer in time, carrying on");
-    return Release();
+      return;
+    REXBD_WARN("update the startup check did not answer in time, carrying on");
+    Release();
+    return;
   }
 
   case Phase::kAppOffer:
-    if (!confirm_.Poll())
-      return true;
-    if (!confirm_.Confirmed()) {
-      confirm_.Kill();
-      return EnterContentOffer();
+    if (!ConfirmPopup().Poll())
+      return;
+    if (!ConfirmPopup().Confirmed()) {
+      ConfirmPopup().Kill();
+      EnterContentOffer();
+      return;
     }
-    confirm_.Kill();
+    ConfirmPopup().Kill();
     updates.BeginApply();
-    phase_.store(Phase::kAppWorking);
-    return true;
+    SetState(Phase::kAppWorking);
+    return;
 
   case Phase::kAppWorking: {
     if (updates.ApplyState() != Updates::ApplyStage::kDone) {
       const u64 total = updates.ApplyBytesTotal();
       const u64 done = updates.ApplyBytesDone();
       const u64 percent = total == 0 ? 0 : done * 100 / total;
-      notice_.Show(host_, i18n::Fmt("update.prompt.downloading", app_version_,
-                                    percent));
-      return true;
+      NoticePopup().Show(Layout(0), I18N::Get().Fmt("update.prompt.downloading",
+                                                    appVersion_, percent));
+      return;
     }
     if (updates.Applied() == Updates::ApplyResult::kStaged) {
-      notice_.Show(host_, i18n::Text("update.prompt.staged"));
-      phase_.store(Phase::kAppStaged);
+      NoticePopup().Show(Layout(0), I18N::Get().Text("update.prompt.staged"));
+      SetState(Phase::kAppStaged);
       // The swap runs at startup, so the restart is what applies it.
-      bd::platform::RequestWarmReboot();
-      return true;
+      bd::platform::WarmReboot::Get().Request();
+      return;
     }
-    const auto lines = bd::WrapTwoLines(i18n::Text(ErrorKey(updates.Applied())),
-                                        kNoticeLineChars);
-    notice_.Show(host_, lines[0], lines[1]);
+    const auto lines = AnimeData::WrapText(
+        I18N::Get().Text(Updates::ErrorKey(updates.Applied())),
+        SysMesVars::kNoticeFontW, SysMesVars::kNoticeTextW, 2);
+    NoticePopup().Show(Layout(0), lines.empty() ? std::string() : lines[0],
+                       lines.size() > 1 ? lines[1] : std::string());
     deadline_ = now + kErrorHold;
-    phase_.store(Phase::kAppFailed);
-    return true;
+    SetState(Phase::kAppFailed);
+    return;
   }
 
   case Phase::kAppFailed:
     if (now < deadline_ && !CheckAction(Action::Confirm) &&
         !CheckAction(Action::Cancel))
-      return true;
-    notice_.Kill();
-    return EnterContentOffer();
-
-  case Phase::kAppStaged:
-    return true;
+      return;
+    NoticePopup().Kill();
+    EnterContentOffer();
+    return;
 
   case Phase::kContentOffer:
-    if (!confirm_.Poll())
-      return true;
-    if (!confirm_.Confirmed()) {
-      confirm_.Kill();
+    if (!ConfirmPopup().Poll())
+      return;
+    if (!ConfirmPopup().Confirmed()) {
+      ConfirmPopup().Kill();
       sync.Decline();
-      return Release();
+      Release();
+      return;
     }
-    confirm_.Kill();
+    ConfirmPopup().Kill();
     sync.BeginFetch();
-    phase_.store(Phase::kContentWorking);
-    return true;
+    SetState(Phase::kContentWorking);
+    return;
 
-  case Phase::kContentWorking: {
-    if (sync.State() == Sync::Stage::kDone)
-      return Release();
-    const size_t total = sync.Total();
-    const size_t done = sync.Done();
-    notice_.Show(host_, i18n::Fmt("update.status.downloading", sync.Current(),
-                                  done < total ? done + 1 : total, total));
-    return true;
+  case Phase::kContentWorking:
+    if (sync.State() == Sync::Stage::kDone) {
+      Release();
+      return;
+    }
+    NoticePopup().Show(Layout(0), Sync::Get().StatusLine());
+    return;
   }
-
-  case Phase::kDone:
-    return false;
-  }
-  return false;
 }
 
 } // namespace bd::engine

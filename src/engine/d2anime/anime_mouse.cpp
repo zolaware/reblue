@@ -7,18 +7,33 @@
 #include "engine/d2anime/anime_mouse.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 
-#include <rex/hook.h>
+#include <rex/ppc/hook.h>
+#include <rex/math.h>
+#include <rex/ppc/midasm.h>
 #include <rex/types.h>
+#include <rex/module.h>
+#include <rex/hid/input_system.h>
 
-#include "engine/d2anime/anime_hittest.h"
+#include "core/cvar_table.h"
+#include "engine/battle/battle_camera_task.h"
+#include "engine/d2anime/anime_input.h"
 #include "engine/d2anime/anime_menu.h"
 #include "engine/d2anime/command_select_task.h"
+#include "engine/game/game.h"
+#include "engine/graphics/field_camera.h"
 #include "engine/input/action_state.h"
-#include "engine/sfx.h"
-#include "engine/settings.h"
-#include "engine/virtual_buttons.h"
+#include "engine/input/binding_registry.h"
+#include "engine/input/input_sources.h"
+#include "engine/input/virtual_buttons.h"
+#include "engine/iss/iss_event.h"
+#include "engine/menus/camp_main_task.h"
+#include "engine/script/script_window.h"
+#include "engine/settings/settings.h"
+#include "engine/sound/sfx.h"
+#include "gpu/gpu.h"
 #include "platform/platform.h"
 #include "reblue_init.h"
 
@@ -27,8 +42,6 @@ REX_IMPORT(__imp__AnimeMenu_setSelectedIndex, MenuSetSelectedIndex,
 REX_IMPORT(__imp__CommandSelectTask_SetSelection, CmdSelectSetSelection,
            u32(u32, u32, u32));
 REX_IMPORT(__imp__AnimeMenu_GetScrollPageCount, MenuScrollPageCount, u32(u32));
-REX_EXTERN(__imp__AnimeMenu_Update);
-REX_EXTERN(__imp__CommandSelectTask__Update);
 
 namespace bd::engine {
 
@@ -42,8 +55,11 @@ constexpr u32 kScrollToShow = 1;
 // the new row, the mode the pad path asks for, so hover matches it.
 constexpr u32 kCursorSlide = 0;
 
+// CommandSelectTask pageMode with no row of margin past the cursor.
+constexpr u32 kCmdSelectNoMargin = 0;
+
 // Room either side of the ten-pixel track, in design canvas units. The bar is
-// too thin to ask a pointer to land on exactly.
+// too thin to ask a pointer to hit exactly.
 constexpr f32 kScrollbarGrabPad = 6.0f;
 
 // Reads both lists through one struct, so arbitration, edge scrolling and the
@@ -61,10 +77,7 @@ bool ReadAnimeMenu(const AnimeMenu &menu, ListState &out) {
   out.focused = menu.HasFocus();
   out.entries = menu.EntryCount();
   out.cursor = menu.CursorIndex();
-  // Row-major numbers the rows a column apart, column-major numbers them
-  // adjacently, which is the same split AnimeMenu_IndexToGridCoord makes at
-  // +0xD4.
-  out.rowStep = menu.Orientation() == 0 ? int(menu.GridCols()) : 1;
+  out.rowStep = menu.RowMajor() ? int(menu.GridCols()) : 1;
   return true;
 }
 
@@ -83,15 +96,184 @@ bool ReadList(u32 va, bool commandSelect, ListState &out) {
                        : ReadAnimeMenu(AnimeMenu(va), out);
 }
 
+constexpr InputOwner kOwnerPrecedence[] = {
+    InputOwner::Capture,
+    InputOwner::Minigame,
+    InputOwner::Event,
+    InputOwner::MessWin,
+    InputOwner::Mechat,
+    InputOwner::BattleTarget,
+    InputOwner::Encounter,
+    InputOwner::Map,
+    InputOwner::ConfigBinds,
+    InputOwner::ConfigMods,
+    InputOwner::ConfigDLC,
+    InputOwner::ConfigLanguages,
+    InputOwner::Config,
+    InputOwner::CampTop,
+    InputOwner::Menu,
+    InputOwner::ScriptWindow,
+    InputOwner::Battle,
+};
+
+constexpr OwnerMask kMenuOwners =
+    LiveIn(InputOwner::Menu, InputOwner::Encounter, InputOwner::BattleTarget);
+
+struct MechatAim {
+  std::chrono::steady_clock::time_point taken;
+  f32 yaw = 0.0f;
+  f32 pitch = 0.0f;
+};
+MechatAim g_mechatAim;
+
+// Once per aim tick. Motion from a tick that skips aim, such as a turn, is
+// discarded.
+void TakeMechatAim(bool aiming) {
+  const auto now = std::chrono::steady_clock::now();
+  const bool stale = now - g_mechatAim.taken > kStaleLook;
+  g_mechatAim.taken = now;
+  const rex::PointerDelta motion = REX_INPUT()->TakeMotion();
+  g_mechatAim.yaw = 0.0f;
+  g_mechatAim.pitch = 0.0f;
+  const MenuMouse &mouse = MenuMouse::Get();
+  if (!aiming || stale || mouse.Owner() != InputOwner::Mechat ||
+      !mouse.LookActive())
+    return;
+  const LookGain gain = MouseLookGain();
+  g_mechatAim.yaw = motion.dx * gain.yaw;
+  g_mechatAim.pitch = motion.dy * gain.pitch;
+}
+
 } // namespace
+
+InputOwner MenuMouse::Owner() const {
+  return owner_.load(std::memory_order_relaxed);
+}
+
+void MenuMouse::PublishOwner(OwnerMask marked) {
+  OwnerMask live = marked;
+  if (IssEvent::AnyPlaying())
+    live |= OwnerBit(InputOwner::Event);
+  if (CampMainTask::Get().TopMenu().IsVisible())
+    live |= OwnerBit(InputOwner::CampTop);
+  if (Game::Get().BattleCameraTask())
+    live |= OwnerBit(InputOwner::Battle);
+
+  InputOwner owner = InputOwner::Field;
+  for (const InputOwner candidate : kOwnerPrecedence) {
+    if (live & OwnerBit(candidate)) {
+      owner = candidate;
+      break;
+    }
+  }
+  owner_.store(owner, std::memory_order_relaxed);
+  menuOwnsInput_.store((marked & kMenuOwners) != 0, std::memory_order_relaxed);
+}
+
+bool MenuMouse::MenuOwnsInput() const {
+  return menuOwnsInput_.load(std::memory_order_relaxed);
+}
+
+bool MenuMouse::LookActive() const {
+  return InputSources::Get().MouseEnabled() && !MenuOwnsInput() &&
+         !HostPointerClaim::Held();
+}
+
+void MenuMouse::UpdateMouseLook() { platform::SetLookActive(LookActive()); }
 
 MenuMouse &MenuMouse::Get() {
   static MenuMouse s;
   return s;
 }
 
-bool MenuMouse::PointerActive() const {
-  return mouseHasCursor_ && Settings::Get().MouseInput();
+void MenuMouse::Reset() {
+  rowFilter_ = nullptr;
+  owned_ = 0;
+  owner_.store(InputOwner::Field);
+  menuOwnsInput_.store(false);
+  mouseHasCursor_ = false;
+  wheel_ = 0;
+  focusedMenu_ = AnimeMenu();
+  focusedSelect_ = CommandSelectTask();
+  pendingMenu_ = AnimeMenu();
+  movedMenu_ = AnimeMenu();
+  pendingIndex_ = -1;
+  pendingSelect_ = CommandSelectTask();
+  pendingSelectIndex_ = -1;
+  edgeList_ = Task();
+  edgeSelect_ = false;
+  edgeDir_ = 0;
+  edgeFrames_ = 0;
+  dragList_ = Task();
+  dragGrab_ = 0.0f;
+  buttonWasDown_ = false;
+  clickSpent_ = false;
+  wheelGuard_ = false;
+  wheelGuardX_ = 0.0f;
+  wheelGuardY_ = 0.0f;
+}
+
+bool MenuMouse::MouseHasCursor() const {
+  return mouseHasCursor_ && InputSources::Get().MouseEnabled();
+}
+
+bool MenuMouse::PointerActive() const { return MouseHasCursor(); }
+
+bool MenuMouse::Claim(InputOwner owner, bool padMoved) {
+  MarkInputOwned(owner);
+  if (padMoved) {
+    mouseHasCursor_ = false;
+    return false;
+  }
+  return PointerActive();
+}
+
+void MenuMouse::PlayCursorMove() const {
+  if (bd::cvars::Get().mouse_cursor_sfx.Get())
+    SoundEffect::Play(SoundEffect::kCursor);
+}
+
+bool MenuMouse::CursorInMenuSpace(f32 &x, f32 &y) {
+  const auto pointer = REX_INPUT()->GetPointer();
+  if (!pointer.has_position)
+    return false;
+  const f32 wx = pointer.x;
+  const f32 wy = pointer.y;
+
+  const f32 winW = f32(pointer.window_width);
+  const f32 winH = f32(pointer.window_height);
+  if (winW <= 0.0f || winH <= 0.0f)
+    return false;
+
+  // The window is not the picture. Present blits the composite into the
+  // aspect-fit rect of Output::RenderAspect and leaves bars around it, so a
+  // pointer has to come back through the same rect the picture went out
+  // through. Identical at 16:9, where the fit is the whole window.
+  u32 fitW = u32(winW);
+  u32 fitH = u32(winH);
+  i32 offX = 0;
+  i32 offY = 0;
+  bd::gpu::Output::ComputeFit(u32(winW), u32(winH),
+                                   bd::gpu::Output::RenderAspect(), fitW, fitH,
+                                   offX, offY);
+  if (!fitW || !fitH)
+    return false;
+
+  x = (wx - f32(offX)) * bd::gpu::kDesignCanvasWidth / f32(fitW);
+  y = (wy - f32(offY)) * bd::gpu::kDesignCanvasHeight / f32(fitH);
+
+  // FitDesignCanvasVertices scales every 2D draw about the canvas center to
+  // reach a render rect of another ratio, so undo that scale to return to
+  // the coordinates the menu was authored in. Both scales are 1 at 16:9.
+  const f32 scaleX = bd::gpu::Output::DesignScaleX();
+  const f32 scaleY = bd::gpu::Output::DesignScaleY();
+  if (scaleX <= 0.0f || scaleY <= 0.0f)
+    return false;
+  constexpr f32 kCenterX = bd::gpu::kDesignCanvasWidth * 0.5f;
+  constexpr f32 kCenterY = bd::gpu::kDesignCanvasHeight * 0.5f;
+  x = kCenterX + (x - kCenterX) / scaleX;
+  y = kCenterY + (y - kCenterY) / scaleY;
+  return true;
 }
 
 int MenuMouse::TakeWheelDetents() {
@@ -116,7 +298,7 @@ void MenuMouse::Observe(u32 menuVA) {
   // exactly this test. A frame with no focused menu is a frame where nothing
   // can consume a cancel, so escape belongs to the field. Set before the
   // remaining gates, which are about the pointer rather than about the menu.
-  sawAnyMenu_ = true;
+  MarkInputOwned(InputOwner::Menu);
   focusedMenu_ = menu;
 
   // Above the hit test, not below it: edge scrolling runs off a pointer parked
@@ -134,8 +316,8 @@ void MenuMouse::Observe(u32 menuVA) {
   if (!CursorInMenuSpace(x, y))
     return;
 
-  MenuCell cell{};
-  if (!MenuCellAt(menu, x, y, cell) || !RowSelectable(menuVA, cell.index))
+  AnimeMenu::Cell cell{};
+  if (!menu.CellAt(x, y, cell) || !RowSelectable(menuVA, cell.index))
     return;
 
   if (cell.index == menu.CursorIndex())
@@ -151,7 +333,7 @@ void MenuMouse::ObserveCommandSelect(u32 taskVA) {
   if (!task || !task.HasFocus())
     return;
 
-  sawAnyMenu_ = true;
+  MarkInputOwned(InputOwner::Menu);
   focusedSelect_ = task;
 
   if ((task.InputBits() & kCmdSelectDirectionBits) != 0 &&
@@ -191,7 +373,7 @@ void MenuMouse::EdgeScroll(u32 va, bool commandSelect) {
       dir = CommandSelectTask(va).RowEdgeDirection();
     } else {
       AnimeMenu menu(va);
-      dir = menu ? CursorRowEdgeDirection(menu) : 0;
+      dir = menu ? menu.RowEdgeDirection() : 0;
     }
   }
 
@@ -235,9 +417,9 @@ void MenuMouse::EdgeScroll(u32 va, bool commandSelect) {
   Apply(va, next, commandSelect);
 }
 
-void MenuMouse::WheelScroll(u32 va, int detents) {
+void MenuMouse::WheelScroll(u32 va, int detents, bool commandSelect) {
   ListState list{};
-  if (!ReadList(va, false, list) || !list.focused)
+  if (!ReadList(va, commandSelect, list) || !list.focused)
     return;
   if (list.entries <= 0 || list.rowStep <= 0)
     return;
@@ -259,12 +441,33 @@ void MenuMouse::WheelScroll(u32 va, int detents) {
     return;
 
   ArmWheelGuard();
-  Apply(va, next, false);
+  Apply(va, next, commandSelect);
+}
+
+bool MenuMouse::Clicked() const {
+  if (clickSpent_ || DraggingScrollbar() || HostPointerClaim::Held() ||
+      !PointerActive())
+    return false;
+  const InputActions &actions = InputActions::Get();
+  return actions.Pressed(Action::Confirm) && !actions.Forced() &&
+         REX_INPUT()->IsButtonDown(rex::MouseButton::kLeft);
+}
+
+void MenuMouse::SpendClick() {
+  clickSpent_ = true;
+  InputActions::Get().Swallow(Action::Confirm);
+}
+
+void MenuMouse::Select(const AnimeMenu &menu, int index) {
+  Apply(menu.Address(), index, false);
 }
 
 void MenuMouse::ArmWheelGuard() {
   mouseHasCursor_ = false;
-  wheelGuard_ = platform::Mouse().Position(wheelGuardX_, wheelGuardY_);
+  const auto pointer = REX_INPUT()->GetPointer();
+  wheelGuard_ = pointer.has_position;
+  wheelGuardX_ = pointer.x;
+  wheelGuardY_ = pointer.y;
 }
 
 int MenuMouse::SelectableNear(u32 va, int index, int lo, int hi) const {
@@ -287,8 +490,9 @@ int MenuMouse::SelectableNear(u32 va, int index, int lo, int hi) const {
 // click before the drag had claimed it.
 void MenuMouse::ScrollbarDrag(u32 va) {
   const bool down =
-      platform::Mouse().IsButtonDown(rex::ui::MouseEvent::Button::kLeft) &&
-      !HostOverlayOwnsPointer();
+      InputSources::Get().MouseEnabled() &&
+      REX_INPUT()->IsButtonDown(rex::MouseButton::kLeft) &&
+      !HostPointerClaim::Held();
   const bool pressed = down && !buttonWasDown_;
   buttonWasDown_ = down;
   if (!down) {
@@ -310,8 +514,8 @@ void MenuMouse::ScrollbarDrag(u32 va) {
   }
 
   const int pages = int(MenuScrollPageCount(target));
-  MenuScrollbar bar{};
-  if (!MenuScrollbarAt(menu, pages, bar)) {
+  AnimeMenu::Scrollbar bar{};
+  if (!menu.ScrollbarAt(pages, bar)) {
     dragList_.Reset();
     return;
   }
@@ -343,7 +547,7 @@ void MenuMouse::ScrollbarDrag(u32 va) {
   if (travel <= 0.0f)
     return;
   const f32 reach =
-      std::clamp((along - dragGrab_ - bar.trackStart) / travel, 0.0f, 1.0f);
+      rex::saturate((along - dragGrab_ - bar.trackStart) / travel);
   ApplyScroll(target, int(std::lround(reach * f32(pages - 1))));
 }
 
@@ -361,9 +565,8 @@ void MenuMouse::ApplyScroll(u32 va, int offset) {
   // One scroll step is a whole row of the grid, and the window is however many
   // of those rows fit, which is the same split AnimeMenu_setSelectedIndex makes
   // off the orientation.
-  const bool rowMajor = menu.Orientation() == 0;
-  const int rowLen = rowMajor ? int(menu.GridCols()) : int(menu.GridRows());
-  const int window = rowMajor ? int(menu.GridRows()) : int(menu.GridCols());
+  const int rowLen = menu.RowLength();
+  const int window = menu.WindowRows();
   const int entries = menu.EntryCount();
   if (rowLen <= 0 || window <= 0 || entries <= 0)
     return;
@@ -386,8 +589,8 @@ void MenuMouse::ApplyScroll(u32 va, int offset) {
   // put it rather than scrolling the least it can to reach the row.
   menu.SetScrollOffset(u16(offset));
   MenuSetSelectedIndex(va, u32(index), kScrollToShow);
-  if (Settings::Get().MouseCursorSFX())
-    sfx::Play(sfx::kCursor);
+  movedMenu_ = menu;
+  PlayCursorMove();
 }
 
 void MenuMouse::Apply(u32 va, int index, bool commandSelect) {
@@ -399,17 +602,21 @@ void MenuMouse::Apply(u32 va, int index, bool commandSelect) {
       index >= list.entries || index == list.cursor)
     return;
 
-  if (commandSelect)
+  if (commandSelect) {
     CmdSelectSetSelection(va, u32(index), kCursorSlide);
-  else
+  } else {
     MenuSetSelectedIndex(va, u32(index), kScrollToShow);
-  if (Settings::Get().MouseCursorSFX())
-    sfx::Play(sfx::kCursor);
+    movedMenu_ = AnimeMenu(va);
+  }
+  PlayCursorMove();
 }
 
 void MenuMouse::BeginFrame() {
-  SetMenuOwnsInput(sawAnyMenu_);
-  sawAnyMenu_ = false;
+  auto &hid = *REX_INPUT();
+  clickSpent_ = false;
+  PublishOwner(owned_);
+  owned_ = 0;
+  movedMenu_.Reset();
 
   const AnimeMenu focusedMenu = focusedMenu_;
   const CommandSelectTask focusedSelect = focusedSelect_;
@@ -421,13 +628,18 @@ void MenuMouse::BeginFrame() {
   // motion and every menu after it saw a still mouse. Drained either way: a
   // reblue ImGui surface takes the pointer outright, and motion aimed at its
   // window is not aimed at whatever engine list sits behind it.
-  if (platform::Mouse().MovedSince() && !HostOverlayOwnsPointer()) {
+  const bool mouse = InputSources::Get().MouseEnabled();
+  if (!mouse)
+    mouseHasCursor_ = false;
+  if (hid.TakePointerMoved() && mouse &&
+      !HostPointerClaim::Held()) {
     // While the wheel guard stands, only a deliberate move reclaims the
     // cursor for hover, the pixel of drift a wheel spin causes does not.
     constexpr f32 kWheelReclaimPx = 12.0f;
-    f32 x = 0.0f;
-    f32 y = 0.0f;
-    const bool parked = wheelGuard_ && platform::Mouse().Position(x, y) &&
+    const auto pointer = hid.GetPointer();
+    const f32 x = pointer.x;
+    const f32 y = pointer.y;
+    const bool parked = wheelGuard_ && pointer.has_position &&
                         (x - wheelGuardX_) * (x - wheelGuardX_) +
                                 (y - wheelGuardY_) * (y - wheelGuardY_) <
                             kWheelReclaimPx * kWheelReclaimPx;
@@ -439,7 +651,9 @@ void MenuMouse::BeginFrame() {
 
   // Overwritten, not accumulated: a spin made while nothing reads the wheel
   // belongs to that frame, not to whatever screen opens next.
-  wheel_ = platform::Mouse().TakeWheelDetents();
+  wheel_ = hid.TakeWheel();
+  if (!mouse)
+    wheel_ = 0;
 
   // A held bar owns the pointer outright. Hover, the edge bands and the wheel
   // all walk the cursor to where the pointer is, and a bar is dragged past
@@ -456,17 +670,26 @@ void MenuMouse::BeginFrame() {
 
   // A command select covers whatever list is behind it, so it takes the
   // pointer whenever both are live.
-  if (focusedSelect)
+  if (!bd::cvars::Get().mouse_edge_scroll.Get())
+    EdgeScroll(0, false);
+  else if (focusedSelect)
     EdgeScroll(focusedSelect.Address(), true);
   else
     EdgeScroll(focusedMenu.Address(), false);
 
-  // A spin walks the focused AnimeMenu directly. The command selects stay on
-  // their hover bands, and with no focused menu the detents stay banked for
-  // the area map's zoom.
-  if (wheel_ != 0 && !focusedSelect && focusedMenu &&
-      Settings::Get().MouseInput()) {
-    WheelScroll(focusedMenu.Address(), TakeWheelDetents());
+  // A spin walks the focused list directly. With none focused the detents
+  // stay banked for the area map's zoom. A wheel bound to a live action
+  // steps through that bind, so walking here as well would double it.
+  if (wheel_ != 0 && (focusedSelect || focusedMenu)) {
+    if (Bindings::Get().WheelBound(OwnerBit(Owner()))) {
+      TakeWheelDetents();
+    } else if (focusedSelect) {
+      WheelScroll(focusedSelect.Address(), TakeWheelDetents(), true);
+      pendingSelect_.Reset();
+      pendingSelectIndex_ = -1;
+    } else {
+      WheelScroll(focusedMenu.Address(), TakeWheelDetents(), false);
+    }
     pendingMenu_.Reset();
     pendingIndex_ = -1;
   }
@@ -495,17 +718,129 @@ void MenuMouse::BeginFrame() {
 // Update calls AnimeMenu_BuildInputBitmask and AnimeMenu_CursorMoveUpdate, so
 // any menu the pad can move reaches here every frame, which is exactly the set
 // a pointer should move too. Running after the original leaves inputBits and
-// cursorIndex showing what the pad just did. r3 is the menu.
-REX_HOOK_RAW(AnimeMenu_Update) {
-  // Before the original, which leaves r3 holding the stack address it passed to
-  // AnimeMenu_CalcGridPosition rather than the menu it was called with.
-  const u32 menuVA = ctx.r3.u32;
-  __imp__AnimeMenu_Update(ctx, base);
-  bd::engine::MenuMouse::Get().Observe(menuVA);
+// cursorIndex showing what the pad just did.
+REX_DETOUR(AnimeMenu_Update, void, (u32 menu)) {
+  original(menu);
+  bd::engine::MenuMouse::Get().Observe(menu);
 }
 
-REX_HOOK_RAW(CommandSelectTask__Update) {
-  const u32 taskVA = ctx.r3.u32;
-  __imp__CommandSelectTask__Update(ctx, base);
-  bd::engine::MenuMouse::Get().ObserveCommandSelect(taskVA);
+// A vertical-only menu's host walks its columns and pages itself, so the engine
+// is handed Up and Down alone. The bits go back afterward for Observe, which
+// reads them to tell a pad press from the pointer.
+REX_DETOUR(AnimeMenu_CursorMoveUpdate, void, (u32 menu)) {
+  using bd::engine::MenuInput;
+  bd::engine::AnimeMenu m(menu);
+  if (!m.IsVerticalOnly()) {
+    original(menu);
+    return;
+  }
+  const u8 bits = m.InputBits();
+  m.SetInputBits(bits & u8(u8(MenuInput::Up) | u8(MenuInput::Down)));
+  original(menu);
+  m.SetInputBits(bits);
 }
+
+REX_DETOUR(CommandSelectTask__Update, void, (u32 task)) {
+  original(task);
+  bd::engine::MenuMouse::Get().ObserveCommandSelect(task);
+}
+
+// CommandSelectTask_RecalcCursorGrid keeps a row of margin past the cursor
+// every frame while pageMode is set. Under a motionless pointer that margin
+// scrolls the list a row a frame. While the mouse holds the cursor, the window
+// moves only to keep the cursor on it. pageMode stays set in memory for the
+// draw path.
+REX_MIDASM_HOOK(CommandSelectTaskPageModeHook, (PPCRegister & r11)) {
+  if (bd::engine::MenuMouse::Get().MouseHasCursor())
+    r11.u64 = bd::engine::kCmdSelectNoMargin;
+}
+REX_MIDASM_AT(CommandSelectTaskPageModeHook, kCommandSelectTaskPageModeHook,
+              after, r11);
+
+REX_MIDASM_HOOK(bdMinigamePauseCheckHook, ()) {
+  bd::engine::MenuMouse::Get().MarkInputOwned(
+      bd::engine::InputOwner::Minigame);
+}
+REX_MIDASM_AT(bdMinigamePauseCheckHook, kbdMinigamePauseCheckHook_1, before);
+REX_MIDASM_AT(bdMinigamePauseCheckHook, kbdMinigamePauseCheckHook_2, before);
+REX_MIDASM_AT(bdMinigamePauseCheckHook, kbdMinigamePauseCheckHook_3, before);
+REX_MIDASM_AT(bdMinigamePauseCheckHook, kbdMinigamePauseCheckHook_4, before);
+REX_MIDASM_AT(bdMinigamePauseCheckHook, kbdMinigamePauseCheckHook_5, before);
+REX_MIDASM_AT(bdMinigamePauseCheckHook, kbdMinigamePauseCheckHook_6, before);
+REX_MIDASM_AT(bdMinigamePauseCheckHook, kbdMinigamePauseCheckHook_7, before);
+REX_MIDASM_AT(bdMinigamePauseCheckHook, kbdMinigamePauseCheckHook_8, before);
+
+REX_MIDASM_HOOK(bdMechatPlayerUpdateHook, ()) {
+  bd::engine::MenuMouse::Get().MarkInputOwned(bd::engine::InputOwner::Mechat);
+}
+REX_MIDASM_AT(bdMechatPlayerUpdateHook, kbdMechatPlayerUpdateHook, before);
+
+// r11 holds the turning flag of mgMS::PlayerActionUnit, set while a turn runs
+// and the aim is skipped.
+REX_MIDASM_HOOK(bdMechatAimTakeHook, (u32 value)) {
+  bd::engine::TakeMechatAim(value == 0);
+}
+REX_MIDASM_AT(bdMechatAimTakeHook, kbdMechatAimTakeHook, before, r11);
+
+// f12 and f13 hold this tick's yaw and pitch turn from the stick, before they
+// are added to the angles and the pitch is clamped. Stick right and stick up
+// each give a negative turn here, and the mouse follows the same signs.
+REX_MIDASM_HOOK(bdMechatAimHook, (PPCRegister & f12, PPCRegister & f13)) {
+  auto &aim = bd::engine::g_mechatAim;
+  f12.f64 += aim.yaw;
+  f13.f64 += aim.pitch;
+  aim.yaw = 0.0f;
+  aim.pitch = 0.0f;
+}
+REX_MIDASM_AT(bdMechatAimHook, kbdMechatAimHook, before, f12, f13);
+
+REX_MIDASM_HOOK(bdScriptWindowStateHook, (u32 windowState)) {
+  using bd::engine::ScriptWindowState;
+  const auto value = static_cast<ScriptWindowState>(windowState);
+  if (value == ScriptWindowState::Shown ||
+      value == ScriptWindowState::Confirmed)
+    bd::engine::MenuMouse::Get().MarkInputOwned(
+        bd::engine::InputOwner::ScriptWindow);
+}
+REX_MIDASM_AT(bdScriptWindowStateHook, kbdScriptWindowStateHook, before, r11);
+
+REX_MIDASM_HOOK(bdMessWinUpdateHook, ()) {
+  bd::engine::MenuMouse::Get().MarkInputOwned(bd::engine::InputOwner::MessWin);
+}
+REX_MIDASM_AT(bdMessWinUpdateHook, kbdMessWinUpdateHook, before);
+
+REX_MIDASM_HOOK(bdDebugMenuUpdateHook, ()) {
+  bd::engine::MenuMouse::Get().MarkInputOwned(bd::engine::InputOwner::Menu);
+}
+REX_MIDASM_AT(bdDebugMenuUpdateHook, kbdDebugMenuUpdateHook_1, before);
+REX_MIDASM_AT(bdDebugMenuUpdateHook, kbdDebugMenuUpdateHook_2, before);
+REX_MIDASM_AT(bdDebugMenuUpdateHook, kbdDebugMenuUpdateHook_3, before);
+REX_MIDASM_AT(bdDebugMenuUpdateHook, kbdDebugMenuUpdateHook_4, before);
+REX_MIDASM_AT(bdDebugMenuUpdateHook, kbdDebugMenuUpdateHook_5, before);
+REX_MIDASM_AT(bdDebugMenuUpdateHook, kbdDebugMenuUpdateHook_6, before);
+REX_MIDASM_AT(bdDebugMenuUpdateHook, kbdDebugMenuUpdateHook_7, before);
+REX_MIDASM_AT(bdDebugMenuUpdateHook, kbdDebugMenuUpdateHook_8, before);
+REX_MIDASM_AT(bdDebugMenuUpdateHook, kbdDebugMenuUpdateHook_9, before);
+REX_MIDASM_AT(bdDebugMenuUpdateHook, kbdDebugMenuUpdateHook_10, before);
+REX_MIDASM_AT(bdDebugMenuUpdateHook, kbdDebugMenuUpdateHook_11, before);
+REX_MIDASM_AT(bdDebugMenuUpdateHook, kbdDebugMenuUpdateHook_12, before);
+REX_MIDASM_AT(bdDebugMenuUpdateHook, kbdDebugMenuUpdateHook_13, before);
+REX_MIDASM_AT(bdDebugMenuUpdateHook, kbdDebugMenuUpdateHook_14, before);
+REX_MIDASM_AT(bdDebugMenuUpdateHook, kbdDebugMenuUpdateHook_15, before);
+REX_MIDASM_AT(bdDebugMenuUpdateHook, kbdDebugMenuUpdateHook_16, before);
+REX_MIDASM_AT(bdDebugMenuUpdateHook, kbdDebugMenuUpdateHook_17, before);
+REX_MIDASM_AT(bdDebugMenuUpdateHook, kbdDebugMenuUpdateHook_18, before);
+REX_MIDASM_AT(bdDebugMenuUpdateHook, kbdDebugMenuUpdateHook_19, before);
+REX_MIDASM_AT(bdDebugMenuUpdateHook, kbdDebugMenuUpdateHook_20, before);
+REX_MIDASM_AT(bdDebugMenuUpdateHook, kbdDebugMenuUpdateHook_21, before);
+REX_MIDASM_AT(bdDebugMenuUpdateHook, kbdDebugMenuUpdateHook_22, before);
+REX_MIDASM_AT(bdDebugMenuUpdateHook, kbdDebugMenuUpdateHook_23, before);
+REX_MIDASM_AT(bdDebugMenuUpdateHook, kbdDebugMenuUpdateHook_24, before);
+REX_MIDASM_AT(bdDebugMenuUpdateHook, kbdDebugMenuUpdateHook_25, before);
+
+REX_MIDASM_HOOK(bdSequenceDebugSelectHook, (PPCRegister & r3)) {
+  if (!r3.u32 && bd::engine::CheckAction(bd::engine::Action::Confirm))
+    r3.u64 = 1;
+}
+REX_MIDASM_AT(bdSequenceDebugSelectHook, kbdSequenceDebugSelectHook, before,
+              r3);

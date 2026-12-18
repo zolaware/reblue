@@ -11,14 +11,13 @@ endif()
 message(STATUS "reblue: dxc at ${REBLUE_DXC}")
 
 set(REBLUE_HLSL_DIR "${CMAKE_CURRENT_SOURCE_DIR}/src/gpu/shaders/hlsl")
+# dxc emits no header deps, so each shader depends on every .hlsli beside it.
+file(GLOB REBLUE_HLSL_INCLUDES "${REBLUE_HLSL_DIR}/*.hlsli")
 
 # reblue_host_shader(<stem> <profile> [dxc args...]) emits
 # <stem>.hlsl.<dxil|spirv>.h exposing g_<stem>_<dxil|spirv>, once per backend
 # in the build, and adds each header to the exes that consume that form.
 function(reblue_host_shader STEM PROFILE)
-    # dxc emits no header deps, so every sibling .hlsli is listed by hand.
-    file(GLOB hlsl_includes "${REBLUE_HLSL_DIR}/*.hlsli")
-
     foreach(target_list IN ITEMS REBLUE_D3D12_TARGETS REBLUE_VULKAN_TARGETS)
         if(NOT ${target_list})
             continue()
@@ -45,7 +44,8 @@ function(reblue_host_shader STEM PROFILE)
                     -I "${CMAKE_CURRENT_SOURCE_DIR}"
                     -Fh "${out}" "${REBLUE_HLSL_DIR}/${STEM}.hlsl"
                     -Vn g_${STEM}_${ext} ${ARGN}
-            DEPENDS "${REBLUE_HLSL_DIR}/${STEM}.hlsl" ${hlsl_includes} "${REBLUE_SHADER_COMMON_H}"
+            DEPENDS "${REBLUE_HLSL_DIR}/${STEM}.hlsl" ${REBLUE_HLSL_INCLUDES}
+                    "${REBLUE_SHADER_COMMON_H}"
             COMMENT "Compiling ${STEM}.hlsl (${PROFILE}, ${ext})"
             VERBATIM)
         foreach(target IN LISTS ${target_list})
@@ -54,12 +54,9 @@ function(reblue_host_shader STEM PROFILE)
     endforeach()
 endfunction()
 
-# The runtime shader linker and reblue_prelink both load dxcompiler/dxil.
-function(reblue_stage_dxc TARGET)
+# Sets out_var to the DXC libraries the runtime shader linker and
+# reblue_prelink both load.
+function(reblue_dxc_runtime_files out_var)
     get_filename_component(dxc_dir "${DIRECTX_DXC_TOOL}" DIRECTORY)
-    add_custom_command(TARGET ${TARGET} POST_BUILD
-        COMMAND ${CMAKE_COMMAND} -E copy_if_different
-            "${dxc_dir}/dxcompiler.dll" "${dxc_dir}/dxil.dll"
-            "$<TARGET_FILE_DIR:${TARGET}>"
-        VERBATIM)
+    set(${out_var} "${dxc_dir}/dxcompiler.dll" "${dxc_dir}/dxil.dll" PARENT_SCOPE)
 endfunction()

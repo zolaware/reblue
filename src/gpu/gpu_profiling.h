@@ -1,7 +1,7 @@
 /**
  * @file    gpu/gpu_profiling.h
  * @brief   Tracy GPU zones. Include this only to place a BD_GPU_ZONE. CPU
- *          zones and frame marks live in core/profiling.h, which does not
+ *          zones and frame marks use <rex/platform/perf.h>, which does not
  *          drag in TracyD3D12.hpp.
  * @copyright Copyright (c) 2026 Tom Clay <tomc@tctechstuff.com>
  *            All rights reserved.
@@ -10,15 +10,16 @@
  */
 #pragma once
 
-#if defined(REBLUE_COMMON_TU)
-#error "backend-conditional: move this TU to reblue_backend_only in src/CMakeLists.txt, or use core/profiling.h"
+#if defined(REBLUE_SHARED_TU)
+#error "backend-conditional: move this TU to reblue_backend_only in src/CMakeLists.txt, or use <rex/platform/perf.h>"
 #endif
 
 #include <rex/types.h>
 
-#include "core/profiling.h"
-
 #if defined(REXGLUE_ENABLE_PROFILING)
+
+#include <rex/platform/perf.h>
+#include <tracy/Tracy.hpp>
 
 #if defined(REBLUE_D3D12)
 
@@ -26,25 +27,25 @@
 
 namespace bd::gpu {
 void InitGPUProfiler(ID3D12Device *device, ID3D12CommandQueue *queue);
-TracyD3D12Ctx GpuProfilerCtx();
+TracyD3D12Ctx GPUProfilerCtx();
 void SetGPUProfilerCommandList(ID3D12GraphicsCommandList *cmd);
-ID3D12GraphicsCommandList *GpuProfilerCommandList();
+ID3D12GraphicsCommandList *GPUProfilerCommandList();
 } // namespace bd::gpu
 
 #define BD_GPU_ZONE(name)                                                      \
-  ZoneNamedN(___tracy_scoped_zone, name, TracyIsStarted);                      \
+  REX_PROFILE_SCOPE(name);                                                     \
   static constexpr tracy::SourceLocationData TracyConcat(                      \
       __tracy_gpu_sloc, TracyLine){name, TracyFunction, TracyFile,             \
                                    (u32)TracyLine, 0};                         \
   tracy::D3D12ZoneScope TracyConcat(__tracy_gpu_zone, TracyLine) {             \
-    bd::gpu::GpuProfilerCtx(), bd::gpu::GpuProfilerCommandList(),              \
+    bd::gpu::GPUProfilerCtx(), bd::gpu::GPUProfilerCommandList(),              \
         &TracyConcat(__tracy_gpu_sloc, TracyLine), TracyIsStarted              \
   }
 
 #else // profiling without D3D12: GPU zones degrade to CPU zones (Tracy-Vk
       // deferred)
 
-#define BD_GPU_ZONE(name) ZoneNamedN(___tracy_scoped_zone, name, TracyIsStarted)
+#define BD_GPU_ZONE(name) REX_PROFILE_SCOPE(name)
 
 #endif // REBLUE_D3D12
 

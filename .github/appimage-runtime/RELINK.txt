@@ -1,0 +1,62 @@
+AppImage runtime
+================
+
+The start of this AppImage file, before its SquashFS image, is the AppImage
+type 2 runtime. It is built from AppImage/type2-runtime
+(https://github.com/AppImage/type2-runtime) at commit
+8f39b89e2ac31e1640b3d3f7e9a5108e6ce805fa with automatic-extract.patch
+applied. The patch runs the AppImage from a temporary extracted copy when FUSE
+cannot mount it.
+
+The runtime and the patch are MIT licensed. The runtime is statically linked
+against the other libraries in the table.
+
+| Component               | License      | License file in this folder   |
+|-------------------------|--------------|-------------------------------|
+| type2-runtime           | MIT          | LICENSE-type2-runtime.txt     |
+| automatic-extract.patch | MIT          | LICENSE-automatic-extract.txt |
+| libfuse 3.15.0          | LGPL-2.1     | LICENSE-libfuse.txt           |
+| squashfuse 0.5.2        | BSD-2-Clause | LICENSE-squashfuse.txt        |
+| zstd                    | BSD-3-Clause | LICENSE-zstd.txt              |
+| zlib                    | Zlib         | LICENSE-zlib.txt              |
+| mimalloc                | MIT          | LICENSE-mimalloc.txt          |
+| musl libc               | MIT          | LICENSE-musl.txt              |
+
+
+Relinking against a modified libfuse
+------------------------------------
+
+The relink folder holds the material to link the runtime against another
+build of libfuse.
+
+- type2-runtime: the runtime source with the patch applied
+- automatic-extract.patch: the patch
+- fuse-3.15.0.tar.xz: the libfuse source release, SHA-256
+  70589cfd5e1cff7ccd6ac91c86c01be340b227285c5e200baa284e401eea2ca0. The
+  runtime links it with type2-runtime/patches/libfuse/mount.c.diff applied.
+- runtime.o: the compiled runtime
+- libfuse3.a, libsquashfuse.a, libsquashfuse_ll.a, libzstd.a, libz.a and
+  libmimalloc.a: the static libraries the runtime in this AppImage is linked
+  from
+- data_sections.ld: the linker script of the runtime
+- link.sh: the link step that produced the runtime in this AppImage
+- alpine-packages.txt: the Alpine Linux packages installed for the build
+
+Steps:
+
+1. Start Alpine Linux 3.21 (a container works) and install clang, musl-dev
+   and binutils.
+2. Build your libfuse as a static library, libfuse3.a.
+   type2-runtime/scripts/common/install-dependencies.sh holds the build of
+   the libfuse in this AppImage.
+3. Copy the relink folder somewhere writable and replace its libfuse3.a with
+   yours.
+4. In that folder, run "sh link.sh". It writes the new runtime to "runtime".
+5. Join the new runtime to the SquashFS image of this AppImage:
+
+       offset=$(./reblue.AppImage --appimage-offset)
+       tail -c +$((offset + 1)) reblue.AppImage > image.squashfs
+       cat runtime image.squashfs > reblue-relinked.AppImage
+       chmod +x reblue-relinked.AppImage
+
+   Use the file name of your AppImage in place of reblue.AppImage.

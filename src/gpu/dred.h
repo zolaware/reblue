@@ -22,7 +22,7 @@ bool EnableDred();
 // Labels the direct queue and the per-slot command lists, the only identity a
 // breadcrumb node carries. Call once the frame ring's lists exist. Returns
 // whether the direct queue can write breadcrumbs at all.
-bool PrepareDredCommandObjects();
+bool PrepareDredObjects();
 
 // Walks the removed device's breadcrumb and page fault output into the log:
 // which list was executing, the op it stopped on, and the allocations live or

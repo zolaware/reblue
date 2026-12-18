@@ -11,6 +11,8 @@
 #include "gpu/frame.h"
 
 #include <atomic>
+#include <bit>
+#include <cmath>
 #include <cstring>
 #include <mutex>
 #include <utility>
@@ -25,6 +27,7 @@ namespace bd::gpu {
 // 100), and read when SharedConstants is rebuilt.
 namespace {
 std::atomic<u32> g_alpha_threshold_bits{0};
+std::atomic<i32> g_color_write_override{-1};
 } // namespace
 
 void Video::SetTexture(u32 index, GuestTexture *texture) {
@@ -47,7 +50,7 @@ void Video::SetTexture(u32 index, GuestTexture *texture) {
       BindTextureSRVLocked(s, texture->sourceSurface);
     }
   }
-  s.textures[index] = texture;
+  s.BindTextureSlot(index, texture);
 }
 
 void Video::SetVertexShader(GuestShader *shader) {
@@ -99,11 +102,7 @@ void Video::ScrubBufferBindings(plume::RenderBuffer *buffer) {
       continue;
     s.vertex_views[i].buffer = plume::RenderBufferReference{};
     s.vertex_views[i].size = 0;
-    const u8 b = static_cast<u8>(i);
-    if (b < s.dirtyStates.vertexStreamFirst)
-      s.dirtyStates.vertexStreamFirst = b;
-    if (b > s.dirtyStates.vertexStreamLast)
-      s.dirtyStates.vertexStreamLast = b;
+    s.dirtyStates.MarkVertexStream(i);
   }
   if (s.index_view.buffer.ref == buffer) {
     s.index_view.buffer = plume::RenderBufferReference{};
@@ -125,38 +124,26 @@ void Video::SetVertexStream(u32 slot, plume::RenderBufferReference buffer,
   SetDirtyValue(dirty, s.vertex_views[slot].buffer, buffer);
   SetDirtyValue(dirty, s.vertex_views[slot].size, size);
   SetDirtyValue(dirty, s.input_slots[slot].stride, stride);
-  if (dirty) {
-    const u8 i = static_cast<u8>(slot);
-    if (i < s.dirtyStates.vertexStreamFirst)
-      s.dirtyStates.vertexStreamFirst = i;
-    if (i > s.dirtyStates.vertexStreamLast)
-      s.dirtyStates.vertexStreamLast = i;
-  }
+  if (dirty)
+    s.dirtyStates.MarkVertexStream(slot);
 }
 
-void Video::MarkVSConstantsDirty() {
-  auto &s = state();
-  std::lock_guard lock(s.mutex);
-  s.dirtyStates.vertexShaderConstants = true;
+void Video::SetColorWriteOverride(i32 value) {
+  g_color_write_override.store(value, std::memory_order_relaxed);
 }
 
-void Video::MarkPSConstantsDirty() {
-  auto &s = state();
-  std::lock_guard lock(s.mutex);
-  s.dirtyStates.pixelShaderConstants = true;
+i32 Video::ColorWriteOverride() {
+  return g_color_write_override.load(std::memory_order_relaxed);
 }
 
 void Video::SetAlphaThreshold(float value) {
-  u32 bits;
-  std::memcpy(&bits, &value, sizeof(bits));
-  g_alpha_threshold_bits.store(bits, std::memory_order_relaxed);
+  g_alpha_threshold_bits.store(std::bit_cast<u32>(value),
+                               std::memory_order_relaxed);
 }
 
 float Video::AlphaThreshold() {
-  const u32 bits = g_alpha_threshold_bits.load(std::memory_order_relaxed);
-  float value;
-  std::memcpy(&value, &bits, sizeof(value));
-  return value;
+  return std::bit_cast<float>(
+      g_alpha_threshold_bits.load(std::memory_order_relaxed));
 }
 
 void Video::SetAlphaTestMode(bool enable) {
@@ -211,8 +198,16 @@ void Video::FlushViewport() {
   if (!s.command_list)
     return;
 
+  float kx = 1.0f;
+  float ky = 1.0f;
+  BoundTargetScale(s, kx, ky);
+
   if (s.dirtyStates.viewport) {
     plume::RenderViewport vp = s.viewport;
+    vp.x *= kx;
+    vp.y *= ky;
+    vp.width *= kx;
+    vp.height *= ky;
     if (vp.minDepth > vp.maxDepth)
       std::swap(vp.minDepth, vp.maxDepth);
     s.command_list->setViewports(&vp, 1);
@@ -221,10 +216,11 @@ void Video::FlushViewport() {
 
   if (s.dirtyStates.scissorRect) {
     // Scissor always tracks the viewport extent.
-    plume::RenderRect rc{static_cast<i32>(s.viewport.x),
-                         static_cast<i32>(s.viewport.y),
-                         static_cast<i32>(s.viewport.x + s.viewport.width),
-                         static_cast<i32>(s.viewport.y + s.viewport.height)};
+    plume::RenderRect rc{
+        static_cast<i32>(std::lround(s.viewport.x * kx)),
+        static_cast<i32>(std::lround(s.viewport.y * ky)),
+        static_cast<i32>(std::lround((s.viewport.x + s.viewport.width) * kx)),
+        static_cast<i32>(std::lround((s.viewport.y + s.viewport.height) * ky))};
     s.command_list->setScissors(&rc, 1);
     s.dirtyStates.scissorRect = false;
   }

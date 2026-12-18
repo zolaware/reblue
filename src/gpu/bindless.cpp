@@ -25,6 +25,8 @@ u32 AllocateSlot(VideoState &s) {
                               kInvalidDescriptorIndex);
 }
 
+namespace {
+
 // Park a bindless slot for fence-deferred null+free. Descriptors are
 // dereferenced at GPU execution time: the other in-flight command list can
 // hold draws whose constants index this slot, so rewriting it now would serve
@@ -40,6 +42,8 @@ void ParkDescriptorSlotLocked(VideoState &s, u32 slot, u32 null_index) {
   s.descriptor_graveyard[Video::RetireSlot("descriptor slot")].push_back(
       {slot, null_index});
 }
+
+} // namespace
 
 void DrainDescriptorSlotsLocked(VideoState &s, u32 slot) {
   for (const auto &d : s.descriptor_graveyard[slot]) {
@@ -63,7 +67,7 @@ void ReleaseTextureSRVLocked(VideoState &s, GuestTexture *tex) {
   if (!tex || tex->descriptorIndex == kInvalidDescriptorIndex)
     return;
   const u32 slot = tex->descriptorIndex;
-  tex->descriptorIndex = kInvalidDescriptorIndex;
+  tex->SetDescriptorIndex(kInvalidDescriptorIndex);
   u32 null_index = kNullTexture2DDescriptorIndex;
   switch (tex->viewDimension) {
   case plume::RenderTextureViewDimension::TEXTURE_3D:
@@ -104,27 +108,31 @@ u32 BindTextureSRVLocked(VideoState &s, GuestTexture *tex) {
   }
   const u32 slot = AllocateSlot(s);
   if (slot == kInvalidDescriptorIndex) {
-    BD_ERROR("Bindless texture heap full at {} slots, SRV bind dropped",
+    REXBD_ERROR("Bindless texture heap full at {} slots, SRV bind dropped",
              kBindlessTextureCount);
     return kInvalidDescriptorIndex;
   }
   s.texture_descriptor_set->setTexture(slot, tex->texture,
                                        plume::RenderTextureLayout::SHADER_READ,
                                        tex->textureView.get());
-  tex->descriptorIndex = slot;
+  tex->SetDescriptorIndex(slot);
   return slot;
 }
 
-u32 Video::AllocateBindlessTextureSlot() {
+u32 Video::AllocateBindlessSlot() {
   // AllocateSlot's kInvalidDescriptorIndex is the sentinel callers expect, so
   // no remap is needed.
   return AllocateSlot(state());
 }
 
-void Video::FreeBindlessTextureSlot(u32 slot) {
+void Video::FreeBindlessSlot(u32 slot) {
   auto &s = state();
   std::lock_guard lock(s.mutex);
   ParkDescriptorSlotLocked(s, slot, kNullTexture2DDescriptorIndex);
+}
+
+void Video::FreeBindlessSlotLocked(u32 slot) {
+  ParkDescriptorSlotLocked(state(), slot, kNullTexture2DDescriptorIndex);
 }
 
 u32 Video::BindTextureSRV(GuestTexture *tex) {

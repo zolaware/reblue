@@ -22,10 +22,13 @@
 #include <plume_d3d12.h>
 #endif
 
+#include <rex/platform/perf.h>
+
 #include "gpu/gpu_profiling.h"
 
 #include "core/logging.h"
 #include "gpu/constant_buffers.h"
+#include "gpu/frame_gpu_timer.h"
 #include "gpu/host_resource_heap.h"
 #include "gpu/native_texture_mirror.h"
 #include "gpu/physical_buffers.h"
@@ -45,6 +48,7 @@ void BeginCommandList(VideoState &s) {
   s.draw_framebuffer_bound = false;
   s.last_resolved_dst = nullptr;
   s.command_list->begin();
+  BeginOpenEventsLocked(s);
   if (!s.null_texture_barriers_submitted) {
     plume::RenderTextureBarrier barriers[kNullTextureDescriptorCount];
     for (u32 i = 0; i < kNullTextureDescriptorCount; ++i) {
@@ -60,6 +64,10 @@ void BeginCommandList(VideoState &s) {
   s.command_list->setGraphicsDescriptorSet(s.texture_descriptor_set.get(), 1);
   s.command_list->setGraphicsDescriptorSet(s.texture_descriptor_set.get(), 2);
   s.command_list->setGraphicsDescriptorSet(s.sampler_descriptor_set.get(), 3);
+#if !defined(REBLUE_D3D12)
+  s.command_list->setGraphicsDescriptorSet(s.shadow_sampler_set.get(), 5);
+#endif
+  GpuTimerBegin(s.device.get(), s.command_list);
   s.command_list_open = true;
   s.dirtyStates.vertexStreamFirst = 0;
   s.dirtyStates.vertexStreamLast = 15;
@@ -73,12 +81,6 @@ void BeginCommandList(VideoState &s) {
   SetGPUProfilerCommandList(
       static_cast<plume::D3D12CommandList *>(s.command_list)->d3d);
 #endif
-}
-
-void Video::OpenCommandList() {
-  auto &s = state();
-  std::lock_guard lock(s.mutex);
-  BeginCommandList(s);
 }
 
 void Video::OpenCommandListLocked() { BeginCommandList(state()); }
@@ -115,10 +117,6 @@ void Video::QueueResourceDestroy(u32 guest_va, ResourceType type) {
   s.deferred_destroy[Video::RetireSlot("guest resource")].Queue(guest_va, type);
 }
 
-u32 Video::CurrentFrameSlot() {
-  return state().frame.load(std::memory_order_relaxed);
-}
-
 u32 Video::RetireSlot(const char *what) {
   auto &s = state();
   const u32 slot = s.frame.load(std::memory_order_relaxed);
@@ -127,7 +125,7 @@ u32 Video::RetireSlot(const char *what) {
     static std::atomic<u32> s_hits{0};
     const u32 n = s_hits.fetch_add(1, std::memory_order_relaxed);
     if (n < 16 || (n & 0xFF) == 0) {
-      BD_WARN("[retire-race] #{} {} parked into slot {} while it is being "
+      REXBD_WARN("retire-race #{} {} parked into slot {} while it is being "
               "reclaimed, freed with no fence covering it",
               n, what, slot);
     }
@@ -148,11 +146,8 @@ void DrainTextureBacklog(VideoState &s) {
     if (!pending)
       return;
     if (pending > kTextureBacklogFlushAll) {
-      static std::atomic<u32> s_logged{0};
-      if (s_logged.fetch_add(1, std::memory_order_relaxed) < 8) {
-        BD_WARN("texture free backlog reached {}, flushing it in one drain",
-                pending);
-      }
+      REXBD_WARN_FIRST(8, "texture free backlog reached {}, flushing it in one drain",
+                       pending);
     }
     const size_t take =
         pending > kTextureBacklogFlushAll
@@ -167,7 +162,7 @@ void DrainTextureBacklog(VideoState &s) {
     s.texture_free_backlog.erase(
         first, first + static_cast<std::ptrdiff_t>(take));
   }
-  BD_CPU_ZONE("DrainTextureBacklog");
+  REX_PROFILE_SCOPE("DrainTextureBacklog");
   batch.clear();
 }
 
@@ -176,6 +171,7 @@ void DrainTextureBacklog(VideoState &s) {
 void DrainSlot(VideoState &s, u32 slot) {
   {
     std::lock_guard lock(s.mutex);
+    s.framebuffer_graveyard[slot].clear();
     s.texture_view_graveyard[slot].clear();
     for (auto &tex : s.texture_graveyard[slot])
       s.texture_free_backlog.push_back(std::move(tex));
@@ -198,7 +194,7 @@ void DrainSlot(VideoState &s, u32 slot) {
     }
   }
   {
-    BD_CPU_ZONE("DestroyResources");
+    REX_PROFILE_SCOPE("DestroyResources");
     for (const auto &d : dead) {
       {
         std::lock_guard lock(g_destroy_pending_mutex);
@@ -208,13 +204,36 @@ void DrainSlot(VideoState &s, u32 slot) {
     }
   }
   {
-    BD_CPU_ZONE("DrainNativeMirrors");
-    DrainEvictedNativeTextures(slot);
+    REX_PROFILE_SCOPE("DrainNativeMirrors");
+    DrainEvictedMirrors(slot);
   }
   {
-    BD_CPU_ZONE("DrainPhysGraveyard");
+    REX_PROFILE_SCOPE("DrainPhysGraveyard");
     DrainBufferGraveyard(slot);
   }
+}
+
+void DrainAllSlots(VideoState &s) {
+  for (u32 slot = 0; slot < kNumFrames; ++slot)
+    DrainSlot(s, slot);
+  std::lock_guard lock(s.mutex);
+  for (u32 slot = 0; slot < kNumFrames; ++slot) {
+    s.framebuffer_graveyard[slot].clear();
+    s.texture_view_graveyard[slot].clear();
+    s.texture_graveyard[slot].clear();
+    s.buffer_graveyard[slot].clear();
+    DrainDescriptorSlotsLocked(s, slot);
+  }
+  s.texture_free_backlog.clear();
+}
+
+void ResetPendingDestroys(VideoState &s) {
+  {
+    std::lock_guard lock(g_destroy_pending_mutex);
+    g_destroy_pending.clear();
+  }
+  for (DeferredDestroyQueue &queue : s.deferred_destroy)
+    (void)queue.Take();
 }
 
 void AdvanceAndWaitReused(VideoState &s) {
@@ -226,8 +245,9 @@ void AdvanceAndWaitReused(VideoState &s) {
   if (s.command_list_submitted[slot]) {
     s.queue->waitForCommandFence(s.fences[slot].get());
     s.command_list_submitted[slot] = false;
+    GpuTimerCollect(slot);
 #if defined(REXGLUE_ENABLE_PROFILING) && defined(REBLUE_D3D12)
-    if (auto *ctx = GpuProfilerCtx()) {
+    if (auto *ctx = GPUProfilerCtx()) {
       TracyD3D12NewFrame(ctx);
       TracyD3D12Collect(ctx);
     }
@@ -236,16 +256,91 @@ void AdvanceAndWaitReused(VideoState &s) {
   ResetFrame(slot);
 }
 
+void BeginOpenEventsLocked(VideoState &s) {
+  for (const std::string &name : s.open_events)
+    s.command_list->beginEvent(name);
+}
+
+void EndOpenEventsLocked(VideoState &s) {
+  if (!s.command_list_open)
+    return;
+  for (size_t i = 0; i < s.open_events.size(); ++i)
+    s.command_list->endEvent();
+}
+
+namespace {
+
+void PushEventLocked(VideoState &s, std::string_view name) {
+  s.open_events.emplace_back(name);
+  if (s.command_list_open)
+    s.command_list->beginEvent(s.open_events.back());
+}
+
+void PopEventLocked(VideoState &s) {
+  if (s.open_events.empty())
+    return;
+  s.open_events.pop_back();
+  if (s.command_list_open)
+    s.command_list->endEvent();
+}
+
+} // namespace
+
+EventScopeLocked::EventScopeLocked(VideoState &s, std::string_view name)
+    : s_(s) {
+  if (!s.events_enabled.load(std::memory_order_relaxed))
+    return;
+  PushEventLocked(s, name);
+  pushed_ = true;
+}
+
+EventScopeLocked::~EventScopeLocked() {
+  if (pushed_)
+    PopEventLocked(s_);
+}
+
+void Video::BeginEvent(std::string_view name) {
+  auto &s = state();
+  if (!s.events_enabled.load(std::memory_order_relaxed))
+    return;
+  std::lock_guard lock(s.mutex);
+  PushEventLocked(s, name);
+}
+
+void Video::EndEvent() {
+  auto &s = state();
+  if (!s.events_enabled.load(std::memory_order_relaxed))
+    return;
+  std::lock_guard lock(s.mutex);
+  PopEventLocked(s);
+}
+
+bool Video::EventsEnabled() {
+  return state().events_enabled.load(std::memory_order_relaxed);
+}
+
 void SubmitOpenListLocked(VideoState &s) {
   if (!s.command_list_open)
     return;
   const u32 cur = s.frame.load(std::memory_order_relaxed);
+  EndOpenEventsLocked(s);
   s.command_lists[cur]->end();
   s.command_list_open = false;
   const plume::RenderCommandList *lists[] = {s.command_lists[cur].get()};
   s.queue->executeCommandLists(lists, 1, nullptr, 0, nullptr, 0,
                                s.fences[cur].get());
   s.command_list_submitted[cur] = true;
+}
+
+void WaitSubmittedLists(VideoState &s) {
+  if (!s.queue)
+    return;
+  for (u32 i = 0; i < kNumFrames; ++i) {
+    if (!s.command_list_submitted[i] || !s.fences[i])
+      continue;
+    s.queue->waitForCommandFence(s.fences[i].get());
+    s.command_list_submitted[i] = false;
+  }
 }
 
 } // namespace bd::gpu

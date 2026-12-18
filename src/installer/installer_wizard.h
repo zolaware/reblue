@@ -14,32 +14,34 @@
 #include <filesystem>
 #include <functional>
 #include <memory>
+
+struct ImGuiContext;
+struct ImTextureData;
 #include <optional>
 #include <set>
 #include <string>
 #include <thread>
 #include <vector>
 
-#include <rex/ui/imgui_dialog.h>
-#include <rex/ui/immediate_drawer.h>
-#include <rex/ui/windowed_app_context.h>
+#include <rex/ui/ui_system.h>
 
-#include "core/settings_model.h"
-#include "installer/boot_languages.h"
 #include "installer/disc_install.h"
-#include "installer/install_registry.h"
+#include "installer/install_config.h"
 #include "vfs/vfs.h"
 
+struct ImFont;
 struct ImFontAtlas;
 
-namespace bd::installer {
+namespace bd::engine {
+enum class SettingsPage : int;
+} // namespace bd::engine
 
-void InitInstallerFonts(ImFontAtlas *atlas);
+namespace bd::installer {
 
 // A row the options page set, named by its catalog key rather than its index
 // so the replay finds it wherever the row sits.
 struct SettingPick {
-  SettingsPage page;
+  engine::SettingsPage page;
   const char *label;
   int option;
 };
@@ -57,11 +59,10 @@ struct WizardChoices {
   bool reset_config = false;
 };
 
-// ImGuiDialog::Close() does 'delete this' and its destructor is not virtual.
-// Never call Close(), and own via unique_ptr<InstallerWizard> (the derived
-// type) so the members destruct.
-class InstallerWizard : public rex::ui::ImGuiDialog {
+class InstallerWizard : public rex::ui::DialogBase {
 public:
+  static void InitFonts(ImFontAtlas *atlas);
+
   // completed=true: install finished, cfg valid. completed=false: cancel/error.
   using CompletionCallback = std::function<void(
       bool completed, const InstallConfig &cfg, const WizardChoices &choices)>;
@@ -70,15 +71,11 @@ public:
   // the files missing from it (see Installer::RunAsync). existing != nullptr in
   // repair mode: its disc fingerprints are reused so the user can finish
   // without re-selecting the DVDs.
-  InstallerWizard(rex::ui::ImGuiDrawer *drawer,
-                  rex::ui::ImmediateDrawer *immediate_drawer,
-                  rex::ui::WindowedAppContext &app_context,
-                  const std::filesystem::path &default_install_dir, bool repair,
+  InstallerWizard(const std::filesystem::path &default_install_dir, bool repair,
                   const InstallConfig *existing, CompletionCallback on_done);
   ~InstallerWizard();
 
-protected:
-  void OnDraw(ImGuiIO &io) override;
+  bool Draw(ImGuiIO &io) override;
 
 private:
   // Content is what to install, Options is how it runs. Splitting them is
@@ -93,8 +90,8 @@ private:
   void DrawPreferences();
   void DrawFooter();
   // Draws the config menu's own row, found by its catalog key.
-  void DrawSettingRow(SettingsPage page, const char *label);
-  void RecordPick(SettingsPage page, const char *label, int option);
+  void DrawSettingRow(engine::SettingsPage page, const char *label);
+  void RecordPick(engine::SettingsPage page, const char *label, int option);
   void DrawInstalling();
   void DrawRebuildingIndex();
   void DrawDone();
@@ -103,6 +100,9 @@ private:
   void AddSource(const std::filesystem::path &file);
   void RemoveSource(int index);
   void PickInstallDir();
+  // Holds a repair to the set of the install in install_dir_, and removes
+  // the discs added before when they are from another set.
+  void TargetInstall();
   void SetPortable(bool portable);
   void DrawInstallMode();
   bool AllDiscsFilled() const;
@@ -116,16 +116,29 @@ private:
   void InitDLCCatalog();
   void PickAndInstallDLC();
 
-  rex::ui::WindowedAppContext &app_context_;
-  rex::ui::ImmediateDrawer *immediate_drawer_;
+  static void DrawTitle(const char *text);
+  static void SectionHeader(const char *text);
+  static void PathLine(const std::string &text, bool dim);
+  static void DirectoryRow(const char *heading, const char *sublabel,
+                           const std::filesystem::path &path, const char *id,
+                           const std::function<void()> &on_change);
+
+  // Pushed only while the wizard draws, so other overlays keep the default font.
+  static inline ImFont *body_font_ = nullptr;
+  static inline ImFont *title_font_ = nullptr;
+  static inline ImFont *path_font_ = nullptr;
+
   CompletionCallback on_done_;
   bool finished_ = false;
   bool repair_ = false; // existing install detected: verify + copy missing only
+  std::optional<InstallConfig> existing_;
   InstallConnector connector_ = kPlatformConnector;
   bool portable_allowed_ = false;
   std::filesystem::path picked_dir_;
 
-  std::unique_ptr<rex::ui::ImmediateTexture> background_texture_;
+  // An ImGui user texture, which the overlay renderer uploads on first draw.
+  std::unique_ptr<ImTextureData> background_texture_;
+  ImGuiContext *background_context_ = nullptr;
   bool background_tried_ = false;
 
   Page page_ = Page::Content;
@@ -133,13 +146,14 @@ private:
   struct DiscSlot {
     std::filesystem::path source;
     std::string fingerprint;
-    BootLanguages languages;
+    vfs::BootLanguages languages;
     bool Filled() const { return !source.empty(); }
   };
   std::array<DiscSlot, kDiscCount> discs_;
+  DiscSet disc_set_{kGameInstallSectionDigests};
   std::string sources_status_;
 
-  BootLanguages disc_langs_;
+  vfs::BootLanguages disc_langs_;
   std::vector<LanguageChoice> lang_picks_;
   bool movies_ = true;
 

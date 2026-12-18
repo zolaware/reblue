@@ -7,160 +7,137 @@
  */
 #include "platform/native_window.h"
 
-#include <SDL3/SDL_video.h>
-#if defined(__APPLE__)
-#include <SDL3/SDL_metal.h>
+#include <rex/platform.h>
 
-#include <mach-o/dyld.h>
+#if REX_PLATFORM_MAC
 #include <unistd.h>
 
-#include <cstdint>
-#include <cstdlib>
 #include <string>
 #endif
 
-#include <rex/ui/window.h>
+#include <rex/platform/native_window.h>
 
 #include "core/logging.h"
-#include "platform/host_resources.h"
+#include <rex/platform/file.h>
+#include <rex/platform/process.h>
 
 namespace bd::platform {
 
-#if defined(_WIN32)
+#if REX_PLATFORM_WIN32
 
-bool GetNativeRenderWindow(rex::ui::Window *window, plume::RenderWindow &out) {
-  out = static_cast<plume::RenderWindow>(window->GetNativeWindowHandle());
-  if (!out) {
-    BD_ERROR("Window has no native HWND yet");
-    return false;
+std::optional<plume::RenderWindow>
+ToRenderWindow(const rex::NativeWindow &native) {
+  if (native.type != rex::NativeWindow::Type::kWin32 || !native.window) {
+    REXBD_ERROR("Window has no native HWND yet");
+    return std::nullopt;
   }
-  return true;
+  return static_cast<plume::RenderWindow>(native.window);
 }
 
-#elif defined(__APPLE__)
+#elif REX_PLATFORM_MAC
 
 namespace {
 
 void SetenvIfUnset(const char *name, const char *value) {
-  if (const char *cur = std::getenv(name); !cur || !cur[0])
-    setenv(name, value, 1);
+  if (const auto cur = rex::platform::GetEnvironmentValue(name);
+      !cur || cur->empty())
+    rex::platform::SetEnvironmentValue(name, value);
 }
 
-// volk dlopen's libvulkan/libMoltenVK by leaf name, and dyld snapshots
-// DYLD_LIBRARY_PATH at launch, so setting it in-process is too late: the run
-// that needs it has to be a fresh exec. Priority 101 (the lowest the attribute
-// allows) puts this ahead of every other initializer in the image, so the exec
-// cannot tear down state one of them already built.
+bool HasMoltenVK(const std::string &dir) {
+  return access((dir + "/libMoltenVK.dylib").c_str(), R_OK) == 0;
+}
+
+bool PathListHas(const std::string &list, const std::string &dir) {
+  for (size_t start = 0; start <= list.size();) {
+    size_t end = list.find(':', start);
+    if (end == std::string::npos)
+      end = list.size();
+    if (list.compare(start, end - start, dir) == 0)
+      return true;
+    start = end + 1;
+  }
+  return false;
+}
+
+// dyld reads its library search paths at launch.
 __attribute__((constructor(101))) void
-ConfigureMoltenVKAndReexec(int /*argc*/, char **argv) {
-  RaiseFDLimit();
+ReexecWithMoltenVK(int /*argc*/, char **argv) {
+  (void)rex::platform::RaiseOpenFileLimit();
 
   SetenvIfUnset("SDL_MAC_PRESS_AND_HOLD", "0");
 
   SetenvIfUnset("MVK_CONFIG_SYNCHRONOUS_QUEUE_SUBMITS", "1");
-  // Style 3 is the single-Metal-queue mode.
   SetenvIfUnset("MVK_CONFIG_SEMAPHORE_SUPPORT_STYLE", "3");
   SetenvIfUnset("MVK_CONFIG_PRESENT_WITH_COMMAND_BUFFER", "1");
 
-  if (std::getenv("REBLUE_MOLTENVK_RELAUNCHED"))
-    return; // already relaunched
-
-  char exe_buf[4096];
-  uint32_t exe_size = sizeof(exe_buf);
-  if (_NSGetExecutablePath(exe_buf, &exe_size) != 0)
+  if (rex::platform::GetEnvironmentValue("REBLUE_MOLTENVK_RELAUNCHED"))
     return;
-  const std::string exe(exe_buf);
-  const std::string exe_dir = exe.substr(0, exe.find_last_of('/'));
 
-  const std::string dirs[] = {
-      exe_dir + "/vulkan/lib", // SDK-staged runtime (rexglue_configure_target)
-      "/opt/homebrew/lib",     // Homebrew molten-vk
-      "/usr/local/lib",
-  };
-  std::string vk_path;
-  for (const std::string &dir : dirs) {
-    if (access((dir + "/libMoltenVK.dylib").c_str(), R_OK) != 0)
-      continue;
-    if (!vk_path.empty())
-      vk_path += ':';
-    vk_path += dir;
-  }
-  if (vk_path.empty())
-    return; // nothing to add, volk will report the failure
+  const std::string exe = rex::platform::GetExecutablePath().string();
+  if (exe.empty())
+    return;
+  const std::string exe_dir = rex::platform::GetExecutableFolder().string();
 
-  std::string dyld_path = vk_path;
-  if (const char *existing = std::getenv("DYLD_LIBRARY_PATH");
-      existing && *existing) {
-    if (std::string(existing).find(vk_path) != std::string::npos)
-      return;
-    dyld_path += ':';
-    dyld_path += existing;
+  const std::string staged = exe_dir + "/vulkan/lib";
+  const std::string old_lib =
+      rex::platform::GetEnvironmentValue("DYLD_LIBRARY_PATH").value_or("");
+  std::string new_lib = old_lib;
+  if (HasMoltenVK(staged) && !PathListHas(old_lib, staged))
+    new_lib = old_lib.empty() ? staged : staged + ":" + old_lib;
+
+  // Keep Homebrew as a fallback so ImageIO loads Apple's PNG library.
+  std::string old_fb =
+      rex::platform::GetEnvironmentValue("DYLD_FALLBACK_LIBRARY_PATH")
+          .value_or("");
+  if (old_fb.empty())
+    old_fb = "/usr/local/lib:/usr/lib";
+  std::string new_fb = old_fb;
+  for (const char *dir : {"/opt/homebrew/lib", "/usr/local/lib"}) {
+    if (HasMoltenVK(dir) && !PathListHas(new_fb, dir)) {
+      new_fb += ':';
+      new_fb += dir;
+    }
   }
-  setenv("DYLD_LIBRARY_PATH", dyld_path.c_str(), 1);
-  setenv("REBLUE_MOLTENVK_RELAUNCHED", "1", 1);
+
+  if (new_lib == old_lib && new_fb == old_fb)
+    return;
+
+  if (new_lib != old_lib)
+    rex::platform::SetEnvironmentValue("DYLD_LIBRARY_PATH", new_lib);
+  if (new_fb != old_fb)
+    rex::platform::SetEnvironmentValue("DYLD_FALLBACK_LIBRARY_PATH", new_fb);
+  rex::platform::SetEnvironmentValue("REBLUE_MOLTENVK_RELAUNCHED", "1");
   execv(exe.c_str(), argv);
-  // execv only returns on failure, fall through and let startup continue.
 }
 
 } // namespace
 
-bool GetNativeRenderWindow(rex::ui::Window *window, plume::RenderWindow &out) {
-  // The SDK owns the single SDL window, fetch it the same way the X11 path and
-  // reblue_app.cpp's ApplyWindowSizeConstraints do.
-  (void)window;
-  int count = 0;
-  SDL_Window **windows = SDL_GetWindows(&count);
-  SDL_Window *sdl_window = (windows && count > 0) ? windows[0] : nullptr;
-  SDL_free(windows);
-  if (!sdl_window) {
-    BD_ERROR("No SDL window available for the Vulkan surface");
-    return false;
+std::optional<plume::RenderWindow>
+ToRenderWindow(const rex::NativeWindow &native) {
+  if (native.type != rex::NativeWindow::Type::kCocoa || !native.window ||
+      !native.layer) {
+    REXBD_ERROR(
+        "Window exposed no NSWindow/CAMetalLayer for the Metal surface");
+    return std::nullopt;
   }
-
-  SDL_PropertiesID props = SDL_GetWindowProperties(sdl_window);
-  out.window = SDL_GetPointerProperty(
-      props, SDL_PROP_WINDOW_COCOA_WINDOW_POINTER, nullptr);
-
-  // The view is a subview of the SDL window and dies with it, so it is cached
-  // against the window it was made for rather than unconditionally: a
-  // recreated window gets a fresh view instead of a dangling one.
-  static SDL_Window *view_owner = nullptr;
-  static SDL_MetalView metal_view = nullptr;
-  if (!metal_view || view_owner != sdl_window) {
-    metal_view = SDL_Metal_CreateView(sdl_window);
-    view_owner = sdl_window;
-  }
-  if (!metal_view) {
-    BD_ERROR("SDL_Metal_CreateView failed: {}", SDL_GetError());
-    return false;
-  }
-  out.view = SDL_Metal_GetLayer(metal_view);
-
-  if (!out.window || !out.view) {
-    BD_ERROR(
-        "SDL window exposed no NSWindow/CAMetalLayer for the Metal surface");
-    return false;
-  }
-  return true;
+  plume::RenderWindow out{};
+  out.window = native.window;
+  out.view = native.layer;
+  return out;
 }
 
 #else
 
-bool GetNativeRenderWindow(rex::ui::Window *window, plume::RenderWindow &out) {
-  // The SDK exposes no SDL_Window accessor and GetNativeWindowHandle is null
-  // off Windows. The app owns a single window, fetched the same way
-  // ApplyWindowSizeConstraints does. plume takes it whole so the surface
-  // follows whichever video driver SDL picked.
-  (void)window;
-  int count = 0;
-  SDL_Window **windows = SDL_GetWindows(&count);
-  out = (windows && count > 0) ? windows[0] : nullptr;
-  SDL_free(windows);
+std::optional<plume::RenderWindow>
+ToRenderWindow(const rex::NativeWindow &native) {
+  plume::RenderWindow out{};
+  out = static_cast<SDL_Window *>(native.sdl);
   if (!out) {
-    BD_ERROR("No SDL window available for the Vulkan surface");
-    return false;
+    REXBD_ERROR("No SDL window available for the Vulkan surface");
+    return std::nullopt;
   }
-  return true;
+  return out;
 }
 
 #endif

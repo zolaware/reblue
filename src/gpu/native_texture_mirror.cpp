@@ -6,9 +6,9 @@
  *            See LICENSE file in the project root for full license text.
  */
 #include "gpu/native_texture_mirror.h"
+#include "gpu/native_texture.h"
 
 #include <algorithm>
-#include <cctype>
 #include <cstring>
 #include <memory>
 #include <mutex>
@@ -16,13 +16,18 @@
 #include <unordered_map>
 #include <vector>
 
-#include <rex/graphics/pipeline/texture/conversion.h>
-#include <rex/graphics/pipeline/texture/util.h>
-#include <rex/graphics/xenos.h>
-#include <rex/ppc.h>
+#include <rex/math.h>
+#include <rex/memory/endian.h>
+#include <rex/xenos/texture.h>
+#include <rex/logging/log_category.h>
+#include <rex/ppc/context.h>
+#include <rex/xenos/fetch.h>
+#include <rex/xenos/format.h>
+#include <rex/string/text.h>
+#include <rex/ppc/midasm.h>
 
 #include "core/logging.h"
-#include "core/memory_helpers.h"
+#include "core/mem.h"
 #include "gpu/d3d.h"
 #include "gpu/device.h"
 #include "gpu/host_resource_heap.h"
@@ -32,10 +37,7 @@ namespace bd::gpu {
 
 namespace {
 
-namespace tu = rex::graphics::texture_util;
-namespace tc = rex::graphics::texture_conversion;
-namespace rg = rex::graphics;
-namespace xe = rex::graphics::xenos;
+namespace xe = rex::xenos;
 
 std::mutex g_mirror_mutex;
 std::unordered_map<u32, std::unique_ptr<GuestTexture>> g_native_mirrors;
@@ -57,10 +59,7 @@ std::string NormalizeTextureName(std::string_view raw) {
   const size_t dot = raw.rfind('.');
   if (dot != std::string_view::npos)
     raw = raw.substr(0, dot);
-  std::string out(raw);
-  for (char &c : out)
-    c = char(std::tolower(static_cast<unsigned char>(c)));
-  return out;
+  return rex::string::utf8_lower_ascii(raw);
 }
 
 // Evicted (guest thread) but not yet freed. Held per slot until the post-fence
@@ -70,9 +69,9 @@ std::vector<std::unique_ptr<GuestTexture>> g_pending_native_destroy[kNumFrames];
 
 // The name is diagnostic only and BD passes 0 for unnamed allocations, so an
 // absent or unmapped name still logs something the line can be read by.
-const char *TextureName(u32 name_va) {
-  const char *name = bd::mem::str(name_va);
-  return *name ? name : "?";
+std::string TextureName(u32 name_va) {
+  std::string name = bd::mem::cstr(name_va);
+  return name.empty() ? "?" : name;
 }
 
 // Derived once from the fetch constant and the format's block geometry.
@@ -97,23 +96,23 @@ struct MirrorLayout {
   int pack_off_y = 0;
 };
 
-u32 FetchWidth(const xe::xe_gpu_texture_fetch_t &f) {
+u32 FetchWidth(const xe::TextureFetch &f) {
   return (f.dimension == xe::DataDimension::k3D ? f.size_3d.width
                                                 : f.size_2d.width) +
          1u;
 }
 
-u32 FetchHeight(const xe::xe_gpu_texture_fetch_t &f) {
+u32 FetchHeight(const xe::TextureFetch &f) {
   return (f.dimension == xe::DataDimension::k3D ? f.size_3d.height
                                                 : f.size_2d.height) +
          1u;
 }
 
-u32 FetchDepth(const xe::xe_gpu_texture_fetch_t &f) {
+u32 FetchDepth(const xe::TextureFetch &f) {
   return f.dimension == xe::DataDimension::k3D ? f.size_3d.depth + 1u : 1u;
 }
 
-bool ReadFetch(u32 guest_va, xe::xe_gpu_texture_fetch_t &fetch) {
+bool ReadFetch(u32 guest_va, xe::TextureFetch &fetch) {
   const auto *d3dtex = bd::mem::try_at<const D3DTexture>(guest_va);
   if (!d3dtex)
     return false;
@@ -125,7 +124,7 @@ bool ReadFetch(u32 guest_va, xe::xe_gpu_texture_fetch_t &fetch) {
   return true;
 }
 
-MirrorLayout MakeLayout(const xe::xe_gpu_texture_fetch_t &fetch) {
+MirrorLayout MakeLayout(const xe::TextureFetch &fetch) {
   MirrorLayout L;
   L.format = fetch.format;
   L.endian = fetch.endianness;
@@ -133,21 +132,21 @@ MirrorLayout MakeLayout(const xe::xe_gpu_texture_fetch_t &fetch) {
   L.height = FetchHeight(fetch);
   L.depth = FetchDepth(fetch);
 
-  const rg::FormatInfo *info = rg::FormatInfo::Get(L.format);
+  const xe::FormatInfo *info = xe::FormatInfo::Get(L.format);
   L.texels_per_edge = info->block_width;
-  L.bytes_per_block = info->bytes_per_block();
+  L.bytes_per_block = info->GetBytesPerBlock();
   L.bpb_log2 = rex::log2_floor(L.bytes_per_block);
-  L.block_w = rex::align(L.width, L.texels_per_edge) / L.texels_per_edge;
-  L.block_h = rex::align(L.height, L.texels_per_edge) / L.texels_per_edge;
-  L.aligned_w = rex::align(L.block_w, 32u);
-  L.aligned_h = rex::align(L.block_h, 32u);
-  L.staging_row_bytes = rex::align(L.block_w * L.bytes_per_block, 256u);
+  L.block_w = rex::RoundUp(L.width, L.texels_per_edge) / L.texels_per_edge;
+  L.block_h = rex::RoundUp(L.height, L.texels_per_edge) / L.texels_per_edge;
+  L.aligned_w = rex::RoundUp(L.block_w, 32u);
+  L.aligned_h = rex::RoundUp(L.block_h, 32u);
+  L.staging_row_bytes = rex::RoundUp(L.block_w * L.bytes_per_block, 256u);
   L.row_width_texels =
       (L.staging_row_bytes / L.bytes_per_block) * L.texels_per_edge;
 
   if (fetch.packed_mips) {
     u32 px = 0, py = 0, pz = 0;
-    tu::GetPackedMipOffset(L.width, L.height, 1u, L.format, 0u, px, py, pz);
+    xe::GetPackedMipOffset(L.width, L.height, 1u, L.format, 0u, px, py, pz);
     L.pack_off_x = static_cast<int>(px);
     L.pack_off_y = static_cast<int>(py);
   }
@@ -167,12 +166,12 @@ void UntileFace(const MirrorLayout &L, const u8 *face_src, u8 *out, int off_x,
   for (int by = 0; by < static_cast<int>(L.block_h); ++by) {
     for (int bx = 0; bx < static_cast<int>(L.block_w); ++bx) {
       const i32 so =
-          tu::GetTiledOffset2D(off_x + bx, off_y + by, L.aligned_w, L.bpb_log2);
+          xe::GetTiledOffset2D(off_x + bx, off_y + by, L.aligned_w, L.bpb_log2);
       if (so < 0 || u32(so) + L.bytes_per_block > tiled_size)
         continue;
       u8 *db =
           out + size_t(by) * L.staging_row_bytes + size_t(bx) * size_t(bpb);
-      tc::CopySwapBlock(L.endian, db, face_src + so, size_t(bpb));
+      xe::CopySwapBlock(L.endian, db, face_src + so, size_t(bpb));
     }
   }
 }
@@ -182,30 +181,30 @@ GuestTexture *BuildVolumeMirror(const MirrorLayout &L, const u8 *src,
                                 u32 guest_va) {
   const size_t slice_size = FaceStagingSize(L);
   const size_t src_size = size_t(L.aligned_w) * size_t(L.aligned_h) *
-                          size_t(rex::align(L.depth, 4u)) *
+                          size_t(rex::RoundUp(L.depth, 4u)) *
                           size_t(L.bytes_per_block);
 
   std::vector<u8> staging(slice_size * L.depth, 0u);
   for (int z = 0; z < static_cast<int>(L.depth); ++z) {
     for (int by = 0; by < static_cast<int>(L.block_h); ++by) {
       for (int bx = 0; bx < static_cast<int>(L.block_w); ++bx) {
-        const i32 so = tu::GetTiledOffset3D(bx, by, z, L.aligned_w, L.aligned_h,
+        const i32 so = xe::GetTiledOffset3D(bx, by, z, L.aligned_w, L.aligned_h,
                                             L.bpb_log2);
         if (so < 0 || size_t(so) + L.bytes_per_block > src_size)
           continue;
         u8 *db = staging.data() + size_t(z) * slice_size +
                  size_t(by) * L.staging_row_bytes +
                  size_t(bx) * L.bytes_per_block;
-        tc::CopySwapBlock(L.endian, db, src + size_t(so), L.bytes_per_block);
+        xe::CopySwapBlock(L.endian, db, src + size_t(so), L.bytes_per_block);
       }
     }
   }
 
   GuestTexture *tex = BuildBCMirrorTextureVolume(
       L.width, L.height, L.depth, u32(L.format), staging.data(), staging.size(),
-      L.staging_row_bytes, L.row_width_texels);
+      L.row_width_texels);
   if (!tex) {
-    BD_WARN("native texture va=0x{:08X}: volume mirror build failed "
+    REXBD_WARN("native texture va=0x{:08X}: volume mirror build failed "
             "({}x{}x{} fmt=0x{:X})",
             guest_va, L.width, L.height, L.depth, u32(L.format));
     return nullptr;
@@ -215,11 +214,11 @@ GuestTexture *BuildVolumeMirror(const MirrorLayout &L, const u8 *src,
   // the volume into both index tables.
   GuestTexture *slice0 = BuildBCMirrorTexture(
       L.width, L.height, u32(L.format), staging.data(), slice_size,
-      L.staging_row_bytes, L.row_width_texels);
+      L.row_width_texels);
   if (slice0) {
-    tex->companion2D.reset(slice0);
+    tex->SetCompanion2D(std::unique_ptr<GuestTexture>(slice0));
   } else {
-    BD_WARN("native texture va=0x{:08X}: slice-0 2D companion build failed "
+    REXBD_WARN("native texture va=0x{:08X}: slice-0 2D companion build failed "
             "({}x{} fmt=0x{:X}), 3D-as-2D fetch will read null",
             guest_va, L.width, L.height, u32(L.format));
   }
@@ -245,9 +244,9 @@ GuestTexture *BuildCubeMirror(const MirrorLayout &L, const u8 *src,
 
   GuestTexture *tex = BuildBCMirrorTextureCube(
       L.width, L.height, u32(L.format), face_ptrs, face_size,
-      L.staging_row_bytes, L.row_width_texels);
+      L.row_width_texels);
   if (!tex) {
-    BD_WARN("native texture va=0x{:08X}: cube mirror build failed "
+    REXBD_WARN("native texture va=0x{:08X}: cube mirror build failed "
             "({}x{} fmt=0x{:X})",
             guest_va, L.width, L.height, u32(L.format));
   }
@@ -257,7 +256,7 @@ GuestTexture *BuildCubeMirror(const MirrorLayout &L, const u8 *src,
 // Levels 1..mip_max live at mip_address, with a packed tail for the <=16-texel
 // levels. nullptr leaves the caller on the single-level path.
 GuestTexture *BuildMippedMirror(const MirrorLayout &L,
-                                const xe::xe_gpu_texture_fetch_t &fetch,
+                                const xe::TextureFetch &fetch,
                                 std::vector<u8> &base_staging) {
   const auto *mip_src = bd::mem::at<const u8>(fetch.mip_address << 12);
   const u32 mip_max_level = std::min<u32>(
@@ -265,7 +264,7 @@ GuestTexture *BuildMippedMirror(const MirrorLayout &L,
   if (mip_max_level < 1u || !mip_src)
     return nullptr;
 
-  const tu::TextureGuestLayout layout = tu::GetGuestTextureLayout(
+  const xe::GuestTextureLayout layout = xe::GetGuestTextureLayout(
       xe::DataDimension::k2DOrStacked, fetch.pitch, L.width, L.height, 1u,
       /*is_tiled=*/true, L.format,
       /*has_packed_levels=*/fetch.packed_mips != 0u, /*has_base=*/true,
@@ -284,35 +283,35 @@ GuestTexture *BuildMippedMirror(const MirrorLayout &L,
   for (u32 lvl = 1u; lvl <= mip_max_level; ++lvl) {
     const u32 lw = std::max(L.width >> lvl, 1u);
     const u32 lh = std::max(L.height >> lvl, 1u);
-    const int lwb = int(rex::align(lw, L.texels_per_edge) / L.texels_per_edge);
-    const int lhb = int(rex::align(lh, L.texels_per_edge) / L.texels_per_edge);
-    const u32 dst_row = rex::align(u32(lwb) * L.bytes_per_block, 256u);
+    const int lwb = int(rex::RoundUp(lw, L.texels_per_edge) / L.texels_per_edge);
+    const int lhb = int(rex::RoundUp(lh, L.texels_per_edge) / L.texels_per_edge);
+    const u32 dst_row = rex::RoundUp(u32(lwb) * L.bytes_per_block, 256u);
     const u32 dst_row_width_texels =
         (dst_row / L.bytes_per_block) * L.texels_per_edge;
 
     const bool packed =
         layout.packed_level != UINT32_MAX && lvl >= layout.packed_level;
     const u32 storage_level = packed ? layout.packed_level : lvl;
-    const tu::TextureGuestLayout::Level &sl = layout.mips[storage_level];
+    const xe::GuestTextureLayout::Level &sl = layout.mips[storage_level];
     const u32 pitch_blocks = sl.row_pitch_bytes / L.bytes_per_block;
     const u8 *level_src = mip_src + layout.mip_offsets_bytes[storage_level];
 
     u32 px = 0, py = 0, pz = 0;
     if (packed) {
-      tu::GetPackedMipOffset(L.width, L.height, 1u, L.format, lvl, px, py, pz);
+      xe::GetPackedMipOffset(L.width, L.height, 1u, L.format, lvl, px, py, pz);
     }
 
     std::vector<u8> &dst = level_bufs[lvl - 1u];
     dst.assign(size_t(dst_row) * size_t(lhb), 0u);
     for (int by = 0; by < lhb; ++by) {
       for (int bx = 0; bx < lwb; ++bx) {
-        const i32 so = tu::GetTiledOffset2D(i32(px) + bx, i32(py) + by,
+        const i32 so = xe::GetTiledOffset2D(i32(px) + bx, i32(py) + by,
                                             pitch_blocks, L.bpb_log2);
         if (so < 0 || u32(so) + L.bytes_per_block > sl.level_data_extent_bytes)
           continue;
         u8 *db =
             dst.data() + size_t(by) * dst_row + size_t(bx) * L.bytes_per_block;
-        tc::CopySwapBlock(L.endian, db, level_src + so, L.bytes_per_block);
+        xe::CopySwapBlock(L.endian, db, level_src + so, L.bytes_per_block);
       }
     }
     mip_levels.push_back(
@@ -328,12 +327,12 @@ GuestTexture *BuildMippedMirror(const MirrorLayout &L,
 // faces left to right, but the water/glass fetch is a hardware cube (RefEnv,
 // fetch slot 5), which would otherwise read the null placeholder. Slice the
 // untiled mip-0 atlas into the TextureCube companion that slot publishes.
-void AttachCubeAtlasCompanion(const MirrorLayout &L, GuestTexture *tex,
-                              const std::vector<u8> &staging, u32 guest_va) {
+void SliceCubeAtlas(const MirrorLayout &L, GuestTexture *tex,
+                    const std::vector<u8> &staging, u32 guest_va) {
   const u32 face_blocks_w =
-      rex::align(L.height, L.texels_per_edge) / L.texels_per_edge;
+      rex::RoundUp(L.height, L.texels_per_edge) / L.texels_per_edge;
   const u32 face_visible_row = face_blocks_w * L.bytes_per_block;
-  const u32 face_row_bytes = rex::align(face_visible_row, 256u);
+  const u32 face_row_bytes = rex::RoundUp(face_visible_row, 256u);
   const u32 face_size = face_row_bytes * L.block_h;
   const u32 face_row_width_texels =
       (face_row_bytes / L.bytes_per_block) * L.texels_per_edge;
@@ -352,19 +351,19 @@ void AttachCubeAtlasCompanion(const MirrorLayout &L, GuestTexture *tex,
   }
 
   GuestTexture *cube = BuildBCMirrorTextureCube(
-      L.height, L.height, u32(L.format), face_ptrs, face_size, face_row_bytes,
+      L.height, L.height, u32(L.format), face_ptrs, face_size,
       face_row_width_texels);
   if (cube) {
-    tex->companionCube.reset(cube);
+    tex->SetCompanionCube(std::unique_ptr<GuestTexture>(cube));
   } else {
-    BD_WARN("native texture va=0x{:08X}: cube_* atlas companion build failed "
+    REXBD_WARN("native texture va=0x{:08X}: cube_* atlas companion build failed "
             "({}x{} fmt=0x{:X}), water/glass cube fetch reads null",
             guest_va, L.height, L.height, u32(L.format));
   }
 }
 
 GuestTexture *Build2DMirror(const MirrorLayout &L, const u8 *src,
-                            const xe::xe_gpu_texture_fetch_t &fetch,
+                            const xe::TextureFetch &fetch,
                             u32 guest_va, u32 name_va, bool dxt) {
   std::vector<u8> staging(FaceStagingSize(L), 0u);
   UntileFace(L, src, staging.data(), L.pack_off_x, L.pack_off_y);
@@ -373,20 +372,20 @@ GuestTexture *Build2DMirror(const MirrorLayout &L, const u8 *src,
   if (!tex) {
     tex = BuildBCMirrorTexture(L.width, L.height, u32(L.format),
                                       staging.data(), staging.size(),
-                                      L.staging_row_bytes, L.row_width_texels);
+                                      L.row_width_texels);
   }
   if (!tex) {
-    BD_WARN("native texture va=0x{:08X}: 2D mirror build failed "
+    REXBD_WARN("native texture va=0x{:08X}: 2D mirror build failed "
             "({}x{} fmt=0x{:X})",
             guest_va, L.width, L.height, u32(L.format));
     return nullptr;
   }
 
   const bool is_cube_atlas =
-      std::strncmp(bd::mem::str(name_va), "cube_", 5) == 0 && dxt &&
+      bd::mem::cstr(name_va, 5) == "cube_" && dxt &&
       L.height > 0u && L.width == L.height * 6u;
   if (is_cube_atlas) {
-    AttachCubeAtlasCompanion(L, tex, staging, guest_va);
+    SliceCubeAtlas(L, tex, staging, guest_va);
   }
   return tex;
 }
@@ -403,16 +402,16 @@ GuestTexture *GetOrCreateNativeMirror(u32 guest_va, u32 name_va) {
     // From the bdAllocRenderBuffer hook a hit means the engine re-malloc'd a
     // freed texture struct at this VA: the previous occupant was released via
     // the preload table path (hcgTextureListRelease) that we do not hook,
-    // leaving this mirror stale. From NativeTextureReplace it is the rewritten
+    // leaving this mirror stale. From NativeTexture::Replace it is the rewritten
     // payload wanting a fresh mirror. Either way, evict and rebuild.
     g_pending_native_destroy[Video::RetireSlot("native mirror")].push_back(
         std::move(it->second));
     g_native_mirrors.erase(it);
   }
 
-  xe::xe_gpu_texture_fetch_t fetch;
+  xe::TextureFetch fetch;
   if (!ReadFetch(guest_va, fetch)) {
-    BD_WARN("native texture: guest VA 0x{:08X} does not translate", guest_va);
+    REXBD_WARN("native texture: guest VA 0x{:08X} does not translate", guest_va);
     return nullptr;
   }
 
@@ -431,7 +430,7 @@ GuestTexture *GetOrCreateNativeMirror(u32 guest_va, u32 name_va) {
   // Non-tiled is rejected: the deswizzlers only handle tiled data.
   if (fetch.type != xe::FetchConstantType::kTexture || !supported_dim ||
       !(dxt || rgba8) || !endian_ok || !fetch.tiled) {
-    BD_WARN("native texture rejected name='{}' va=0x{:08X} type={} dim={} "
+    REXBD_WARN("native texture rejected name='{}' va=0x{:08X} type={} dim={} "
             "fmt=0x{:X} endian={} tiled={} {}x{}x{}",
             TextureName(name_va), guest_va, u32(fetch.type),
             u32(fetch.dimension), u32(fetch.format), u32(fetch.endianness),
@@ -444,7 +443,7 @@ GuestTexture *GetOrCreateNativeMirror(u32 guest_va, u32 name_va) {
   // accessor matches how the data was written.
   const auto *src = bd::mem::at<const u8>(fetch.base_address << 12);
   if (!src) {
-    BD_WARN("native texture va=0x{:08X}: base address 0x{:08X} does not "
+    REXBD_WARN("native texture va=0x{:08X}: base address 0x{:08X} does not "
             "translate",
             guest_va, fetch.base_address << 12);
     return nullptr;
@@ -469,11 +468,11 @@ GuestTexture *GetOrCreateNativeMirror(u32 guest_va, u32 name_va) {
   auto stored = std::unique_ptr<GuestTexture>(tex);
   GuestTexture *raw = stored.get();
   g_native_mirrors.emplace(guest_va, std::move(stored));
-  // A rebuild through NativeTextureReplace passes no name and keeps the entry
+  // A rebuild through NativeTexture::Replace passes no name and keeps the entry
   // the allocation registered, sequence included.
   if (name_va) {
-    const char *name = bd::mem::str(name_va);
-    if (*name)
+    const std::string name = bd::mem::cstr(name_va);
+    if (!name.empty())
       g_native_names[guest_va] = {NormalizeTextureName(name),
                                   ++g_native_name_seq};
   }
@@ -482,11 +481,11 @@ GuestTexture *GetOrCreateNativeMirror(u32 guest_va, u32 name_va) {
 
 TextureContent TextureContent::Scan(u32 guest_va) {
   const TextureContent whole;
-  xe::xe_gpu_texture_fetch_t fetch;
+  xe::TextureFetch fetch;
   if (!ReadFetch(guest_va, fetch) ||
       fetch.type != xe::FetchConstantType::kTexture ||
       fetch.dimension != xe::DataDimension::k2DOrStacked ||
-      !rg::FormatInfo::Get(fetch.format))
+      !xe::FormatInfo::Get(fetch.format))
     return whole;
 
   const MirrorLayout L = MakeLayout(fetch);
@@ -505,7 +504,7 @@ TextureContent TextureContent::Scan(u32 guest_va) {
     if (!fetch.tiled)
       return src + (size_t(by) * L.block_w + bx) * L.bytes_per_block;
     const i32 offset =
-        tu::GetTiledOffset2D(i32(bx), i32(by), L.aligned_w, L.bpb_log2);
+        xe::GetTiledOffset2D(i32(bx), i32(by), L.aligned_w, L.bpb_log2);
     return offset < 0 ? nullptr : src + size_t(offset);
   };
 
@@ -576,37 +575,49 @@ void EvictNativeTexture(u32 guest_va) {
   g_native_names.erase(guest_va);
 }
 
-std::vector<NativeTextureRef> NativeTexturesByName(std::string_view name) {
+void EvictAllNativeTextures() {
+  std::lock_guard<std::mutex> lock(g_mirror_mutex);
+  auto &pending =
+      g_pending_native_destroy[Video::RetireSlot("native mirror")];
+  for (auto &[va, tex] : g_native_mirrors) {
+    tex->pendingDestroy = true;
+    pending.push_back(std::move(tex));
+  }
+  g_native_mirrors.clear();
+  g_native_names.clear();
+}
+
+std::vector<NativeTexture> NativeTexture::Named(std::string_view name) {
   const std::string wanted = NormalizeTextureName(name);
-  std::vector<NativeTextureRef> out;
+  std::vector<NativeTexture> out;
   std::lock_guard<std::mutex> lock(g_mirror_mutex);
   for (const auto &[va, entry] : g_native_names) {
     if (entry.name == wanted)
-      out.push_back({va, entry.seq});
+      out.push_back(NativeTexture(va, entry.seq));
   }
   return out;
 }
 
-bool NativeTextureReplace(u32 guest_va, const u8 *blob, size_t size) {
-  if (!blob || size < 2048u)
-    return false;
-  const auto *d3dtex = bd::mem::at<const D3DTexture>(guest_va);
-  if (!d3dtex)
-    return false;
+NativeTexture::operator bool() const {
+  std::lock_guard<std::mutex> lock(g_mirror_mutex);
+  const auto it = g_native_names.find(address_);
+  return it != g_native_names.end() && it->second.seq == sequence_;
+}
 
+bool NativeTexture::Replace(std::span<const u8> blob) const {
+  if (blob.size() < 2048u || !*this)
+    return false;
+  const u32 guest_va = address_;
+  xe::TextureFetch fetch;
+  if (!ReadFetch(guest_va, fetch))
+    return false;
   u32 fc[6];
-  for (int i = 0; i < 6; ++i)
-    fc[i] = u32(d3dtex->Format.dword[i]);
-  xe::xe_gpu_texture_fetch_t fetch;
-  std::memcpy(&fetch, fc, sizeof(fetch));
+  std::memcpy(fc, &fetch, sizeof(fc));
 
   u32 blobFc[6];
-  for (int i = 0; i < 6; ++i) {
-    const u8 *w = blob + 4u + 28u + u32(i) * 4u;
-    blobFc[i] = (u32(w[0]) << 24) | (u32(w[1]) << 16) | (u32(w[2]) << 8) |
-                u32(w[3]);
-  }
-  xe::xe_gpu_texture_fetch_t blobFetch;
+  for (int i = 0; i < 6; ++i)
+    blobFc[i] = rex::memory::load_and_swap<u32>(blob.data() + 4u + 28u + u32(i) * 4u);
+  xe::TextureFetch blobFetch;
   std::memcpy(&blobFetch, blobFc, sizeof(blobFetch));
 
   // Same geometry or nothing: the physical allocation was sized for the live
@@ -614,7 +625,7 @@ bool NativeTextureReplace(u32 guest_va, const u8 *blob, size_t size) {
   if (blobFetch.format != fetch.format || blobFc[2] != fc[2] ||
       blobFetch.pitch != fetch.pitch || !fetch.tiled ||
       fetch.dimension != xe::DataDimension::k2DOrStacked || fetch.mip_address) {
-    BD_WARN("native texture replace refused va=0x{:08X}: geometry mismatch",
+    REXBD_WARN("native texture replace refused va=0x{:08X}: geometry mismatch",
             guest_va);
     return false;
   }
@@ -622,10 +633,9 @@ bool NativeTextureReplace(u32 guest_va, const u8 *blob, size_t size) {
   const MirrorLayout L = MakeLayout(fetch);
   const size_t payload =
       size_t(L.aligned_w) * size_t(L.aligned_h) * size_t(L.bytes_per_block);
-  const u32 blobPayload = (u32(blob[0]) << 24) | (u32(blob[1]) << 16) |
-                          (u32(blob[2]) << 8) | u32(blob[3]);
-  if (blobPayload != payload || size < 2048u + payload) {
-    BD_WARN("native texture replace refused va=0x{:08X}: payload {} vs {}",
+  const u32 blobPayload = rex::memory::load_and_swap<u32>(blob.data());
+  if (blobPayload != payload || blob.size() < 2048u + payload) {
+    REXBD_WARN("native texture replace refused va=0x{:08X}: payload {} vs {}",
             guest_va, blobPayload, payload);
     return false;
   }
@@ -633,11 +643,11 @@ bool NativeTextureReplace(u32 guest_va, const u8 *blob, size_t size) {
   auto *dst = bd::mem::at<u8>(fetch.base_address << 12);
   if (!dst)
     return false;
-  std::memcpy(dst, blob + 2048, payload);
+  std::memcpy(dst, blob.data() + 2048, payload);
   return GetOrCreateNativeMirror(guest_va) != nullptr;
 }
 
-void DrainEvictedNativeTextures(u32 slot) {
+void DrainEvictedMirrors(u32 slot) {
   std::vector<std::unique_ptr<GuestTexture>> dead;
   {
     std::lock_guard<std::mutex> lock(g_mirror_mutex);
@@ -656,15 +666,15 @@ void DrainEvictedNativeTextures(u32 slot) {
 
 // Midasm hook at global scope, externed by the generated recompiler dispatch,
 // so name and signature must match the hook config. Fires in
-// hcgTextureListRelease's refcount-zero block when the name-refcounted
-// preload table releases a native texture's last reference. hcgTextureCacheAdd
-// registered flt_82DBB148[k] with bdAllocRenderBuffer's return (== the
-// g_native_mirrors key) and unk_82DBB170[k] with the XPhysical allocation. That
-// free path calls XPhysicalFree directly, bypassing LoadTexture__vf03, so the
-// host mirror must be evicted here.
-//   r25 = flt_82DBB148[k] = mirror key   r26 = unk_82DBB170[k] = XPhysical
-//   marker
-void bdPreloadTableFreeTextureHook(PPCRegister &r25, PPCRegister &r26) {
-  if (r26.u32)
-    bd::gpu::EvictNativeTexture(r25.u32);
+// hcgTextureListRelease's refcount-zero block when the preload table releases
+// a native texture's last reference. hcgTextureCacheAdd registered
+// flt_82DBB148[k] with bdAllocRenderBuffer's return (the g_native_mirrors key)
+// and unk_82DBB170[k] with the XPhysical allocation. That free path calls
+// XPhysicalFree and bypasses LoadTexture__Release, so the host mirror is
+// evicted here. r25 = flt_82DBB148[k] (mirror key), r26 = unk_82DBB170[k].
+REX_MIDASM_HOOK(bdPreloadTableFreeTextureHook, (u32 guestVA, u32 physical)) {
+  if (physical)
+    bd::gpu::EvictNativeTexture(guestVA);
 }
+REX_MIDASM_AT(bdPreloadTableFreeTextureHook, kbdPreloadTableFreeTextureHook,
+              before, r25, r26);

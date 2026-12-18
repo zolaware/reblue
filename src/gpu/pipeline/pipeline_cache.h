@@ -38,4 +38,8 @@ plume::RenderPipeline *GetOrCreatePipeline(const PipelineState &state,
 
 size_t PipelineCacheSize();
 
+// The keys hold shader and declaration pointers, which a new title load
+// reuses. Only while the GPU is idle.
+void ResetPipelineCache();
+
 } // namespace bd::gpu

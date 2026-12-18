@@ -21,6 +21,7 @@
 #ifdef REBLUE_PSO_CAP
 #include <algorithm>
 #include <chrono>
+#include <condition_variable>
 #include <filesystem>
 #include <format>
 #include <fstream>
@@ -29,18 +30,20 @@
 #include <thread>
 #include <unordered_map>
 
-#include <rex/filesystem.h>
-#include <rex/runtime.h>
-
-#include "gpu/pipeline/pso_predictor.h"
+#include <rex/path_settings.h>
+#include <rex/platform/file.h>
+#include <rex/platform/thread.h>
+#include <rex/kernel/title_runtime.h>
 #endif
 
+#include "core/cvar_table.h"
 #include "core/logging.h"
 #include "gpu/device.h"
 #include "gpu/pipeline/pipeline_cache.h"
 #include "gpu/pipeline/pso_precache.h"
 #include "gpu/shaders/shader_cache.h"
 #include "gpu/vertex_declaration.h"
+#include "platform/platform.h"
 
 namespace bd::gpu {
 
@@ -53,12 +56,6 @@ const std::vector<PipelineState> g_pipelineStateCache = {
 
 u64 HashFromPtr(const void *p) {
   return static_cast<u64>(reinterpret_cast<uintptr_t>(p));
-}
-
-u64 ShaderHash(GuestShader *s) {
-  if (!s || !s->shaderCacheEntry)
-    return 0;
-  return s->shaderCacheEntry->hash;
 }
 
 plume::RenderFormat CapturedFormat(plume::RenderFormat format) {
@@ -131,18 +128,9 @@ bool TryResolveAndEnqueueLocked(const PipelineState &entry) {
   // which is typically right before their first draw, so they must jump the
   // background backlog, tokenless so they never gate a model load.
   EnqueuePipelinePriority(resolved);
-  // The capture masks sampleCount to COUNT_1 so the store stays
-  // config-independent, but under bd_msaa the scene pass draws at the cvar
-  // count, so precompile that twin or every scene PSO becomes a render thread
-  // compile. Scene signature = the only surface pair BD multisamples.
-  const plume::RenderSampleCounts msaa = Video::CvarMSAASampleCount();
-  if (msaa != plume::RenderSampleCount::COUNT_1 &&
-      resolved.renderTargetFormat == Video::SceneColorFormat() &&
-      plume::RenderFormatIsStencil(resolved.depthStencilFormat)) {
-    PipelineState ms = resolved;
-    ms.sampleCount = msaa;
-    EnqueuePipelinePriority(ms);
-  }
+  if (const auto ms =
+          SceneMSAATwin(resolved, Video::CvarMSAASampleCount()))
+    EnqueuePipelinePriority(*ms);
   return true;
 }
 
@@ -168,19 +156,10 @@ struct Entry {
 };
 
 std::mutex g_capMutex;
-std::unordered_map<u64, Entry> g_entries; // keyed by StableKey
+std::unordered_map<u64, Entry> g_entries; // keyed by ResidualKey
 bool g_dirty = false;
 std::once_flag g_writerOnce;
-
-// Cross-session identity: sanitized POD + content hashes in the pointer slots
-// (live pointers differ per run). Same key the CSV row de-dups on.
-u64 StableKey(const Entry &e) {
-  PipelineState s = e.state;
-  s.vertexShader = reinterpret_cast<GuestShader *>(e.vsHash);
-  s.pixelShader = reinterpret_cast<GuestShader *>(e.psHash);
-  s.vertexDeclaration = reinterpret_cast<GuestVertexDeclaration *>(e.declHash);
-  return HashPipelineState(s);
-}
+std::jthread g_writer;
 
 // Schema shared with the cache header generator: enums as ints, bools 0/1,
 // hashes 16-hex, vertexStrides 16 ints joined by '|'. builtMiss is always 1
@@ -273,11 +252,9 @@ std::string CsvRow(const Entry &e) {
 // versions cannot pollute the dump. The aggregation tool accepts multiple CSVs.
 std::filesystem::path CsvFilePath() {
   static const std::filesystem::path path = [] {
-    std::filesystem::path root;
-    if (auto *rt = rex::Runtime::instance())
-      root = rt->cache_root();
+    std::filesystem::path root = REX_PATHS().cache_root.Get();
     if (root.empty())
-      root = rex::filesystem::GetUserFolder();
+      root = rex::platform::GetUserFolder();
     const auto now = std::chrono::floor<std::chrono::seconds>(
         std::chrono::system_clock::now());
     return root / std::format("pso_misses_{:%Y%m%d-%H%M%S}.csv", now);
@@ -313,41 +290,31 @@ void WriteCSVIfDirty() {
   }
 
   const auto path = CsvFilePath();
-  auto tmp = path;
-  tmp += ".tmp";
-  {
-    std::ofstream f(tmp, std::ios::binary | std::ios::trunc);
-    if (!f) {
-      BD_WARN("pso_recorder: cannot open {}", tmp.string());
-      return;
-    }
-    f.write(out.data(), static_cast<std::streamsize>(out.size()));
-    if (!f) {
-      BD_WARN("pso_recorder: csv write failed: {}", tmp.string());
-      return;
-    }
-  }
-  std::error_code ec;
-  std::filesystem::rename(tmp, path, ec); // atomic replace
-  if (ec) {
-    BD_WARN("pso_recorder: csv rename failed: {}", ec.message());
-    std::filesystem::remove(tmp, ec);
+  if (auto written = rex::platform::WriteHostFile(path, out); !written) {
+    REXBD_WARN("pso_recorder: csv write failed: {}: {}", path.string(),
+               written.error().message);
   }
 }
 
 // Periodic flush. The shutdown sequence writes a final one, so the last 10
 // seconds of a session survive a normal quit too.
-void WriterLoop() {
-  for (;;) {
-    std::this_thread::sleep_for(std::chrono::seconds(10));
+void WriterLoop(std::stop_token stop) {
+  std::mutex wait;
+  std::condition_variable_any wake;
+  while (!stop.stop_requested()) {
+    std::unique_lock lock(wait);
+    wake.wait_for(lock, stop, std::chrono::seconds(10), [] { return false; });
+    lock.unlock();
+    if (stop.stop_requested())
+      break;
     WriteCSVIfDirty();
   }
 }
 
 void StartWriterThread() {
   std::call_once(g_writerOnce, [] {
-    std::thread(WriterLoop).detach(); // process exit is a hard kill, never join
-    BD_DEBUG("pso_recorder: capturing predictor misses to {}",
+    g_writer = rex::platform::Spawn("pso capture", WriterLoop);
+    REXBD_DEBUG("pso_recorder: capturing predictor misses to {}",
              CsvFilePath().string());
   });
 }
@@ -369,7 +336,10 @@ void CaptureMiss(const PipelineState &state, u32 renderPassId, u64 vsHash,
   e.state.enableAlphaToCoverage = false;
   {
     std::lock_guard<std::mutex> lock(g_capMutex);
-    if (!g_entries.try_emplace(StableKey(e), e).second)
+    if (!g_entries
+             .try_emplace(
+                 ResidualKey(e.state, e.vsHash, e.psHash, e.declHash), e)
+             .second)
       return;
     g_dirty = true;
   }
@@ -382,30 +352,11 @@ void CaptureMiss(const PipelineState &state, u32 renderPassId, u64 vsHash,
 
 void RecordPipelineState(const PipelineState &state, u32 renderPassId,
                          bool builtOnRenderThread) {
-  const u64 vsHash = ShaderHash(state.vertexShader);
-  const u64 psHash = ShaderHash(state.pixelShader);
-
-#ifdef REBLUE_PSO_CAP
-  // Predictor verification: report each first-seen shader pair
-  // against the load-time prediction. DispatchDraw is render thread only,
-  // so no lock.
-  if (vsHash) {
-    static std::unordered_set<u64> s_pairSeen;
-    if (s_pairSeen.insert(vsHash ^ (psHash * 0x9E3779B97F4A7C15ull)).second) {
-      std::string table = DescribePair(vsHash, psHash);
-      if (table.empty())
-        table = "none";
-      BD_DEBUG("pso_predict: draw pair vs=0x{:016X} ps=0x{:016X} pass={} "
-               "predicted={} table={}",
-               vsHash, psHash, renderPassId,
-               IsPairPredicted(vsHash, psHash) ? "yes" : "no", table);
-    }
-  }
-#endif
-
   if (!builtOnRenderThread)
     return;
 
+  const u64 vsHash = ShaderHash(state.vertexShader);
+  const u64 psHash = ShaderHash(state.pixelShader);
   const u64 declHash =
       state.vertexDeclaration ? state.vertexDeclaration->hash : 0;
   const bool inResidual =
@@ -424,15 +375,11 @@ void RecordPipelineState(const PipelineState &state, u32 renderPassId,
     //     background compile just lost the race to this draw (one-time compile,
     //     then cached).
     if (vsHash == 0) {
-      BD_TRACE("pso: render-thread compile (hcg-HLSL, uncapturable) pass={} "
+      REXBD_TRACE("pso: render-thread compile (hcg-HLSL, uncapturable) pass={} "
                "ps=0x{:016X} decl=0x{:016X}",
                renderPassId, psHash, declHash);
-    } else if (inResidual) {
-      BD_DEBUG("pso: render-thread compile (residual race, covered) pass={} "
-               "vs=0x{:016X} ps=0x{:016X} decl=0x{:016X}",
-               renderPassId, vsHash, psHash, declHash);
-    } else {
-      BD_WARN("pso: render-thread compile (miss, not in residual) pass={} "
+    } else if (!inResidual) {
+      REXBD_WARN("pso: render-thread compile (miss, not in residual) pass={} "
               "vs=0x{:016X} ps=0x{:016X} decl=0x{:016X}",
               renderPassId, vsHash, psHash, declHash);
     }
@@ -448,41 +395,37 @@ void RecordPipelineState(const PipelineState &state, u32 renderPassId,
 }
 
 void ReplayBootCache() {
-  if (!PrecacheEnabled()) {
-    BD_DEBUG(
-        "pso_recorder: precache disabled (bd_pso_precache=0), skipping replay");
-    return;
-  }
   std::lock_guard<std::mutex> lock(g_replayMutex);
   if (g_replayActive)
     return;
   g_replayActive = true;
   g_replayPending.clear();
-  size_t immediate = 0;
   for (const auto &entry : g_pipelineStateCache) {
-    if (TryResolveAndEnqueueLocked(entry))
-      ++immediate;
-    else
+    if (!TryResolveAndEnqueueLocked(entry))
       g_replayPending.push_back(entry);
   }
 }
 
 void FlushPSOCapture() {
 #ifdef REBLUE_PSO_CAP
+  if (g_writer.joinable()) {
+    g_writer.request_stop();
+    g_writer.join();
+  }
   WriteCSVIfDirty();
 #endif
 }
 
-void OnShaderCreated(u64) {
+void DrainReplayPending() {
   std::lock_guard<std::mutex> lock(g_replayMutex);
   if (g_replayActive && !g_replayPending.empty())
     DrainPendingLocked();
 }
 
-void OnVertexDeclarationCreated(u64) {
+void ResetBootReplay() {
   std::lock_guard<std::mutex> lock(g_replayMutex);
-  if (g_replayActive && !g_replayPending.empty())
-    DrainPendingLocked();
+  g_replayActive = false;
+  g_replayPending.clear();
 }
 
 } // namespace bd::gpu

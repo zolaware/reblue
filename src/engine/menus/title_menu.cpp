@@ -6,54 +6,69 @@
  *            All rights reserved.
  * @license   BSD 3-Clause - see LICENSE
  */
-#include "core/encoding.h"
+#include <array>
+#include <string_view>
+
 #include "core/i18n.h"
 #include "core/logging.h"
-#include "core/shutdown.h"
-#include "engine/d2anime/anime_hittest.h"
+#include "embedded.h"
+#include <rex/app/app.h>
 #include "engine/d2anime/anime_input.h"
+#include "engine/d2anime/anime_mount.h"
 #include "engine/d2anime/anime_mouse.h"
 #include "engine/d2anime/d2anime.h"
-#include "engine/game.h"
-#include "engine/game_options.h"
-#include "engine/language.h"
+#include "engine/game/game.h"
+#include "engine/game/sequence_control.h"
+#include "engine/graphics/font_raster.h"
+#include "engine/graphics/guest_prim.h"
+#include "engine/graphics/guest_texlist.h"
+#include "engine/graphics/guest_texture.h"
+#include "engine/graphics/live_texture_stamp.h"
+#include "engine/menus/config_layout.h"
 #include "engine/menus/config_menu.h"
-#include "engine/menus/config_menu_data.h"
+#include "engine/menus/screen_fade.h"
 #include "engine/menus/title_task.h"
 #include "engine/menus/update_prompt.h"
-#include "engine/settings.h"
-#include "engine/sfx.h"
-#include "engine/visual_render.h"
+#include "engine/settings/config.h"
+#include "engine/settings/game_options.h"
+#include "engine/settings/settings.h"
+#include "engine/sound/sfx.h"
+#include "engine/text/game_text.h"
+#include "engine/text/language.h"
 #include "gpu/gpu.h"
-#include "ui/ui.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cstring>
-#include <map>
+#include <format>
+#include <optional>
 #include <string>
+#include <vector>
 
-#include <rex/hook.h>
-#include <rex/memory/utils.h>
-#include <rex/ppc.h>
+#include <rex/ppc/hook.h>
+#include <rex/logging/log_category.h>
+#include <rex/ppc/context.h>
 #include <rex/ppc/stack.h>
-#include <rex/system/kernel_state.h>
+#include <rex/kernel/title_runtime.h>
+#include <rex/string/text.h>
 #include <rex/types.h>
+#include <rex/ppc/midasm.h>
 
 using bd::engine::Action;
 using bd::engine::ActionButton;
 using bd::engine::Button;
 using bd::engine::CheckButton;
-using rex::memory::store_and_swap;
+using bd::engine::SoundEffect;
+using bd::engine::TitleTaskState;
 
 REX_IMPORT(__imp__bdColor4fToARGB, Color4fToARGB, u32(u32));
-REX_IMPORT(__imp__bdTextCalcWidth, TextCalcWidth, f64(f64, u32, u32, u32, u32));
-REX_IMPORT(__imp__bdSelectDiscSettings, SelectDiscSettings, u32(u32));
-REX_IMPORT(__imp__SequenceHolder_FindSequenceByName, FindSequenceByName,
+REX_IMPORT(__imp__SequenceHolder__FindSequenceByName, FindSequenceByName,
            u32(u32, u32));
-REX_EXTERN(__imp__Visual__method_7E60);
-REX_EXTERN(__imp__TitleTask_Update);
-REX_EXTERN(__imp__TitleTask_Draw);
-REX_EXTERN(__imp__TitleTask_OnChildComplete);
+REX_IMPORT(__imp__bdPushTextPrim, PushText,
+           void(f64, f64, f64, f64, f64, u32, u32, u32, u32));
+REX_IMPORT(__imp__TitleTask_Update, TitleTaskUpdate, void(u32));
+REX_IMPORT(__imp__TitleTask__OnChildComplete, TitleTaskOnChildComplete,
+           void(u32, u32));
 
 namespace {
 
@@ -61,21 +76,33 @@ namespace addr {
 inline constexpr u32 kDebugMenuName = 0x82065130; // "DebugMenu" string
 } // namespace addr
 
-constexpr float kCursorBaseY = 528.0f;
-constexpr float kEntrySpacing = 32.0f;
-constexpr float kTextCursorOffset = 16.0f;
+// The rows reblue adds to the title menu, on the grid and in the style of the
+// rows TitleTask_Draw draws.
+struct TitleRowDefaults {
+  // Copied from TitleTask_Draw, which puts the top of row i's cursor strip at
+  // cursorBaseY + i * entrySpacing and draws a stock row's texture with its
+  // top left corner at (textureX, textureTop + i * entrySpacing).
+  float cursorBaseY = 528.0f;
+  float entrySpacing = 32.0f;
+  f64 textureX = 128.0;
+  f64 textureTop = 461.0;
+  f64 textureZ = 1.0;
+  // The disc settings and voice rows' text.
+  f32 textGray = 0.7f;
+  f64 textZ = 0.0;
+  // reblue's own.
+  f64 footnoteFontSize = 16.0;
+  float rowBandHalfWidth = 320.0f;
+};
 
-// The title task's state.
-constexpr u32 kTitleStateMenu = 2; // navigable row list
-constexpr u32 kTitleStateChildRunning = 4;
-constexpr u32 kTitleStateDiscSettings = 6;
-constexpr u32 kTitleStateVoicePick = 7;
+constexpr TitleRowDefaults kRows{};
 
-constexpr int kDiscSettingRows = 3;
+// bdPushTextPrim arguments.
+constexpr u32 kProportional = 1;
+constexpr u32 kTitleFont = 0;
 
-bd::engine::ConfigMenu s_config_menu;
-bool s_create_config = false;
-bool s_config_closing = false;
+constexpr int kDiscSettingRows =
+    static_cast<int>(bd::engine::kDifficultyCount);
 
 // Screen-fade sequencing around the config child. Entering, the title fades
 // to black and the config screen cuts in the instant it is up. Leaving, the
@@ -83,33 +110,150 @@ bool s_config_closing = false;
 // Either way it holds over the load, so neither the bare child-state backdrop
 // nor a popping menu is ever visible.
 enum class ConfigFade { None, TitleOut, Hold, Lift };
-ConfigFade s_config_fade = ConfigFade::None;
 constexpr f32 kFadeOutSeconds = 0.9f;
 constexpr f32 kFadeInSeconds = 0.9f;
-// A zero sweep lands the veil on the frame it is asked for.
+// A zero sweep sets the veil on the frame it is asked for.
 constexpr f32 kInstant = 0.05f;
 
-// Registered id of the engine "DebugMenu" sequence, resolved once at the title.
-// It is only registered when devmode was on at boot.
 constexpr u32 kSequenceNotRegistered = 0;
-u32 s_debug_seq_id = kSequenceNotRegistered;
-bool s_debug_resolved = false;
 
-// Drawn every frame, so the lookup and its UTF-16 conversion are cached.
-const std::u16string &RowLabel(const char *key) {
-  static std::map<std::string, std::u16string> cache;
-  static u32 cachedLocale = ~0u;
-  if (cachedLocale != bd::i18n::CurrentLocale()) {
-    cachedLocale = bd::i18n::CurrentLocale();
-    cache.clear();
+struct HostState {
+  // Registered id of the engine "DebugMenu" sequence, resolved once at the
+  // title. It is only registered when devmode was on at boot.
+  u32 debugSeqId = kSequenceNotRegistered;
+  bool debugResolved = false;
+};
+
+std::optional<HostState> g_host;
+
+struct RowType {
+  bd::engine::FontRaster::Style style;
+  f32 inkCenterX;
+  f32 baselineY;
+};
+
+// The stock rows' type, fitted to the conti, new and newplus rows of every
+// language in sequence\title\. Tahoma hinted at 104 by 101 px per em, four
+// times the size, with the advances of a 103.5 px em plus 14.5 px tracking
+// and no kerning, then box filtered.
+constexpr u32 kRowTextureW = 1024;
+constexpr u32 kRowTextureH = 128;
+constexpr const char *kRowFace = "Tahoma";
+constexpr RowType kRowType = {{25.875f, 26.0f, 25.25f, 3.625f}, 512.0f, 70.0f};
+// Where the host has no Tahoma. Matches the stock ink extents and weight.
+constexpr RowType kRowFallbackType = {
+    {26.6f, 26.6f, 26.6f, 3.08f}, 512.5f, 69.9f};
+constexpr std::array<u8, 3> kRowInk = {181, 174, 181};
+// Where the coverage is zero the stock texels are white at zero alpha.
+constexpr std::array<u8, 4> kRowClear = {255, 255, 255, 0};
+// TitleTask_Draw draws every stock row untinted.
+constexpr u32 kRowColor = 0xFFFFFFFF;
+
+struct AddedRow {
+  const char *texture;
+  const char *label;
+};
+
+// In TitleRowTextures::Row order. A texlist entry holds a name of 19
+// characters at most.
+constexpr AddedRow kAddedRows[] = {
+    {"rb_config_logo", "title.config"},
+    {"rb_debug_logo", "title.debug_menu"},
+    {"rb_exit_logo", "title.exit"},
+};
+constexpr const char *kRowDir = "sequence\\title\\";
+constexpr const char *kRowMount = "ui:title-rows";
+
+// The rows reblue adds, drawn the way TitleTask_Draw draws the stock ones.
+// Each is a texture under sequence\title\, composed from the [title] labels.
+// They load once per run and are restamped when the language changes.
+class TitleRowTextures {
+public:
+  enum class Row : u32 { Config, DebugMenu, Exit };
+
+  static TitleRowTextures &Get() {
+    static TitleRowTextures s;
+    return s;
   }
-  auto it = cache.find(key);
-  if (it == cache.end())
-    it = cache.emplace(key, bd::Utf8ToU16(bd::i18n::Text(key))).first;
-  return it->second;
-}
 
-bool DebugMenuAvailable() { return s_debug_seq_id != kSequenceNotRegistered; }
+  // Every title update from the press start screen on. The textures load
+  // before the menu shows.
+  void Update() {
+    bd::engine::GameText::Get().SyncLocale();
+    const u32 locale = bd::I18N::Get().Locale();
+    if (!published_) {
+      published_ = true;
+      locale_ = locale;
+      bd::engine::LayoutMount mount;
+      for (const AddedRow &row : kAddedRows)
+        mount.AddRaw(std::format("{}{}.dds", kRowDir, row.texture),
+                     [label = row.label] { return Compose(label); });
+      mount.Publish(kRowMount);
+    }
+
+    if (!list_.Poll() || locale == locale_)
+      return;
+    locale_ = locale;
+    for (size_t i = 0; i < std::size(kAddedRows); ++i) {
+      stamps_[i].Sync(kAddedRows[i].texture, locale,
+                      [label = kAddedRows[i].label] { return Compose(label); });
+    }
+  }
+
+  void Draw(Row row, u32 index) const {
+    if (!list_.Ready())
+      return;
+    list_.Select(static_cast<u32>(row));
+    PrimDrawRect2D(kRows.textureX,
+                   kRows.textureTop + kRows.entrySpacing * index,
+                   kRows.textureZ, kRowTextureW, kRowTextureH, kRowColor);
+  }
+
+  // After the title unloaded.
+  void Reset() {
+    list_.Reset();
+    for (bd::engine::LiveTextureStamp &stamp : stamps_)
+      stamp = {};
+    published_ = false;
+  }
+
+private:
+  // Runs on whichever thread reads the file, as well as the title's.
+  static std::vector<u8> Compose(const char *label) {
+    constexpr auto kFont = bd::Embedded("fonts/HelveticaNeueRoman.otf");
+    static const bd::engine::FontRaster tahoma =
+        bd::engine::FontRaster::Host(kRowFace);
+    static const bd::engine::FontRaster fallback(kFont.bytes());
+    const bd::engine::FontRaster &raster = tahoma ? tahoma : fallback;
+    const RowType &type = tahoma ? kRowType : kRowFallbackType;
+    const std::vector<u8> coverage = raster.Coverage(
+        rex::string::ToUTF16(bd::I18N::Get().Text(label)), type.style,
+        kRowTextureW, kRowTextureH, type.inkCenterX, type.baselineY);
+
+    std::vector<u8> rgba(coverage.size() * 4);
+    for (size_t i = 0; i < coverage.size(); ++i) {
+      u8 *texel = rgba.data() + i * 4;
+      if (!coverage[i]) {
+        std::memcpy(texel, kRowClear.data(), kRowClear.size());
+        continue;
+      }
+      std::memcpy(texel, kRowInk.data(), kRowInk.size());
+      texel[3] = coverage[i];
+    }
+    return bd::engine::BuildGuestTexture(rgba, kRowTextureW, kRowTextureH);
+  }
+
+  bd::engine::Texlist list_{kRowDir,
+                            {kAddedRows[0].texture, kAddedRows[1].texture,
+                             kAddedRows[2].texture}};
+  bd::engine::LiveTextureStamp stamps_[std::size(kAddedRows)];
+  u32 locale_ = 0;
+  bool published_ = false;
+};
+
+bool DebugMenuAvailable() {
+  return g_host->debugSeqId != kSequenceNotRegistered;
+}
 
 // With saves the engine rows are Load=0, New=1, and NG+=2 when isXboxLive.
 // Without saves the engine still draws New Game at row 1 (new_logo_xx loads
@@ -136,7 +280,7 @@ u32 ExitIndex(const bd::engine::TitleTask &title) {
 // Engine dpad handling in the menu state is gated on hasSaveData, so the
 // no-save menu drives the cursor here. Valid rows: 1 (New Game) .. ExitIndex.
 void NavigateNoSaveMenu(bd::engine::TitleTask title) {
-  if (title.State() != kTitleStateMenu)
+  if (title.State() != TitleTaskState::Menu)
     return;
   if (title.HasSaveData())
     return;
@@ -151,44 +295,45 @@ void NavigateNoSaveMenu(bd::engine::TitleTask title) {
 
   if (next != cursor) {
     title.SetCursor(next);
-    sfx::Play(sfx::kCursor);
+    SoundEffect::Play(SoundEffect::kCursor);
   }
 }
 
 // The title rows are not an AnimeMenu, so the hover engine never sees them.
-// Their geometry is fixed and known: row i is a kEntrySpacing band centered on
-// kCursorBaseY + i * kEntrySpacing, and every label is centered horizontally.
-// The band tiles exactly, so a point maps to at most one row. The disc
-// settings and voice picks after New Game draw their rows on the same grid.
-constexpr float kRowBandHalfWidth = 320.0f;
+// Row i is an entrySpacing band centered on cursorBaseY + i * entrySpacing,
+// and every label is centered horizontally. The band tiles exactly, so a point
+// maps to at most one row. The disc settings and voice picks after New Game
+// draw their rows on the same grid.
 constexpr int kNoRow = -1;
 
 int PointerRow() {
   f32 x = 0.0f;
   f32 y = 0.0f;
-  if (!bd::engine::CursorInMenuSpace(x, y))
+  if (!bd::engine::MenuMouse::CursorInMenuSpace(x, y))
     return kNoRow;
 
   const float centerX = bd::gpu::kDesignCanvasWidth * 0.5f;
-  if (x < centerX - kRowBandHalfWidth || x > centerX + kRowBandHalfWidth)
+  if (x < centerX - kRows.rowBandHalfWidth ||
+      x > centerX + kRows.rowBandHalfWidth)
     return kNoRow;
 
-  const float top = kCursorBaseY - kEntrySpacing * 0.5f;
+  const float top = kRows.cursorBaseY - kRows.entrySpacing * 0.5f;
   if (y < top)
     return kNoRow;
-  return static_cast<int>((y - top) / kEntrySpacing);
+  return static_cast<int>((y - top) / kRows.entrySpacing);
 }
 
 // The engine applies both picks only on frames without a confirm, so a hover
-// applies its row itself. Otherwise a click on the frame the pointer lands on
+// applies its row itself. Otherwise a click on the frame the pointer reaches
 // a row would confirm the one before it.
-bool HoverPick(bd::engine::TitleTask title, u32 state, int row) {
-  if (state == kTitleStateDiscSettings) {
+bool HoverPick(bd::engine::TitleTask title, TitleTaskState state, int row) {
+  if (state == TitleTaskState::DiscSettings) {
     if (row >= kDiscSettingRows ||
         static_cast<u32>(row) == title.DiscSetting())
       return false;
     title.SetDiscSetting(static_cast<u32>(row));
-    SelectDiscSettings(static_cast<u32>(row));
+    bd::engine::Config::Get().SetDifficulty(
+        static_cast<bd::engine::Difficulty>(row));
     return true;
   }
   if (row >= bd::engine::Language().VoiceCount() ||
@@ -212,9 +357,15 @@ bool HoverMenuRow(bd::engine::TitleTask title, int row) {
 }
 
 void HoverTitleRows(bd::engine::TitleTask title) {
-  const u32 state = title.State();
-  if (state != kTitleStateMenu && state != kTitleStateDiscSettings &&
-      state != kTitleStateVoicePick)
+  const TitleTaskState state = title.State();
+  // TitleTask__PollInputStart reads Start, A and B from the pad words. The
+  // screen has no rows to hover.
+  if (state == TitleTaskState::PressStart) {
+    bd::engine::MenuMouse::Get().MarkInputOwned(bd::engine::InputOwner::Menu);
+    return;
+  }
+  if (state != TitleTaskState::Menu && state != TitleTaskState::DiscSettings &&
+      state != TitleTaskState::VoicePick)
     return;
 
   // Above the pointer gates, the way the battle's target step does it: this
@@ -222,86 +373,169 @@ void HoverTitleRows(bd::engine::TitleTask title) {
   // else publishes it here, since these rows are not an AnimeMenu, which left
   // escape reading as the field's camp button and the arrow keys as the right
   // stick on the one screen that is nothing but a menu.
-  bd::engine::MenuMouse::Get().MarkInputOwned();
-
-  if (!bd::engine::MenuMouse::Get().PointerActive())
+  if (!bd::engine::MenuMouse::Get().Claim(bd::engine::InputOwner::Menu, false))
     return;
 
   const int row = PointerRow();
   if (row == kNoRow)
     return;
 
-  const bool moved = state == kTitleStateMenu ? HoverMenuRow(title, row)
-                                              : HoverPick(title, state, row);
-  if (moved && bd::engine::Settings::Get().MouseCursorSFX())
-    sfx::Play(sfx::kCursor);
+  const bool moved = state == TitleTaskState::Menu
+                         ? HoverMenuRow(title, row)
+                         : HoverPick(title, state, row);
+  if (moved)
+    bd::engine::MenuMouse::Get().PlayCursorMove();
 }
 
-// Text top-left sits kTextCursorOffset above the cursor strip center.
-float TitleRowTextY(u32 index) {
-  return kCursorBaseY + index * kEntrySpacing - kTextCursorOffset;
-}
-
-// Draw a centered custom menu label at the given cursor row.
-void DrawTitleLabel(PPCContext &ctx, u8 *base, u32 index,
-                    std::u16string_view text) {
-  u16 str[24];
-  const int len =
-      static_cast<int>(std::min<size_t>(text.size(), std::size(str) - 1));
-  for (int i = 0; i < len; ++i)
-    str[i] = static_cast<u16>(text[i]);
-  str[len] = 0;
-
-  float yPos = TitleRowTextY(index);
-
-  rex::ppc::stack_guard guard(ctx);
+// A d2anime message row always draws a drop shadow. Text pushed through
+// bdPushTextPrim, like the stock copyright lines, has none.
+void PushTitleText(f32 x, f32 y, f64 size, std::u16string_view text) {
+  rex::ppc::StackFrame frame;
 
   // bdColor4fToARGB reads big-endian floats in {r, g, b, a} order.
-  u32 be_color[4];
-  {
-    float vals[] = {0.7f, 0.7f, 0.7f, 1.0f};
-    for (int i = 0; i < 4; ++i) {
-      u32 bits;
-      std::memcpy(&bits, &vals[i], 4);
-      be_color[i] = __builtin_bswap32(bits);
+  const std::array<be_f32, 4> be_color = {kRows.textGray, kRows.textGray,
+                                          kRows.textGray, 1.0f};
+  const u32 color = Color4fToARGB(frame.Push(be_color).GetGuestAddress());
+  const u32 strAddr = frame.PushWideString(text).GetGuestAddress();
+
+  PushText(x, y, kRows.textZ, size, size, strAddr, color, kProportional,
+           kTitleFont);
+}
+
+// The disc settings rows' gray at a smaller size, right-aligned in the bottom
+// right corner, below and right of the copyright lines.
+void DrawVersionFootnote() {
+  using bd::engine::VersionFootnote;
+  static const std::u16string text =
+      rex::string::ToUTF16(VersionFootnote::Text());
+  const f32 textW =
+      bd::engine::AnimeData::TextWidth(text, kRows.footnoteFontSize);
+  const f32 x = bd::engine::kScreenW - VersionFootnote::kMargin - textW;
+  const f32 y =
+      static_cast<f32>(bd::engine::kScreenH - VersionFootnote::kMargin -
+                       kRows.footnoteFontSize);
+  PushTitleText(x, y, kRows.footnoteFontSize, text);
+}
+
+class TitleSettings {
+public:
+  static TitleSettings &Get() {
+    static TitleSettings s;
+    return s;
+  }
+
+  bool Press(bd::engine::TitleTask &title) {
+    if (fade_ != ConfigFade::None)
+      return true;
+    if (title.Cursor() != ConfigIndex(title))
+      return false;
+    fade_ = ConfigFade::TitleOut;
+    bd::engine::ScreenFade::Get().FadeTo(1.0f, kFadeOutSeconds);
+    return true;
+  }
+
+  void Update(bd::engine::TitleTask title) {
+    auto &fade = bd::engine::ScreenFade::Get();
+
+    if (fade_ == ConfigFade::TitleOut && fade.IsOpaque()) {
+      title.SetState(TitleTaskState::ChildRunning);
+      create_ = true;
+      fade_ = ConfigFade::Hold;
+    }
+    if (fade_ == ConfigFade::Lift && fade.IsClear())
+      fade_ = ConfigFade::None;
+
+    if (closing_) {
+      closing_ = false;
+
+      menu_.Destroy();
+
+      title.ClearChild();
+      title.SetState(TitleTaskState::Menu);
+      exitHoldStart_ = std::chrono::steady_clock::now();
+    }
+
+    if (create_) {
+      create_ = false;
+
+      menu_.Create(title, bd::engine::ConfigMenu::Surface::Title,
+                   &__imp__TitleTask_Update);
+
+      if (!menu_.IsActive()) {
+        REXBD_ERROR("config Create failed, restoring the menu state");
+        title.SetState(TitleTaskState::Menu);
+        fade.FadeTo(0.0f, kFadeInSeconds);
+        fade_ = ConfigFade::Lift;
+      } else {
+        title.SetState(TitleTaskState::ChildRunning);
+      }
+    }
+
+    if (menu_.IsActive()) {
+      auto *state = rex::kernel::ThreadState::Get();
+      menu_.Update(*state->GetContext());
+
+      if (fade_ == ConfigFade::Hold && menu_.IsOnScreen()) {
+        fade.FadeTo(0.0f, kInstant);
+        fade_ = ConfigFade::None;
+      }
+
+      if (menu_.IsClosing() && fade_ != ConfigFade::Hold) {
+        fade.FadeTo(1.0f, kInstant);
+        closing_ = true;
+        fade_ = ConfigFade::Hold;
+      }
+      return;
+    }
+
+    constexpr auto kExitHold = std::chrono::milliseconds(70);
+    if (fade_ == ConfigFade::Hold &&
+        std::chrono::steady_clock::now() - exitHoldStart_ >= kExitHold) {
+      fade.FadeTo(0.0f, kFadeInSeconds);
+      fade_ = ConfigFade::Lift;
     }
   }
-  u32 colorAddr = rex::ppc::stack_push(ctx, base, be_color, sizeof(be_color));
-  u32 color = Color4fToARGB(colorAddr);
 
-  u16 be_str[std::size(str)];
-  for (int i = 0; i <= len; ++i)
-    be_str[i] = __builtin_bswap16(str[i]);
-  u32 strAddr = rex::ppc::stack_push(ctx, base, be_str, (len + 1) * 2);
+  bool ChildComplete(u32 titleVA, u32 child) {
+    if (!menu_.IsActive() || child != menu_.TaskAddr())
+      return false;
+    bd::engine::TitleTask(titleVA).ClearChild();
+    menu_.Destroy();
+    return true;
+  }
 
-  float textW = TextCalcWidth(24.0, color, strAddr, 1, -1);
+  bool Holding() const {
+    return menu_.IsActive() || fade_ == ConfigFade::TitleOut ||
+           fade_ == ConfigFade::Hold;
+  }
 
-  const bd::engine::VisualRender visual = bd::engine::VisualRender::Get();
-  if (!visual)
-    return;
-  float xPos = (visual.ScreenW() * 0.5f) - (textW * 0.5f);
+  void Reset() {
+    menu_.Reset();
+    create_ = false;
+    closing_ = false;
+    fade_ = ConfigFade::None;
+    exitHoldStart_ = {};
+  }
 
-  rex::CallFrame cf(ctx);
-  cf.ctx.f1.f64 = (double)xPos;
-  cf.ctx.f2.f64 = (double)yPos;
-  cf.ctx.f3.f64 = 0.0;
-  cf.ctx.f4.f64 = 24.0;
-  cf.ctx.f5.f64 = 24.0;
-  cf.ctx.r9.u32 = color;
-  cf.ctx.r10.u32 = 1;
-  // Callee reads ~18 u32s of stack params: zero them, then rewrite the string
-  // (the zeroed param region can overlap the pushed string).
-  for (int i = 0; i < 20; ++i)
-    store_and_swap<u32>(base + cf.ctx.r1.u32 + 0x08 + i * 4, 0);
-  for (int i = 0; i <= len; ++i)
-    store_and_swap<u16>(base + strAddr + i * 2, str[i]);
-  cf.ctx.r8.u32 = strAddr;
-  __imp__Visual__method_7E60(cf, base);
-}
+private:
+  bd::engine::ConfigMenu menu_;
+  bool create_ = false;
+  bool closing_ = false;
+  ConfigFade fade_ = ConfigFade::None;
+  std::chrono::steady_clock::time_point exitHoldStart_{};
+};
 
 } // namespace
 
-void bdTitleActionButtonHook(PPCRegister &r5) {
+void bd::engine::TitleTask::AttachTitle() { g_host.emplace(); }
+
+void bd::engine::TitleTask::DetachTitle() {
+  TitleSettings::Get().Reset();
+  TitleRowTextures::Get().Reset();
+  g_host.reset();
+}
+
+REX_MIDASM_HOOK(bdTitleActionButtonHook, (PPCRegister &r5)) {
   Action action;
   if (r5.u32 == static_cast<u32>(Button::A))
     action = Action::Confirm;
@@ -311,223 +545,141 @@ void bdTitleActionButtonHook(PPCRegister &r5) {
     return;
   r5.u32 = static_cast<u32>(ActionButton(action));
 }
+REX_MIDASM_AT(bdTitleActionButtonHook, kbdTitleActionButtonHook_1, before, r5);
+REX_MIDASM_AT(bdTitleActionButtonHook, kbdTitleActionButtonHook_2, before, r5);
+REX_MIDASM_AT(bdTitleActionButtonHook, kbdTitleActionButtonHook_3, before, r5);
+REX_MIDASM_AT(bdTitleActionButtonHook, kbdTitleActionButtonHook_4, before, r5);
+REX_MIDASM_AT(bdTitleActionButtonHook, kbdTitleActionButtonHook_5, before, r5);
+REX_MIDASM_AT(bdTitleActionButtonHook, kbdTitleActionButtonHook_6, before, r5);
 
 // Extend the cursor wrap past the custom rows: +1 config, +1 "debug menu" when
 // present, +1 "exit". Fires only when hasSaveData.
-void bdTitleNavBoundsHook(PPCRegister &r30, PPCRegister &r31) {
+REX_MIDASM_HOOK(bdTitleNavBoundsHook, (PPCRegister &r30)) {
   r30.u64 += DebugMenuAvailable() ? 3 : 2;
 }
+REX_MIDASM_AT(bdTitleNavBoundsHook, kbdTitleNavBoundsHook, before, r30);
 
 // Force the navigable menu state instead of the direct
-// disc settings/language/DeviceSelect jump. Cursor is already 1 (New Game row),
+// disc settings/language/DeviceSelect jump. Cursor is 1 (New Game row),
 // and hasSaveData stays 0 so the Load and New Game+ rows remain hidden and save
 // creation reverts the title on its own.
-bool bdTitleNoSaveMenuHook(PPCRegister &r11) {
-  r11.u64 = kTitleStateMenu;
+REX_MIDASM_BRANCH(bdTitleNoSaveMenuHook, (PPCRegister &r11)) {
+  r11.u64 = static_cast<u32>(TitleTaskState::Menu);
   return true;
 }
+REX_MIDASM_AT(bdTitleNoSaveMenuHook, kbdTitleNoSaveMenuHook, before,
+              kbdTitleNoSaveMenuHook_Target, r11);
 
 // B in the back states computes next state (hasSaveData != 0) + 1, which is 1
 // (press start) with no saves. Force the menu state so B returns to it.
 namespace {
 void ForceMenuOnNoSaveBack(PPCRegister &r11, PPCRegister &r31) {
   if (!bd::engine::TitleTask(r31.u32).HasSaveData())
-    r11.u64 = kTitleStateMenu;
+    r11.u64 = static_cast<u32>(TitleTaskState::Menu);
 }
 } // namespace
 
-void bdTitleNoSaveBackHook7(PPCRegister &r11, PPCRegister &r31) {
+REX_MIDASM_HOOK(bdTitleNoSaveBackHook7, (PPCRegister &r11, PPCRegister &r31)) {
   ForceMenuOnNoSaveBack(r11, r31);
 }
+REX_MIDASM_AT(bdTitleNoSaveBackHook7, kbdTitleNoSaveBackHook7, before, r11,
+              r31);
 
-void bdTitleNoSaveBackHook6(PPCRegister &r11, PPCRegister &r31) {
+REX_MIDASM_HOOK(bdTitleNoSaveBackHook6, (PPCRegister &r11, PPCRegister &r31)) {
   ForceMenuOnNoSaveBack(r11, r31);
 }
-
-// The three task hooks below stay raw: DrawTitleLabel and ConfigMenu::Update
-// run engine calls on this hook's own stack, which only ctx carries.
+REX_MIDASM_AT(bdTitleNoSaveBackHook6, kbdTitleNoSaveBackHook6, before, r11,
+              r31);
 
 // Draw the custom rows after the original draw, only in the menu state.
-REX_HOOK_RAW(TitleTask_Draw) {
-  const bd::engine::TitleTask title(ctx.r3.u32);
-  __imp__TitleTask_Draw(ctx, base);
+REX_DETOUR(TitleTask_Draw, void, (u32 titleVA)) {
+  const bd::engine::TitleTask title(titleVA);
+  original(titleVA);
 
-  if (title.State() != kTitleStateMenu)
+  const TitleTaskState state = title.State();
+  // Hidden while a child screen runs. The Config page draws its own.
+  if (state != TitleTaskState::ChildRunning)
+    DrawVersionFootnote();
+  if (state != TitleTaskState::Menu)
     return;
 
-  // First place our text is drawn, and bd_boot.ini is parsed by now.
-  bd::i18n::SyncLocale();
-
-  DrawTitleLabel(ctx, base, ConfigIndex(title), RowLabel("title.config"));
+  using Row = TitleRowTextures::Row;
+  const TitleRowTextures &rows = TitleRowTextures::Get();
+  rows.Draw(Row::Config, ConfigIndex(title));
   if (DebugMenuAvailable())
-    DrawTitleLabel(ctx, base, DebugMenuIndex(title),
-                   RowLabel("title.debug_menu"));
-  DrawTitleLabel(ctx, base, ExitIndex(title), RowLabel("title.exit"));
+    rows.Draw(Row::DebugMenu, DebugMenuIndex(title));
+  rows.Draw(Row::Exit, ExitIndex(title));
 }
 
 // A-button dispatch. "config" flags deferred creation and sets state 4
 // (CHILD_RUNNING). "debug menu" writes the "DebugMenu" sequence id to
 // nextSeqId so the engine fades out and transitions, the LoadGame idiom.
 // "exit" hard-terminates the process.
-bool bdTitleModsDispatchHook(PPCRegister &r31, PPCRegister &r11) {
-  bd::engine::TitleTask title(r31.u32);
+REX_MIDASM_BRANCH(bdTitleModsDispatchHook, (u32 titleVA)) {
+  bd::engine::TitleTask title(titleVA);
+  if (TitleSettings::Get().Press(title))
+    return true;
+
   u32 cursor = title.Cursor();
 
-  // A press mid-transition belongs to the fade, not to a row.
-  if (s_config_fade != ConfigFade::None)
-    return true;
-
   if (DebugMenuAvailable() && cursor == DebugMenuIndex(title)) {
-    title.SetNextSeqId(s_debug_seq_id);
-    return true;
-  }
-
-  if (cursor == ConfigIndex(title)) {
-    // The menu state holds so the title keeps drawing under the veil. The
-    // update hook flips to the child state once the veil lands.
-    s_config_fade = ConfigFade::TitleOut;
-    bd::ui::ScreenFade::Get().FadeTo(1.0f, kFadeOutSeconds);
+    title.SetNextSeqId(g_host->debugSeqId);
     return true;
   }
 
   if (cursor == ExitIndex(title)) {
-    bd::RequestShutdown(bd::ShutdownReason::GuestExit); // never returns
+    rex::app::RequestShutdown(0);
   }
 
   return false;
 }
+REX_MIDASM_AT(bdTitleModsDispatchHook, kbdTitleModsDispatchHook, before,
+              kbdTitleModsDispatchHook_Target, r31);
 
-REX_HOOK_RAW(TitleTask_OnChildComplete) {
-  u32 childTask = ctx.r4.u32;
-
-  if (s_config_menu.IsActive() && childTask == s_config_menu.TaskAddr()) {
-    bd::engine::TitleTask(ctx.r3.u32).ClearChild();
-
-    s_config_menu.Destroy();
-    bd::engine::UnregisterVFS();
-
+void TitleTaskOnChildComplete_hook(u32 titleVA, u32 childTask) {
+  if (TitleSettings::Get().ChildComplete(titleVA, childTask)) {
     // Skip the original: it would copy garbage from nextSeqId.
     return;
   }
 
-  __imp__TitleTask_OnChildComplete(ctx, base);
+  TitleTaskOnChildComplete(titleVA, childTask);
 }
+REX_HOOK(TitleTask__OnChildComplete, TitleTaskOnChildComplete_hook);
 
-REX_HOOK_RAW(TitleTask_Update) {
-  bd::engine::TitleTask title(ctx.r3.u32);
-  static float s_exit_hold_timer = 0.0f;
+void TitleTaskUpdate_hook(u32 titleVA) {
+  bd::engine::TitleTask title(titleVA);
 
   // Resolve the built-in "DebugMenu" sequence id once. Only registered when
   // debugMenuBoot was set at boot (devmode), so 0 keeps the row hidden.
-  if (!s_debug_resolved) {
+  if (!g_host->debugResolved) {
     u32 seqCtrl = bd::engine::Game::Get().SequenceControl().Address();
     if (seqCtrl) {
-      s_debug_resolved = true;
-      s_debug_seq_id = FindSequenceByName(seqCtrl, addr::kDebugMenuName);
+      g_host->debugResolved = true;
+      g_host->debugSeqId = FindSequenceByName(seqCtrl, addr::kDebugMenuName);
     }
   }
 
-  auto &fade = bd::ui::ScreenFade::Get();
+  TitleRowTextures::Get().Update();
 
-  // The outgoing veil landed: only now does the title stop drawing its menu,
-  // so the child state's bare backdrop is never visible.
-  if (s_config_fade == ConfigFade::TitleOut && fade.IsOpaque()) {
-    title.SetState(kTitleStateChildRunning);
-    s_create_config = true;
-    s_config_fade = ConfigFade::Hold;
+  auto &settings = TitleSettings::Get();
+  settings.Update(title);
+  if (settings.Holding())
+    return;
+
+  // The last frame before the original asks the content task to load
+  // downloadable content, which is the deadline for answering about it.
+  if (title.State() == TitleTaskState::ChildRunning && !title.HasChild() &&
+      bd::engine::UpdatePrompt::Get().Hold(title))
+    return;
+
+  NavigateNoSaveMenu(title);
+  HoverTitleRows(title);
+  if (title.State() == TitleTaskState::VoicePick) {
+    const i32 voice = bd::engine::GameOptions::Get()
+                          .Value<bd::engine::Option::VoiceType>();
+    if (voice >= 1)
+      title.SetVoicePick(static_cast<u32>(voice - 1));
   }
-  if (s_config_fade == ConfigFade::Lift && fade.IsClear())
-    s_config_fade = ConfigFade::None;
-
-  // Handle pending close first so a reinstall can register fresh VFS state.
-  if (s_config_closing) {
-      s_config_closing = false;
-
-      bool wantsRestart = s_config_menu.WantsRestart();
-      s_config_menu.Destroy();
-
-      title.ClearChild();
-      title.SetState(kTitleStateMenu);
-
-      bd::engine::UnregisterVFS();
-
-      if (wantsRestart) {
-          // The rebuilt menu comes back up under the veil it went down under.
-          s_create_config = true;
-          s_config_fade = ConfigFade::Hold;
-      }
-      else {
-          // INSTEAD of fading immediately, just prime the timer and stay in Hold.
-          s_exit_hold_timer = 0.0f;
-      }
-  }
-
-  if (s_create_config) {
-    s_create_config = false;
-
-    bd::engine::RegisterVFS();
-    s_config_menu.Create(title, bd::engine::ConfigMenu::Surface::Title,
-                         &__imp__TitleTask_Update);
-
-    if (!s_config_menu.IsActive()) {
-      BD_ERROR("[config] Create failed, restoring the menu state");
-      title.SetState(kTitleStateMenu);
-      bd::engine::UnregisterVFS();
-      fade.FadeTo(0.0f, kFadeInSeconds);
-      s_config_fade = ConfigFade::Lift;
-    } else {
-      title.SetState(kTitleStateChildRunning);
-    }
-  }
-
-  if (s_config_menu.IsActive()) {
-    s_config_menu.Update(ctx, base);
-
-    // The load is done: the finished screen cuts in from under the veil.
-    if (s_config_fade == ConfigFade::Hold && s_config_menu.IsOnScreen()) {
-      fade.FadeTo(0.0f, kInstant);
-      s_config_fade = ConfigFade::None;
-    }
-
-    // The exit cuts to black on the press. The teardown above runs on the
-    // next pass and the title fades up from under the veil it landed on.
-    if (s_config_menu.IsClosing() && s_config_fade != ConfigFade::Hold) {
-      fade.FadeTo(1.0f, kInstant);
-      s_config_closing = true;
-      s_config_fade = ConfigFade::Hold;
-    }
-  }
-  else {
-      // Held still under an opaque or landing veil: no input reaches the rows
-      // it covers, and the swap happens between frames the player can see.
-      if (s_config_fade == ConfigFade::TitleOut ||
-          s_config_fade == ConfigFade::Hold) {
-
-          // We are holding black, and the menu is gone (exit delay)
-          if (s_config_fade == ConfigFade::Hold) {
-              s_exit_hold_timer += ImGui::GetIO().DeltaTime;
-              const float kExitHoldSeconds = 0.07f;
-
-              if (s_exit_hold_timer >= kExitHoldSeconds) {
-                  fade.FadeTo(0.0f, kFadeInSeconds); // Now start lifting the veil
-                  s_config_fade = ConfigFade::Lift;
-              }
-          }
-          return;
-      }
-      // The last frame before the original asks the content task to load
-      // downloadable content, which is the deadline for answering about it.
-      if (title.State() == kTitleStateChildRunning && !title.HasChild() &&
-          bd::engine::UpdatePrompt::Get().Hold(title))
-        return;
-
-      NavigateNoSaveMenu(title);
-      HoverTitleRows(title);
-      if (title.State() == kTitleStateVoicePick) {
-        const i32 voice = bd::engine::GameOptions::Get().VoiceType();
-        if (voice >= 1)
-          title.SetVoicePick(static_cast<u32>(voice - 1));
-      }
-      __imp__TitleTask_Update(ctx, base);
-    }
-  }
+  TitleTaskUpdate(titleVA);
+}
+REX_HOOK(TitleTask_Update, TitleTaskUpdate_hook);

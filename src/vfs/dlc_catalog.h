@@ -55,7 +55,7 @@ public:
   void Reload();
 
   size_t Count() const;
-  const DLCPackage &At(size_t i) const;
+  DLCPackage At(size_t i) const;
 
   bool IsEnabled(size_t i) const;
   // Returns whether the flag actually changed, so a caller latching a
@@ -72,11 +72,12 @@ public:
   // checks, and without it items are granted as worthless junk.
   void Publish();
 
-  // Mount every enabled pack's IPK archives, so content the guest does not
-  // route through its single 'download' IPK slot (dungeon scripts, map
-  // geometry, models, enemy AI) resolves without extraction or symlinks. Call
-  // after Publish, once enable state is known. Registers in name order, which
-  // decides which pack wins when two ship the same record name.
+  // Unmount the archives of every disabled pack, then mount every enabled
+  // pack's IPK archives, so content the game does not route through its single
+  // 'download' IPK slot (dungeon scripts, map geometry, models, enemy AI)
+  // resolves without extraction or symlinks. Call after Publish, once enable
+  // state is known. Registers in name order, which decides which pack wins
+  // when two packs hold a file of the same name.
   void MountArchives();
 
 private:

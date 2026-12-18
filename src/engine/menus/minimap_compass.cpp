@@ -10,19 +10,23 @@
 #include <string>
 #include <vector>
 
-#include <rex/hook.h>
+#include <rex/ui/style.h>
+#include <rex/ppc/hook.h>
 #include <rex/types.h>
 
-#include "core/memory_helpers.h"
-#include "engine/game.h"
-#include "engine/gimmicks.h"
-#include "engine/hud_fade.h"
+#include "core/mem.h"
+#include "engine/chara/field_player_entity.h"
+#include "engine/game/game.h"
+#include "engine/gmk/gimmicks.h"
+#include "engine/hud/hud_fade.h"
+#include "engine/map/mini_map_task.h"
 #include "engine/menus/map_markers.h"
-#include "engine/mini_map_task.h"
-#include "engine/settings.h"
+#include "core/cvar_table.h"
+#include "engine/script/script.h"
+#include "engine/script/script_man_task.h"
+#include "engine/script/stage_record.h"
+#include "engine/settings/settings.h"
 #include "gpu/gpu.h"
-
-REX_EXTERN(__imp__MiniMapTask__DrawWidget);
 
 namespace bd::engine {
 
@@ -44,9 +48,9 @@ constexpr float kCompassFade = 0.9f;
 constexpr float kCompassMarkerZ = 20.098f;
 constexpr float kCompassMarkerZFloor = 20.09f;
 constexpr float kCompassArrowZ = 20.088f;
-constexpr u32 kCompassArrowColor = 0xB0FFFFFFu; // the widget's own arrow tint
+constexpr rex::ui::Color kCompassArrowColor = rex::ui::Color::FromARGB8(0xB0FFFFFFu);
 // The widget stands down on the maps past this id, and so do the markers.
-constexpr u32 kCompassMapIdCap = 1810;
+constexpr u32 kCompassChapterCap = 1810;
 // A marker this close to the center can stand on the arrow, which earns the
 // arrow a second draw on top, the way the area map keeps the player above its
 // dots.
@@ -67,18 +71,38 @@ public:
 private:
   std::string stem_;
   std::vector<Marker> markers_;
+  std::vector<Exit> exits_;
   int refresh_ = 0;
 };
 
+// True when the convex polygon holds the origin. The arrow stands there.
+bool HoldsOrigin(const std::vector<MapPoint> &polygon) {
+  const size_t count = polygon.size();
+  if (count < 3)
+    return false;
+  bool below = false;
+  bool above = false;
+  for (size_t i = 0; i < count; ++i) {
+    const MapPoint &a = polygon[i];
+    const MapPoint &b = polygon[(i + 1) % count];
+    const float cross = a.x * b.y - a.y * b.x;
+    below = below || cross < 0.0f;
+    above = above || cross > 0.0f;
+  }
+  return !(below && above);
+}
+
 void MiniMapMarkers::Draw(const MiniMapTask &miniMap) {
-  if (!Settings::Get().MapGimmickMarkers())
+  const bool showMarkers = bd::cvars::Get().map_gimmick_markers.Get();
+  const bool showExits = bd::cvars::Get().map_exit_markers.Get();
+  if (!showMarkers && !showExits)
     return;
   // The widget under these already faded through its own hooks.
   const float fade = HudFade::Get().Alpha();
   if (fade <= 0.0f)
     return;
   const ScriptManTask root = Game::Get().ScriptManTask();
-  if (root.MapId() >= kCompassMapIdCap)
+  if (root.Chapter() >= kCompassChapterCap)
     return;
   const MiniMapDB db = miniMap.Floor();
   if (!db.Ready())
@@ -87,24 +111,26 @@ void MiniMapMarkers::Draw(const MiniMapTask &miniMap) {
   if (!leader)
     return;
 
-  // Chests open and points get taken while the compass is up, so the cache
-  // follows the stage and refreshes on a short cadence rather than once.
+  // Chests open, points get taken and exits open or close with the story
+  // while the compass is up. The cache follows the stage and refreshes on a
+  // short cadence rather than once.
   const std::string stem = root.Script().Name();
   if (stem != stem_ || --refresh_ <= 0) {
     stem_ = stem;
     refresh_ = kMarkerRefreshFrames;
-    markers_ = Gimmicks::Get().Markers(stem_);
+    markers_ = showMarkers ? Gimmicks::Get().Markers(stem_)
+                           : std::vector<Marker>();
+    exits_ = showExits ? Gimmicks::Get().Exits(stem_) : std::vector<Exit>();
   }
-  if (markers_.empty())
+  if (markers_.empty() && exits_.empty())
     return;
 
   if (db.DispW() <= 0.0f || db.DispH() <= 0.0f)
     return;
   const Vec3 player = leader.Position();
 
-  const float rot = (db.TexRot() + db.OffsetRot()) * kDegToRad;
-  const float cosA = std::cos(rot);
-  const float sinA = std::sin(rot);
+  const MapRotation rotation =
+      MapRotation::FromDegrees(db.TexRot() + db.OffsetRot());
   const float spanX = db.TexW() / db.DispW() * kCompassHalf / db.ScaleX();
   const float spanY = db.TexH() / db.DispH() * kCompassHalf / db.ScaleZ();
 
@@ -112,10 +138,55 @@ void MiniMapMarkers::Draw(const MiniMapTask &miniMap) {
   const float compassY = kCompassY + gpu::Output::DesignOverscanY();
 
   PrimSelectTexture(kChromeMarker, miniMap.ChromeTexAddress());
-  const u32 shapeTex = mem::load<u32>(PrimState() + kPrim_Texture);
+  const auto *prim = mem::at<VisualPrim_t>(PrimState());
+  const u32 shapeTex = prim ? u32(prim->texture) : 0;
   QuadWriter quads{shapeTex, kCompassMarkerZ, kCompassMarkerZFloor};
 
+  const auto rimAlpha = [fade](float dist) {
+    const float t = dist / kCompassCull;
+    const float rim =
+        t < kCompassFade ? 1.0f
+                         : 1.0f - (t - kCompassFade) / (1.0f - kCompassFade);
+    return u32(rim * fade * 255.0f);
+  };
+
   bool onArrow = false;
+  // Drawn first so the markers cover them.
+  for (const Exit &row : exits_) {
+    if (row.kind == ExitKind::Confirm) {
+      const float dx = (row.x - player[0]) * spanX;
+      const float dy = (row.z - player[2]) * spanY;
+      const float dist = std::sqrt(dx * dx + dy * dy);
+      if (dist >= kCompassCull)
+        continue;
+      quads.alpha = rimAlpha(dist);
+      onArrow = onArrow || dist < kArrowCover;
+      float turnedX = 0.0f;
+      float turnedY = 0.0f;
+      rotation.Turn(dx, dy, turnedX, turnedY);
+      quads.Draw(compassX + turnedX, compassY + turnedY, kExitDoorHalf,
+                 kExitDoorHalf, true, kExitDoor.ToARGB8());
+      continue;
+    }
+
+    std::vector<MapPoint> polygon;
+    for (const MapPoint &corner : ExitFootprint(row))
+      polygon.push_back({(corner.x - player[0]) * spanX,
+                         (corner.y - player[2]) * spanY});
+    ClipToDisc(polygon, kCompassCull);
+    if (polygon.size() < 3)
+      continue;
+    onArrow = onArrow || HoldsOrigin(polygon);
+    for (MapPoint &point : polygon) {
+      float turnedX = 0.0f;
+      float turnedY = 0.0f;
+      rotation.Turn(point.x, point.y, turnedX, turnedY);
+      point = {compassX + turnedX, compassY + turnedY};
+    }
+    quads.alpha = u32(fade * 255.0f);
+    quads.DrawPolygon(polygon, kExitBand.ToARGB8());
+  }
+
   for (const Marker &mk : markers_) {
     if (!MarkerVisible(mk))
       continue;
@@ -124,35 +195,38 @@ void MiniMapMarkers::Draw(const MiniMapTask &miniMap) {
     const float dist = std::sqrt(dx * dx + dy * dy);
     if (dist >= kCompassCull)
       continue;
-    const float t = dist / kCompassCull;
-    const float rim =
-        t < kCompassFade ? 1.0f
-                         : 1.0f - (t - kCompassFade) / (1.0f - kCompassFade);
-    quads.alpha = u32(rim * fade * 255.0f);
+    quads.alpha = rimAlpha(dist);
     onArrow = onArrow || dist < kArrowCover;
 
-    DrawMarkerShape(quads, mk.kind, compassX + dx * cosA + dy * sinA,
-                    compassY - dx * sinA + dy * cosA, MarkerPulse(mk),
-                    kMarkerHalf);
+    float turnedX = 0.0f;
+    float turnedY = 0.0f;
+    rotation.Turn(dx, dy, turnedX, turnedY);
+    DrawMarkerShape(quads, mk.kind, compassX + turnedX, compassY + turnedY,
+                    MarkerPulse(mk), kMarkerHalf);
   }
 
   if (!onArrow)
     return;
-  const float heading = (db.TexRot() + db.PlyRot()) * kDegToRad +
-                        leader.Rotation()[1] - kHalfPi;
+  const float heading =
+      MapRotation::Heading(db.TexRot() + db.PlyRot(), leader.Rotation()[1]);
   PrimSelectTexture(kChromeArrow, miniMap.ChromeTexAddress());
-  const u32 arrow = (u32(f32(kCompassArrowColor >> 24) * fade) << 24) |
-                    (kCompassArrowColor & 0x00FFFFFFu);
+  const u32 arrow = vColor::ScaleAlpha(kCompassArrowColor.ToARGB8(), fade);
   PrimDrawRectRotated(compassX, compassY, kCompassArrowZ, kMarkerSize,
-                      kMarkerSize, heading, 0, 0, 0, 0, 0, 0, arrow);
+                      kMarkerSize, heading, arrow);
 }
 
 } // namespace
 
 } // namespace bd::engine
 
-REX_HOOK_RAW(MiniMapTask__DrawWidget) {
-  const bd::engine::MiniMapTask miniMap(ctx.r3.u32);
-  __imp__MiniMapTask__DrawWidget(ctx, base);
+REX_DETOUR(MiniMapTask__DrawWidget, void, (u32 taskVA)) {
+  const bd::engine::MiniMapTask miniMap(taskVA);
+  if (!bd::cvars::Get().show_custom_minimaps.Get()) {
+    const auto area = static_cast<bd::engine::AreaCategory>(miniMap.Category());
+    if (area == bd::engine::AreaCategory::Bg ||
+        area == bd::engine::AreaCategory::Bi)
+      return;
+  }
+  original(taskVA);
   bd::engine::MiniMapMarkers::Get().Draw(miniMap);
 }

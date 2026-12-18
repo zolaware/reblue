@@ -5,41 +5,26 @@
  * @license   BSD 3-Clause License
  *            See LICENSE file in the project root for full license text.
  */
+#include "core/cvar_table.h"
 #include "core/i18n.h"
 
 #include "core/app_root.h"
 #include "core/logging.h"
-#include "core/settings.h"
+#include "core/toml_file.h"
 
 #include <mutex>
 #include <string>
 #include <unordered_map>
 #include <vector>
 
+#include <rex/string/text.h>
+#include <rex/xam/language.h>
 #include <toml++/toml.h>
-
-#include "engine/engine.h"
-#include "platform/platform.h"
-#include "vfs/vfs.h"
 
 #include "embedded.h"
 
-namespace bd::i18n {
+namespace bd {
 namespace {
-
-struct KeyHash {
-  using is_transparent = void;
-  size_t operator()(std::string_view s) const {
-    return std::hash<std::string_view>{}(s);
-  }
-};
-struct KeyEq {
-  using is_transparent = void;
-  bool operator()(std::string_view a, std::string_view b) const {
-    return a == b;
-  }
-};
-using Catalog = std::unordered_map<std::string, std::string, KeyHash, KeyEq>;
 
 constexpr std::string_view kGamePrefix = "@game:";
 
@@ -49,16 +34,7 @@ constexpr std::string_view kGamePrefix = "@game:";
 constexpr u32 kLocaleUS = 1;
 constexpr std::string_view kEnglishCode = "us";
 
-std::mutex g_mutex;
-Catalog g_catalog;
-Catalog g_markers;   // "#key" strings, kept so Text can return a reference
-Catalog g_fallbacks; // literal half of a borrow that did not resolve
-u32 g_localeId = kLocaleUS;
-GameTermResolver g_resolver;
-std::vector<std::function<void()>> g_callbacks;
-bool g_loaded = false;
-
-void Flatten(const toml::table &tbl, const std::string &prefix, Catalog &out) {
+void Flatten(const toml::table &tbl, const std::string &prefix, auto &out) {
   for (const auto &[k, v] : tbl) {
     std::string key = prefix.empty() ? std::string(k.str())
                                      : prefix + "." + std::string(k.str());
@@ -70,66 +46,76 @@ void Flatten(const toml::table &tbl, const std::string &prefix, Catalog &out) {
   }
 }
 
-void MergeTOML(std::string_view text, std::string_view origin, Catalog &out) {
-  try {
-    Flatten(toml::parse(text), "", out);
-  } catch (const toml::parse_error &e) {
-    BD_WARN("[i18n] {} parse error: {}", origin, e.description());
+void MergeTOML(std::string_view text, std::string_view origin, auto &out) {
+  const auto parsed = ParseTOML(text, origin);
+  if (!parsed) {
+    REXBD_WARN("i18n {}", parsed.error().GetDescription());
+    return;
   }
+  Flatten(*parsed, "", out);
 }
 
-bool MergeFile(const std::filesystem::path &path, Catalog &out) {
-  std::error_code ec;
-  if (path.empty() || !std::filesystem::exists(path, ec))
+bool MergeFile(const std::filesystem::path &path, auto &out) {
+  const auto parsed = LoadTOML(path);
+  if (!parsed)
     return false;
-  try {
-    Flatten(toml::parse_file(path.string()), "", out);
-    return true;
-  } catch (const toml::parse_error &e) {
-    BD_WARN("[i18n] {} parse error: {}", path.string(), e.description());
-    return false;
-  }
+  Flatten(*parsed, "", out);
+  return true;
 }
 
-// What a missing key renders as, and what bd_i18n_keys renders everything as.
-const std::string &KeyMarker(std::string_view key) {
-  auto it = g_markers.find(key);
-  if (it == g_markers.end())
-    it = g_markers.emplace(std::string(key), "#" + std::string(key)).first;
-  return it->second;
+std::string_view CodeLower(u32 locale) {
+  const I18N::LocaleInfo *info = I18N::FindLocale(locale);
+  return info ? info->lower : std::string_view();
 }
 
 std::filesystem::path OverrideFolder() {
-  const std::filesystem::path dir(bd::Settings::Get().LanguagePath());
+  const std::filesystem::path dir(bd::cvars::Get().lang_path.Get());
   return dir.is_absolute() ? dir : AppRootFolder() / dir;
 }
 
-void Reload() {
-  g_catalog.clear();
-  g_markers.clear();
-  g_fallbacks.clear();
+} // namespace
 
-  const auto delivered = vfs::VFS::Get().Content().Find("localization.toml");
-  if (MergeFile(delivered, g_catalog)) {
-    BD_INFO("[i18n] catalog from {}", delivered.string());
+I18N &I18N::Get() {
+  static I18N instance;
+  return instance;
+}
+
+I18N::I18N() : localeId_(kLocaleUS) {}
+
+// What a missing key renders as, and what bd_i18n_keys renders everything as.
+const std::string &I18N::KeyMarker(std::string_view key) {
+  auto it = markers_.find(key);
+  if (it == markers_.end())
+    it = markers_.emplace(std::string(key), "#" + std::string(key)).first;
+  return it->second;
+}
+
+void I18N::LoadCatalog() {
+  catalog_.clear();
+  markers_.clear();
+  fallbacks_.clear();
+
+  const std::filesystem::path delivered =
+      finder_ ? finder_("localization.toml") : std::filesystem::path();
+  if (MergeFile(delivered, catalog_)) {
+    REXBD_INFO("i18n catalog from {}", delivered.string());
   } else {
     constexpr auto kCatalog = bd::Embedded("localization.toml");
-    MergeTOML(kCatalog.text(), "localization.toml", g_catalog);
+    MergeTOML(kCatalog.text(), "localization.toml", catalog_);
   }
 
-  MergeFile(OverrideFolder() / "localization.toml", g_catalog);
+  MergeFile(OverrideFolder() / "localization.toml", catalog_);
 
-  g_loaded = true;
+  loaded_ = true;
 }
 
 // "@game:cfg_str/CFG_S0079|Cancel" takes the disc's own wording for the current
 // language, falling back to the half after the bar when it cannot be read.
-const std::string *Lookup(std::string_view key, std::string_view code) {
-  static std::string suffixed;
-  suffixed.assign(key).append(1, '.').append(code);
+const std::string *I18N::Lookup(std::string_view key, std::string_view code) {
+  suffixed_.assign(key).append(1, '.').append(code);
 
-  auto it = g_catalog.find(suffixed);
-  if (it == g_catalog.end())
+  auto it = catalog_.find(suffixed_);
+  if (it == catalog_.end())
     return nullptr;
   if (!it->second.starts_with(kGamePrefix))
     return &it->second;
@@ -143,10 +129,10 @@ const std::string *Lookup(std::string_view key, std::string_view code) {
   }
 
   const size_t slash = ref.find('/');
-  if (g_resolver && slash != std::string_view::npos) {
+  if (resolver_ && slash != std::string_view::npos) {
     std::string text;
-    if (g_resolver(ref.substr(0, slash), ref.substr(slash + 1), g_localeId,
-                   text) &&
+    if (resolver_(ref.substr(0, slash), ref.substr(slash + 1), localeId_,
+                  text) &&
         !text.empty()) {
       it->second = std::move(text); // a locale change reloads the file
       return &it->second;
@@ -155,93 +141,100 @@ const std::string *Lookup(std::string_view key, std::string_view code) {
 
   if (literal.empty())
     return nullptr;
-  auto fb = g_fallbacks.find(suffixed);
-  if (fb == g_fallbacks.end())
-    fb = g_fallbacks.emplace(suffixed, std::string(literal)).first;
+  auto fb = fallbacks_.find(suffixed_);
+  if (fb == fallbacks_.end())
+    fb = fallbacks_.emplace(suffixed_, std::string(literal)).first;
   return &fb->second;
 }
 
-} // namespace
-
-void SetLocale(u32 locale) {
-  std::vector<std::function<void()>> callbacks;
+void I18N::SetLocale(u32 locale) {
   {
-    std::lock_guard lock(g_mutex);
-    if (g_loaded && locale == g_localeId)
+    std::lock_guard lock(mutex_);
+    if (loaded_ && locale == localeId_)
       return;
-    g_localeId = locale;
-    Reload();
-    callbacks = g_callbacks;
+    localeId_ = locale;
+    LoadCatalog();
   }
-  BD_INFO("[i18n] locale {} ({})", engine::Locale(locale).Code(),
-          engine::Locale(locale).Name());
-  for (auto &cb : callbacks)
-    cb();
+  const LocaleInfo *info = FindLocale(locale);
+  REXBD_INFO("i18n locale {} ({})", info ? info->code : std::string_view(),
+             LocaleName(locale));
 }
 
-void SyncLocale() {
-  static bool resolverInstalled = false;
-  if (!resolverInstalled) {
-    resolverInstalled = true;
-    engine::InstallGameTermResolver();
+std::string_view I18N::LocaleName(u32 locale) {
+  const LocaleInfo *info = FindLocale(locale);
+  return rex::xam::GetLanguageName(info ? KernelLanguage(info->xLanguage)
+                                        : rex::kernel::XLanguage::kInvalid);
+}
+
+void I18N::Reload() {
+  std::lock_guard lock(mutex_);
+  loaded_ = false;
+}
+
+u32 I18N::Locale() {
+  std::lock_guard lock(mutex_);
+  return localeId_;
+}
+
+void I18N::SetGameTermResolver(GameTermResolver resolver) {
+  std::lock_guard lock(mutex_);
+  resolver_ = std::move(resolver);
+  if (loaded_)
+    LoadCatalog();
+}
+
+void I18N::SetContentFinder(ContentFinder finder) {
+  std::lock_guard lock(mutex_);
+  finder_ = std::move(finder);
+}
+
+std::string I18N::LanguageName(std::string_view code) {
+  for (const LocaleInfo &locale : kLocales) {
+    if (locale.lower != code)
+      continue;
+    std::string name = Text(locale.nameKey);
+    if (!name.empty() && name.front() != '#')
+      return name;
+    break;
   }
-
-  const engine::Language language;
-  if (language) {
-    SetLocale(language.Current().Id());
-    return;
-  }
-  const u32 xlang = platform::XLanguageFromCode(bd::Settings::Get().Language());
-  SetLocale(engine::Locale::FromXLanguage(xlang ? xlang
-                                                : platform::DetectOsXLanguage())
-                .Id());
+  return rex::string::utf8_upper_ascii(code);
 }
 
-u32 CurrentLocale() {
-  std::lock_guard lock(g_mutex);
-  return g_localeId;
-}
-
-void OnLocaleChanged(std::function<void()> cb) {
-  std::lock_guard lock(g_mutex);
-  g_callbacks.push_back(std::move(cb));
-}
-
-void SetGameTermResolver(GameTermResolver resolver) {
-  std::lock_guard lock(g_mutex);
-  g_resolver = std::move(resolver);
-  if (g_loaded)
-    Reload();
-}
-
-std::string Bytes(u64 bytes) {
+std::string I18N::Bytes(u64 bytes) {
   constexpr double kGiB = 1024.0 * 1024.0 * 1024.0;
   constexpr double kMiB = 1024.0 * 1024.0;
   const double b = static_cast<double>(bytes);
   if (b >= kGiB)
-    return fmt::format("{:.2f} GiB", b / kGiB);
-  return fmt::format("{:.1f} MiB", b / kMiB);
+    return std::format("{:.2f} GiB", b / kGiB);
+  return std::format("{:.1f} MiB", b / kMiB);
 }
 
-const std::string &Text(std::string_view key) {
-  std::lock_guard lock(g_mutex);
-  if (!g_loaded)
-    Reload();
+bool I18N::HasText(std::string_view key) {
+  std::lock_guard lock(mutex_);
+  if (!loaded_)
+    LoadCatalog();
+  return Lookup(key, CodeLower(localeId_)) != nullptr;
+}
 
-  if (bd::Settings::Get().I18nKeys())
+std::string I18N::Text(std::string_view key) {
+  std::lock_guard lock(mutex_);
+  if (!loaded_)
+    LoadCatalog();
+
+  if (bd::cvars::Get().i18n_keys.Get())
     return KeyMarker(key);
 
-  const std::string_view code = engine::Locale(g_localeId).CodeLower();
+  const std::string_view code = CodeLower(localeId_);
   if (code != kEnglishCode)
     if (const std::string *text = Lookup(key, code))
       return *text;
   if (const std::string *text = Lookup(key, kEnglishCode))
     return *text;
 
-  const bool first = !g_markers.contains(key);
+  const bool first = !markers_.contains(key);
   if (first)
-    BD_WARN("[i18n] missing key: {}", key);
+    REXBD_WARN("i18n missing key: {}", key);
   return KeyMarker(key);
 }
 
-} // namespace bd::i18n
+} // namespace bd

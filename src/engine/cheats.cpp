@@ -6,177 +6,34 @@
 
 #include <algorithm>
 #include <cstddef>
-#include <vector>
 #include <iterator>
-#include <string_view>
+#include <vector>
 
-#include <rex/cvar.h>
-#include <rex/hook.h>
-#include <rex/ppc/stack.h>
+#include <rex/ppc/hook.h>
+#include <rex/setting.h>
 
+#include "core/cvar_table.h"
 #include "core/logging.h"
-#include "core/memory_helpers.h"
-#include "core/settings.h" // kCvarGroup, FormatCvar
-#include "engine/battle_task.h"
-#include "engine/chara.h"
-#include "engine/events.h"
-#include "engine/field_player_entity.h"
-#include "engine/game.h"
-#include "engine/item_save_data.h"
+#include "core/mem.h"
 #include "engine/achievements/achievements.h"
-#include "engine/game_tables.h"
+#include "engine/battle/battle_task.h"
+#include "engine/battle/ene_task.h"
+#include "engine/chara/chara.h"
+#include "engine/chara/field_player_entity.h"
+#include "engine/chara/player.h"
+#include "engine/chara/ply_task.h"
+#include "engine/db/game_tables.h"
+#include "engine/events.h"
+#include "engine/game/game.h"
+#include "engine/save/item_save_data.h"
 
-// The guest's own award-EXP entry point, at 0x823B3CD0. It adds to the running
-// total at chara+0x1B04 and then walks its own level-up loop until the surplus
-// is spent, refusing to pass the max level table[0] names. Handing it the bonus
-// beats storing the total ourselves: the levels land on the battle that earned
-// them instead of the one after, which is what a bare write leaves behind.
-REX_IMPORT(__imp__Player_AddExp, GuestAddExp, u32(u32, u32));
-
-REXCVAR_DECLARE(bool, bd_cheat_diag);
-REXCVAR_DECLARE(bool, bd_cheat_invincible);
-REXCVAR_DECLARE(bool, bd_cheat_infinite_mp);
-REXCVAR_DECLARE(bool, bd_cheat_infinite_gold);
-REXCVAR_DECLARE(bool, bd_cheat_status_immune);
-REXCVAR_DECLARE(bool, bd_cheat_unlock_classes);
-REXCVAR_DECLARE(bool, bd_cheat_one_hit_kill);
-REXCVAR_DECLARE(i32, bd_cheat_attack_mult);
-REXCVAR_DECLARE(i32, bd_cheat_magic_attack_mult);
-REXCVAR_DECLARE(i32, bd_cheat_magic_defence_mult);
-REXCVAR_DECLARE(i32, bd_cheat_agility_mult);
-REXCVAR_DECLARE(i32, bd_cheat_medals_mult);
-REXCVAR_DECLARE(bool, bd_cheat_infinite_medals);
-REXCVAR_DECLARE(bool, bd_cheat_infinite_items);
-REXCVAR_DECLARE(bool, bd_cheat_give_all_items);
-REXCVAR_DECLARE(bool, bd_cheat_unlock_achievements);
-REXCVAR_DECLARE(bool, bd_cheat_reset_achievements);
-REXCVAR_DECLARE(bool, bd_cheat_give_heal);
-REXCVAR_DECLARE(bool, bd_cheat_give_usable);
-REXCVAR_DECLARE(bool, bd_cheat_give_spellbook);
-REXCVAR_DECLARE(bool, bd_cheat_give_arm);
-REXCVAR_DECLARE(bool, bd_cheat_give_finger);
-REXCVAR_DECLARE(bool, bd_cheat_give_ear);
-REXCVAR_DECLARE(bool, bd_cheat_give_neck);
-REXCVAR_DECLARE(bool, bd_cheat_give_chest);
-REXCVAR_DECLARE(bool, bd_cheat_give_valuable);
-
-REXCVAR_DECLARE(i32, bd_cheat_defence_mult);
-REXCVAR_DECLARE(i32, bd_cheat_stat_bonus);
-REXCVAR_DECLARE(i32, bd_cheat_exp_mult);
-REXCVAR_DECLARE(i32, bd_cheat_sp_mult);
-REXCVAR_DECLARE(i32, bd_cheat_gold_mult);
-
-REXCVAR_DEFINE_BOOL(bd_cheat_diag, false, kCvarGroup,
-                    "Log a line whenever a cheat acts, naming what it changed. "
-                    "For checking a cheat fires; off by default.");
-
-REXCVAR_DEFINE_BOOL(bd_cheat_invincible, false, kCvarGroup,
-                    "Refill every living party member's HP each logic step. A "
-                    "member already knocked out stays down.");
-
-REXCVAR_DEFINE_BOOL(bd_cheat_infinite_mp, false, kCvarGroup,
-                    "Refill every living party member's MP each logic step.");
-
-REXCVAR_DEFINE_BOOL(bd_cheat_infinite_gold, false, kCvarGroup,
-                    "Hold gold at the 99,999,999 ceiling the game clamps to.");
-
-REXCVAR_DEFINE_BOOL(bd_cheat_status_immune, false, kCvarGroup,
-                    "Hold every status resistance at the immune threshold and "
-                    "clear any ailment already applied.");
-
-REXCVAR_DEFINE_BOOL(bd_cheat_unlock_classes, false, kCvarGroup,
-                    "Keep all nine classes unlocked on every roster member.");
-
-REXCVAR_DEFINE_BOOL(bd_cheat_one_hit_kill, false, kCvarGroup,
-                    "Hold every living enemy at 1 HP while a battle is up, so "
-                    "the next hit that lands kills it.");
-
-REXCVAR_DEFINE_INT32(bd_cheat_attack_mult, 1, kCvarGroup,
-                     "Multiply physical attack as the guest finishes each stat "
-                     "recompute. 1 leaves it alone.");
-
-REXCVAR_DEFINE_INT32(bd_cheat_magic_attack_mult, 1, kCvarGroup,
-                     "Multiply magic attack as the guest finishes each stat "
-                     "recompute. 1 leaves it alone.");
-
-REXCVAR_DEFINE_INT32(bd_cheat_defence_mult, 1, kCvarGroup,
-                     "Multiply physical defense as the guest finishes each "
-                     "stat recompute. 1 leaves it alone.");
-
-REXCVAR_DEFINE_INT32(bd_cheat_magic_defence_mult, 1, kCvarGroup,
-                     "Multiply magic defense as the guest finishes each stat "
-                     "recompute. 1 leaves it alone.");
-
-REXCVAR_DEFINE_INT32(bd_cheat_agility_mult, 1, kCvarGroup,
-                     "Multiply agility, which drives turn order, as the guest "
-                     "finishes each stat recompute. 1 leaves it alone.");
-
-REXCVAR_DEFINE_INT32(bd_cheat_stat_bonus, 0, kCvarGroup,
-                     "Flat addition held in every permanent stat bonus slot: "
-                     "max HP/MP, attack, magic attack, defense, magic defense "
-                     "and agility. 0 is off.");
-
-REXCVAR_DEFINE_INT32(bd_cheat_exp_mult, 1, kCvarGroup,
-                     "Multiply the EXP a battle awards. 1 leaves it alone.");
-
-REXCVAR_DEFINE_INT32(bd_cheat_sp_mult, 1, kCvarGroup,
-                     "Multiply the class SP a battle awards. 1 leaves it "
-                     "alone.");
-
-REXCVAR_DEFINE_INT32(bd_cheat_gold_mult, 1, kCvarGroup,
-                     "Multiply the gold a battle awards. 1 leaves it alone.");
-
-REXCVAR_DEFINE_INT32(bd_cheat_medals_mult, 1, kCvarGroup,
-                     "Multiply the ancient medals a battle awards. 1 leaves "
-                     "them alone.");
-
-REXCVAR_DEFINE_BOOL(bd_cheat_infinite_medals, false, kCvarGroup,
-                    "Hold ancient medals at the 9999 ceiling the game clamps "
-                    "to.");
-
-REXCVAR_DEFINE_BOOL(bd_cheat_infinite_items, false, kCvarGroup,
-                    "Hold every occupied inventory slot at a full stack, so "
-                    "nothing is spent by using or selling it.");
-
-REXCVAR_DEFINE_BOOL(bd_cheat_give_all_items, false, kCvarGroup,
-                    "Fill the inventory with one full stack of every item the "
-                    "record table knows. Runs once, then clears itself.");
-
-REXCVAR_DEFINE_BOOL(bd_cheat_unlock_achievements, false, kCvarGroup,
-                    "Award every re:Blue achievement through the same path a "
-                    "condition would. Runs once, then clears itself.");
-
-REXCVAR_DEFINE_BOOL(bd_cheat_reset_achievements, false, kCvarGroup,
-                    "Re-lock every achievement by clearing the profile's "
-                    "unlock store. Runs once, then clears itself.");
-
-REXCVAR_DEFINE_BOOL(bd_cheat_give_heal, false, kCvarGroup,
-                    "Grant one of every heal record. Runs once, then clears "
-                    "itself.");
-REXCVAR_DEFINE_BOOL(bd_cheat_give_usable, false, kCvarGroup,
-                    "Grant one of every usable record. Runs once, then clears "
-                    "itself.");
-REXCVAR_DEFINE_BOOL(bd_cheat_give_spellbook, false, kCvarGroup,
-                    "Grant one of every spellbook record. Runs once, then clears "
-                    "itself.");
-REXCVAR_DEFINE_BOOL(bd_cheat_give_arm, false, kCvarGroup,
-                    "Grant one of every arm record. Runs once, then clears "
-                    "itself.");
-REXCVAR_DEFINE_BOOL(bd_cheat_give_finger, false, kCvarGroup,
-                    "Grant one of every finger record. Runs once, then clears "
-                    "itself.");
-REXCVAR_DEFINE_BOOL(bd_cheat_give_ear, false, kCvarGroup,
-                    "Grant one of every ear record. Runs once, then clears "
-                    "itself.");
-REXCVAR_DEFINE_BOOL(bd_cheat_give_neck, false, kCvarGroup,
-                    "Grant one of every neck record. Runs once, then clears "
-                    "itself.");
-REXCVAR_DEFINE_BOOL(bd_cheat_give_chest, false, kCvarGroup,
-                    "Grant one of every chest record. Runs once, then clears "
-                    "itself.");
-REXCVAR_DEFINE_BOOL(bd_cheat_give_valuable, false, kCvarGroup,
-                    "Grant one of every valuable record. Runs once, then clears "
-                    "itself.");
+// The guest's own award-EXP entry point (0x823B3CD0 global, 0x823B3EF8 asia).
+// It adds to the running total at chara+0x1B04 and then walks its own level-up
+// loop until the surplus is spent, refusing to pass the max level table[0]
+// names. Handing it the bonus beats storing the total ourselves: the levels
+// land on the battle that earned them instead of the one after, which is what
+// a bare write leaves behind.
+REX_IMPORT(__imp__Player__AddExp, GuestAddExp, u32(u32, u32));
 
 namespace bd::engine {
 namespace {
@@ -198,23 +55,6 @@ constexpr u32 kMaxItemId = 4095u;
 // row is plainly a button rather than a setting.
 constexpr u32 kGrantLitSteps = 15;
 
-// Each category grant is its own cvar so the menu has a row to bind to.
-struct GrantEntry {
-  ItemCategory cat;
-  const char *cvar;
-};
-constexpr GrantEntry kGrantEntries[] = {
-    {ItemCategory::kHeal, "bd_cheat_give_heal"},
-    {ItemCategory::kUsable, "bd_cheat_give_usable"},
-    {ItemCategory::kSpellbook, "bd_cheat_give_spellbook"},
-    {ItemCategory::kArm, "bd_cheat_give_arm"},
-    {ItemCategory::kFinger, "bd_cheat_give_finger"},
-    {ItemCategory::kEar, "bd_cheat_give_ear"},
-    {ItemCategory::kNeck, "bd_cheat_give_neck"},
-    {ItemCategory::kChest, "bd_cheat_give_chest"},
-    {ItemCategory::kValuable, "bd_cheat_give_valuable"},
-};
-
 // EXP and class SP are read back as signed by the screens that print them, so
 // a top-up allowed to run to the u32 ceiling shows up as a negative number.
 // This sits far above anything a playthrough reaches and an order of magnitude
@@ -231,30 +71,76 @@ constexpr u32 kAllClasses = (1u << kCharaClassCount) - 1u;
 constexpr u32 kSettleSteps = 60;
 
 // Multipliers are offered as a short menu, but a console write can put
-// anything in the cvar, so both ends are held to something survivable.
+// anything in the setting, so both ends are held to something survivable.
 constexpr i32 kMultMin = 1;
 constexpr i32 kMultMax = 99;
 constexpr i32 kStatBonusMax = 99999;
 
-// The five derived stats of the battle-params block this file scales, at the
-// offsets Player_CalcBattleParams writes them into it. chara.cpp carries the
-// full layout; only these fields are named here so offsetof stays honest
-// without a second copy of it.
-struct ScaledStats_t {
-  /* 0x00 */ u8 _pad00[0x38];
-  /* 0x38 */ be_u32 attack;
-  /* 0x3C */ be_u32 defense;
-  /* 0x40 */ u8 _pad40[0x08];
-  /* 0x48 */ be_u32 magicAttack;
-  /* 0x4C */ be_u32 magicDefense;
-  /* 0x50 */ u8 _pad50[0x04];
-  /* 0x54 */ be_u32 agility;
+// Every non-grant cheat setting this module owns, paired with the Adopt that
+// re-reads it into member state. One pair of tables drives Init's watches,
+// AdoptCvars' re-read and ResetAll's list; the grant settings ride on
+// kGrantEntries with AdoptGrants.
+} // namespace
+
+struct Cheats::SettingTables {
+  struct BoolSettingEntry {
+    rex::Setting<bool> bd::cvars::Table::*setting;
+    void (Cheats::*adopt)();
+  };
+  static constexpr BoolSettingEntry kBoolSettings[] = {
+      {&bd::cvars::Table::cheat_invincible, &Cheats::AdoptInvincible},
+      {&bd::cvars::Table::cheat_infinite_mp, &Cheats::AdoptInfiniteMP},
+      {&bd::cvars::Table::cheat_infinite_gold, &Cheats::AdoptInfiniteGold},
+      {&bd::cvars::Table::cheat_status_immune, &Cheats::AdoptStatusImmune},
+      {&bd::cvars::Table::cheat_unlock_classes, &Cheats::AdoptUnlockClasses},
+      {&bd::cvars::Table::cheat_one_hit_kill, &Cheats::AdoptOneHitKill},
+      {&bd::cvars::Table::cheat_infinite_medals, &Cheats::AdoptInfiniteMedals},
+      {&bd::cvars::Table::cheat_infinite_items, &Cheats::AdoptInfiniteItems},
+      {&bd::cvars::Table::cheat_give_all_items, &Cheats::AdoptGiveAllItems},
+      {&bd::cvars::Table::cheat_unlock_achievements,
+       &Cheats::AdoptUnlockAchievements},
+      {&bd::cvars::Table::cheat_reset_achievements,
+       &Cheats::AdoptResetAchievements},
+  };
+
+  struct IntSettingEntry {
+    rex::Setting<i32> bd::cvars::Table::*setting;
+    void (Cheats::*adopt)();
+  };
+  static constexpr IntSettingEntry kIntSettings[] = {
+      {&bd::cvars::Table::cheat_attack_mult, &Cheats::AdoptAttackMult},
+      {&bd::cvars::Table::cheat_magic_attack_mult,
+       &Cheats::AdoptMagicAttackMult},
+      {&bd::cvars::Table::cheat_defence_mult, &Cheats::AdoptDefenceMult},
+      {&bd::cvars::Table::cheat_magic_defence_mult,
+       &Cheats::AdoptMagicDefenceMult},
+      {&bd::cvars::Table::cheat_agility_mult, &Cheats::AdoptAgilityMult},
+      {&bd::cvars::Table::cheat_stat_bonus, &Cheats::AdoptStatBonus},
+      {&bd::cvars::Table::cheat_exp_mult, &Cheats::AdoptExpMult},
+      {&bd::cvars::Table::cheat_sp_mult, &Cheats::AdoptSpMult},
+      {&bd::cvars::Table::cheat_gold_mult, &Cheats::AdoptGoldMult},
+      {&bd::cvars::Table::cheat_medals_mult, &Cheats::AdoptMedalsMult},
+  };
 };
-static_assert(offsetof(ScaledStats_t, attack) == 0x38);
-static_assert(offsetof(ScaledStats_t, defense) == 0x3C);
-static_assert(offsetof(ScaledStats_t, magicAttack) == 0x48);
-static_assert(offsetof(ScaledStats_t, magicDefense) == 0x4C);
-static_assert(offsetof(ScaledStats_t, agility) == 0x54);
+
+namespace {
+
+// Each category grant is its own setting so the menu has a row to bind to.
+struct GrantEntry {
+  CheatItemCategory cat;
+  rex::Setting<bool> bd::cvars::Table::*setting;
+};
+constexpr GrantEntry kGrantEntries[] = {
+    {CheatItemCategory::kHeal, &bd::cvars::Table::cheat_give_heal},
+    {CheatItemCategory::kUsable, &bd::cvars::Table::cheat_give_usable},
+    {CheatItemCategory::kSpellbook, &bd::cvars::Table::cheat_give_spellbook},
+    {CheatItemCategory::kArm, &bd::cvars::Table::cheat_give_arm},
+    {CheatItemCategory::kFinger, &bd::cvars::Table::cheat_give_finger},
+    {CheatItemCategory::kEar, &bd::cvars::Table::cheat_give_ear},
+    {CheatItemCategory::kNeck, &bd::cvars::Table::cheat_give_neck},
+    {CheatItemCategory::kChest, &bd::cvars::Table::cheat_give_chest},
+    {CheatItemCategory::kValuable, &bd::cvars::Table::cheat_give_valuable},
+};
 
 // A derived stat, at its offset inside the params block the guest just wrote.
 // Reads back what it computed and stores the product.
@@ -287,85 +173,89 @@ u32 TopUp(u32 before, u32 now, i32 mult, u32 ceiling) {
 
 } // namespace
 
-bool CheatDiagEnabled() { return REXCVAR_GET(bd_cheat_diag); }
+bool CheatDiagEnabled() { return bd::cvars::Get().cheat_diag.Get(); }
 
 Cheats &Cheats::Get() {
   static Cheats c;
   return c;
 }
 
-// ---- cvar adoption ----
+// ---- setting adoption ----
 
 void Cheats::AdoptInvincible() {
-  invincible_ = REXCVAR_GET(bd_cheat_invincible);
+  invincible_ = bd::cvars::Get().cheat_invincible.Get();
   toldInvincible_ = false;
 }
 void Cheats::AdoptInfiniteMP() {
-  infiniteMP_ = REXCVAR_GET(bd_cheat_infinite_mp);
+  infiniteMP_ = bd::cvars::Get().cheat_infinite_mp.Get();
   toldInfiniteMP_ = false;
 }
 void Cheats::AdoptInfiniteGold() {
-  infiniteGold_ = REXCVAR_GET(bd_cheat_infinite_gold);
+  infiniteGold_ = bd::cvars::Get().cheat_infinite_gold.Get();
   toldInfiniteGold_ = false;
 }
 void Cheats::AdoptStatusImmune() {
-  statusImmune_ = REXCVAR_GET(bd_cheat_status_immune);
+  statusImmune_ = bd::cvars::Get().cheat_status_immune.Get();
   toldStatusImmune_ = false;
 }
 void Cheats::AdoptUnlockClasses() {
-  unlockClasses_ = REXCVAR_GET(bd_cheat_unlock_classes);
+  unlockClasses_ = bd::cvars::Get().cheat_unlock_classes.Get();
   toldUnlockClasses_ = false;
 }
 void Cheats::AdoptOneHitKill() {
-  oneHitKill_ = REXCVAR_GET(bd_cheat_one_hit_kill);
+  oneHitKill_ = bd::cvars::Get().cheat_one_hit_kill.Get();
 }
 void Cheats::AdoptAttackMult() {
-  attackMult_ = std::clamp(REXCVAR_GET(bd_cheat_attack_mult), kMultMin, kMultMax);
+  attackMult_ =
+      std::clamp(bd::cvars::Get().cheat_attack_mult.Get(), kMultMin, kMultMax);
 }
 void Cheats::AdoptMagicAttackMult() {
-  magicAttackMult_ =
-      std::clamp(REXCVAR_GET(bd_cheat_magic_attack_mult), kMultMin, kMultMax);
+  magicAttackMult_ = std::clamp(
+      bd::cvars::Get().cheat_magic_attack_mult.Get(), kMultMin, kMultMax);
 }
 void Cheats::AdoptDefenceMult() {
   defenceMult_ =
-      std::clamp(REXCVAR_GET(bd_cheat_defence_mult), kMultMin, kMultMax);
+      std::clamp(bd::cvars::Get().cheat_defence_mult.Get(), kMultMin, kMultMax);
 }
 void Cheats::AdoptMagicDefenceMult() {
-  magicDefenceMult_ =
-      std::clamp(REXCVAR_GET(bd_cheat_magic_defence_mult), kMultMin, kMultMax);
+  magicDefenceMult_ = std::clamp(
+      bd::cvars::Get().cheat_magic_defence_mult.Get(), kMultMin, kMultMax);
 }
 void Cheats::AdoptAgilityMult() {
   agilityMult_ =
-      std::clamp(REXCVAR_GET(bd_cheat_agility_mult), kMultMin, kMultMax);
+      std::clamp(bd::cvars::Get().cheat_agility_mult.Get(), kMultMin, kMultMax);
 }
 void Cheats::AdoptStatBonus() {
-  statBonus_ = std::clamp(REXCVAR_GET(bd_cheat_stat_bonus), 0, kStatBonusMax);
+  statBonus_ =
+      std::clamp(bd::cvars::Get().cheat_stat_bonus.Get(), 0, kStatBonusMax);
   toldStatBonus_ = false;
 }
 void Cheats::AdoptExpMult() {
-  expMult_ = std::clamp(REXCVAR_GET(bd_cheat_exp_mult), kMultMin, kMultMax);
+  expMult_ =
+      std::clamp(bd::cvars::Get().cheat_exp_mult.Get(), kMultMin, kMultMax);
 }
 void Cheats::AdoptSpMult() {
-  spMult_ = std::clamp(REXCVAR_GET(bd_cheat_sp_mult), kMultMin, kMultMax);
+  spMult_ =
+      std::clamp(bd::cvars::Get().cheat_sp_mult.Get(), kMultMin, kMultMax);
 }
 void Cheats::AdoptMedalsMult() {
   medalsMult_ =
-      std::clamp(REXCVAR_GET(bd_cheat_medals_mult), kMultMin, kMultMax);
+      std::clamp(bd::cvars::Get().cheat_medals_mult.Get(), kMultMin, kMultMax);
 }
 void Cheats::AdoptInfiniteMedals() {
-  infiniteMedals_ = REXCVAR_GET(bd_cheat_infinite_medals);
+  infiniteMedals_ = bd::cvars::Get().cheat_infinite_medals.Get();
   toldInfiniteMedals_ = false;
 }
 void Cheats::AdoptInfiniteItems() {
-  infiniteItems_ = REXCVAR_GET(bd_cheat_infinite_items);
+  infiniteItems_ = bd::cvars::Get().cheat_infinite_items.Get();
   toldInfiniteItems_ = false;
 }
 void Cheats::AdoptGiveAllItems() {
-  giveAllItems_ = REXCVAR_GET(bd_cheat_give_all_items);
+  giveAllItems_ = bd::cvars::Get().cheat_give_all_items.Get();
   // Mirrors the setting rather than only arming on true, so turning it off --
   // by hand or from ResetAll -- cancels a queued fill. A lit bit means the
-  // fill is already queued or running and its cvar stays on until disarm, so
-  // re-mirroring must not queue it again. Armed here, run from Apply: the
+  // fill is already queued or running and its setting stays on until disarm,
+  // so re-mirroring must not queue it again. Armed here, run from Apply: the
   // setting can change at the title, long before there is any save data to
   // write into.
   pendingGiveAll_ = giveAllItems_ && !(litGrants_ & (1u << 31));
@@ -373,135 +263,142 @@ void Cheats::AdoptGiveAllItems() {
 void Cheats::AdoptGrants() {
   // Mirrors the settings rather than only arming on true, so turning a grant
   // off -- by hand or from ResetAll -- cancels its queued fill. A lit bit
-  // means that category already has a fill queued or running and its cvar
+  // means that category already has a fill queued or running and its setting
   // stays on until disarm, so re-mirroring it must not queue the fill again:
   // pressing two rows quickly would otherwise fire the first one twice. Armed
   // here, run from Apply, for the same reason GiveAllItems is: the row can be
   // set at the title with no save data to write into yet.
+  auto &cvars = bd::cvars::Get();
   u32 pending = 0;
   for (u32 i = 0; i < std::size(kGrantEntries); ++i) {
-    if (rex::cvar::GetFlagByName(kGrantEntries[i].cvar) == "true")
+    if ((cvars.*kGrantEntries[i].setting).Get())
       pending |= (1u << i);
   }
   pendingGrants_ = pending & ~litGrants_;
 }
 
-bool Cheats::Grant(ItemCategory c) const {
+bool Cheats::Grant(CheatItemCategory c) const {
+  auto &cvars = bd::cvars::Get();
   for (const auto &e : kGrantEntries)
     if (e.cat == c)
-      return rex::cvar::GetFlagByName(e.cvar) == "true";
+      return (cvars.*e.setting).Get();
   return false;
 }
 
-bool Cheats::SetGrant(ItemCategory c, bool v) {
+bool Cheats::SetGrant(CheatItemCategory c, bool v) {
+  auto &cvars = bd::cvars::Get();
   for (const auto &e : kGrantEntries)
     if (e.cat == c)
-      return rex::cvar::SetFlagByName(e.cvar, FormatCvar(v));
+      return (cvars.*e.setting).Set(v).has_value();
   return false;
 }
 
 void Cheats::AdoptUnlockAchievements() {
-  unlockAchievements_ = REXCVAR_GET(bd_cheat_unlock_achievements);
+  unlockAchievements_ = bd::cvars::Get().cheat_unlock_achievements.Get();
   // Mirrors the setting so turning it off cancels a queued award; a lit bit
-  // means the award is already queued or running and its cvar stays on until
+  // means the award is already queued or running and its setting stays on until
   // disarm, so re-mirroring must not queue it again.
   pendingAchievements_ = unlockAchievements_ && !(litGrants_ & (1u << 30));
 }
 
 bool Cheats::SetUnlockAchievements(bool v) {
-  return rex::cvar::SetFlagByName("bd_cheat_unlock_achievements",
-                                  FormatCvar(v));
+  return bd::cvars::Get().cheat_unlock_achievements.Set(v).has_value();
 }
 
 void Cheats::AdoptResetAchievements() {
-  resetAchievements_ = REXCVAR_GET(bd_cheat_reset_achievements);
+  resetAchievements_ = bd::cvars::Get().cheat_reset_achievements.Get();
   // Mirrors the setting so turning it off cancels a queued wipe; a lit bit
-  // means the wipe is already queued or running and its cvar stays on until
+  // means the wipe is already queued or running and its setting stays on until
   // disarm, so re-mirroring must not queue it again.
   pendingResetAchv_ = resetAchievements_ && !(litGrants_ & (1u << 29));
 }
 
 bool Cheats::SetResetAchievements(bool v) {
-  return rex::cvar::SetFlagByName("bd_cheat_reset_achievements", FormatCvar(v));
+  return bd::cvars::Get().cheat_reset_achievements.Set(v).has_value();
 }
 
 void Cheats::AdoptGoldMult() {
-  goldMult_ = std::clamp(REXCVAR_GET(bd_cheat_gold_mult), kMultMin, kMultMax);
+  goldMult_ =
+      std::clamp(bd::cvars::Get().cheat_gold_mult.Get(), kMultMin, kMultMax);
 }
 
 bool Cheats::SetInvincible(bool v) {
-  return rex::cvar::SetFlagByName("bd_cheat_invincible", FormatCvar(v));
+  return bd::cvars::Get().cheat_invincible.Set(v).has_value();
 }
 bool Cheats::SetInfiniteMP(bool v) {
-  return rex::cvar::SetFlagByName("bd_cheat_infinite_mp", FormatCvar(v));
+  return bd::cvars::Get().cheat_infinite_mp.Set(v).has_value();
 }
 bool Cheats::SetInfiniteGold(bool v) {
-  return rex::cvar::SetFlagByName("bd_cheat_infinite_gold", FormatCvar(v));
+  return bd::cvars::Get().cheat_infinite_gold.Set(v).has_value();
 }
 bool Cheats::SetStatusImmune(bool v) {
-  return rex::cvar::SetFlagByName("bd_cheat_status_immune", FormatCvar(v));
+  return bd::cvars::Get().cheat_status_immune.Set(v).has_value();
 }
 bool Cheats::SetUnlockClasses(bool v) {
-  return rex::cvar::SetFlagByName("bd_cheat_unlock_classes", FormatCvar(v));
+  return bd::cvars::Get().cheat_unlock_classes.Set(v).has_value();
 }
 bool Cheats::SetOneHitKill(bool v) {
-  return rex::cvar::SetFlagByName("bd_cheat_one_hit_kill", FormatCvar(v));
+  return bd::cvars::Get().cheat_one_hit_kill.Set(v).has_value();
 }
 bool Cheats::SetAttackMult(i32 v) {
-  return rex::cvar::SetFlagByName("bd_cheat_attack_mult", FormatCvar(v));
+  return bd::cvars::Get().cheat_attack_mult.Set(v).has_value();
 }
 bool Cheats::SetMagicAttackMult(i32 v) {
-  return rex::cvar::SetFlagByName("bd_cheat_magic_attack_mult", FormatCvar(v));
+  return bd::cvars::Get().cheat_magic_attack_mult.Set(v).has_value();
 }
 bool Cheats::SetDefenceMult(i32 v) {
-  return rex::cvar::SetFlagByName("bd_cheat_defence_mult", FormatCvar(v));
+  return bd::cvars::Get().cheat_defence_mult.Set(v).has_value();
 }
 bool Cheats::SetMagicDefenceMult(i32 v) {
-  return rex::cvar::SetFlagByName("bd_cheat_magic_defence_mult", FormatCvar(v));
+  return bd::cvars::Get().cheat_magic_defence_mult.Set(v).has_value();
 }
 bool Cheats::SetAgilityMult(i32 v) {
-  return rex::cvar::SetFlagByName("bd_cheat_agility_mult", FormatCvar(v));
+  return bd::cvars::Get().cheat_agility_mult.Set(v).has_value();
 }
 bool Cheats::SetStatBonus(i32 v) {
-  return rex::cvar::SetFlagByName("bd_cheat_stat_bonus", FormatCvar(v));
+  return bd::cvars::Get().cheat_stat_bonus.Set(v).has_value();
 }
 bool Cheats::SetExpMult(i32 v) {
-  return rex::cvar::SetFlagByName("bd_cheat_exp_mult", FormatCvar(v));
+  return bd::cvars::Get().cheat_exp_mult.Set(v).has_value();
 }
 bool Cheats::SetSpMult(i32 v) {
-  return rex::cvar::SetFlagByName("bd_cheat_sp_mult", FormatCvar(v));
+  return bd::cvars::Get().cheat_sp_mult.Set(v).has_value();
 }
 bool Cheats::SetGoldMult(i32 v) {
-  return rex::cvar::SetFlagByName("bd_cheat_gold_mult", FormatCvar(v));
+  return bd::cvars::Get().cheat_gold_mult.Set(v).has_value();
 }
 bool Cheats::SetMedalsMult(i32 v) {
-  return rex::cvar::SetFlagByName("bd_cheat_medals_mult", FormatCvar(v));
+  return bd::cvars::Get().cheat_medals_mult.Set(v).has_value();
 }
 bool Cheats::SetInfiniteMedals(bool v) {
-  return rex::cvar::SetFlagByName("bd_cheat_infinite_medals", FormatCvar(v));
+  return bd::cvars::Get().cheat_infinite_medals.Set(v).has_value();
 }
 bool Cheats::SetInfiniteItems(bool v) {
-  return rex::cvar::SetFlagByName("bd_cheat_infinite_items", FormatCvar(v));
+  return bd::cvars::Get().cheat_infinite_items.Set(v).has_value();
 }
 bool Cheats::SetGiveAllItems(bool v) {
-  return rex::cvar::SetFlagByName("bd_cheat_give_all_items", FormatCvar(v));
+  return bd::cvars::Get().cheat_give_all_items.Set(v).has_value();
 }
 
 void Cheats::AdoptCvars() {
-  for (const auto &entry : kCvars)
+  for (const auto &entry : SettingTables::kBoolSettings)
+    (this->*entry.adopt)();
+  for (const auto &entry : SettingTables::kIntSettings)
     (this->*entry.adopt)();
   AdoptGrants();
 }
 
 void Cheats::ResetAll() {
-  // Every cheat cvar back to its default, so a value written from the console
-  // is cleared along with the menu's. bd_cheat_diag stays put: it logs this
-  // reset rather than being part of it. The names come from kCvars and
-  // kGrantEntries -- the same tables Init registers callbacks on.
-  for (const auto &entry : kCvars)
-    rex::cvar::ResetToDefault(entry.name);
+  // Every cheat setting back to its default, so a value written from the
+  // console is cleared along with the menu's. bd.cheat_diag stays put: it logs
+  // this reset rather than being part of it.
+  auto &cvars = bd::cvars::Get();
+  for (const auto &entry : SettingTables::kBoolSettings)
+    (void)(cvars.*entry.setting).Reset();
+  for (const auto &entry : SettingTables::kIntSettings)
+    (void)(cvars.*entry.setting).Reset();
   for (const auto &grant : kGrantEntries)
-    rex::cvar::ResetToDefault(grant.cvar);
+    (void)(cvars.*grant.setting).Reset();
 
   // A queued one-shot is cancelled with its setting: the Adopt mirror below
   // clears the pending flags, and a button mid-flash disarms now rather than
@@ -509,26 +406,29 @@ void Cheats::ResetAll() {
   litGrants_ = 0;
   litSteps_ = 0;
 
-  // ResetToDefault writes storage without firing the change callbacks, so
-  // re-read what it stored.
   AdoptCvars();
-  BD_CHEAT_DIAG("[cheat-diag] reset_all: {} cvars back to defaults",
-                std::size(kCvars) + std::size(kGrantEntries));
+  BD_CHEAT_DIAG("[cheat-diag] reset_all: {} settings back to defaults",
+                std::size(SettingTables::kBoolSettings) +
+                    std::size(SettingTables::kIntSettings) +
+                    std::size(kGrantEntries));
 }
 
 void Cheats::Init() {
   AdoptCvars();
 
-  auto reg = [](const char *name, void (Cheats::*adopt)()) {
-    rex::cvar::RegisterChangeCallback(
-        name, [adopt](std::string_view, std::string_view) {
-          (Cheats::Get().*adopt)();
-        });
-  };
-  for (const auto &entry : kCvars)
-    reg(entry.name, entry.adopt);
-  for (const auto &grant : kGrantEntries)
-    reg(grant.cvar, &Cheats::AdoptGrants);
+  auto &cvars = bd::cvars::Get();
+  for (const auto &entry : SettingTables::kBoolSettings) {
+    watches_.push_back((cvars.*entry.setting).OnChange(
+        [adopt = entry.adopt](const bool &) { (Cheats::Get().*adopt)(); }));
+  }
+  for (const auto &entry : SettingTables::kIntSettings) {
+    watches_.push_back((cvars.*entry.setting).OnChange(
+        [adopt = entry.adopt](const i32 &) { (Cheats::Get().*adopt)(); }));
+  }
+  for (const auto &grant : kGrantEntries) {
+    watches_.push_back((cvars.*grant.setting).OnChange(
+        [](const bool &) { Cheats::Get().AdoptGrants(); }));
+  }
 
   // Subscriptions are permanent and callback-scoped, so the handles the bus
   // hands over are not kept: the snapshot holds scalars and character
@@ -537,6 +437,26 @@ void Cheats::Init() {
       [](const BattleStarted &) { Cheats::Get().OnBattleStarted(); });
   Events::Subscribe<BattleEnded>(
       [](const BattleEnded &) { Cheats::Get().OnBattleEnded(); });
+}
+
+void Cheats::Shutdown() { watches_.clear(); }
+
+void Cheats::DetachTitle() {
+  preBattle_.clear();
+  preGold_ = 0;
+  preMedals_ = 0;
+  armed_ = false;
+  settleSteps_ = 0;
+  litGrants_ = 0;
+  litSteps_ = 0;
+  toldInvincible_ = false;
+  toldInfiniteMP_ = false;
+  toldStatusImmune_ = false;
+  toldUnlockClasses_ = false;
+  toldStatBonus_ = false;
+  toldInfiniteGold_ = false;
+  toldInfiniteMedals_ = false;
+  toldInfiniteItems_ = false;
 }
 
 // ---- per-step pins ----
@@ -572,21 +492,21 @@ void Cheats::Apply() {
   // early return is why selecting it alone did nothing and left the row On.
   if (pendingAchievements_) {
     pendingAchievements_ = false;
-    Achievements::UnlockAll();
+    Achievements::Get().UnlockAll();
     litGrants_ |= (1u << 30);
     litSteps_ = kGrantLitSteps;
   }
 
   if (pendingResetAchv_) {
     pendingResetAchv_ = false;
-    Achievements::LockAll();
+    Achievements::Get().LockAll();
     litGrants_ |= (1u << 29);
     litSteps_ = kGrantLitSteps;
   }
 
   if (pendingGiveAll_) {
     pendingGiveAll_ = false;
-    FillInventory(ItemCategory::kNone);
+    FillInventory(CheatItemCategory::kNone);
     litGrants_ |= (1u << 31);
     litSteps_ = kGrantLitSteps;
   }
@@ -617,8 +537,8 @@ void Cheats::Apply() {
       SetUnlockAchievements(false);
     if (litGrants_ & (1u << 29))
       SetResetAchievements(false);
-    // The turn-offs above re-mirror the cvars that are still on; drop any bit
-    // that is lit so a row that just disarmed cannot queue itself again.
+    // The turn-offs above re-mirror the settings that are still on; drop any
+    // bit that is lit so a row that just disarmed cannot queue itself again.
     pendingGrants_ &= ~litGrants_;
     litGrants_ = 0;
   }
@@ -641,16 +561,16 @@ void Cheats::Apply() {
           const u32 from = c.HP();
           if (c.SetHP(c.MaxHP()) && !toldInvincible_) {
             toldInvincible_ = true;
-            BD_CHEAT_DIAG("[cheat-diag] invincible: slot {} HP {} -> {}", c.SlotId(),
-                    from, c.MaxHP());
+            BD_CHEAT_DIAG("[cheat-diag] invincible: slot {} HP {} -> {}",
+                          c.SlotId(), from, c.MaxHP());
           }
         }
         if (infiniteMP_ && c.MP() < c.MaxMP()) {
           const u32 from = c.MP();
           if (c.SetMP(c.MaxMP()) && !toldInfiniteMP_) {
             toldInfiniteMP_ = true;
-            BD_CHEAT_DIAG("[cheat-diag] infinite_mp: slot {} MP {} -> {}", c.SlotId(),
-                    from, c.MaxMP());
+            BD_CHEAT_DIAG("[cheat-diag] infinite_mp: slot {} MP {} -> {}",
+                          c.SlotId(), from, c.MaxMP());
           }
         }
         if (statusImmune_) {
@@ -664,8 +584,9 @@ void Cheats::Apply() {
             c.SetStatusFlags(0);
             if (!toldStatusImmune_) {
               toldStatusImmune_ = true;
-              BD_CHEAT_DIAG("[cheat-diag] status_immune: slot {} cleared 0x{:X}",
-                      c.SlotId(), had);
+              BD_CHEAT_DIAG(
+                  "[cheat-diag] status_immune: slot {} cleared 0x{:X}",
+                  c.SlotId(), had);
             }
           }
           if (c.ParalyzeTurns() != 0)
@@ -690,8 +611,9 @@ void Cheats::Apply() {
           const u32 had = c.UnlockedClasses();
           if (c.SetUnlockedClasses(kAllClasses) && !toldUnlockClasses_) {
             toldUnlockClasses_ = true;
-            BD_CHEAT_DIAG("[cheat-diag] unlock_classes: slot {} 0x{:X} -> 0x{:X}",
-                    c.SlotId(), had, kAllClasses);
+            BD_CHEAT_DIAG(
+                "[cheat-diag] unlock_classes: slot {} 0x{:X} -> 0x{:X}",
+                c.SlotId(), had, kAllClasses);
           }
         }
         if (statBonus_ > 0) {
@@ -701,8 +623,9 @@ void Cheats::Apply() {
               const u32 had = c.PermanentBonus(which);
               if (c.SetPermanentBonus(which, bonus) && !toldStatBonus_) {
                 toldStatBonus_ = true;
-                BD_CHEAT_DIAG("[cheat-diag] stat_bonus: slot {} bonus[{}] {} -> {}",
-                        c.SlotId(), b, had, bonus);
+                BD_CHEAT_DIAG(
+                    "[cheat-diag] stat_bonus: slot {} bonus[{}] {} -> {}",
+                    c.SlotId(), b, had, bonus);
               }
             }
           }
@@ -743,8 +666,9 @@ void Cheats::Apply() {
         const u32 had = it.count;
         if (inv.SetAt(s, it.id, kItemStackMax) && !toldInfiniteItems_) {
           toldInfiniteItems_ = true;
-          BD_CHEAT_DIAG("[cheat-diag] infinite_items: slot {} item {} {} -> {}", s,
-                  it.id, had, kItemStackMax);
+          BD_CHEAT_DIAG(
+              "[cheat-diag] infinite_items: slot {} item {} {} -> {}", s,
+              it.id, had, kItemStackMax);
         }
       }
     }
@@ -757,7 +681,7 @@ void Cheats::Apply() {
       if (inv.SetMedals(ItemSaveData::kMedalsMax) && !toldInfiniteMedals_) {
         toldInfiniteMedals_ = true;
         BD_CHEAT_DIAG("[cheat-diag] infinite_medals: {} -> {}", from,
-                ItemSaveData::kMedalsMax);
+                      ItemSaveData::kMedalsMax);
       }
     }
   }
@@ -777,25 +701,25 @@ void Cheats::Apply() {
 // ---- derived stats ----
 
 // Walks the id space rather than a list: the record table is the only account
-// of which ids exist, and ItemRecord answers zero for the gaps. Stops at the
-// last slot, so a table larger than the inventory fills it and no more.
-void Cheats::FillInventory(ItemCategory only) {
+// of which ids exist, and ItemTable().Get(id) answers empty for the gaps. Stops
+// at the last slot, so a table larger than the inventory fills it and no more.
+void Cheats::FillInventory(CheatItemCategory only) {
   auto inv = Game::Get().ItemSaveData();
   if (!inv)
     return;
   const size_t slots = inv.SlotCount();
-  auto &tables = GameTables::Get();
+  const auto &itemTable = GameTables::ItemTable();
 
   // Adds rather than replaces. Writing from slot 0 meant a second grant sat on
   // top of the first, which is not what a row that says "+1" should do to a
   // bag you already filled.
-  std::vector<bool> present(kItemCategoryMaxId + 2, false);
+  std::vector<bool> present(kCheatItemCategoryMaxId + 2, false);
   std::vector<size_t> freeSlots;
   for (size_t s = 0; s < slots; ++s) {
     const auto held = inv.At(s);
     if (held.id == 0)
       freeSlots.push_back(s);
-    else if (held.id <= kItemCategoryMaxId)
+    else if (held.id <= kCheatItemCategoryMaxId)
       present[held.id] = true;
   }
 
@@ -804,16 +728,16 @@ void Cheats::FillInventory(ItemCategory only) {
   u32 had = 0;
   bool full = false;
   for (u32 id = 1; id <= kMaxItemId; ++id) {
-    if (!tables.PhenomeRecord(id))
+    if (!itemTable.Get(id))
       continue;
-    const ItemCategory cat = CategoryOf(id);
+    const CheatItemCategory cat = CheatCategoryOf(id);
     // kNone covers both ids the sheet never classified and the ones it marks
     // abolished, which are the entries that read "Worthless Junk" in game.
-    if (cat == ItemCategory::kNone)
+    if (cat == CheatItemCategory::kNone)
       continue;
-    if (only != ItemCategory::kNone && cat != only)
+    if (only != CheatItemCategory::kNone && cat != only)
       continue;
-    if (id <= kItemCategoryMaxId && present[id]) {
+    if (id <= kCheatItemCategoryMaxId && present[id]) {
       ++had;
       continue;
     }
@@ -829,27 +753,27 @@ void Cheats::FillInventory(ItemCategory only) {
     }
   }
 
-  BD_CHEAT_DIAG("[cheat-diag] give_items(cat={}): +{} new, {} already held, {} free "
-          "slot(s) left{}",
-          static_cast<u32>(only), added, had,
-          freeSlots.size() - next, full ? " [FULL: no free slots]" : "");
+  BD_CHEAT_DIAG("[cheat-diag] give_items(cat={}): +{} new, {} already held, "
+                "{} free slot(s) left{}",
+                static_cast<u32>(only), added, had, freeSlots.size() - next,
+                full ? " [FULL: no free slots]" : "");
 }
 
 void Cheats::ScaleBattleParams(u32 paramsEA) {
   if (!paramsEA)
     return;
   if (attackMult_ > 1)
-    ScaleStat(paramsEA, offsetof(ScaledStats_t, attack), attackMult_);
+    ScaleStat(paramsEA, offsetof(CharaBattleParams_t, attack), attackMult_);
   if (magicAttackMult_ > 1)
-    ScaleStat(paramsEA, offsetof(ScaledStats_t, magicAttack),
+    ScaleStat(paramsEA, offsetof(CharaBattleParams_t, magicAttack),
               magicAttackMult_);
   if (defenceMult_ > 1)
-    ScaleStat(paramsEA, offsetof(ScaledStats_t, defense), defenceMult_);
+    ScaleStat(paramsEA, offsetof(CharaBattleParams_t, defense), defenceMult_);
   if (magicDefenceMult_ > 1)
-    ScaleStat(paramsEA, offsetof(ScaledStats_t, magicDefense),
+    ScaleStat(paramsEA, offsetof(CharaBattleParams_t, magicDefense),
               magicDefenceMult_);
   if (agilityMult_ > 1)
-    ScaleStat(paramsEA, offsetof(ScaledStats_t, agility), agilityMult_);
+    ScaleStat(paramsEA, offsetof(CharaBattleParams_t, agility), agilityMult_);
 }
 
 // ---- per-fight rewards ----
@@ -940,15 +864,12 @@ bool Cheats::AwardRewards() {
           if (bonus > 0) {
             const u32 chara = c.Address();
             const u32 before = now;
-            u32 ret = 0;
-            {
-              rex::ppc::stack_guard guard;
-              ret = GuestAddExp(chara, bonus);
-            }
+            const u32 ret = GuestAddExp(chara, bonus);
             const u32 after = c.Exp();
-            BD_CHEAT_DIAG("[cheat-diag] exp slot {} chara=0x{:08X} snap={} now={} "
-                    "bonus={} -> after={} ret={}",
-                    c.SlotId(), chara, it->exp, before, bonus, after, ret);
+            BD_CHEAT_DIAG("[cheat-diag] exp slot {} chara=0x{:08X} snap={} "
+                          "now={} bonus={} -> after={} ret={}",
+                          c.SlotId(), chara, it->exp, before, bonus, after,
+                          ret);
             // Re-read rather than assume: the call may have levelled, and the
             // snapshot has to move with it or the settle window pays twice.
             it->exp = after;
@@ -961,9 +882,9 @@ bool Cheats::AwardRewards() {
             const u32 now = c.ClassSP(cls);
             const u32 want = TopUp(it->sp[k], now, spMult_, kProgressMax);
             if (want != now && c.SetClassSP(cls, want)) {
-              BD_CHEAT_DIAG("[cheat-diag] sp slot {} class {} snap={} now={} -> "
-                      "after={}",
-                      c.SlotId(), k, it->sp[k], now, want);
+              BD_CHEAT_DIAG(
+                  "[cheat-diag] sp slot {} class {} snap={} now={} -> after={}",
+                  c.SlotId(), k, it->sp[k], now, want);
               it->sp[k] = want;
               paid = true;
             }
@@ -980,8 +901,8 @@ bool Cheats::AwardRewards() {
       const u32 want =
           TopUp(preMedals_, now, medalsMult_, ItemSaveData::kMedalsMax);
       if (want != now && inv.SetMedals(want)) {
-        BD_CHEAT_DIAG("[cheat-diag] medals snap={} now={} -> after={}", preMedals_,
-                now, want);
+        BD_CHEAT_DIAG("[cheat-diag] medals snap={} now={} -> after={}",
+                      preMedals_, now, want);
         preMedals_ = want;
         paid = true;
       }
@@ -994,8 +915,8 @@ bool Cheats::AwardRewards() {
       const u32 now = inv.Gold();
       const u32 want = TopUp(preGold_, now, goldMult_, kGoldMax);
       if (want != now && inv.SetGold(want)) {
-        BD_CHEAT_DIAG("[cheat-diag] gold snap={} now={} -> after={}", preGold_, now,
-                want);
+        BD_CHEAT_DIAG("[cheat-diag] gold snap={} now={} -> after={}", preGold_,
+                      now, want);
         preGold_ = want;
         paid = true;
       }

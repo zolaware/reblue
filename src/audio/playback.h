@@ -12,6 +12,7 @@ class Playback {
 public:
   static Playback &Get();
 
+  // Posts to the UI thread, which is the one the runtime pauses audio on.
   void SetPaused(bool paused);
 };
 

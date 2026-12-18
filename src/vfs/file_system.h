@@ -16,6 +16,7 @@
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -25,8 +26,58 @@
 
 namespace bd::vfs {
 
+// A shipped table as UTF-8, remembering its own encoding: UTF-16 behind a byte
+// order mark, Shift-JIS otherwise. The SDK converts between encodings but has
+// no table decode that reads the mark and writes it back.
+class TableText {
+public:
+  static TableText Decode(std::span<const u8> bytes);
+
+  std::string_view Text() const { return text_; }
+
+  // Each line without its line break. A final break opens no empty row.
+  std::vector<std::string_view> Rows() const;
+
+  // Cells may be quoted, and the message tables carry commas inside them.
+  static std::vector<std::string> Cells(std::string_view row);
+
+  // UTF-8 text in this table's encoding, byte order mark included.
+  std::vector<u8> Encode(std::string_view text) const;
+
+private:
+  enum class Encoding : u8 { ShiftJIS, UTF16BE, UTF16LE };
+
+  std::string text_;
+  Encoding encoding_ = Encoding::ShiftJIS;
+};
+
 // Rows appended to shipped database tables, keyed by the table's path.
 using DbRows = std::unordered_map<Key, std::vector<std::string>>;
+
+// A row of a shipped table replaced in place. The row is the one whose cell in
+// `column` equals `match`, or the one at `index` counting the rows that are not
+// blank. Every match is replaced. With no `index`, a table that has no such
+// row gets `row` appended after its last row that is not blank. With `remove`,
+// every match is taken out and nothing is appended. `separator` splits the
+// cells of the table.
+struct RowEdit {
+  u32 column = 0;
+  std::string match;
+  std::optional<size_t> index;
+  std::string row;
+  bool remove = false;
+  char separator = ',';
+};
+
+using DbEdits = std::unordered_map<Key, std::vector<RowEdit>>;
+
+// Text appended to the end of a shipped table as written, keyed by its path.
+using DbBlocks = std::unordered_map<Key, std::vector<std::string>>;
+
+// Text put into a shipped table as written, ahead of its first line past the
+// first that is empty or starts with a comma, keyed by its path. A table with
+// no such line gets the text at its end.
+using DbInserts = std::unordered_map<Key, std::vector<std::string>>;
 
 enum class MountKind : u8 { Generated, Loose, Archive, ShippedPack };
 
@@ -83,18 +134,31 @@ struct DirEntry {
 // load order needs. A miss in the Overlay tier means the file is not ours and
 // the caller runs the engine's own IO, which reaches the disc and the
 // registered .ipk packs. A miss in the Fallback tier means it exists nowhere.
-//
-// A patch holds a place in the same ordering without serving anything on its
-// own: its rows extend whatever the entries below it serve for that key, or
-// the disc file and then the Fallback tier when none of them does. A patch
-// under a mount that replaces the whole file is shadowed by it.
+// A patch holds a place in the same ordering without serving a file. Its rows
+// extend what the entries below it serve for that key, or the disc file and
+// then the Fallback tier when none does. A mount that replaces the whole file
+// shadows a patch under it.
 class FileSystem {
 public:
   // Replaces any mount already registered under 'name'. A priority below
   // kPriorityEngine puts the mount in the Fallback tier.
   void Add(std::string name, int priority, std::shared_ptr<Mount> mount);
-  void AddPatch(std::string name, int priority, DbRows rows);
+
+  // Rows for a database\ table also extend its download\ alias. A table that
+  // ends in a row keyed -1 keeps that row last, because the engine scans such
+  // a table up to it.
+  // A table's edits apply before its appended rows, and its blocks and then
+  // its inserts after them. Edits, blocks and inserts are not copied to the
+  // download\ alias, the caller names each key it means.
+  void AddPatch(std::string name, int priority, DbRows rows,
+                DbEdits edits = {}, DbBlocks blocks = {},
+                DbInserts inserts = {});
   void Remove(std::string_view name);
+  u64 Revision() const { return revision_.load(std::memory_order_acquire); }
+
+  // What a patch on the key extends: the first Overlay mount holding it, then
+  // the loose disc file, then the Fallback tier.
+  std::optional<ReadResult> Base(const Key &key) const;
 
   // Where the engine's own IO reads loose files from, so a patched table no
   // mount serves still has a base to extend.
@@ -104,18 +168,32 @@ public:
                                  Tier tier = Tier::Overlay) const;
   std::optional<ReadResult> Read(const Key &key,
                                  Tier tier = Tier::Overlay) const;
+  // Read the installed game files without consulting generated or mod mounts.
+  std::optional<ReadResult> ReadShipped(const Key &key) const;
 
   // Names one level below 'dir' (empty for the root), pooled across every
   // mount of both tiers and sorted. A name held by two mounts appears once.
   std::vector<DirEntry> List(const Key &dir) const;
 
 private:
+  struct Patch {
+    DbRows rows;
+    DbEdits edits;
+    DbBlocks blocks;
+    DbInserts inserts;
+
+    bool Holds(const Key &key) const {
+      return rows.contains(key) || edits.contains(key) ||
+             blocks.contains(key) || inserts.contains(key);
+    }
+  };
+
   struct Entry {
     std::string name;
     int priority = 0;
     u64 seq = 0;
     std::shared_ptr<Mount> mount;
-    std::shared_ptr<const DbRows> patch;
+    std::shared_ptr<const Patch> patch;
   };
 
   struct Composed {
@@ -127,8 +205,9 @@ private:
 
   // Mounts are walked outside the lock so a slow inflate does not serialize
   // every other IO thread. The shared_ptr copies keep a mount alive through a
-  // concurrent Remove.
-  std::vector<Entry> Snapshot(Tier tier) const;
+  // concurrent Remove. The revision, when asked for, is the one the copy was
+  // taken at.
+  std::vector<Entry> Snapshot(Tier tier, u64 *revision = nullptr) const;
 
   std::optional<ReadResult> ReadUnpatched(const Key &key, Tier tier) const;
   std::optional<ReadResult> ReadDisc(const Key &key) const;
@@ -164,6 +243,7 @@ inline constexpr int kPriorityMod = 200;
 inline constexpr int kPriorityContent = 150;
 inline constexpr int kPriorityDLC = 100;
 inline constexpr int kPriorityEngine = 50;
+inline constexpr int kPriorityDLCParam = 40;
 inline constexpr int kPriorityShippedPack = 25;
 
 } // namespace bd::vfs

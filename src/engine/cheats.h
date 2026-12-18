@@ -11,23 +11,23 @@
 #include <vector>
 
 #include <rex/types.h>
+#include <rex/utility.h>
 
-#include "engine/chara.h"
 #include "core/logging.h"
+#include "engine/chara/chara.h"
 #include "engine/item_categories.h"
 
 namespace bd::engine {
 
 // Whether the cheat diagnostics are being logged. Off by default: the lines
 // exist to prove a cheat fired, which matters while testing one and is noise
-// afterwards. bd_cheat_diag turns them back on, from the console or a profile.
+// afterwards. bd.cheat_diag turns them back on, from the console or a profile.
 bool CheatDiagEnabled();
 
-
-// Each setting is a cvar, so the config menu, the console and the profile's
-// reblue.toml all reach the same value. Nothing here writes anything the
-// engine layer does not already write for the console setters, so a pin is
-// only ever a value the game could have stored itself.
+// Each setting is a rex::Setting in bd::cvars::Table, so the config menu, the
+// console and the profile's reblue.toml all reach the same value. Nothing here
+// writes anything the engine layer does not already write for the console
+// setters, so a pin is only ever a value the game could have stored itself.
 //
 // Three delivery routes, because the game commits three kinds of value at
 // three different times:
@@ -38,18 +38,24 @@ class Cheats {
 public:
   static Cheats &Get();
 
-  // Adopts the current cvar values, registers a change callback per setting,
+  // Adopts the current setting values, registers a change watch per setting,
   // and subscribes to the battle edges the reward multipliers ride on. Called
-  // from ReblueApp::OnPostInitLogging beside the other module Init()s.
+  // from ReblueApp::OnInit beside the other module Init()s.
   void Init();
 
-  // Re-reads every setting from cvar storage, for the reset paths that write
-  // storage without firing a change callback.
+  // Drops the setting watches Init made. Called from ReblueApp::OnShutdown.
+  void Shutdown();
+
+  // Clears per-title battle snapshot and one-shot state when a title unloads
+  // for an in-place restart.
+  void DetachTitle();
+
+  // Re-reads every setting from storage.
   void AdoptCvars();
 
   // Puts every cheat back to its compile-time default -- toggles off,
   // multipliers at 1 -- and re-reads them. The config menu's reset-all row
-  // goes through here; bd_cheat_diag is left alone so it can still log the
+  // goes through here; bd.cheat_diag is left alone so it can still log the
   // reset that just happened.
   void ResetAll();
 
@@ -75,8 +81,8 @@ public:
   bool SetGiveAllItems(bool v);
 
   // One grant per category, same one-shot contract as GiveAllItems.
-  bool Grant(ItemCategory c) const;
-  bool SetGrant(ItemCategory c, bool v);
+  bool Grant(CheatItemCategory c) const;
+  bool SetGrant(CheatItemCategory c, bool v);
 
   bool UnlockAchievements() const { return unlockAchievements_; }
   bool SetUnlockAchievements(bool v);
@@ -133,12 +139,13 @@ public:
   // last write of the frame rather than something the step then spends.
   void Apply();
 
-  // Called from the Player_CalcBattleParams hook with the destination params
+  // Called from the Player__CalcBattleParams hook with the destination params
   // block the guest was handed in r4. Runs after the original, which rebuilds
   // every field of that block, so scaling here never compounds across calls.
   void ScaleBattleParams(u32 paramsEA);
 
 private:
+  struct SettingTables;
   Cheats() = default;
 
   void AdoptInvincible();
@@ -163,40 +170,9 @@ private:
   void AdoptGrants();
   void AdoptUnlockAchievements();
   void AdoptResetAchievements();
-  // Every non-grant cheat cvar this module owns, paired with the Adopt that
-  // re-reads it into member state. One table drives Init's change callbacks,
-  // AdoptCvars' re-read and ResetAll's list, so a new cheat is added here once;
-  // its REXCVAR_DEFINE stays in cheats.cpp where the storage lives. The grant
-  // cvars ride on kGrantEntries with AdoptGrants.
-  struct CvarEntry {
-    const char *name;
-    void (Cheats::*adopt)();
-  };
-  static constexpr CvarEntry kCvars[] = {
-      {"bd_cheat_invincible", &Cheats::AdoptInvincible},
-      {"bd_cheat_infinite_mp", &Cheats::AdoptInfiniteMP},
-      {"bd_cheat_infinite_gold", &Cheats::AdoptInfiniteGold},
-      {"bd_cheat_status_immune", &Cheats::AdoptStatusImmune},
-      {"bd_cheat_unlock_classes", &Cheats::AdoptUnlockClasses},
-      {"bd_cheat_one_hit_kill", &Cheats::AdoptOneHitKill},
-      {"bd_cheat_attack_mult", &Cheats::AdoptAttackMult},
-      {"bd_cheat_magic_attack_mult", &Cheats::AdoptMagicAttackMult},
-      {"bd_cheat_defence_mult", &Cheats::AdoptDefenceMult},
-      {"bd_cheat_magic_defence_mult", &Cheats::AdoptMagicDefenceMult},
-      {"bd_cheat_agility_mult", &Cheats::AdoptAgilityMult},
-      {"bd_cheat_stat_bonus", &Cheats::AdoptStatBonus},
-      {"bd_cheat_exp_mult", &Cheats::AdoptExpMult},
-      {"bd_cheat_sp_mult", &Cheats::AdoptSpMult},
-      {"bd_cheat_gold_mult", &Cheats::AdoptGoldMult},
-      {"bd_cheat_medals_mult", &Cheats::AdoptMedalsMult},
-      {"bd_cheat_infinite_medals", &Cheats::AdoptInfiniteMedals},
-      {"bd_cheat_infinite_items", &Cheats::AdoptInfiniteItems},
-      {"bd_cheat_give_all_items", &Cheats::AdoptGiveAllItems},
-      {"bd_cheat_unlock_achievements", &Cheats::AdoptUnlockAchievements},
-      {"bd_cheat_reset_achievements", &Cheats::AdoptResetAchievements},
-  };
+
   // kNone fills with everything; any other value restricts to that category.
-  void FillInventory(ItemCategory only);
+  void FillInventory(CheatItemCategory only);
 
   bool AnyPin() const;
 
@@ -236,7 +212,7 @@ private:
   bool infiniteItems_ = false;
   bool giveAllItems_ = false;
   bool pendingGiveAll_ = false;
-  u32 pendingGrants_ = 0; // bit per ItemCategory
+  u32 pendingGrants_ = 0; // bit per CheatItemCategory
   bool unlockAchievements_ = false;
   bool pendingAchievements_ = false;
   bool resetAchievements_ = false;
@@ -268,6 +244,8 @@ private:
   // window covers both orderings. It always runs out rather than stopping at
   // the first payment: EXP, SP and gold can bank on different frames.
   u32 settleSteps_ = 0;
+
+  std::vector<rex::ScopeGuard> watches_;
 };
 
 } // namespace bd::engine
@@ -277,5 +255,5 @@ private:
 #define BD_CHEAT_DIAG(...)                                                     \
   do {                                                                         \
     if (::bd::engine::CheatDiagEnabled())                                      \
-      BD_INFO(__VA_ARGS__);                                                    \
+      REXBD_INFO(__VA_ARGS__);                                                 \
   } while (0)

@@ -1,11 +1,9 @@
 /**
  * @file    gpu/physical_buffers.cpp
  * @brief   Real geometry bypasses D3DDevice_CreateVertexBuffer. The
- *          bdPhysical*BufferCreate and bdSceneGraphRegister midasm feeders
- *          wrap already-loaded physical memory into an
- *          IDirect3DVertexBuffer9-layout struct, so the registry keys host
- *          GuestBuffers by struct VA for SetStreamSource and SetIndices to
- *          resolve.
+ *          XGOffsetResourceAddress hook registers the engine's physical vertex
+ *          and index buffers, so the registry keys host GuestBuffers by struct
+ *          VA for SetStreamSource and SetIndices to resolve.
  * @copyright Copyright (c) 2026 Tom Clay <tomc@tctechstuff.com>
  *            All rights reserved.
  * @license   BSD 3-Clause License
@@ -22,21 +20,27 @@
 #include <plume_render_interface.h>
 #include <plume_render_interface_builders.h>
 
-#include <rex/hook.h>
-#include <rex/ppc.h>
-#include <rex/runtime.h>
+#include <rex/ppc/hook.h>
+#include <rex/memory/endian.h>
+#include <rex/logging/log_category.h>
+#include <rex/kernel/title_runtime.h>
 #include <rex/types.h>
+#include <rex/ppc/midasm.h>
 
 #include "core/logging.h"
-#include "core/memory_helpers.h"
-#include "gpu/byte_swap.h"
+#include "core/mem.h"
 #include "gpu/d3d.h"
 #include "gpu/device.h"
+
+REX_IMPORT(__imp__XGOffsetResourceAddress, OriginalXGOffsetResourceAddress,
+           void(u32, u32));
 
 // Block mirroring: one host RenderBuffer per model load (XPhysical) block with
 // each mesh bound as an offset view, collapsing a model's thousands of tiny
 // VB/IB allocations into one buffer. Physical buffers outside any block
 // (UI/effects) keep the per-buffer path.
+
+namespace bd::gpu {
 
 namespace {
 
@@ -84,13 +88,21 @@ void NotePhysicalGrowth() {
     return;
   g_physUploadWatermark = ((g_physUploadBytes / kPhysUploadWatermarkStep) + 1) *
                           kPhysUploadWatermarkStep;
-  BD_WARN("Physical geometry footprint high-water: {} MiB across {} buffers",
+  REXBD_WARN("Physical geometry footprint high-water: {} MiB across {} buffers",
           g_physUploadBytes >> 20, g_physLiveCount);
 }
 
-// INDEX16 must swap per index: a bswap32 over INDEX16 swaps adjacent index
-// pairs at every 4-byte boundary, giving out-of-range indices. VBs bswap32 and
-// undo the 16-bit pair reorder shader-side (swapFloats swap mask).
+struct IndexFormat {
+  u32 elementSize;
+  plume::RenderFormat format;
+};
+
+IndexFormat DecodeIndexFormat(u32 common) {
+  return (common & 0x80000000u) != 0
+             ? IndexFormat{4u, plume::RenderFormat::R32_UINT}
+             : IndexFormat{2u, plume::RenderFormat::R16_UINT};
+}
+
 std::unique_ptr<plume::RenderBuffer>
 CreatePhysicalPlumeBuffer(plume::RenderDevice *device, u32 base_va, u32 size,
                           bool is_index, u32 element_size) {
@@ -105,7 +117,7 @@ CreatePhysicalPlumeBuffer(plume::RenderDevice *device, u32 base_va, u32 size,
   auto plume_buffer = bd::gpu::CreateHostBuffer(
       device, desc, is_index ? "physical-ib" : "physical-vb");
   if (!plume_buffer) {
-    BD_ERROR(
+    REXBD_ERROR(
         "CreatePhysicalPlumeBuffer: failed (size={}, {}), live={} uploadMiB={}",
         size, is_index ? "index" : "vertex", g_physLiveCount,
         g_physUploadBytes >> 20);
@@ -113,16 +125,16 @@ CreatePhysicalPlumeBuffer(plume::RenderDevice *device, u32 base_va, u32 size,
   }
   const auto *src8 = bd::mem::at<const u8>(base_va);
   if (!src8) {
-    BD_WARN("CreatePhysicalPlumeBuffer: base_va 0x{:08X} did not translate",
+    REXBD_WARN("CreatePhysicalPlumeBuffer: base_va 0x{:08X} did not translate",
             base_va);
     return nullptr;
   }
   void *mapped = plume_buffer->map();
   if (!mapped) {
-    BD_ERROR("CreatePhysicalPlumeBuffer: map failed (size={})", size);
+    REXBD_ERROR("CreatePhysicalPlumeBuffer: map failed (size={})", size);
     return nullptr;
   }
-  bd::gpu::ByteSwapElements(mapped, src8, size, element_size);
+  bd::gpu::SwapCopy(mapped, src8, size, element_size);
   plume_buffer->unmap();
   return plume_buffer;
 }
@@ -135,10 +147,8 @@ bd::gpu::GuestBuffer *RegisterPhysicalBufferOnce(u32 base_va, u32 size,
   std::lock_guard lock(g_physicalBuffersMutex);
   auto *device = bd::gpu::Video::HostDevice();
   if (!device) {
-    static u32 s_warned = 0; // guarded by g_physicalBuffersMutex
-    if (s_warned++ < 8)
-      BD_ERROR("RegisterPhysicalBufferOnce: HostDevice null (base_va {:#010x})",
-               base_va);
+    REXBD_ERROR_FIRST(8, "RegisterPhysicalBufferOnce: HostDevice null (base_va {:#010x})",
+                      base_va);
     return nullptr;
   }
   const bool is_index = (rtype == bd::gpu::ResourceType::IndexBuffer);
@@ -153,7 +163,7 @@ bd::gpu::GuestBuffer *RegisterPhysicalBufferOnce(u32 base_va, u32 size,
     auto fresh = CreatePhysicalPlumeBuffer(device, base_va, size, is_index,
                                            element_size);
     if (!fresh) {
-      BD_WARN("RegisterPhysicalBufferOnce: refresh failed for base_va {:#010x} "
+      REXBD_WARN("RegisterPhysicalBufferOnce: refresh failed for base_va {:#010x} "
               "(size {}), serving stale buffer",
               base_va, size);
       return cached; // keep stale rather than crash
@@ -222,17 +232,17 @@ void SwapBlockRegionLocked(PhysicalBlock &a, u32 offset, u32 size,
                            u32 element_size) {
   const auto *src8 = bd::mem::at<const u8>(a.base + offset);
   if (!src8) {
-    BD_WARN("Block swap: base {:#010x}+{:#x} did not translate", a.base,
+    REXBD_WARN("Block swap: base {:#010x}+{:#x} did not translate", a.base,
             offset);
     return;
   }
   void *mapped = a.buffer->map();
   if (!mapped) {
-    BD_ERROR("Block swap: map failed (block {:#010x})", a.base);
+    REXBD_ERROR("Block swap: map failed (block {:#010x})", a.base);
     return;
   }
-  auto *dst8 = static_cast<u8 *>(mapped) + offset;
-  bd::gpu::ByteSwapElements(dst8, src8, size, element_size);
+  bd::gpu::SwapCopy(static_cast<u8 *>(mapped) + offset, src8, size,
+                    element_size);
   a.buffer->unmap();
 }
 
@@ -248,7 +258,7 @@ bd::gpu::GuestBuffer *GetOrCreateBlockMeshLocked(PhysicalBlock &a, u32 base_va,
     return nullptr;
   const u32 offset = base_va - a.base;
   if (offset > a.size || size > a.size - offset) {
-    BD_WARN("Block mesh [{:#010x}+{:#x}] outside block [{:#010x}+{:#x}]",
+    REXBD_WARN("Block mesh [{:#010x}+{:#x}] outside block [{:#010x}+{:#x}]",
             base_va, size, a.base, a.size);
     return nullptr;
   }
@@ -270,7 +280,7 @@ bd::gpu::GuestBuffer *GetOrCreateBlockMeshLocked(PhysicalBlock &a, u32 base_va,
         plume::RenderBufferFlag::VERTEX | plume::RenderBufferFlag::INDEX;
     a.buffer = bd::gpu::CreateHostBuffer(device, desc, "physical-block");
     if (!a.buffer) {
-      BD_ERROR("Block buffer create failed (block {:#010x}, {} KiB)", a.base,
+      REXBD_ERROR("Block buffer create failed (block {:#010x}, {} KiB)", a.base,
                a.size >> 10);
       return nullptr;
     }
@@ -338,7 +348,7 @@ bd::gpu::GuestBuffer *RegisterPhysicalGeometry(u32 struct_va, u32 base_va,
 // the render thread's draw-time lookups by the BD DrawStart/DrawEnd handshake.
 // The guest block memory is the engine's, freed by the following
 // XPhysicalFree.
-void EvictPhysicalBuffersInBlock(u32 block_base, u32 block_size) {
+void EvictPhysicalBlock(u32 block_base, u32 block_size) {
   if (!block_base || !block_size)
     return;
   const u32 block_end = block_base + block_size;
@@ -375,11 +385,10 @@ void EvictPhysicalBuffersInBlock(u32 block_base, u32 block_size) {
     }
     // Exact base: the destroy hook passes the same obj+0x18 the build hook
     // registered.
-    u32 block_buffers = 0, block_meshes = 0;
+    u32 block_buffers = 0;
     if (auto ait = g_physicalBlocks.find(block_base);
         ait != g_physicalBlocks.end()) {
       PhysicalBlock &block = ait->second;
-      block_meshes = static_cast<u32>(block.meshes.size());
       if (block.buffer) {
         plume::RenderBuffer *block_buf = block.buffer.get();
         for (auto sit = g_physicalBufferStructs.begin();
@@ -398,18 +407,13 @@ void EvictPhysicalBuffersInBlock(u32 block_base, u32 block_size) {
     }
 
     const u32 freed_buffers = evicted + block_buffers;
-    if (freed_buffers || block_meshes) {
+    if (freed_buffers) {
       g_physLiveCount = g_physLiveCount >= freed_buffers
                             ? g_physLiveCount - freed_buffers
                             : 0;
       g_physUploadBytes = g_physUploadBytes >= freed_bytes
                               ? g_physUploadBytes - freed_bytes
                               : 0;
-      BD_DEBUG("Physical block freed [{:#010x}+{:#x}]: {} per-mesh + {} block "
-               "buffer(s)"
-               " ({} mesh views, {} KiB), live={} uploadMiB={}",
-               block_base, block_size, evicted, block_buffers, block_meshes,
-               freed_bytes >> 10, g_physLiveCount, g_physUploadBytes >> 20);
     }
   } // release g_physicalBuffersMutex before taking s.mutex in the scrub
   for (auto *b : scrub)
@@ -417,8 +421,6 @@ void EvictPhysicalBuffersInBlock(u32 block_base, u32 block_size) {
 }
 
 } // namespace
-
-namespace bd::gpu {
 
 // SetIndices / SetStreamSource pass the struct VA, never a HostResourceHeap-
 // allocated one, so FromGuest misses.
@@ -432,10 +434,9 @@ bd::gpu::GuestBuffer *FindPhysicalBufferByStruct(u32 struct_va) {
 
 // Rebuild a GuestBuffer from a fully initialized X360 D3DIndexBuffer /
 // D3DVertexBuffer struct: asset-loaded meshes patched by an unhooked loader,
-// which is most of the scene geometry. Xenos fetch constant encoding, preserved
-// through XGOffsetResourceAddress:
-//   struct[+0x18] = base_va | tag_bits
-//   struct[+0x1C] = (size & 0x3FFFFFC) | 0x10000002
+// which is most of the scene geometry. The header after XGOffsetResourceAddress:
+//   struct[+0x18] = base_va, with | 3 in a vertex buffer
+//   struct[+0x1C] = size, with | 0x10000002 in a vertex buffer
 //   struct[+0x00] bit 31 = index format flag (1 = INDEX32, 0 = INDEX16)
 bd::gpu::GuestBuffer *
 AdoptPhysicalBuffer(u32 struct_va, bd::gpu::ResourceType rtype) {
@@ -455,19 +456,24 @@ AdoptPhysicalBuffer(u32 struct_va, bd::gpu::ResourceType rtype) {
     return nullptr;
   // The IB bswap stride depends on the index format (bit 31 of dword[0] =
   // INDEX32), so read it first and swap per element instead of per dword.
-  u32 element_size = 4;
-  bool index32 = false;
-  if (rtype == bd::gpu::ResourceType::IndexBuffer) {
-    index32 = (raw->resource.Common & 0x80000000u) != 0;
-    element_size = index32 ? 4u : 2u;
-  }
-  const plume::RenderFormat ib_format =
-      (rtype == bd::gpu::ResourceType::IndexBuffer)
-          ? (index32 ? plume::RenderFormat::R32_UINT
-                     : plume::RenderFormat::R16_UINT)
-          : plume::RenderFormat::UNKNOWN;
+  IndexFormat index{4u, plume::RenderFormat::UNKNOWN};
+  if (rtype == bd::gpu::ResourceType::IndexBuffer)
+    index = DecodeIndexFormat(u32(raw->resource.Common));
   return RegisterPhysicalGeometry(struct_va, base_va, size_bytes, rtype,
-                                  element_size, ib_format);
+                                  index.elementSize, index.format);
+}
+
+// INDEX16 must swap per index: a bswap32 over INDEX16 swaps adjacent index
+// pairs at every 4-byte boundary, giving out-of-range indices. VBs bswap32 and
+// undo the 16-bit pair reorder shader-side (swapFloats swap mask).
+void SwapCopy(void *dst, const void *src, u32 size, u32 element_size) {
+  if (element_size == 2) {
+    rex::memory::copy_and_swap<u16>(static_cast<u16 *>(dst),
+                                    static_cast<const u16 *>(src), size / 2);
+  } else {
+    rex::memory::copy_and_swap<u32>(static_cast<u32 *>(dst),
+                                    static_cast<const u32 *>(src), size / 4);
+  }
 }
 
 GuestBuffer *ResolveGuestBufferVa(u32 va, ResourceType rtype) {
@@ -492,158 +498,100 @@ void DrainBufferGraveyard(u32 slot) {
   dead.clear();
 }
 
-} // namespace bd::gpu
+void ResetPhysicalBuffers() {
+  std::lock_guard lock(g_physicalBuffersMutex);
+  g_physicalBufferStructs.clear();
+  g_physicalBuffers.clear();
+  g_physicalBlocks.clear();
+  for (auto &graveyard : g_physicalBufferGraveyard)
+    graveyard.clear();
+  g_physLiveCount = 0;
+  g_physUploadBytes = 0;
+}
 
 namespace {
 
-// The guest builds an IDirect3DVertexBuffer9 struct in out_buffer:
-//   [0x00] (type << 29) | 2, plus 0x200000 if flags&4,
-//          plus 0x400000 if flags&0x200
-//   [0x14] 0xFFFF0000                               BaseFlush
-//   [0x18] size                                     Size
-//   [0x1C] base_va                                  BaseAddress
-// The 16 bytes between +0x04 and +0x14 stay zeroed. Replicate that verbatim and
-// register (base_va, size) so draw-time fetch decode resolves it.
-u32 bdPhysicalVertexBufferCreate_hook(
-    u32 base_va, u32 flags_short, u32 type_bits, u32 /*unused*/, u32 size,
-    rex::MappedPtr<bd::gpu::D3DVertexBuffer> vb) {
-  if (vb) {
-    u32 common = 2u;
-    if (flags_short & 0x004u)
-      common = 0x200002u;
-    if (flags_short & 0x200u)
-      common |= 0x400000u;
-    vb->resource.Common = (type_bits << 29) | common;
-    vb->resource.ReferenceCount = 0u;
-    vb->resource.Fence = 0u;
-    vb->resource.ReadFence = 0u;
-    vb->resource.Identifier = 0u;
-    vb->resource.BaseFlush = 0xFFFF0000u;
-    vb->FetchLo = size;
-    vb->FetchHi = base_va;
-  }
-  RegisterPhysicalGeometry(vb.guest_address(), base_va, size,
-                           bd::gpu::ResourceType::VertexBuffer,
-                           /*element_size=*/4, plume::RenderFormat::UNKNOWN);
-  return vb.guest_address();
-}
-
-// The guest builds an IDirect3DIndexBuffer9 struct in out_buffer:
-//   [0x00] 1, plus 0x200000 if flags&4, plus 0x400000 if flags&0x200
-//   [0x04] 1                                        ReferenceCount
-//   [0x14] 0xFFFF0000                               BaseFlush
-//   [0x18] size | 3                                 Size with low bits
-//   [0x1C] (base_va & 0x3FFFFFC) | 0x10000002       BaseAddress + flags
-// Register the raw pre-mask base_va so draw-time IB resolution finds it: the
-// mask trims to physical memory bounds, but the data lives at the unmasked VA.
-u32 bdPhysicalIndexBufferCreate_hook(
-    u32 base_va, u32 flags_short, u32 /*type_bits*/, u32 size,
-    rex::MappedPtr<bd::gpu::D3DIndexBuffer> ib) {
-  if (ib) {
-    u32 common = 1u;
-    if (flags_short & 0x004u)
-      common = 0x200001u;
-    if (flags_short & 0x200u)
-      common |= 0x400000u;
-    ib->resource.Common = common;
-    ib->resource.ReferenceCount = 1u;
-    ib->resource.Fence = 0u;
-    ib->resource.ReadFence = 0u;
-    ib->resource.Identifier = 0u;
-    ib->resource.BaseFlush = 0xFFFF0000u;
-    ib->FetchLo = size | 3u;
-    ib->FetchHi = (base_va & 0x3FFFFFCu) | 0x10000002u;
-  }
-  // Common bit 31 stays clear, so this is INDEX16: element_size=2 makes the
-  // upload bswap16 per index instead of bswap32 per dword, which would swap
-  // adjacent index pairs and corrupt strip IBs.
-  RegisterPhysicalGeometry(ib.guest_address(), base_va, size,
-                           bd::gpu::ResourceType::IndexBuffer,
-                           /*element_size=*/2, plume::RenderFormat::R16_UINT);
-  return ib.guest_address();
-}
-
-} // namespace
-
-REX_HOOK(bdPhysicalVertexBufferCreate, bdPhysicalVertexBufferCreate_hook);
-REX_HOOK(bdPhysicalIndexBufferCreate, bdPhysicalIndexBufferCreate_hook);
-
-// Midasm hook bodies. The generated recompiler dispatch externs these by name,
-// so neither the names nor the register order may change: see
-// config/hooks/geometry.toml. INDEX16 needs bswap16 per index, not bswap32 per
-// dword, which would swap adjacent index pairs at 4-byte boundaries.
-void bdSceneGraphRegisterIBHook(PPCRegister &r3, PPCRegister &r4,
-                                PPCRegister &r30) {
-  const u32 struct_va = r3.u32;
-  const u32 base_addr = r4.u32;
-  const u32 size_bytes = r30.u32;
-  if (!struct_va || !base_addr || !size_bytes)
+// The engine hands every physical vertex and index buffer here once its data
+// sits in the geometry block. The base is patched the way the original does, by
+// the Common type bits and not through D3DResource_GetType, which the host
+// answers with 0 for these structs. Nothing else calls this function.
+void XGOffsetResourceAddress_hook(u32 resource, u32 base) {
+  auto *header = bd::mem::at<bd::gpu::D3DVertexBuffer>(resource);
+  if (!header) {
+    OriginalXGOffsetResourceAddress(resource, base);
     return;
-  const auto *ib = bd::mem::at<const bd::gpu::D3DIndexBuffer>(struct_va);
-  const bool index32 = ib && (ib->resource.Common & 0x80000000u) != 0;
-  const plume::RenderFormat ib_format =
-      index32 ? plume::RenderFormat::R32_UINT : plume::RenderFormat::R16_UINT;
-  RegisterPhysicalGeometry(struct_va, base_addr, size_bytes,
-                           bd::gpu::ResourceType::IndexBuffer,
-                           index32 ? 4u : 2u, ib_format);
-}
-
-// VB midasm hook. Fires.
-void bdSceneGraphRegisterVBHook(PPCRegister &r3, PPCRegister &r4,
-                                PPCRegister &r31) {
-  const u32 struct_va = r3.u32;
-  const u32 base_addr = r4.u32;
-  const u32 size_bytes = r31.u32;
-  if (!struct_va || !base_addr || !size_bytes)
-    return;
-  RegisterPhysicalGeometry(struct_va, base_addr, size_bytes,
-                           bd::gpu::ResourceType::VertexBuffer,
-                           /*element_size=*/4, plume::RenderFormat::UNKNOWN);
+  }
+  const u32 type = u32(header->resource.Common) & 0xFu;
+  const u32 fetch_lo = header->FetchLo;
+  const u32 fetch_hi = header->FetchHi;
+  if (type == u32(bd::gpu::D3DResourceType::kVertexBuffer)) {
+    header->FetchLo = (((fetch_lo & ~3u) + base) & ~3u) | (fetch_lo & 3u);
+    RegisterPhysicalGeometry(resource, base, fetch_hi & 0x03FFFFFCu,
+                             bd::gpu::ResourceType::VertexBuffer,
+                             /*element_size=*/4, plume::RenderFormat::UNKNOWN);
+  } else if (type == u32(bd::gpu::D3DResourceType::kIndexBuffer)) {
+    header->FetchLo = fetch_lo + base;
+    const IndexFormat index = DecodeIndexFormat(u32(header->resource.Common));
+    RegisterPhysicalGeometry(resource, base, fetch_hi,
+                             bd::gpu::ResourceType::IndexBuffer,
+                             index.elementSize, index.format);
+  } else {
+    OriginalXGOffsetResourceAddress(resource, base);
+  }
 }
 
 // Only the two fields read here are named.
-struct BdSceneGraphObject {
+struct BDSceneGraphObject_t {
   u8 _pad00[0x04];
-  // HDB header[1] copy taken at build. Block size = (hdbHeader1 >> 1) &
-  // 0x0FFF0000, the exact size passed to XPhysicalAllocEx.
   be_u32 hdbHeader1;
   u8 _pad08[0x18 - 0x08];
   // XPhysicalAllocEx geometry block base, 0 = model has no geometry block.
   be_u32 physicalBlockBase;
+
+  // HDB header[1] copy taken at build. The exact size passed to
+  // XPhysicalAllocEx.
+  u32 BlockSize() const { return (u32(hdbHeader1) >> 1) & 0x0FFF0000u; }
 };
-static_assert(offsetof(BdSceneGraphObject, hdbHeader1) == 0x04);
-static_assert(offsetof(BdSceneGraphObject, physicalBlockBase) == 0x18);
+static_assert(offsetof(BDSceneGraphObject_t, hdbHeader1) == 0x04);
+static_assert(offsetof(BDSceneGraphObject_t, physicalBlockBase) == 0x18);
+
+} // namespace
+
+} // namespace bd::gpu
+
+REX_HOOK(XGOffsetResourceAddress, bd::gpu::XGOffsetResourceAddress_hook);
 
 // Evicting at bdSceneGraphDestroy's XPhysicalFree ties host UPLOAD buffer
 // lifetime to the guest geometry it mirrors, so a reused block cannot serve
 // stale geometry.
-void bdSceneGraphDestroyHook(PPCRegister &r3, PPCRegister &r31) {
-  const u32 block_base = r3.u32;
+REX_MIDASM_HOOK(bdSceneGraphDestroyHook,
+                (u32 block_base, const bd::gpu::BDSceneGraphObject_t *obj)) {
   if (!block_base)
     return;
-  const auto *obj = bd::mem::at<const BdSceneGraphObject>(r31.u32);
   if (!obj)
     return;
-  const u32 block_size = (obj->hdbHeader1 >> 1) & 0x0FFF0000u;
-  EvictPhysicalBuffersInBlock(block_base, block_size);
+  bd::gpu::EvictPhysicalBlock(block_base, obj->BlockSize());
 }
+REX_MIDASM_AT(bdSceneGraphDestroyHook, kbdSceneGraphDestroyHook, before, r3,
+              r31);
 
 // After obj+0x18 receives the block base and before the meshes are
 // bump-allocated into it, so the per-mesh feeders resolve base_va to this
 // block. Registers [base, size) only, the host buffer waits for the first mesh.
 // Reads the same two obj fields the destroy hook frees by, so the two agree.
-void bdSceneGraphBuildHook(PPCRegister &r31) {
-  const auto *obj = bd::mem::at<const BdSceneGraphObject>(r31.u32);
+REX_MIDASM_HOOK(bdSceneGraphBuildHook,
+                (const bd::gpu::BDSceneGraphObject_t *obj)) {
   if (!obj)
     return;
   const u32 block_base = obj->physicalBlockBase;
   if (!block_base)
     return;
-  const u32 block_size = (obj->hdbHeader1 >> 1) & 0x0FFF0000u; // == build alloc
+  const u32 block_size = obj->BlockSize();
   if (!block_size)
     return;
-  std::lock_guard lock(g_physicalBuffersMutex);
-  PhysicalBlock &a = g_physicalBlocks[block_base];
+  std::lock_guard lock(bd::gpu::g_physicalBuffersMutex);
+  bd::gpu::PhysicalBlock &a = bd::gpu::g_physicalBlocks[block_base];
   a.base = block_base;
   a.size = block_size;
 }
+REX_MIDASM_AT(bdSceneGraphBuildHook, kbdSceneGraphBuildHook, before, r31);

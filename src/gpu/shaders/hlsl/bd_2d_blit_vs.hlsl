@@ -1,5 +1,5 @@
 // Host DXIL substitute for the engine's 2D blit VS: it's built at runtime via
-// hcgVertexShaderCreateByHlsl (0x82286630) from HLSL text the recompiler can't see.
+// hcgVertexShaderCreateByHlsl from HLSL text the recompiler can't see.
 // Y-flipped (top-left origin).
 
 #include "thirdparty/XenosRecomp/XenosRecomp/shader_common.h"

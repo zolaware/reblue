@@ -9,11 +9,11 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstring>
-#include <fstream>
 #include <tuple>
 #include <utility>
 
 #include <rex/hash.h>
+#include <rex/platform/file.h>
 
 #include "core/logging.h"
 
@@ -23,21 +23,6 @@
 namespace bd::vfs {
 
 namespace {
-
-std::vector<u8> ReadWholeFile(const std::filesystem::path &path) {
-  std::ifstream f(path, std::ios::binary | std::ios::ate);
-  if (!f)
-    return {};
-  const auto size = f.tellg();
-  if (size <= 0)
-    return {};
-  f.seekg(0);
-  std::vector<u8> data(static_cast<size_t>(size));
-  f.read(reinterpret_cast<char *>(data.data()), size);
-  if (f.gcount() != size)
-    return {};
-  return data;
-}
 
 template <typename Map> std::vector<Key> MapKeys(const Map &map) {
   std::vector<Key> keys;
@@ -50,31 +35,20 @@ template <typename Map> std::vector<Key> MapKeys(const Map &map) {
 constexpr std::string_view kIPKExt = ".ipk";
 constexpr std::string_view kPackDir = "pack";
 
-// Both 9 characters, so a bare length would not say which one it counts.
-constexpr std::string_view kDatabasePrefix = "database\\";
 constexpr std::string_view kDownloadPrefix = "download\\";
-
-// bdResolveDownloadPath rewrites database\X to download\X, and on console the
-// rewritten path resolves in the pack's install cache. The recomp has no such
-// cache, so anything indexing a database\ record also indexes it as download\.
-std::optional<Key> DownloadAlias(const Key &key) {
-  if (!key.str().starts_with(kDatabasePrefix))
-    return std::nullopt;
-  return Key::FromRelative("download") / key.Slice(kDatabasePrefix.size());
-}
 
 // IPK1 archive layout. Little-endian on disc, which is also the host's order,
 // so the fields read as they sit.
-struct IpkHeader_t {
+struct IPKHeader_t {
   char magic[4]; // "IPK1"
   u32 align;
   u32 count;
   u32 total;
 };
-static_assert(offsetof(IpkHeader_t, count) == 0x08);
-static_assert(sizeof(IpkHeader_t) == 0x10);
+static_assert(offsetof(IPKHeader_t, count) == 0x08);
+REX_STATIC_ASSERT_SIZE(IPKHeader_t, 0x10);
 
-struct IpkRecord_t {
+struct IPKRecord_t {
   char name[0x40]; // NUL-padded, not necessarily NUL-terminated
   u32 compressed;
   u32 zsize;
@@ -83,30 +57,44 @@ struct IpkRecord_t {
   u32 timestamp;
   u8 _pad054[0x60 - 0x54];
 };
-static_assert(offsetof(IpkRecord_t, compressed) == 0x40);
-static_assert(offsetof(IpkRecord_t, zsize) == 0x44);
-static_assert(offsetof(IpkRecord_t, offset) == 0x48);
-static_assert(offsetof(IpkRecord_t, size) == 0x4C);
-static_assert(sizeof(IpkRecord_t) == 0x60);
+static_assert(offsetof(IPKRecord_t, compressed) == 0x40);
+static_assert(offsetof(IPKRecord_t, zsize) == 0x44);
+static_assert(offsetof(IPKRecord_t, offset) == 0x48);
+static_assert(offsetof(IPKRecord_t, size) == 0x4C);
+REX_STATIC_ASSERT_SIZE(IPKRecord_t, 0x60);
 
 // ShippedPackMount::Entry::flags.
 constexpr u32 kEntryCompressed = 1u << 0;
 constexpr u32 kEntryAlias = 1u << 1; // a second name for a record listed by its
                                      // own name elsewhere in the index
 
+// Deflate's worst-case expansion bound, so no record can claim a size past it.
+constexpr u64 kMaxDeflateRatio = 1032;
+
 // A record's bytes, given what the archive holds for it.
 std::vector<u8> Inflate(std::vector<u8> packed, u32 size, bool compressed) {
   if (!compressed) {
+    if (size > packed.size()) {
+      REXBD_WARN("vfs record claims {} bytes from {} stored, refusing it", size,
+                 packed.size());
+      return {};
+    }
     packed.resize(size);
     return packed;
+  }
+
+  if (size > packed.size() * kMaxDeflateRatio) {
+    REXBD_WARN("vfs record claims {} bytes from {} packed, refusing it", size,
+               packed.size());
+    return {};
   }
 
   std::vector<u8> out(size);
   mz_ulong out_len = size;
   if (mz_uncompress(out.data(), &out_len, packed.data(),
-                    static_cast<mz_ulong>(packed.size())) != MZ_OK)
+                    static_cast<mz_ulong>(packed.size())) != MZ_OK ||
+      out_len != size)
     return {};
-  out.resize(out_len);
   return out;
 }
 
@@ -125,7 +113,7 @@ struct IndexHeader_t {
   u64 stamp;
   u64 blob_bytes;
 };
-static_assert(sizeof(IndexHeader_t) == 32);
+REX_STATIC_ASSERT_SIZE(IndexHeader_t, 0x20);
 
 // The stamp covers which archives the pack tree holds and not their contents,
 // so a cached index is stale exactly when one is added, dropped, or rewritten.
@@ -142,44 +130,29 @@ void AppendStamped(std::string &material, u64 value) {
 // for the duration of that call.
 template <typename Fn>
 bool ForEachIPKRecord(const std::filesystem::path &path, Fn &&fn) {
-  std::ifstream f(path, std::ios::binary);
-  if (!f)
+  const auto head = rex::platform::ReadHostFile(path, 0, IPKMount::kHeaderSize);
+  if (!head)
     return false;
-
-  f.seekg(0, std::ios::end);
-  const auto end = f.tellg();
-  if (end < 0)
-    return false;
-  f.seekg(0);
-
-  IpkHeader_t header;
-  f.read(reinterpret_cast<char *>(&header), sizeof(header));
-  if (static_cast<size_t>(f.gcount()) != sizeof(header) ||
-      std::memcmp(header.magic, "IPK1", sizeof(header.magic)) != 0) {
-    BD_WARN("[vfs] not an IPK1 archive: {}", path.string());
+  const u64 table_size = IPKMount::TableSize(*head);
+  if (table_size == 0) {
+    REXBD_WARN("vfs not an IPK1 archive: {}", path.string());
     return false;
   }
 
-  // The count is a disc word, so it sizes the allocation only once the file has
-  // agreed it could hold that many.
-  const u64 room =
-      (static_cast<u64>(end) - sizeof(IpkHeader_t)) / sizeof(IpkRecord_t);
-  std::vector<IpkRecord_t> table(std::min<u64>(header.count, room));
-
-  // One read: a run of 96-byte reads costs more than the bytes it moves.
-  f.read(reinterpret_cast<char *>(table.data()),
-         static_cast<std::streamsize>(table.size() * sizeof(IpkRecord_t)));
-  table.resize(static_cast<size_t>(f.gcount()) / sizeof(IpkRecord_t));
-
-  for (const IpkRecord_t &record : table) {
-    const size_t name_len = ::strnlen(record.name, sizeof(record.name));
-    if (name_len == 0 || record.size == 0)
-      continue;
-
-    fn(Key::FromRelative(std::string_view(record.name, name_len)), record);
-  }
+  // The count is a disc word. The read stops at the end of the file and bounds
+  // the allocation. One read costs less than a run of 96-byte reads.
+  const auto table = rex::platform::ReadHostFile(path, 0, table_size);
+  if (!table)
+    return false;
+  for (const IPKRecord &record : IPKMount::Records(*table))
+    fn(Key::FromRelative(record.name), record);
   return true;
 }
+
+constexpr char kIPKMagic[4] = {'I', 'P', 'K', '1'};
+
+// The data alignment of the original archives.
+constexpr u32 kIPKAlign = 0x80;
 
 } // namespace
 
@@ -222,7 +195,7 @@ LooseMount::Scan(const std::filesystem::path &root) {
     mount->Set(Key::FromRelative(relative.string()), entry.path());
   }
   if (walk_ec)
-    BD_ERROR("[vfs] error walking {}: {}", root.string(), walk_ec.message());
+    REXBD_ERROR("vfs error walking {}: {}", root.string(), walk_ec.message());
 
   return mount;
 }
@@ -239,7 +212,7 @@ std::optional<u64> LooseMount::Stat(const Key &key) const {
   std::error_code ec;
   const auto size = std::filesystem::file_size(it->second, ec);
   if (ec || size == 0) {
-    BD_ERROR("[vfs] indexed file unreadable: {}", it->second.string());
+    REXBD_ERROR("vfs indexed file unreadable: {}", it->second.string());
     return std::nullopt;
   }
   return size;
@@ -249,7 +222,8 @@ std::optional<std::vector<u8>> LooseMount::Read(const Key &key) const {
   auto it = entries_.find(key);
   if (it == entries_.end())
     return std::nullopt;
-  return ReadWholeFile(it->second);
+  auto bytes = rex::platform::ReadHostFile(it->second);
+  return bytes ? std::move(*bytes) : std::vector<u8>{};
 }
 
 std::vector<Key> LooseMount::Keys() const { return MapKeys(entries_); }
@@ -261,14 +235,14 @@ std::shared_ptr<IPKMount> IPKMount::Open(const std::filesystem::path &path,
   mount->prefix_ = std::move(key_prefix);
 
   const bool ok =
-      ForEachIPKRecord(path, [&](Key key, const IpkRecord_t &record) {
+      ForEachIPKRecord(path, [&](Key key, const IPKRecord &record) {
         Record r;
-        r.compressed = record.compressed != 0;
+        r.compressed = record.compressed;
         r.zsize = record.zsize;
         r.offset = record.offset;
         r.size = record.size;
 
-        if (auto alias = DownloadAlias(key))
+        if (auto alias = key.DownloadAlias())
           mount->entries_[*alias] = r;
         mount->entries_[std::move(key)] = r;
       });
@@ -279,6 +253,80 @@ std::shared_ptr<IPKMount> IPKMount::Open(const std::filesystem::path &path,
   mount->mapped_ = rex::memory::MappedMemory::Open(
       path, rex::memory::MappedMemory::Mode::kRead);
   return mount;
+}
+
+u64 IPKMount::TableSize(std::span<const u8> head) {
+  IPKHeader_t header;
+  if (head.size() < sizeof(header) ||
+      std::memcmp(head.data(), kIPKMagic, sizeof(kIPKMagic)) != 0)
+    return 0;
+  std::memcpy(&header, head.data(), sizeof(header));
+  return sizeof(IPKHeader_t) + u64{header.count} * sizeof(IPKRecord_t);
+}
+
+std::vector<IPKRecord> IPKMount::Records(std::span<const u8> table) {
+  std::vector<IPKRecord> out;
+  if (TableSize(table) == 0)
+    return out;
+  IPKHeader_t header;
+  std::memcpy(&header, table.data(), sizeof(header));
+  const size_t count =
+      std::min<size_t>(header.count, (table.size() - sizeof(IPKHeader_t)) /
+                                         sizeof(IPKRecord_t));
+  out.reserve(count);
+  for (size_t i = 0; i < count; ++i) {
+    IPKRecord_t raw;
+    std::memcpy(&raw, table.data() + sizeof(IPKHeader_t) + i * sizeof(raw),
+                sizeof(raw));
+    const size_t name_len = ::strnlen(raw.name, sizeof(raw.name));
+    if (name_len == 0 || raw.size == 0)
+      continue;
+    out.push_back({.name = std::string(raw.name, name_len),
+                   .offset = raw.offset,
+                   .zsize = raw.zsize,
+                   .size = raw.size,
+                   .timestamp = raw.timestamp,
+                   .compressed = raw.compressed != 0});
+  }
+  return out;
+}
+
+std::vector<u8> IPKMount::Build(std::span<const IPKStoredRecord> records) {
+  const auto align = [](u64 at) {
+    return (at + kIPKAlign - 1) & ~u64{kIPKAlign - 1};
+  };
+
+  std::vector<IPKRecord_t> table(records.size());
+  u64 at = align(sizeof(IPKHeader_t) + table.size() * sizeof(IPKRecord_t));
+  for (size_t i = 0; i < records.size(); ++i) {
+    const IPKStoredRecord &in = records[i];
+    IPKRecord_t &raw = table[i];
+    std::memcpy(raw.name, in.record.name.data(),
+                std::min(in.record.name.size(), sizeof(raw.name)));
+    raw.compressed = in.record.compressed ? 1 : 0;
+    raw.zsize = static_cast<u32>(in.stored.size());
+    raw.offset = static_cast<u32>(at);
+    raw.size = in.record.size;
+    raw.timestamp = in.record.timestamp;
+    at = align(at + in.stored.size());
+  }
+
+  std::vector<u8> out(at);
+  IPKHeader_t header{};
+  std::memcpy(header.magic, kIPKMagic, sizeof(kIPKMagic));
+  header.align = kIPKAlign;
+  header.count = static_cast<u32>(table.size());
+  header.total = static_cast<u32>(out.size());
+  std::memcpy(out.data(), &header, sizeof(header));
+  if (!table.empty())
+    std::memcpy(out.data() + sizeof(header), table.data(),
+                table.size() * sizeof(IPKRecord_t));
+  for (size_t i = 0; i < records.size(); ++i) {
+    const std::vector<u8> &stored = records[i].stored;
+    if (!stored.empty())
+      std::memcpy(out.data() + table[i].offset, stored.data(), stored.size());
+  }
+  return out;
 }
 
 std::vector<Key> IPKMount::Keys() const {
@@ -323,17 +371,18 @@ std::optional<std::vector<u8>> IPKMount::Read(const Key &key) const {
     return std::nullopt;
   const Record &r = *found;
 
-  std::vector<u8> packed(r.zsize);
-  if (mapped_ && size_t{r.offset} + r.zsize <= mapped_->size()) {
-    std::memcpy(packed.data(), mapped_->data() + r.offset, r.zsize);
+  if (r.zsize == 0)
+    return std::vector<u8>{};
+
+  std::vector<u8> packed;
+  if (mapped_ && size_t{r.offset} + r.zsize <= mapped_->GetSize()) {
+    packed.resize(r.zsize);
+    std::memcpy(packed.data(), mapped_->GetData() + r.offset, r.zsize);
   } else {
-    std::ifstream f(path_, std::ios::binary);
-    if (!f)
+    auto bytes = rex::platform::ReadHostFile(path_, r.offset, r.zsize);
+    if (!bytes || bytes->size() != r.zsize)
       return std::vector<u8>{};
-    f.seekg(r.offset);
-    f.read(reinterpret_cast<char *>(packed.data()), r.zsize);
-    if (static_cast<u32>(f.gcount()) != r.zsize)
-      return std::vector<u8>{};
+    packed = std::move(*bytes);
   }
 
   return Inflate(std::move(packed), r.size, r.compressed);
@@ -353,7 +402,7 @@ ShippedPackMount::Scan(const std::filesystem::path &game_root,
     mount->SaveIndex(index_cache, stamp);
   }
 
-  BD_INFO("[vfs] {} shipped archive(s), {} record name(s) under {} ({})",
+  REXBD_INFO("vfs {} shipped archive(s), {} record name(s) under {} ({})",
           mount->archives_.size(), mount->entries_.size(), pack_root.string(),
           cached ? "cached index" : "read from archives");
   return mount;
@@ -398,7 +447,7 @@ u64 ShippedPackMount::ScanArchives(const std::filesystem::path &pack_root,
     found.push_back(std::move(archive));
   }
   if (walk_ec)
-    BD_ERROR("[vfs] error walking {}: {}", pack_root.string(),
+    REXBD_ERROR("vfs error walking {}: {}", pack_root.string(),
              walk_ec.message());
 
   // Sorted so that a record name two archives share always resolves to the
@@ -418,7 +467,8 @@ u64 ShippedPackMount::ScanArchives(const std::filesystem::path &pack_root,
     archives_.push_back(std::move(archive.path));
     archive_keys_.push_back(std::move(archive.key));
   }
-  return XXH3_64bits(material.data(), material.size());
+  return rex::HashXXH3(std::span<const u8>(
+      reinterpret_cast<const u8 *>(material.data()), material.size()));
 }
 
 // Only the record names stay resident. The archive they came from is dropped
@@ -432,7 +482,7 @@ void ShippedPackMount::BuildIndex() {
     blob.insert(blob.end(), text.begin(), text.end());
     return std::pair<u32, u32>(offset, static_cast<u32>(text.size()));
   };
-  const auto add = [&](std::string_view name, const IpkRecord_t &record,
+  const auto add = [&](std::string_view name, const IPKRecord &record,
                        u32 archive, u32 flags) {
     Entry entry;
     std::tie(entry.name_off, entry.name_len) = intern(name);
@@ -440,14 +490,14 @@ void ShippedPackMount::BuildIndex() {
     entry.offset = record.offset;
     entry.zsize = record.zsize;
     entry.size = record.size;
-    entry.flags = flags | (record.compressed != 0 ? kEntryCompressed : 0);
+    entry.flags = flags | (record.compressed ? kEntryCompressed : 0);
     entries.push_back(entry);
   };
 
   for (u32 archive = 0; archive < archives_.size(); ++archive) {
     ForEachIPKRecord(archives_[archive], [&, archive](
                                              Key key,
-                                             const IpkRecord_t &record) {
+                                             const IPKRecord &record) {
       const std::string_view name = key.str();
 
       // A leading bd_root\ / bd_pack_common\ segment names the point the
@@ -456,7 +506,7 @@ void ShippedPackMount::BuildIndex() {
       if (seg != std::string_view::npos && name.starts_with("bd_"))
         add(name.substr(seg + 1), record, archive, kEntryAlias);
 
-      if (auto alias = DownloadAlias(key))
+      if (auto alias = key.DownloadAlias())
         add(alias->str(), record, archive, kEntryAlias);
 
       add(name, record, archive, 0);
@@ -496,7 +546,10 @@ bool ShippedPackMount::LoadIndex(const std::filesystem::path &path, u64 stamp) {
   if (path.empty())
     return false;
 
-  const auto file = ReadWholeFile(path);
+  const auto read = rex::platform::ReadHostFile(path);
+  if (!read)
+    return false;
+  const std::vector<u8> &file = *read;
   if (file.size() < sizeof(IndexHeader_t))
     return false;
 
@@ -548,32 +601,19 @@ void ShippedPackMount::SaveIndex(const std::filesystem::path &path,
   header.stamp = stamp;
   header.blob_bytes = blob_.size();
 
-  std::error_code ec;
-  std::filesystem::create_directories(path.parent_path(), ec);
+  const auto *head = reinterpret_cast<const u8 *>(&header);
+  const auto *rows = reinterpret_cast<const u8 *>(entries_.data());
+  const auto *tail = reinterpret_cast<const u8 *>(blob_.data());
+  std::vector<u8> bytes;
+  bytes.reserve(sizeof(header) + entries_.size() * sizeof(Entry) +
+                blob_.size());
+  bytes.insert(bytes.end(), head, head + sizeof(header));
+  bytes.insert(bytes.end(), rows, rows + entries_.size() * sizeof(Entry));
+  bytes.insert(bytes.end(), tail, tail + blob_.size());
 
-  // Written aside and renamed over, so a run that dies mid-write leaves the
-  // last good index rather than half of this one.
-  auto temp = path;
-  temp += ".tmp";
-  {
-    std::ofstream f(temp, std::ios::binary | std::ios::trunc);
-    f.write(reinterpret_cast<const char *>(&header), sizeof(header));
-    f.write(reinterpret_cast<const char *>(entries_.data()),
-            static_cast<std::streamsize>(entries_.size() * sizeof(Entry)));
-    f.write(blob_.data(), static_cast<std::streamsize>(blob_.size()));
-    if (!f) {
-      BD_WARN("[vfs] pack index not written: {}", temp.string());
-      f.close();
-      std::filesystem::remove(temp, ec);
-      return;
-    }
-  }
-
-  std::filesystem::rename(temp, path, ec);
-  if (ec) {
-    BD_WARN("[vfs] pack index not replaced: {}", ec.message());
-    std::filesystem::remove(temp, ec);
-  }
+  if (const auto written = rex::platform::WriteHostFile(path, bytes); !written)
+    REXBD_WARN("vfs pack index not written: {}",
+               written.error().GetDescription());
 }
 
 // The index carries the record, so this is the whole of it: no archive is
@@ -588,16 +628,15 @@ std::optional<std::vector<u8>> ShippedPackMount::Read(const Key &key) const {
   if (!entry)
     return std::nullopt;
 
-  std::ifstream f(archives_[entry->archive], std::ios::binary);
-  if (!f)
-    return std::vector<u8>{};
-  f.seekg(entry->offset);
-  std::vector<u8> packed(entry->zsize);
-  f.read(reinterpret_cast<char *>(packed.data()), entry->zsize);
-  if (static_cast<u32>(f.gcount()) != entry->zsize)
+  if (entry->zsize == 0)
     return std::vector<u8>{};
 
-  return Inflate(std::move(packed), entry->size,
+  auto packed = rex::platform::ReadHostFile(archives_[entry->archive],
+                                            entry->offset, entry->zsize);
+  if (!packed || packed->size() != entry->zsize)
+    return std::vector<u8>{};
+
+  return Inflate(std::move(*packed), entry->size,
                  (entry->flags & kEntryCompressed) != 0);
 }
 

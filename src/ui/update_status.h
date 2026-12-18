@@ -9,27 +9,22 @@
  */
 #pragma once
 
-#include <rex/ui/imgui_dialog.h>
+#include <rex/ui/ui_system.h>
 
 struct ImGuiIO;
 
-namespace rex::ui {
-class ImGuiDrawer;
-} // namespace rex::ui
-
 namespace bd::ui {
 
-class UpdateStatusOverlay final : public rex::ui::ImGuiDialog {
+class UpdateStatusOverlay final : public rex::ui::DialogBase {
 public:
-  explicit UpdateStatusOverlay(rex::ui::ImGuiDrawer *drawer);
+  UpdateStatusOverlay() = default;
   ~UpdateStatusOverlay();
 
   // True once neither check has anything left to say, so the owner can drop
   // this rather than keep drawing an empty overlay.
   static bool Finished();
 
-protected:
-  void OnDraw(ImGuiIO &io) override;
+  bool Draw(ImGuiIO &io) override;
 };
 
 } // namespace bd::ui

@@ -13,10 +13,15 @@
  */
 #pragma once
 
+#include <algorithm>
+#include <atomic>
+#include <cmath>
 #include <memory>
 #include <rex/types.h>
+#include <rex/utility.h>
 #include <unordered_map>
 #include <unordered_set>
+#include <utility>
 
 #include <plume_render_interface.h>
 
@@ -42,49 +47,148 @@ union GuestTextureX360 {
   D3DSurface as_surface;
   u8 raw[52];
 };
-static_assert(sizeof(GuestTextureX360) == 52);
+REX_STATIC_ASSERT_SIZE(GuestTextureX360, 0x34);
 
-struct GuestTexture {
+struct GuestTexture : rex::NonCopyable {
   GuestTextureX360 x360;
 
   ResourceType type = ResourceType::Texture;
   u32 selfVa = 0;
 
   std::unique_ptr<plume::RenderTexture> textureHolder;
+  // Written only through SetTexture.
   plume::RenderTexture *texture = nullptr;
   std::unique_ptr<plume::RenderTextureView> textureView;
+  // width and height are what the engine asked for and what it reads back
+  // through the GetDesc calls. The host resource is hostWidth by hostHeight,
+  // the logical size times the per-axis scale.
   u32 width = 0;
   u32 height = 0;
+  // Written only through SetScale.
+  float scaleX = 1.0f;
+  float scaleY = 1.0f;
+  u32 hostWidth = 0;
+  u32 hostHeight = 0;
   u32 depth = 0;
   u32 mipLevels = 1;
   plume::RenderFormat format = plume::RenderFormat::UNKNOWN;
   u32 guestFormat = 0;
+  // Written only through SetDescriptorIndex.
   u32 descriptorIndex = ~u32{0};
+  // Written only through SetLayout.
   plume::RenderTextureLayout layout = plume::RenderTextureLayout::UNKNOWN;
+  // Written only through SetViewDimension.
   plume::RenderTextureViewDimension viewDimension =
       plume::RenderTextureViewDimension::UNKNOWN;
+  // Written only through SetSampleCount.
   plume::RenderSampleCounts sampleCount = plume::RenderSampleCount::COUNT_1;
+  // Written only through SetSourceSurface.
   GuestTexture *sourceSurface = nullptr;
   std::unordered_set<GuestTexture *> destinationTextures;
-  float resolveScale = 1.0f;
+  float resolveExpScale = 1.0f;
   u32 resolveLevel = 0;
   u32 resolveFace = 0;
   bool registered = false;
   bool pendingDestroy = false;
   bool pendingGPURead = false;
   bool reflection = false;
+  // Set by the shadow creation sites, which have a size setting of their own.
+  bool scaleExempt = false;
+  // The SurfaceRegistry pool a surface was created in, 0 for the shared one.
+  u8 surfacePool = 0;
+  // Any CPU write marks content that a recreate at another size would lose.
+  bool cpuWritten = false;
+  // The first GPU write decides once whether this texture takes the host scale.
+  bool scaleDecided = false;
+  bool roleNamed = false;
   bool framebufferAttached = false;
   std::unordered_map<const plume::RenderTexture *,
                      std::unique_ptr<plume::RenderFramebuffer>>
       framebuffers;
   u32 mappedMemory = 0;
+  // Written only through SetCompanion2D and SetCompanionCube.
   std::unique_ptr<GuestTexture> companion2D;
   std::unique_ptr<GuestTexture> companionCube;
 
+  static u32 HostExtent(u32 logical, float scale) {
+    return logical ? std::max(1u, static_cast<u32>(std::lround(
+                                      static_cast<float>(logical) * scale)))
+                   : 0u;
+  }
+  void SetSize(u32 w, u32 h) {
+    width = w;
+    height = h;
+    hostWidth = HostExtent(w, scaleX);
+    hostHeight = HostExtent(h, scaleY);
+  }
+
+  // Steps on every change to any texture's host resource, layout, resolve
+  // link, descriptor, view dimension, sample count, scale or companions, on
+  // every texture destroyed and on every texture slot bind. The draw path
+  // skips its sampled texture transitions while the value is unchanged.
+  static u64 StateGeneration() {
+    return stateGeneration.load(std::memory_order_relaxed);
+  }
+  static void MarkStateChanged() {
+    stateGeneration.fetch_add(1, std::memory_order_relaxed);
+  }
+  // Steps with StateGeneration on every change except a layout change and a
+  // slot bind. The shared constants reuse their per-slot results while the
+  // value is unchanged.
+  static u64 SampleGeneration() {
+    return sampleGeneration.load(std::memory_order_relaxed);
+  }
+  static void MarkSampleChanged() {
+    sampleGeneration.fetch_add(1, std::memory_order_relaxed);
+    MarkStateChanged();
+  }
+  void SetTexture(plume::RenderTexture *t) {
+    texture = t;
+    MarkSampleChanged();
+  }
+  void SetLayout(plume::RenderTextureLayout l) {
+    layout = l;
+    MarkStateChanged();
+  }
+  void SetSourceSurface(GuestTexture *src) {
+    sourceSurface = src;
+    MarkSampleChanged();
+  }
+  void SetDescriptorIndex(u32 index) {
+    descriptorIndex = index;
+    MarkSampleChanged();
+  }
+  void SetViewDimension(plume::RenderTextureViewDimension d) {
+    viewDimension = d;
+    MarkSampleChanged();
+  }
+  void SetSampleCount(plume::RenderSampleCounts c) {
+    sampleCount = c;
+    MarkSampleChanged();
+  }
+  // Leaves hostWidth and hostHeight as they are. Callers follow with SetSize
+  // or RecreateTexture.
+  void SetScale(float x, float y) {
+    scaleX = x;
+    scaleY = y;
+    MarkSampleChanged();
+  }
+  void SetCompanion2D(std::unique_ptr<GuestTexture> t) {
+    companion2D = std::move(t);
+    MarkSampleChanged();
+  }
+  void SetCompanionCube(std::unique_ptr<GuestTexture> t) {
+    companionCube = std::move(t);
+    MarkSampleChanged();
+  }
+
   GuestTexture() = default;
   explicit GuestTexture(ResourceType t) : type(t) {}
-  GuestTexture(const GuestTexture &) = delete;
-  GuestTexture &operator=(const GuestTexture &) = delete;
+  ~GuestTexture() { MarkSampleChanged(); }
+
+private:
+  static inline std::atomic<u64> stateGeneration{0};
+  static inline std::atomic<u64> sampleGeneration{0};
 };
 
 union GuestBufferX360 {
@@ -92,9 +196,9 @@ union GuestBufferX360 {
   D3DIndexBuffer as_index_buffer;   // 32 bytes
   u8 raw[32];
 };
-static_assert(sizeof(GuestBufferX360) == 32);
+REX_STATIC_ASSERT_SIZE(GuestBufferX360, 0x20);
 
-struct GuestBuffer {
+struct GuestBuffer : rex::NonCopyable {
   GuestBufferX360 x360;
 
   ResourceType type = ResourceType::VertexBuffer;
@@ -109,7 +213,7 @@ struct GuestBuffer {
   plume::RenderBuffer *blockBuffer = nullptr;
   u32 blockOffset = 0;
   // Guest memory scratch the engine Locks into. Host VB/IB: a reblue
-  // SystemHeapAlloc owned here (ownsMirror), freed on destroy. Physical
+  // System heap block owned here (ownsMirror), freed on destroy. Physical
   // buffers: aliases the engine's own base address (!ownsMirror).
   u32 guestMirrorVa = 0;
   bool ownsMirror = false;
@@ -126,12 +230,10 @@ struct GuestBuffer {
 
   GuestBuffer() = default;
   explicit GuestBuffer(ResourceType t) : type(t) {}
-  GuestBuffer(const GuestBuffer &) = delete;
-  GuestBuffer &operator=(const GuestBuffer &) = delete;
 };
 
 // VertexShader / PixelShader, both bare D3DResource (24 bytes).
-struct GuestShader {
+struct GuestShader : rex::NonCopyable {
   D3DVertexShader x360; // == D3DPixelShader layout
 
   ResourceType type = ResourceType::VertexShader;
@@ -145,9 +247,9 @@ struct GuestShader {
 
   GuestShader() = default;
   explicit GuestShader(ResourceType t) : type(t) {}
-  GuestShader(const GuestShader &) = delete;
-  GuestShader &operator=(const GuestShader &) = delete;
 };
+
+u64 ShaderHash(const GuestShader *s);
 
 struct GuestVertexElement {
   be_u16 stream;
@@ -158,9 +260,9 @@ struct GuestVertexElement {
   u8 usageIndex;
   u8 padding;
 };
-static_assert(sizeof(GuestVertexElement) == 12);
+REX_STATIC_ASSERT_SIZE(GuestVertexElement, 0x0C);
 
-struct GuestVertexDeclaration {
+struct GuestVertexDeclaration : rex::NonCopyable {
   D3DVertexDeclaration x360;
 
   ResourceType type = ResourceType::VertexDeclaration;
@@ -181,18 +283,16 @@ struct GuestVertexDeclaration {
   u32 swappedTangents = 0;
   u32 swappedBlendWeights = 0;
   u32 swappedPositions = 0;
-  // Per-TEXCOORD bit for SHORT2/SHORT4 (non-normalized) elements. Those IA
-  // slots bind R16G16(B16A16)_UINT so sintTexcoord() sign-extends and casts
-  // back to the X360 raw-int-as-float vfetch the shader math (e.g. (uv+1)/512)
-  // expects. SHORT2N/4N stay SNORM and leave the bit clear.
+  // Per-TEXCOORD bit for SHORT2/SHORT4 (non-normalized) elements on D3D12.
+  // Those IA slots bind R16G16(B16A16)_UINT so sintTexcoord() sign-extends
+  // and casts back to the X360 raw-int-as-float vfetch the shader math (e.g.
+  // (uv+1)/512) expects. SHORT2N/4N stay SNORM and leave the bit clear.
   u32 sintTexcoords = 0;
   bool hasR11G11B10Normal = false;
   bool vertexStreams[16]{};
   u32 indexVertexStream = 0;
 
   GuestVertexDeclaration() = default;
-  GuestVertexDeclaration(const GuestVertexDeclaration &) = delete;
-  GuestVertexDeclaration &operator=(const GuestVertexDeclaration &) = delete;
 };
 
 // Reserved bindless descriptors for unbound textures: a shader may legally
@@ -220,6 +320,9 @@ plume::RenderShader *GetOrLinkShader(GuestShader *shader, u32 specConstants);
 
 // By microcode hash (== ShaderCacheEntry::hash). nullptr if not yet created.
 GuestShader *FindGuestShaderByHash(u64 hash);
+
+// Unlinks every cache entry from the shader a title load created for it.
+void ResetShaderCacheEntries();
 
 // 4x4 neutral-white, process lifetime. SetTexture substitutes it for content
 // textures reblue cannot resolve.

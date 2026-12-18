@@ -6,90 +6,121 @@
  */
 #include "ui/theme.h"
 
+#include <rex/ui/style.h>
+
+#include "embedded.h"
+
 namespace bd::ui {
 
-void Theme::Apply(ImGuiStyle &style, rex::ui::Style &overlays) {
-  style.WindowRounding = 0.0f;
-  style.ChildRounding = 4.0f;
-  style.PopupRounding = 4.0f;
-  style.FrameRounding = 4.0f;
-  style.GrabRounding = 4.0f;
-  style.TabRounding = 4.0f;
-  style.ScrollbarRounding = 4.0f;
-  style.WindowBorderSize = 1.0f;
-  // Control faces carry the same accent as the surface behind them, so the
-  // border is what makes a button read as a button.
+namespace {
+
+constexpr rex::ui::Color kAccent = rex::ui::Color::FromRGBA(0.082f, 0.063f, 0.200f);
+constexpr rex::ui::Color kAccentDeep = rex::ui::Color::FromRGBA(0.049f, 0.039f, 0.122f);
+constexpr rex::ui::Color kAccentHovered = rex::ui::Color::FromRGBA(0.141f, 0.114f, 0.341f);
+constexpr rex::ui::Color kAccentActive = rex::ui::Color::FromRGBA(0.208f, 0.169f, 0.494f);
+constexpr rex::ui::Color kAccentSelected = rex::ui::Color::FromRGBA(0.267f, 0.212f, 0.651f);
+
+constexpr rex::ui::Color White(f32 alpha) {
+  return rex::ui::colors::kWhite.WithAlpha(alpha);
+}
+
+ImVec4 WhiteVec(f32 alpha) { return rex::ui::ToImVec4(White(alpha)); }
+
+} // namespace
+
+ImFont *Theme::LoadFont(ImFontAtlas *atlas, f32 px) {
+  constexpr auto kFont = bd::Embedded("fonts/HelveticaNeueRoman.otf");
+  ImFontConfig cfg;
+  cfg.FontDataOwnedByAtlas = false;
+  cfg.OversampleH = 2;
+  cfg.OversampleV = 2;
+  return atlas->AddFontFromMemoryTTF(const_cast<u8 *>(kFont.data),
+                                     static_cast<int>(kFont.size), px, &cfg);
+}
+
+void Theme::Apply(rex::ui::Style &style) {
+  rex::ui::Palette &palette = style.palette;
+  palette.accent = kAccent;
+  palette.button_alpha = 1.0f;
+  palette.accent_hovered = kAccentHovered;
+  palette.accent_active = kAccentActive;
+  palette.panel = kAccent;
+  palette.panel_popup = kAccentDeep.WithAlpha(0.98f);
+  palette.text = rex::ui::colors::kWhite;
+  palette.text_disabled = White(0.42f);
+  palette.border = White(0.28f);
+  palette.highlight = kAccentSelected;
+  palette.shadow = rex::ui::colors::kTransparent;
+  palette.overlay_dim = rex::ui::colors::kBlack.WithAlpha(0.55f);
+
+  rex::ui::ControlPalette &controls = palette.controls;
+  controls.frame = White(0.08f);
+  controls.frame_hovered = White(0.14f);
+  controls.frame_active = White(0.20f);
+  controls.title = kAccentDeep;
+  controls.title_collapsed = kAccentDeep.WithAlpha(0.75f);
+  controls.title_active = kAccent;
+  controls.menu_bar = kAccentDeep;
+  controls.scrollbar = White(0.06f);
+  controls.scrollbar_grab = White(0.24f);
+  controls.scrollbar_grab_hovered = White(0.38f);
+  controls.scrollbar_grab_active = White(0.52f);
+  controls.check_mark = rex::ui::colors::kWhite;
+  controls.slider_grab = White(0.70f);
+  controls.slider_grab_active = rex::ui::colors::kWhite;
+  controls.header = kAccentHovered;
+  controls.header_hovered = kAccentActive;
+  controls.header_active = kAccentSelected;
+  controls.separator = White(0.22f);
+  controls.separator_hovered = White(0.45f);
+  controls.separator_active = White(0.70f);
+  controls.resize_grip = White(0.20f);
+  controls.resize_grip_hovered = White(0.45f);
+  controls.resize_grip_active = White(0.70f);
+  controls.tab = kAccentDeep;
+  controls.tab_hovered = kAccentHovered;
+  controls.tab_active = kAccentActive;
+  controls.tab_unfocused = kAccentDeep;
+  controls.tab_unfocused_active = kAccent;
+  controls.plot_lines = White(0.90f);
+  controls.plot_lines_hovered = rex::ui::colors::kWhite;
+  controls.plot_histogram = White(0.75f);
+  controls.plot_histogram_hovered = rex::ui::colors::kWhite;
+  controls.selection = White(0.22f);
+  controls.table_header = kAccentHovered;
+  controls.table_border_strong = White(0.30f);
+  controls.table_border_light = White(0.16f);
+  controls.table_row = rex::ui::colors::kTransparent;
+  controls.table_row_alt = White(0.04f);
+  controls.text_link = White(0.85f);
+  controls.tree_lines = White(0.25f);
+  controls.nav_cursor = White(0.80f);
+  controls.nav_windowing_highlight = White(0.70f);
+  controls.nav_windowing_dim = rex::ui::colors::kBlack.WithAlpha(0.50f);
+
+  style.metrics.window_rounding = 0.0f;
+  style.metrics.rounding = 4.0f;
+  style.metrics.frame_rounding = 4.0f;
+  style.metrics.child_rounding = 4.0f;
+  style.metrics.popup_rounding = 4.0f;
+  style.metrics.grab_rounding = 4.0f;
+  style.metrics.border = 1.0f;
+
+  style.toast.text = rex::ui::colors::kWhite;
+  style.toast.title = rex::ui::colors::kWhite;
+  style.achievements.header_text = White(0.90f);
+}
+
+void Theme::ApplyImGui(ImGuiStyle &style) {
   style.FrameBorderSize = 1.0f;
 
   ImVec4 *c = style.Colors;
-  c[ImGuiCol_Text] = White(1.00f);
-  c[ImGuiCol_TextDisabled] = White(0.42f);
-  c[ImGuiCol_WindowBg] = kAccent;
-  c[ImGuiCol_ChildBg] = ImVec4(0.0f, 0.0f, 0.0f, 0.0f);
-  c[ImGuiCol_PopupBg] = ImVec4(kAccentDeep.x, kAccentDeep.y, kAccentDeep.z,
-                               0.98f);
-  c[ImGuiCol_Border] = White(0.28f);
-  c[ImGuiCol_BorderShadow] = ImVec4(0.0f, 0.0f, 0.0f, 0.0f);
-  c[ImGuiCol_FrameBg] = White(0.08f);
-  c[ImGuiCol_FrameBgHovered] = White(0.14f);
-  c[ImGuiCol_FrameBgActive] = White(0.20f);
-  c[ImGuiCol_TitleBg] = kAccentDeep;
-  c[ImGuiCol_TitleBgActive] = kAccent;
-  c[ImGuiCol_TitleBgCollapsed] =
-      ImVec4(kAccentDeep.x, kAccentDeep.y, kAccentDeep.z, 0.75f);
-  c[ImGuiCol_MenuBarBg] = kAccentDeep;
-  c[ImGuiCol_ScrollbarBg] = White(0.06f);
-  c[ImGuiCol_ScrollbarGrab] = White(0.24f);
-  c[ImGuiCol_ScrollbarGrabHovered] = White(0.38f);
-  c[ImGuiCol_ScrollbarGrabActive] = White(0.52f);
-  c[ImGuiCol_CheckMark] = White(1.00f);
-  c[ImGuiCol_SliderGrab] = White(0.70f);
-  c[ImGuiCol_SliderGrabActive] = White(1.00f);
-  c[ImGuiCol_Button] = kAccent;
-  c[ImGuiCol_ButtonHovered] = kAccentHovered;
-  c[ImGuiCol_ButtonActive] = kAccentActive;
-  c[ImGuiCol_Header] = kAccentHovered;
-  c[ImGuiCol_HeaderHovered] = kAccentActive;
-  c[ImGuiCol_HeaderActive] = kAccentSelected;
-  c[ImGuiCol_Separator] = White(0.22f);
-  c[ImGuiCol_SeparatorHovered] = White(0.45f);
-  c[ImGuiCol_SeparatorActive] = White(0.70f);
-  c[ImGuiCol_ResizeGrip] = White(0.20f);
-  c[ImGuiCol_ResizeGripHovered] = White(0.45f);
-  c[ImGuiCol_ResizeGripActive] = White(0.70f);
-  c[ImGuiCol_InputTextCursor] = White(1.00f);
-  c[ImGuiCol_Tab] = kAccentDeep;
-  c[ImGuiCol_TabHovered] = kAccentHovered;
-  c[ImGuiCol_TabSelected] = kAccentActive;
-  c[ImGuiCol_TabSelectedOverline] = White(0.85f);
-  c[ImGuiCol_TabDimmed] = kAccentDeep;
-  c[ImGuiCol_TabDimmedSelected] = kAccent;
-  c[ImGuiCol_TabDimmedSelectedOverline] = White(0.35f);
-  c[ImGuiCol_PlotLines] = White(0.90f);
-  c[ImGuiCol_PlotLinesHovered] = White(1.00f);
-  c[ImGuiCol_PlotHistogram] = White(0.75f);
-  c[ImGuiCol_PlotHistogramHovered] = White(1.00f);
-  c[ImGuiCol_TableHeaderBg] = kAccentHovered;
-  c[ImGuiCol_TableBorderStrong] = White(0.30f);
-  c[ImGuiCol_TableBorderLight] = White(0.16f);
-  c[ImGuiCol_TableRowBg] = ImVec4(0.0f, 0.0f, 0.0f, 0.0f);
-  c[ImGuiCol_TableRowBgAlt] = White(0.04f);
-  c[ImGuiCol_TextLink] = White(0.85f);
-  c[ImGuiCol_TextSelectedBg] = White(0.22f);
-  c[ImGuiCol_TreeLines] = White(0.25f);
-  c[ImGuiCol_DragDropTarget] = White(0.90f);
-  c[ImGuiCol_DragDropTargetBg] = White(0.15f);
-  c[ImGuiCol_UnsavedMarker] = White(0.80f);
-  c[ImGuiCol_NavCursor] = White(0.80f);
-  c[ImGuiCol_NavWindowingHighlight] = White(0.70f);
-  c[ImGuiCol_NavWindowingDimBg] = ImVec4(0.0f, 0.0f, 0.0f, 0.50f);
-  c[ImGuiCol_ModalWindowDimBg] = ImVec4(0.0f, 0.0f, 0.0f, 0.55f);
-
-  // Overlay text the SDK tints for flavor rather than for state. Level, badge
-  // and lifecycle colors stay as shipped: those encode meaning.
-  overlays.toast.text = White(1.00f);
-  overlays.toast.title = White(1.00f);
-  overlays.achievements.header_text = White(0.90f);
+  c[ImGuiCol_InputTextCursor] = WhiteVec(1.00f);
+  c[ImGuiCol_TabSelectedOverline] = WhiteVec(0.85f);
+  c[ImGuiCol_TabDimmedSelectedOverline] = WhiteVec(0.35f);
+  c[ImGuiCol_DragDropTarget] = WhiteVec(0.90f);
+  c[ImGuiCol_DragDropTargetBg] = WhiteVec(0.15f);
+  c[ImGuiCol_UnsavedMarker] = WhiteVec(0.80f);
 }
 
 } // namespace bd::ui

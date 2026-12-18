@@ -1,0 +1,3153 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<NotepadPlus>
+    <AutoComplete language="lua.reblue">
+        <Environment ignoreCase="yes" startFunc="(" stopFunc=")" paramSeparator="," terminal=";" additionalWordChar=".:" />
+        <KeyWord name="ABILITY_ADD_ABILITY" func="no" />
+        <KeyWord name="ABILITY_ADD_ACCESSORY" func="no" />
+        <KeyWord name="ABILITY_ADD_SKILL" func="no" />
+        <KeyWord name="ABILITY_ARMOR_SKILL" func="no" />
+        <KeyWord name="ABILITY_ASSASSIN_SKILL" func="no" />
+        <KeyWord name="ABILITY_ATTACK_ELEMENT" func="no" />
+        <KeyWord name="ABILITY_ATTACK_OPTION" func="no" />
+        <KeyWord name="ABILITY_AUTO_INVOKE" func="no" />
+        <KeyWord name="ABILITY_AWAKE" func="no" />
+        <KeyWord name="ABILITY_BARRIER_ELEMENT" func="no" />
+        <KeyWord name="ABILITY_BARRIER_KEEP" func="no" />
+        <KeyWord name="ABILITY_BARRIER_MAGIC" func="no" />
+        <KeyWord name="ABILITY_BLACK_GENERATE" func="no" />
+        <KeyWord name="ABILITY_BLACK_MAGIC" func="no" />
+        <KeyWord name="ABILITY_BOOSTER" func="no" />
+        <KeyWord name="ABILITY_CAPSIZE" func="no" />
+        <KeyWord name="ABILITY_CAUTION" func="no" />
+        <KeyWord name="ABILITY_CHARGE_ATTACK" func="no" />
+        <KeyWord name="ABILITY_CHARGE_DEFENSE" func="no" />
+        <KeyWord name="ABILITY_CHARGE_RAPID" func="no" />
+        <KeyWord name="ABILITY_CHARGE_WIDE" func="no" />
+        <KeyWord name="ABILITY_CHO_HATU" func="no" />
+        <KeyWord name="ABILITY_COUNTER" func="no" />
+        <KeyWord name="ABILITY_COUNTER_ABSORB" func="no" />
+        <KeyWord name="ABILITY_COUNTER_MAGIC" func="no" />
+        <KeyWord name="ABILITY_CRITICAL" func="no" />
+        <KeyWord name="ABILITY_DEFENCE_OPTION" func="no" />
+        <KeyWord name="ABILITY_DOWBLE" func="no" />
+        <KeyWord name="ABILITY_EXIST" func="no" />
+        <KeyWord name="ABILITY_FIELD_BARRIER" func="no" />
+        <KeyWord name="ABILITY_FIELD_DEFENCE" func="no" />
+        <KeyWord name="ABILITY_FINAL_INVOKE" func="no" />
+        <KeyWord name="ABILITY_GOLD_GATHER" func="no" />
+        <KeyWord name="ABILITY_HP_ABSORB" func="no" />
+        <KeyWord name="ABILITY_IKAKU" func="no" />
+        <KeyWord name="ABILITY_INTENCE_CHARGE" func="no" />
+        <KeyWord name="ABILITY_INTENCE_HP" func="no" />
+        <KeyWord name="ABILITY_INTENCE_ITEM" func="no" />
+        <KeyWord name="ABILITY_INTENCE_MP" func="no" />
+        <KeyWord name="ABILITY_INTENCE_SNIPE" func="no" />
+        <KeyWord name="ABILITY_INVALID" func="no" />
+        <KeyWord name="ABILITY_INVISIBLE" func="no" />
+        <KeyWord name="ABILITY_LIGHTLY" func="no" />
+        <KeyWord name="ABILITY_MAGIC_ABSORB" func="no" />
+        <KeyWord name="ABILITY_MAGIC_EXTENSION" func="no" />
+        <KeyWord name="ABILITY_MAGIC_SWORD" func="no" />
+        <KeyWord name="ABILITY_MONK_SKILL" func="no" />
+        <KeyWord name="ABILITY_MP_ABSORB" func="no" />
+        <KeyWord name="ABILITY_MP_GUARD" func="no" />
+        <KeyWord name="ABILITY_MUCH_EXPERIENCE" func="no" />
+        <KeyWord name="ABILITY_MUCH_GOLD" func="no" />
+        <KeyWord name="ABILITY_MUCH_SHADOW_POINT" func="no" />
+        <KeyWord name="ABILITY_NEGOTIATE" func="no" />
+        <KeyWord name="ABILITY_PINCH_INVOKE" func="no" />
+        <KeyWord name="ABILITY_POWER_MAGIC" func="no" />
+        <KeyWord name="ABILITY_PROTECTION" func="no" />
+        <KeyWord name="ABILITY_REDUCE_ENCHANT" func="no" />
+        <KeyWord name="ABILITY_REDUCE_MP" func="no" />
+        <KeyWord name="ABILITY_REDUCE_WAIT" func="no" />
+        <KeyWord name="ABILITY_REVENGE" func="no" />
+        <KeyWord name="ABILITY_SECURITY" func="no" />
+        <KeyWord name="ABILITY_SMASH_BARRIER" func="no" />
+        <KeyWord name="ABILITY_SNIPE_CRITICAL" func="no" />
+        <KeyWord name="ABILITY_STATUS_REVISE" func="no" />
+        <KeyWord name="ABILITY_STEAL" func="no" />
+        <KeyWord name="ABILITY_STEAL_GOOD" func="no" />
+        <KeyWord name="ABILITY_SUPER_CRITICAL" func="no" />
+        <KeyWord name="ABILITY_SURPRISE" func="no" />
+        <KeyWord name="ABILITY_SWORD_SKILL" func="no" />
+        <KeyWord name="ABILITY_THROW_MINE" func="no" />
+        <KeyWord name="ABILITY_TIME_STOP" func="no" />
+        <KeyWord name="ABILITY_TRANCE" func="no" />
+        <KeyWord name="ABILITY_WHITE_GENERATE" func="no" />
+        <KeyWord name="ABILITY_WHITE_MAGIC" func="no" />
+        <KeyWord name="AREA_MODE_AREA_GROWS" func="no" />
+        <KeyWord name="AREA_MODE_HITS_GROW" func="no" />
+        <KeyWord name="AREA_MODE_NO_CHARGE" func="no" />
+        <KeyWord name="assert" func="yes" />
+        <KeyWord name="ATTACK_KIND_MAGIC" func="no" />
+        <KeyWord name="ATTACK_KIND_PHYSICAL" func="no" />
+        <KeyWord name="ATTRIBUTE_DARK" func="no" />
+        <KeyWord name="ATTRIBUTE_EARTH" func="no" />
+        <KeyWord name="ATTRIBUTE_FIRE" func="no" />
+        <KeyWord name="ATTRIBUTE_LIGHT" func="no" />
+        <KeyWord name="ATTRIBUTE_NON_ELEMENTAL" func="no" />
+        <KeyWord name="ATTRIBUTE_WATER" func="no" />
+        <KeyWord name="ATTRIBUTE_WIND" func="no" />
+        <KeyWord name="base.assert" func="yes" />
+        <KeyWord name="base.error" func="yes" />
+        <KeyWord name="base.getmetatable" func="yes" />
+        <KeyWord name="base.ipairs" func="yes" />
+        <KeyWord name="base.load" func="yes" />
+        <KeyWord name="base.next" func="yes" />
+        <KeyWord name="base.pairs" func="yes" />
+        <KeyWord name="base.pcall" func="yes" />
+        <KeyWord name="base.print" func="yes" />
+        <KeyWord name="base.rawequal" func="yes" />
+        <KeyWord name="base.rawget" func="yes" />
+        <KeyWord name="base.rawlen" func="yes" />
+        <KeyWord name="base.rawset" func="yes" />
+        <KeyWord name="base.select" func="yes" />
+        <KeyWord name="base.setmetatable" func="yes" />
+        <KeyWord name="base.tonumber" func="yes" />
+        <KeyWord name="base.tostring" func="yes" />
+        <KeyWord name="base.type" func="yes" />
+        <KeyWord name="base.warn" func="yes" />
+        <KeyWord name="base.xpcall" func="yes" />
+        <KeyWord name="battle" func="no" />
+        <KeyWord name="battle.AddGold" func="yes">
+            <Overload retVal="boolean" descr="Adds gold to the battle payout. The payout is at most 99999999.">
+                <Param name="integer:amount" />
+            </Overload>
+        </KeyWord>
+        <KeyWord name="battle.GetEnemies" func="yes">
+            <Overload retVal="table" descr="Returns the enemies in the battle.">
+            </Overload>
+        </KeyWord>
+        <KeyWord name="battle.GetGold" func="yes">
+            <Overload retVal="number?" descr="Returns the gold the result screen pays out for the battle.">
+            </Overload>
+        </KeyWord>
+        <KeyWord name="battle.GetOwner" func="yes">
+            <Overload retVal="Chara?" descr="Returns the character whose action the battle is running.">
+            </Overload>
+        </KeyWord>
+        <KeyWord name="battle.GetPhase" func="yes">
+            <Overload retVal="BATTLE_PHASE?" descr="Returns the phase of the battle.">
+            </Overload>
+        </KeyWord>
+        <KeyWord name="battle.IsActive" func="yes">
+            <Overload retVal="boolean" descr="Reports whether a battle exists.">
+            </Overload>
+        </KeyWord>
+        <KeyWord name="BATTLE_FLAG_AFTER_WEAPON_MASTER" func="no" />
+        <KeyWord name="BATTLE_FLAG_CANNOT_ATTACK" func="no" />
+        <KeyWord name="BATTLE_FLAG_CANNOT_EVADE" func="no" />
+        <KeyWord name="BATTLE_FLAG_CHARGING" func="no" />
+        <KeyWord name="BATTLE_FLAG_CONTROL" func="no" />
+        <KeyWord name="BATTLE_FLAG_DIVE" func="no" />
+        <KeyWord name="BATTLE_FLAG_DOUBLE_PHYSICAL_DAMAGE" func="no" />
+        <KeyWord name="BATTLE_FLAG_EXORCISM" func="no" />
+        <KeyWord name="BATTLE_FLAG_FASTEST_ACTION" func="no" />
+        <KeyWord name="BATTLE_FLAG_FLYING" func="no" />
+        <KeyWord name="BATTLE_FLAG_HAS_HEIGHT" func="no" />
+        <KeyWord name="BATTLE_FLAG_IGNORE_DEFENSE" func="no" />
+        <KeyWord name="BATTLE_FLAG_INVINCIBLE" func="no" />
+        <KeyWord name="BATTLE_FLAG_PC_VANISHED" func="no" />
+        <KeyWord name="BATTLE_FLAG_PHYSICAL_GUARD" func="no" />
+        <KeyWord name="BATTLE_FLAG_READY_STANCE" func="no" />
+        <KeyWord name="BATTLE_FLAG_RED_BARRIER" func="no" />
+        <KeyWord name="BATTLE_FLAG_SACRIFICE" func="no" />
+        <KeyWord name="BATTLE_FLAG_SORCERERS_GUARD" func="no" />
+        <KeyWord name="BATTLE_FLAG_UNLIMITED_HP" func="no" />
+        <KeyWord name="BATTLE_FLAG_VENOM_GUARD" func="no" />
+        <KeyWord name="BATTLE_PHASE_ACTION" func="no" />
+        <KeyWord name="BATTLE_PHASE_RESULT" func="no" />
+        <KeyWord name="BATTLE_PHASE_TRANSITION" func="no" />
+        <KeyWord name="BATTLE_RESULT_LOST" func="no" />
+        <KeyWord name="BATTLE_RESULT_WON" func="no" />
+        <KeyWord name="bgm" func="no" />
+        <KeyWord name="bgm.GetCurrent" func="yes">
+            <Overload retVal="DBRow?" descr="Returns the music the last change started.">
+            </Overload>
+        </KeyWord>
+        <KeyWord name="bgm.GetMapBGM" func="yes">
+            <Overload retVal="DBRow?" descr="Returns the music of the current map.">
+            </Overload>
+        </KeyWord>
+        <KeyWord name="bgm.Play" func="yes">
+            <Overload retVal="boolean" descr="Starts a piece of music with a fade.">
+                <Param name="DBRow|integer|string:bgm" />
+            </Overload>
+        </KeyWord>
+        <KeyWord name="bgm.Restore" func="yes">
+            <Overload retVal="boolean" descr="Starts the music of the current map again.">
+            </Overload>
+        </KeyWord>
+        <KeyWord name="bgm.Stop" func="yes">
+            <Overload retVal="boolean" descr="Stops the music with a fade, or immediately.">
+                <Param name="table:[options]" />
+            </Overload>
+        </KeyWord>
+        <KeyWord name="CAUTION_BACK" func="no" />
+        <KeyWord name="CAUTION_INITIATIVE" func="no" />
+        <KeyWord name="CAUTION_SURPRISE" func="no" />
+        <KeyWord name="Chara:GetAttack" func="yes">
+            <Overload retVal="number?" descr="Returns the attack of the character.">
+            </Overload>
+        </KeyWord>
+        <KeyWord name="Chara:GetDefense" func="yes">
+            <Overload retVal="number?" descr="Returns the defense of the character.">
+            </Overload>
+        </KeyWord>
+        <KeyWord name="Chara:GetHP" func="yes">
+            <Overload retVal="number?" descr="Returns the HP of the character.">
+            </Overload>
+        </KeyWord>
+        <KeyWord name="Chara:GetMaxHP" func="yes">
+            <Overload retVal="number?" descr="Returns the maximum HP of the character.">
+            </Overload>
+        </KeyWord>
+        <KeyWord name="Chara:GetPos" func="yes">
+            <Overload retVal="Vector?" descr="Returns the position of the character.">
+            </Overload>
+        </KeyWord>
+        <KeyWord name="Chara:GetSide" func="yes">
+            <Overload retVal="SIDE?" descr="Returns the side the character fights on.">
+            </Overload>
+        </KeyWord>
+        <KeyWord name="Chara:GetStatus" func="yes">
+            <Overload retVal="number?" descr="Returns the status bits of the character.">
+            </Overload>
+        </KeyWord>
+        <KeyWord name="Chara:Glow" func="yes">
+            <Overload retVal="boolean" descr="Plays the glow of an HP or MP recovery on the character.">
+                <Param name="GLOW:[kind]" />
+            </Overload>
+        </KeyWord>
+        <KeyWord name="Chara:HasAbility" func="yes">
+            <Overload retVal="boolean?" descr="Reports whether an ability is in effect on the character.">
+                <Param name="any:[ability]" />
+            </Overload>
+        </KeyWord>
+        <KeyWord name="Chara:IsKO" func="yes">
+            <Overload retVal="boolean?" descr="Reports whether the character is knocked out.">
+            </Overload>
+        </KeyWord>
+        <KeyWord name="Chara:IsValid" func="yes">
+            <Overload retVal="boolean" descr="Reports whether the handle refers to a character.">
+            </Overload>
+        </KeyWord>
+        <KeyWord name="Chara:Popup" func="yes">
+            <Overload retVal="boolean" descr="Shows a damage number or a battle plate over the character.">
+                <Param name="PopupOptions:fields" />
+            </Overload>
+        </KeyWord>
+        <KeyWord name="CHARA_JIRO" func="no" />
+        <KeyWord name="CHARA_KLUKE" func="no" />
+        <KeyWord name="CHARA_MARUMARO" func="no" />
+        <KeyWord name="CHARA_SHU" func="no" />
+        <KeyWord name="CHARA_ZOLA" func="no" />
+        <KeyWord name="CLASS_ASSASSIN" func="no" />
+        <KeyWord name="CLASS_BARRIER_MAGIC" func="no" />
+        <KeyWord name="CLASS_BLACK_MAGIC" func="no" />
+        <KeyWord name="CLASS_GENERALIST" func="no" />
+        <KeyWord name="CLASS_GUARDIAN" func="no" />
+        <KeyWord name="CLASS_MONK" func="no" />
+        <KeyWord name="CLASS_SUPPORT_MAGIC" func="no" />
+        <KeyWord name="CLASS_SWORD_MASTER" func="no" />
+        <KeyWord name="CLASS_WHITE_MAGIC" func="no" />
+        <KeyWord name="COMMAND_ADD_ENEMIES" func="no" />
+        <KeyWord name="COMMAND_BATTLE_COMMAND" func="no" />
+        <KeyWord name="COMMAND_DIALOGUE_LINE" func="no" />
+        <KeyWord name="COMMAND_REVIVE_FALLEN" func="no" />
+        <KeyWord name="COMMAND_SKILL" func="no" />
+        <KeyWord name="COMMAND_SKIPS_TARGET_STATE_CHECKS" func="no" />
+        <KeyWord name="COMMAND_SKIPS_WALL_AND_REFLECT_CHECKS" func="no" />
+        <KeyWord name="COMMAND_SPELL" func="no" />
+        <KeyWord name="COMMAND_SWAP_OUT_ENEMIES" func="no" />
+        <KeyWord name="coroutine.close" func="yes" />
+        <KeyWord name="coroutine.create" func="yes" />
+        <KeyWord name="coroutine.isyieldable" func="yes" />
+        <KeyWord name="coroutine.resume" func="yes" />
+        <KeyWord name="coroutine.running" func="yes" />
+        <KeyWord name="coroutine.status" func="yes" />
+        <KeyWord name="coroutine.wrap" func="yes" />
+        <KeyWord name="coroutine.yield" func="yes" />
+        <KeyWord name="COUNTER_BATTLES" func="no" />
+        <KeyWord name="COUNTER_DEFEATS" func="no" />
+        <KeyWord name="COUNTER_ESCAPES" func="no" />
+        <KeyWord name="COUNTER_WINS" func="no" />
+        <KeyWord name="DamageInfo:GetAmount" func="yes">
+            <Overload retVal="number?" descr="Returns the damage the hit dealt.">
+            </Overload>
+        </KeyWord>
+        <KeyWord name="DamageInfo:GetAttributeMask" func="yes">
+            <Overload retVal="number?" descr="Returns the attributes of the hit as bits.">
+            </Overload>
+        </KeyWord>
+        <KeyWord name="DamageInfo:GetAttributes" func="yes">
+            <Overload retVal="table?" descr="Returns the attributes of the hit.">
+            </Overload>
+        </KeyWord>
+        <KeyWord name="DamageInfo:GetBase" func="yes">
+            <Overload retVal="number?" descr="Returns the base damage of the damage formula.">
+            </Overload>
+        </KeyWord>
+        <KeyWord name="DamageInfo:GetCriticalBonus" func="yes">
+            <Overload retVal="number?" descr="Returns the critical bonus of the damage formula.">
+            </Overload>
+        </KeyWord>
+        <KeyWord name="DamageInfo:GetDefense" func="yes">
+            <Overload retVal="number?" descr="Returns the defense of the damage formula.">
+            </Overload>
+        </KeyWord>
+        <KeyWord name="DamageInfo:GetEffect" func="yes">
+            <Overload retVal="HitEffect?" descr="Returns the effect the hit applies.">
+            </Overload>
+        </KeyWord>
+        <KeyWord name="DamageInfo:GetGuard" func="yes">
+            <Overload retVal="number?" descr="Returns the guard factor of the damage formula.">
+            </Overload>
+        </KeyWord>
+        <KeyWord name="DamageInfo:GetOwner" func="yes">
+            <Overload retVal="Chara?" descr="Returns the character that deals the hit.">
+            </Overload>
+        </KeyWord>
+        <KeyWord name="DamageInfo:GetPercent" func="yes">
+            <Overload retVal="number?" descr="Returns the percent of the damage formula.">
+            </Overload>
+        </KeyWord>
+        <KeyWord name="DamageInfo:GetResistance" func="yes">
+            <Overload retVal="number?" descr="Returns the resistance of the damage formula.">
+            </Overload>
+        </KeyWord>
+        <KeyWord name="DamageInfo:GetSkill" func="yes">
+            <Overload retVal="DBRow?" descr="Returns the skill that causes the hit.">
+            </Overload>
+        </KeyWord>
+        <KeyWord name="DamageInfo:GetTarget" func="yes">
+            <Overload retVal="Chara?" descr="Returns the character that takes the hit.">
+            </Overload>
+        </KeyWord>
+        <KeyWord name="DamageInfo:IsAbsorbed" func="yes">
+            <Overload retVal="boolean?" descr="Reports whether the target absorbed the hit.">
+            </Overload>
+        </KeyWord>
+        <KeyWord name="DamageInfo:IsCritical" func="yes">
+            <Overload retVal="boolean?" descr="Reports whether the hit is a critical hit.">
+            </Overload>
+        </KeyWord>
+        <KeyWord name="DamageInfo:IsMagic" func="yes">
+            <Overload retVal="boolean?" descr="Reports whether the hit is magic.">
+            </Overload>
+        </KeyWord>
+        <KeyWord name="DamageInfo:IsPhysical" func="yes">
+            <Overload retVal="boolean?" descr="Reports whether the hit is physical.">
+            </Overload>
+        </KeyWord>
+        <KeyWord name="DamageInfo:IsValid" func="yes">
+            <Overload retVal="boolean" descr="Reports whether the hit is in progress. The handle is valid only while the function that received it runs.">
+            </Overload>
+        </KeyWord>
+        <KeyWord name="DamageInfo:SetBase" func="yes">
+            <Overload retVal="boolean" descr="Sets the base damage of the damage formula.">
+                <Param name="number:value" />
+            </Overload>
+        </KeyWord>
+        <KeyWord name="DamageInfo:SetCriticalBonus" func="yes">
+            <Overload retVal="boolean" descr="Sets the critical bonus of the damage formula.">
+                <Param name="number:value" />
+            </Overload>
+        </KeyWord>
+        <KeyWord name="DamageInfo:SetDefense" func="yes">
+            <Overload retVal="boolean" descr="Sets the defense of the damage formula.">
+                <Param name="number:value" />
+            </Overload>
+        </KeyWord>
+        <KeyWord name="DamageInfo:SetGuard" func="yes">
+            <Overload retVal="boolean" descr="Sets the guard factor of the damage formula.">
+                <Param name="number:value" />
+            </Overload>
+        </KeyWord>
+        <KeyWord name="DamageInfo:SetPercent" func="yes">
+            <Overload retVal="boolean" descr="Sets the percent of the damage formula.">
+                <Param name="number:value" />
+            </Overload>
+        </KeyWord>
+        <KeyWord name="DamageInfo:SetResistance" func="yes">
+            <Overload retVal="boolean" descr="Sets the resistance of the damage formula.">
+                <Param name="number:value" />
+            </Overload>
+        </KeyWord>
+        <KeyWord name="db" func="no" />
+        <KeyWord name="db.ability:Add" func="yes">
+            <Overload retVal="table" descr="Adds a row built from a table of fields.">
+                <Param name="AbilityDefinition:definition" />
+            </Overload>
+        </KeyWord>
+        <KeyWord name="db.ability:Find" func="yes">
+            <Overload retVal="DBRow?" descr="Returns the first row with the given name. Raises an error when the collection has no name field.">
+                <Param name="string:name" />
+            </Overload>
+        </KeyWord>
+        <KeyWord name="db.ability:First" func="yes">
+            <Overload retVal="DBRow?" descr="Returns the first row that matches the filter.">
+                <Param name="any:filter" />
+            </Overload>
+        </KeyWord>
+        <KeyWord name="db.ability:Get" func="yes">
+            <Overload retVal="DBRow?" descr="Returns the row with the given key or id.">
+                <Param name="any:id" />
+            </Overload>
+        </KeyWord>
+        <KeyWord name="db.ability:GetCount" func="yes">
+            <Overload retVal="number" descr="Returns the number of rows in the collection.">
+            </Overload>
+        </KeyWord>
+        <KeyWord name="db.ability:GetRows" func="yes">
+            <Overload retVal="table" descr="Returns every row of the collection.">
+            </Overload>
+        </KeyWord>
+        <KeyWord name="db.ability:Where" func="yes">
+            <Overload retVal="table" descr="Returns every row that matches the filter.">
+                <Param name="any:filter" />
+            </Overload>
+        </KeyWord>
+        <KeyWord name="db.bgm:Find" func="yes">
+            <Overload retVal="DBRow?" descr="Returns the first row with the given name. Raises an error when the collection has no name field.">
+                <Param name="string:name" />
+            </Overload>
+        </KeyWord>
+        <KeyWord name="db.bgm:First" func="yes">
+            <Overload retVal="DBRow?" descr="Returns the first row that matches the filter.">
+                <Param name="any:filter" />
+            </Overload>
+        </KeyWord>
+        <KeyWord name="db.bgm:Get" func="yes">
+            <Overload retVal="DBRow?" descr="Returns the row with the given key or id.">
+                <Param name="number:id" />
+            </Overload>
+        </KeyWord>
+        <KeyWord name="db.bgm:GetCount" func="yes">
+            <Overload retVal="number" descr="Returns the number of rows in the collection.">
+            </Overload>
+        </KeyWord>
+        <KeyWord name="db.bgm:GetRows" func="yes">
+            <Overload retVal="table" descr="Returns every row of the collection.">
+            </Overload>
+        </KeyWord>
+        <KeyWord name="db.bgm:Where" func="yes">
+            <Overload retVal="table" descr="Returns every row that matches the filter.">
+                <Param name="any:filter" />
+            </Overload>
+        </KeyWord>
+        <KeyWord name="db.class:Find" func="yes">
+            <Overload retVal="DBRow?" descr="Returns the first row with the given name. Raises an error when the collection has no name field.">
+                <Param name="string:name" />
+            </Overload>
+        </KeyWord>
+        <KeyWord name="db.class:First" func="yes">
+            <Overload retVal="DBRow?" descr="Returns the first row that matches the filter.">
+                <Param name="any:filter" />
+            </Overload>
+        </KeyWord>
+        <KeyWord name="db.class:Get" func="yes">
+            <Overload retVal="DBRow?" descr="Returns the row with the given key or id.">
+                <Param name="number:id" />
+            </Overload>
+        </KeyWord>
+        <KeyWord name="db.class:GetCount" func="yes">
+            <Overload retVal="number" descr="Returns the number of rows in the collection.">
+            </Overload>
+        </KeyWord>
+        <KeyWord name="db.class:GetRows" func="yes">
+            <Overload retVal="table" descr="Returns every row of the collection.">
+            </Overload>
+        </KeyWord>
+        <KeyWord name="db.class:Where" func="yes">
+            <Overload retVal="table" descr="Returns every row that matches the filter.">
+                <Param name="any:filter" />
+            </Overload>
+        </KeyWord>
+        <KeyWord name="db.effect:Add" func="yes">
+            <Overload retVal="table" descr="Adds a row built from a table of fields.">
+                <Param name="EffectDefinition:definition" />
+            </Overload>
+        </KeyWord>
+        <KeyWord name="db.effect:Find" func="yes">
+            <Overload retVal="DBRow?" descr="Returns the first row with the given name. Raises an error when the collection has no name field.">
+                <Param name="string:name" />
+            </Overload>
+        </KeyWord>
+        <KeyWord name="db.effect:First" func="yes">
+            <Overload retVal="DBRow?" descr="Returns the first row that matches the filter.">
+                <Param name="any:filter" />
+            </Overload>
+        </KeyWord>
+        <KeyWord name="db.effect:Get" func="yes">
+            <Overload retVal="DBRow?" descr="Returns the row with the given key or id.">
+                <Param name="any:id" />
+            </Overload>
+        </KeyWord>
+        <KeyWord name="db.effect:GetBuiltInRows" func="yes">
+            <Overload retVal="table" descr="Returns the built-in effect rows. The game adds them to the effect table. GetRows, Where, First, Get, GetCount and the length operator exclude them.">
+            </Overload>
+        </KeyWord>
+        <KeyWord name="db.effect:GetCount" func="yes">
+            <Overload retVal="number" descr="Returns the number of rows in the collection.">
+            </Overload>
+        </KeyWord>
+        <KeyWord name="db.effect:GetRows" func="yes">
+            <Overload retVal="table" descr="Returns every row of the collection.">
+            </Overload>
+        </KeyWord>
+        <KeyWord name="db.effect:Where" func="yes">
+            <Overload retVal="table" descr="Returns every row that matches the filter.">
+                <Param name="any:filter" />
+            </Overload>
+        </KeyWord>
+        <KeyWord name="db.enemy_boss:Add" func="yes">
+            <Overload retVal="table" descr="Adds a row built from a table of fields.">
+                <Param name="EnemyDefinition:definition" />
+            </Overload>
+        </KeyWord>
+        <KeyWord name="db.enemy_boss:Find" func="yes">
+            <Overload retVal="DBRow?" descr="Returns the first row with the given name. Raises an error when the collection has no name field.">
+                <Param name="string:name" />
+            </Overload>
+        </KeyWord>
+        <KeyWord name="db.enemy_boss:First" func="yes">
+            <Overload retVal="DBRow?" descr="Returns the first row that matches the filter.">
+                <Param name="any:filter" />
+            </Overload>
+        </KeyWord>
+        <KeyWord name="db.enemy_boss:Get" func="yes">
+            <Overload retVal="DBRow?" descr="Returns the row with the given key or id.">
+                <Param name="number:id" />
+            </Overload>
+        </KeyWord>
+        <KeyWord name="db.enemy_boss:GetCount" func="yes">
+            <Overload retVal="number" descr="Returns the number of rows in the collection.">
+            </Overload>
+        </KeyWord>
+        <KeyWord name="db.enemy_boss:GetRows" func="yes">
+            <Overload retVal="table" descr="Returns every row of the collection.">
+            </Overload>
+        </KeyWord>
+        <KeyWord name="db.enemy_boss:Where" func="yes">
+            <Overload retVal="table" descr="Returns every row that matches the filter.">
+                <Param name="any:filter" />
+            </Overload>
+        </KeyWord>
+        <KeyWord name="db.enemy_zako:Add" func="yes">
+            <Overload retVal="table" descr="Adds a row built from a table of fields.">
+                <Param name="EnemyDefinition:definition" />
+            </Overload>
+        </KeyWord>
+        <KeyWord name="db.enemy_zako:Find" func="yes">
+            <Overload retVal="DBRow?" descr="Returns the first row with the given name. Raises an error when the collection has no name field.">
+                <Param name="string:name" />
+            </Overload>
+        </KeyWord>
+        <KeyWord name="db.enemy_zako:First" func="yes">
+            <Overload retVal="DBRow?" descr="Returns the first row that matches the filter.">
+                <Param name="any:filter" />
+            </Overload>
+        </KeyWord>
+        <KeyWord name="db.enemy_zako:Get" func="yes">
+            <Overload retVal="DBRow?" descr="Returns the row with the given key or id.">
+                <Param name="any:id" />
+            </Overload>
+        </KeyWord>
+        <KeyWord name="db.enemy_zako:GetCount" func="yes">
+            <Overload retVal="number" descr="Returns the number of rows in the collection.">
+            </Overload>
+        </KeyWord>
+        <KeyWord name="db.enemy_zako:GetRows" func="yes">
+            <Overload retVal="table" descr="Returns every row of the collection.">
+            </Overload>
+        </KeyWord>
+        <KeyWord name="db.enemy_zako:Where" func="yes">
+            <Overload retVal="table" descr="Returns every row that matches the filter.">
+                <Param name="any:filter" />
+            </Overload>
+        </KeyWord>
+        <KeyWord name="db.id_chr_model:Find" func="yes">
+            <Overload retVal="DBRow?" descr="Returns the first row with the given name. Raises an error when the collection has no name field.">
+                <Param name="string:name" />
+            </Overload>
+        </KeyWord>
+        <KeyWord name="db.id_chr_model:First" func="yes">
+            <Overload retVal="DBRow?" descr="Returns the first row that matches the filter.">
+                <Param name="any:filter" />
+            </Overload>
+        </KeyWord>
+        <KeyWord name="db.id_chr_model:Get" func="yes">
+            <Overload retVal="DBRow?" descr="Returns the row with the given key or id.">
+                <Param name="string:key" />
+            </Overload>
+        </KeyWord>
+        <KeyWord name="db.id_chr_model:GetCount" func="yes">
+            <Overload retVal="number" descr="Returns the number of rows in the collection.">
+            </Overload>
+        </KeyWord>
+        <KeyWord name="db.id_chr_model:GetRows" func="yes">
+            <Overload retVal="table" descr="Returns every row of the collection.">
+            </Overload>
+        </KeyWord>
+        <KeyWord name="db.id_chr_model:Where" func="yes">
+            <Overload retVal="table" descr="Returns every row that matches the filter.">
+                <Param name="any:filter" />
+            </Overload>
+        </KeyWord>
+        <KeyWord name="db.id_chr_table:Find" func="yes">
+            <Overload retVal="DBRow?" descr="Returns the first row with the given name. Raises an error when the collection has no name field.">
+                <Param name="string:name" />
+            </Overload>
+        </KeyWord>
+        <KeyWord name="db.id_chr_table:First" func="yes">
+            <Overload retVal="DBRow?" descr="Returns the first row that matches the filter.">
+                <Param name="any:filter" />
+            </Overload>
+        </KeyWord>
+        <KeyWord name="db.id_chr_table:Get" func="yes">
+            <Overload retVal="DBRow?" descr="Returns the row with the given key or id.">
+                <Param name="string:key" />
+            </Overload>
+        </KeyWord>
+        <KeyWord name="db.id_chr_table:GetCount" func="yes">
+            <Overload retVal="number" descr="Returns the number of rows in the collection.">
+            </Overload>
+        </KeyWord>
+        <KeyWord name="db.id_chr_table:GetRows" func="yes">
+            <Overload retVal="table" descr="Returns every row of the collection.">
+            </Overload>
+        </KeyWord>
+        <KeyWord name="db.id_chr_table:Where" func="yes">
+            <Overload retVal="table" descr="Returns every row that matches the filter.">
+                <Param name="any:filter" />
+            </Overload>
+        </KeyWord>
+        <KeyWord name="db.item:Add" func="yes">
+            <Overload retVal="table" descr="Adds a row built from a table of fields.">
+                <Param name="ItemDefinition:definition" />
+            </Overload>
+        </KeyWord>
+        <KeyWord name="db.item:Find" func="yes">
+            <Overload retVal="DBRow?" descr="Returns the first row with the given name. Raises an error when the collection has no name field.">
+                <Param name="string:name" />
+            </Overload>
+        </KeyWord>
+        <KeyWord name="db.item:First" func="yes">
+            <Overload retVal="DBRow?" descr="Returns the first row that matches the filter.">
+                <Param name="any:filter" />
+            </Overload>
+        </KeyWord>
+        <KeyWord name="db.item:Get" func="yes">
+            <Overload retVal="DBRow?" descr="Returns the row with the given key or id.">
+                <Param name="any:id" />
+            </Overload>
+        </KeyWord>
+        <KeyWord name="db.item:GetCount" func="yes">
+            <Overload retVal="number" descr="Returns the number of rows in the collection.">
+            </Overload>
+        </KeyWord>
+        <KeyWord name="db.item:GetRows" func="yes">
+            <Overload retVal="table" descr="Returns every row of the collection.">
+            </Overload>
+        </KeyWord>
+        <KeyWord name="db.item:Where" func="yes">
+            <Overload retVal="table" descr="Returns every row that matches the filter.">
+                <Param name="any:filter" />
+            </Overload>
+        </KeyWord>
+        <KeyWord name="db.namelist_chr:Find" func="yes">
+            <Overload retVal="DBRow?" descr="Returns the first row with the given name. Raises an error when the collection has no name field.">
+                <Param name="string:name" />
+            </Overload>
+        </KeyWord>
+        <KeyWord name="db.namelist_chr:First" func="yes">
+            <Overload retVal="DBRow?" descr="Returns the first row that matches the filter.">
+                <Param name="any:filter" />
+            </Overload>
+        </KeyWord>
+        <KeyWord name="db.namelist_chr:Get" func="yes">
+            <Overload retVal="DBRow?" descr="Returns the row with the given key or id.">
+                <Param name="string:key" />
+            </Overload>
+        </KeyWord>
+        <KeyWord name="db.namelist_chr:GetCount" func="yes">
+            <Overload retVal="number" descr="Returns the number of rows in the collection.">
+            </Overload>
+        </KeyWord>
+        <KeyWord name="db.namelist_chr:GetRows" func="yes">
+            <Overload retVal="table" descr="Returns every row of the collection.">
+            </Overload>
+        </KeyWord>
+        <KeyWord name="db.namelist_chr:Where" func="yes">
+            <Overload retVal="table" descr="Returns every row that matches the filter.">
+                <Param name="any:filter" />
+            </Overload>
+        </KeyWord>
+        <KeyWord name="db.skill:Add" func="yes">
+            <Overload retVal="table" descr="Adds a row built from a table of fields.">
+                <Param name="SkillDefinition:definition" />
+            </Overload>
+        </KeyWord>
+        <KeyWord name="db.skill:Find" func="yes">
+            <Overload retVal="DBRow?" descr="Returns the first row with the given name. Raises an error when the collection has no name field.">
+                <Param name="string:name" />
+            </Overload>
+        </KeyWord>
+        <KeyWord name="db.skill:First" func="yes">
+            <Overload retVal="DBRow?" descr="Returns the first row that matches the filter.">
+                <Param name="any:filter" />
+            </Overload>
+        </KeyWord>
+        <KeyWord name="db.skill:Get" func="yes">
+            <Overload retVal="DBRow?" descr="Returns the row with the given key or id.">
+                <Param name="any:id" />
+            </Overload>
+        </KeyWord>
+        <KeyWord name="db.skill:GetCount" func="yes">
+            <Overload retVal="number" descr="Returns the number of rows in the collection.">
+            </Overload>
+        </KeyWord>
+        <KeyWord name="db.skill:GetRows" func="yes">
+            <Overload retVal="table" descr="Returns every row of the collection.">
+            </Overload>
+        </KeyWord>
+        <KeyWord name="db.skill:Where" func="yes">
+            <Overload retVal="table" descr="Returns every row that matches the filter.">
+                <Param name="any:filter" />
+            </Overload>
+        </KeyWord>
+        <KeyWord name="DBRow:IsValid" func="yes">
+            <Overload retVal="boolean" descr="Reports whether the row exists.">
+            </Overload>
+        </KeyWord>
+        <KeyWord name="Dialog:AddGold" func="yes">
+            <Overload retVal="boolean?" descr="Adds gold to the party with the gold popup.">
+                <Param name="integer:amount" />
+            </Overload>
+        </KeyWord>
+        <KeyWord name="Dialog:AddItem" func="yes">
+            <Overload retVal="boolean?" descr="Adds items to the inventory with the item popup.">
+                <Param name="any:[item]" />
+                <Param name="integer:count" />
+            </Overload>
+        </KeyWord>
+        <KeyWord name="Dialog:Battle" func="yes">
+            <Overload retVal="BATTLE_RESULT?" descr="Starts a battle with an enemy and waits for it to end.">
+                <Param name="Entity|integer:[enemy]" />
+            </Overload>
+        </KeyWord>
+        <KeyWord name="Dialog:GetEntity" func="yes">
+            <Overload retVal="Entity?" descr="Returns the entity the entry function runs for.">
+            </Overload>
+        </KeyWord>
+        <KeyWord name="Dialog:List" func="yes">
+            <Overload retVal="any?" descr="Opens a scrolling list menu and waits for the user to pick an item.">
+                <Param name="ListOptions:spec" />
+            </Overload>
+        </KeyWord>
+        <KeyWord name="Dialog:Op" func="yes">
+            <Overload retVal="boolean?" descr="Runs one script opcode by name and waits for it to finish.">
+                <Param name="string:name" />
+            </Overload>
+        </KeyWord>
+        <KeyWord name="Dialog:OpenShop" func="yes">
+            <Overload retVal="boolean?" descr="Opens the item shop window with the buy list of a shop and waits until it closes.">
+                <Param name="any:shop" />
+            </Overload>
+        </KeyWord>
+        <KeyWord name="Dialog:Prompt" func="yes">
+            <Overload retVal="number?" descr="Shows a message with options and waits for the user to pick one.">
+                <Param name="any:[message]" />
+                <Param name="any:[options]" />
+                <Param name="any:[speaker]" />
+            </Overload>
+        </KeyWord>
+        <KeyWord name="Dialog:Say" func="yes">
+            <Overload retVal="boolean?" descr="Shows message windows and waits until the user closes them.">
+                <Param name="any:[message]" />
+                <Param name="any:[speaker]" />
+            </Overload>
+        </KeyWord>
+        <KeyWord name="Dialog:Wait" func="yes">
+            <Overload retVal="boolean?" descr="Waits for a number of frames.">
+                <Param name="integer:frames" />
+            </Overload>
+        </KeyWord>
+        <KeyWord name="DOWBLE_ATTACK" func="no" />
+        <KeyWord name="DOWBLE_ITEM" func="no" />
+        <KeyWord name="DOWBLE_MAGIC" func="no" />
+        <KeyWord name="EFFECT_MODE_FLAT_NOT_SCALED" func="no" />
+        <KeyWord name="EFFECT_MODE_FLAT_SCALED_BY_THE_USERS_STATS" func="no" />
+        <KeyWord name="EFFECT_MODE_PERCENT_OF_CURRENT" func="no" />
+        <KeyWord name="EFFECT_MODE_PERCENT_OF_MAX" func="no" />
+        <KeyWord name="EFFECT_MODE_SET" func="no" />
+        <KeyWord name="EFFECT_STATE_ACCURACY" func="no" />
+        <KeyWord name="EFFECT_STATE_AGILITY" func="no" />
+        <KeyWord name="EFFECT_STATE_AMPED_UP" func="no" />
+        <KeyWord name="EFFECT_STATE_ATTACK" func="no" />
+        <KeyWord name="EFFECT_STATE_BURNING" func="no" />
+        <KeyWord name="EFFECT_STATE_DEFEND" func="no" />
+        <KeyWord name="EFFECT_STATE_DELAYED_SKILL" func="no" />
+        <KeyWord name="EFFECT_STATE_DOPPELGANGER" func="no" />
+        <KeyWord name="EFFECT_STATE_ELEMENTAL_MAGIC_BOOST" func="no" />
+        <KeyWord name="EFFECT_STATE_EVASION" func="no" />
+        <KeyWord name="EFFECT_STATE_FROZEN" func="no" />
+        <KeyWord name="EFFECT_STATE_GHOST" func="no" />
+        <KeyWord name="EFFECT_STATE_HP_GAIN_ON_ATTACK" func="no" />
+        <KeyWord name="EFFECT_STATE_HP_HEAL" func="no" />
+        <KeyWord name="EFFECT_STATE_KELOLON_POWER" func="no" />
+        <KeyWord name="EFFECT_STATE_MAGIC_DEFEND" func="no" />
+        <KeyWord name="EFFECT_STATE_MAGIC_EVASION" func="no" />
+        <KeyWord name="EFFECT_STATE_MAGIC_WALL" func="no" />
+        <KeyWord name="EFFECT_STATE_MP_GAIN_ON_ATTACK" func="no" />
+        <KeyWord name="EFFECT_STATE_MP_HEAL" func="no" />
+        <KeyWord name="EFFECT_STATE_PHYSICAL_WALL" func="no" />
+        <KeyWord name="EFFECT_STATE_POSSESSED" func="no" />
+        <KeyWord name="EFFECT_STATE_PREVIVE" func="no" />
+        <KeyWord name="EFFECT_STATE_REFLECT" func="no" />
+        <KeyWord name="EFFECT_STATE_REPLICATE" func="no" />
+        <KeyWord name="EFFECT_STATE_SEALED" func="no" />
+        <KeyWord name="EFFECT_STATE_SHELL" func="no" />
+        <KeyWord name="EFFECT_STATE_SHIELD" func="no" />
+        <KeyWord name="EFFECT_STATE_SPELL" func="no" />
+        <KeyWord name="EFFECT_STATE_STOP" func="no" />
+        <KeyWord name="EFFECT_STATE_SWALLOWED" func="no" />
+        <KeyWord name="EFFECT_STATE_TRAPFLOOR" func="no" />
+        <KeyWord name="EFFECT_STATE_ZOMBIE" func="no" />
+        <KeyWord name="EFFECT_STATUS_DIZZY" func="no" />
+        <KeyWord name="EFFECT_STATUS_KELOLON" func="no" />
+        <KeyWord name="EFFECT_STATUS_KO" func="no" />
+        <KeyWord name="EFFECT_STATUS_PANIC" func="no" />
+        <KeyWord name="EFFECT_STATUS_PARALYZE" func="no" />
+        <KeyWord name="EFFECT_STATUS_PETRIFY" func="no" />
+        <KeyWord name="EFFECT_STATUS_POISON" func="no" />
+        <KeyWord name="EFFECT_STATUS_SLEEP" func="no" />
+        <KeyWord name="EFFECT_STATUS_STINK" func="no" />
+        <KeyWord name="EFFECT_STATUS_STUN" func="no" />
+        <KeyWord name="EFFECT_TYPE_ABILITY" func="no" />
+        <KeyWord name="EFFECT_TYPE_AGILITY" func="no" />
+        <KeyWord name="EFFECT_TYPE_BATTLE_MESSAGE" func="no" />
+        <KeyWord name="EFFECT_TYPE_BATTLE_STATE" func="no" />
+        <KeyWord name="EFFECT_TYPE_BUFF_AND_DEBUFF_REMOVAL" func="no" />
+        <KeyWord name="EFFECT_TYPE_BUFF_OR_DEBUFF" func="no" />
+        <KeyWord name="EFFECT_TYPE_CANCEL_RESISTANCE" func="no" />
+        <KeyWord name="EFFECT_TYPE_DAMAGE_BY_A_BATTLE_COUNT" func="no" />
+        <KeyWord name="EFFECT_TYPE_DARK_RESISTANCE" func="no" />
+        <KeyWord name="EFFECT_TYPE_DIZZY_RESISTANCE" func="no" />
+        <KeyWord name="EFFECT_TYPE_EARTH_RESISTANCE" func="no" />
+        <KeyWord name="EFFECT_TYPE_ERASE_RESISTANCE" func="no" />
+        <KeyWord name="EFFECT_TYPE_FIELD_STEALTH" func="no" />
+        <KeyWord name="EFFECT_TYPE_FIRE_RESISTANCE" func="no" />
+        <KeyWord name="EFFECT_TYPE_FORM_CHANGE" func="no" />
+        <KeyWord name="EFFECT_TYPE_HP_CHANGE" func="no" />
+        <KeyWord name="EFFECT_TYPE_HP_CUT" func="no" />
+        <KeyWord name="EFFECT_TYPE_HP_OFFERING" func="no" />
+        <KeyWord name="EFFECT_TYPE_INSTANT_KO_BY_FAMILY" func="no" />
+        <KeyWord name="EFFECT_TYPE_INSTANT_KO_BY_RACE" func="no" />
+        <KeyWord name="EFFECT_TYPE_KELOLON_RESISTANCE" func="no" />
+        <KeyWord name="EFFECT_TYPE_KO_RESISTANCE" func="no" />
+        <KeyWord name="EFFECT_TYPE_LIGHT_RESISTANCE" func="no" />
+        <KeyWord name="EFFECT_TYPE_MAGIC_ATTACK" func="no" />
+        <KeyWord name="EFFECT_TYPE_MAGIC_DEFENSE" func="no" />
+        <KeyWord name="EFFECT_TYPE_MAX_HP" func="no" />
+        <KeyWord name="EFFECT_TYPE_MAX_MP" func="no" />
+        <KeyWord name="EFFECT_TYPE_MP_CHANGE" func="no" />
+        <KeyWord name="EFFECT_TYPE_NO_EFFECT" func="no" />
+        <KeyWord name="EFFECT_TYPE_NON_ELEMENTAL_RESISTANCE" func="no" />
+        <KeyWord name="EFFECT_TYPE_OVERHEAT_GAUGE" func="no" />
+        <KeyWord name="EFFECT_TYPE_PANIC_RESISTANCE" func="no" />
+        <KeyWord name="EFFECT_TYPE_PARALYSIS_RESISTANCE" func="no" />
+        <KeyWord name="EFFECT_TYPE_PETRIFY_RESISTANCE" func="no" />
+        <KeyWord name="EFFECT_TYPE_PHYSICAL_ACCURACY" func="no" />
+        <KeyWord name="EFFECT_TYPE_PHYSICAL_ATTACK" func="no" />
+        <KeyWord name="EFFECT_TYPE_PHYSICAL_DEFENSE" func="no" />
+        <KeyWord name="EFFECT_TYPE_PHYSICAL_EVASION" func="no" />
+        <KeyWord name="EFFECT_TYPE_POISON_RESISTANCE" func="no" />
+        <KeyWord name="EFFECT_TYPE_RECOVERY" func="no" />
+        <KeyWord name="EFFECT_TYPE_REMOVAL_FROM_BATTLE" func="no" />
+        <KeyWord name="EFFECT_TYPE_ROW_CHANGE" func="no" />
+        <KeyWord name="EFFECT_TYPE_SHADOW_CLASS_LEVEL" func="no" />
+        <KeyWord name="EFFECT_TYPE_SLEEP_RESISTANCE" func="no" />
+        <KeyWord name="EFFECT_TYPE_SLOW_RESISTANCE" func="no" />
+        <KeyWord name="EFFECT_TYPE_STATUS_AILMENT" func="no" />
+        <KeyWord name="EFFECT_TYPE_STEAL" func="no" />
+        <KeyWord name="EFFECT_TYPE_STINK_RESISTANCE" func="no" />
+        <KeyWord name="EFFECT_TYPE_STUN_RESISTANCE" func="no" />
+        <KeyWord name="EFFECT_TYPE_SWAP" func="no" />
+        <KeyWord name="EFFECT_TYPE_TURN_ORDER" func="no" />
+        <KeyWord name="EFFECT_TYPE_WATER_RESISTANCE" func="no" />
+        <KeyWord name="EFFECT_TYPE_WIND_RESISTANCE" func="no" />
+        <KeyWord name="Enemy:GetRow" func="yes">
+            <Overload retVal="DBRow?" descr="Returns the row of the enemy type.">
+            </Overload>
+        </KeyWord>
+        <KeyWord name="ENEMY_ACORNIVORE" func="no" />
+        <KeyWord name="ENEMY_ALBINO_MAMMOTH" func="no" />
+        <KeyWord name="ENEMY_AMETHYST_DRAGON" func="no" />
+        <KeyWord name="ENEMY_ANCIENT_BEETLE" func="no" />
+        <KeyWord name="ENEMY_ANCIENT_CRICKET" func="no" />
+        <KeyWord name="ENEMY_ANCIENT_KATYDID" func="no" />
+        <KeyWord name="ENEMY_ANCIENT_MOTH" func="no" />
+        <KeyWord name="ENEMY_ANCIENT_SCARAB" func="no" />
+        <KeyWord name="ENEMY_APOCOLYPSE_MOTH" func="no" />
+        <KeyWord name="ENEMY_AQUA_ROAMER" func="no" />
+        <KeyWord name="ENEMY_ARMANEEDLE" func="no" />
+        <KeyWord name="ENEMY_ARMOR_SHELLED_TURTLE" func="no" />
+        <KeyWord name="ENEMY_ARMORED_FISH" func="no" />
+        <KeyWord name="ENEMY_ASSASSIN_GHOST" func="no" />
+        <KeyWord name="ENEMY_ASSASSIN_ROBOT" func="no" />
+        <KeyWord name="ENEMY_AZURE_ABYSSAL_DRAGON" func="no" />
+        <KeyWord name="ENEMY_AZURE_SCORPION" func="no" />
+        <KeyWord name="ENEMY_AZURE_SENTINEL" func="no" />
+        <KeyWord name="ENEMY_BACK_PIPE" func="no" />
+        <KeyWord name="ENEMY_BALLOON_BOMBER" func="no" />
+        <KeyWord name="ENEMY_BALLOON_TOAD" func="no" />
+        <KeyWord name="ENEMY_BANDIT_GHOST" func="no" />
+        <KeyWord name="ENEMY_BATTLE_MECHA_ROBO" func="no" />
+        <KeyWord name="ENEMY_BELLY" func="no" />
+        <KeyWord name="ENEMY_BIG_HOUSE_RAT" func="no" />
+        <KeyWord name="ENEMY_BLACK_DOUBLE_AXE" func="no" />
+        <KeyWord name="ENEMY_BLAZING_JELLY" func="no" />
+        <KeyWord name="ENEMY_BLAZING_KIRIN" func="no" />
+        <KeyWord name="ENEMY_BLAZING_MOTH" func="no" />
+        <KeyWord name="ENEMY_BLIZZARD_DRAGON" func="no" />
+        <KeyWord name="ENEMY_BLOOD_SUCKING_BEETLE" func="no" />
+        <KeyWord name="ENEMY_BLOODSUCKER" func="no" />
+        <KeyWord name="ENEMY_BLUE_CHIROPTRIDENT" func="no" />
+        <KeyWord name="ENEMY_BLUE_GRUNT" func="no" />
+        <KeyWord name="ENEMY_BLUE_INFANTRY" func="no" />
+        <KeyWord name="ENEMY_BLUE_SKELETON" func="no" />
+        <KeyWord name="ENEMY_BLUE_SOLDIER" func="no" />
+        <KeyWord name="ENEMY_BOMB" func="no" />
+        <KeyWord name="ENEMY_BOMBER_MECHA_CRAB" func="no" />
+        <KeyWord name="ENEMY_BOREAL_RAPTOR" func="no" />
+        <KeyWord name="ENEMY_BOWA_BOWA" func="no" />
+        <KeyWord name="ENEMY_BRAINEATER" func="no" />
+        <KeyWord name="ENEMY_BROADSWORD_FISH" func="no" />
+        <KeyWord name="ENEMY_CANNIBAL_ZOMBIE_MONKEY" func="no" />
+        <KeyWord name="ENEMY_CANNON_1" func="no" />
+        <KeyWord name="ENEMY_CANNON_2" func="no" />
+        <KeyWord name="ENEMY_CANNON_3" func="no" />
+        <KeyWord name="ENEMY_CANNON_4" func="no" />
+        <KeyWord name="ENEMY_CARDINAL_EYE" func="no" />
+        <KeyWord name="ENEMY_CENTIPEDE" func="no" />
+        <KeyWord name="ENEMY_CHAIN_GANG_GHOST" func="no" />
+        <KeyWord name="ENEMY_CHAOS_MURAL" func="no" />
+        <KeyWord name="ENEMY_CHEST" func="no" />
+        <KeyWord name="ENEMY_CHIEF_ROLLING_BARB" func="no" />
+        <KeyWord name="ENEMY_CHIEF_ROLLING_RIPPER" func="no" />
+        <KeyWord name="ENEMY_CHIMERA_BS44" func="no" />
+        <KeyWord name="ENEMY_CHIMERA_BS45" func="no" />
+        <KeyWord name="ENEMY_CLAWED_BOMBER" func="no" />
+        <KeyWord name="ENEMY_COCKATRICE" func="no" />
+        <KeyWord name="ENEMY_COCONUT_CRAB_POO" func="no" />
+        <KeyWord name="ENEMY_COMPOST_POO_SNAKE" func="no" />
+        <KeyWord name="ENEMY_CONTROLLER" func="no" />
+        <KeyWord name="ENEMY_COORDINATOR" func="no" />
+        <KeyWord name="ENEMY_COPPER_POO_SNAKE" func="no" />
+        <KeyWord name="ENEMY_COQUETTISH" func="no" />
+        <KeyWord name="ENEMY_CORROSIVE_POO" func="no" />
+        <KeyWord name="ENEMY_CRESTED_COCKATRICE" func="no" />
+        <KeyWord name="ENEMY_CROWN" func="no" />
+        <KeyWord name="ENEMY_CRYSTAL_GIANT" func="no" />
+        <KeyWord name="ENEMY_CURSED_SPINE_GHOST" func="no" />
+        <KeyWord name="ENEMY_CUTLASS_FISH" func="no" />
+        <KeyWord name="ENEMY_DARK_POO_SNAKE" func="no" />
+        <KeyWord name="ENEMY_DEATHROY_BS03" func="no" />
+        <KeyWord name="ENEMY_DEATHROY_BS52" func="no" />
+        <KeyWord name="ENEMY_DEATHROY_BS53" func="no" />
+        <KeyWord name="ENEMY_DEFENSE_MECHA_ROBO_EM025" func="no" />
+        <KeyWord name="ENEMY_DEFENSE_MECHA_ROBO_EM130" func="no" />
+        <KeyWord name="ENEMY_DEFENSE_MECHA_ROBO_EM168" func="no" />
+        <KeyWord name="ENEMY_DELIRIOUS_SKIMMER" func="no" />
+        <KeyWord name="ENEMY_DEMON_CRAB" func="no" />
+        <KeyWord name="ENEMY_DESTROY" func="no" />
+        <KeyWord name="ENEMY_DOUBLE_AXE" func="no" />
+        <KeyWord name="ENEMY_DOUBLE_LANCE" func="no" />
+        <KeyWord name="ENEMY_DRAGON" func="no" />
+        <KeyWord name="ENEMY_DULCET_KATYDID" func="no" />
+        <KeyWord name="ENEMY_DULLAHAN" func="no" />
+        <KeyWord name="ENEMY_EAT_YEET" func="no" />
+        <KeyWord name="ENEMY_ELECTROGUE_PART_A" func="no" />
+        <KeyWord name="ENEMY_ELECTROGUE_PART_B" func="no" />
+        <KeyWord name="ENEMY_EM234" func="no" />
+        <KeyWord name="ENEMY_EM267" func="no" />
+        <KeyWord name="ENEMY_EM281" func="no" />
+        <KeyWord name="ENEMY_EM282" func="no" />
+        <KeyWord name="ENEMY_EM283" func="no" />
+        <KeyWord name="ENEMY_EM284" func="no" />
+        <KeyWord name="ENEMY_EM285" func="no" />
+        <KeyWord name="ENEMY_EM286" func="no" />
+        <KeyWord name="ENEMY_EM287" func="no" />
+        <KeyWord name="ENEMY_EM288" func="no" />
+        <KeyWord name="ENEMY_EM289" func="no" />
+        <KeyWord name="ENEMY_EM290" func="no" />
+        <KeyWord name="ENEMY_EM291" func="no" />
+        <KeyWord name="ENEMY_EM292" func="no" />
+        <KeyWord name="ENEMY_EM293" func="no" />
+        <KeyWord name="ENEMY_EM294" func="no" />
+        <KeyWord name="ENEMY_EM295" func="no" />
+        <KeyWord name="ENEMY_EM296" func="no" />
+        <KeyWord name="ENEMY_EM297" func="no" />
+        <KeyWord name="ENEMY_EM298" func="no" />
+        <KeyWord name="ENEMY_EM299" func="no" />
+        <KeyWord name="ENEMY_EM452" func="no" />
+        <KeyWord name="ENEMY_EM453" func="no" />
+        <KeyWord name="ENEMY_EM457" func="no" />
+        <KeyWord name="ENEMY_EMERALD_GHOST" func="no" />
+        <KeyWord name="ENEMY_ENFORCER_ROBOT" func="no" />
+        <KeyWord name="ENEMY_ETERNAL_ENGINE" func="no" />
+        <KeyWord name="ENEMY_EVIL_MURAL" func="no" />
+        <KeyWord name="ENEMY_EXPLOD_A_MOLE" func="no" />
+        <KeyWord name="ENEMY_FANATIC_EYE" func="no" />
+        <KeyWord name="ENEMY_FANGED_SKIMMER" func="no" />
+        <KeyWord name="ENEMY_FAT_PACK_RAT" func="no" />
+        <KeyWord name="ENEMY_FAT_RAT" func="no" />
+        <KeyWord name="ENEMY_FEMALE_PIRATE" func="no" />
+        <KeyWord name="ENEMY_FIRE_ARCHER" func="no" />
+        <KeyWord name="ENEMY_FIREWORKS_RAT" func="no" />
+        <KeyWord name="ENEMY_FLAMBOYANT_DINORAM" func="no" />
+        <KeyWord name="ENEMY_FLAME_GUNNER" func="no" />
+        <KeyWord name="ENEMY_FLAME_RAPTOR" func="no" />
+        <KeyWord name="ENEMY_FLAME_WOLF_GHOST" func="no" />
+        <KeyWord name="ENEMY_FLAYING_FISH" func="no" />
+        <KeyWord name="ENEMY_FLYING_MECHA_FORTRESS" func="no" />
+        <KeyWord name="ENEMY_FLYING_MECHA_ROBO" func="no" />
+        <KeyWord name="ENEMY_FLYING_NEEDLE_MOLE" func="no" />
+        <KeyWord name="ENEMY_FRANCOISE" func="no" />
+        <KeyWord name="ENEMY_GALE_WOLF_GHOST" func="no" />
+        <KeyWord name="ENEMY_GAUDY_CUTLASS_FISH" func="no" />
+        <KeyWord name="ENEMY_GAUDY_GHOST" func="no" />
+        <KeyWord name="ENEMY_GHOST_CRAB" func="no" />
+        <KeyWord name="ENEMY_GHOST_CRAB_MIMIC" func="no" />
+        <KeyWord name="ENEMY_GHOST_YEET" func="no" />
+        <KeyWord name="ENEMY_GIANT_RAINBOW_POO" func="no" />
+        <KeyWord name="ENEMY_GLACIER_TURTLE" func="no" />
+        <KeyWord name="ENEMY_GLOWERING_IMP_TRAP" func="no" />
+        <KeyWord name="ENEMY_GLUTTON_LOCUST" func="no" />
+        <KeyWord name="ENEMY_GNASHING_IMP_TRAP" func="no" />
+        <KeyWord name="ENEMY_GOALIE" func="no" />
+        <KeyWord name="ENEMY_GOBLIN_CRAB" func="no" />
+        <KeyWord name="ENEMY_GOLD_EATING_TIGER" func="no" />
+        <KeyWord name="ENEMY_GOLD_GIANT" func="no" />
+        <KeyWord name="ENEMY_GOLD_MECHA_ROBO" func="no" />
+        <KeyWord name="ENEMY_GOLD_SCYTHING_SKULL_SPIDER" func="no" />
+        <KeyWord name="ENEMY_GOLDEN_DULLAHAN" func="no" />
+        <KeyWord name="ENEMY_GOLDEN_POO_SNAKE" func="no" />
+        <KeyWord name="ENEMY_GOLDEN_SCARAB" func="no" />
+        <KeyWord name="ENEMY_GOLDRAGON" func="no" />
+        <KeyWord name="ENEMY_GORGO_BEASTFOLK_WARRIOR" func="no" />
+        <KeyWord name="ENEMY_GORGON_HYDRATTLER" func="no" />
+        <KeyWord name="ENEMY_GOTSU_GOTSU" func="no" />
+        <KeyWord name="ENEMY_GOURMET_BEAR" func="no" />
+        <KeyWord name="ENEMY_GRAND_HEAT_WAVE_SAI" func="no" />
+        <KeyWord name="ENEMY_GRAND_RAGING_KESU" func="no" />
+        <KeyWord name="ENEMY_GRAND_SILENT_KU" func="no" />
+        <KeyWord name="ENEMY_GRAND_SZABO" func="no" />
+        <KeyWord name="ENEMY_GRAND_TURBULENT_MAI" func="no" />
+        <KeyWord name="ENEMY_GREEN_GRUNT" func="no" />
+        <KeyWord name="ENEMY_GREEN_SKELETON" func="no" />
+        <KeyWord name="ENEMY_GREEN_SOLDIER" func="no" />
+        <KeyWord name="ENEMY_GRIM_SECURITY_MECHA_ROBO" func="no" />
+        <KeyWord name="ENEMY_GRINNING_GHOST" func="no" />
+        <KeyWord name="ENEMY_GURU_GURU" func="no" />
+        <KeyWord name="ENEMY_HAUNTING_PELICAN" func="no" />
+        <KeyWord name="ENEMY_HAWK_EYE" func="no" />
+        <KeyWord name="ENEMY_HEAD_BS118" func="no" />
+        <KeyWord name="ENEMY_HEAD_BS134" func="no" />
+        <KeyWord name="ENEMY_HEAT_WAVE_SAI" func="no" />
+        <KeyWord name="ENEMY_HEAVY_MECHA_ROBO" func="no" />
+        <KeyWord name="ENEMY_HELMET" func="no" />
+        <KeyWord name="ENEMY_HERMIT_CRAB_POO" func="no" />
+        <KeyWord name="ENEMY_HORN" func="no" />
+        <KeyWord name="ENEMY_HORNED_LAZY_BEAR" func="no" />
+        <KeyWord name="ENEMY_HORNED_VIPER_TRIDENT" func="no" />
+        <KeyWord name="ENEMY_HOT_HOT_HYDRA" func="no" />
+        <KeyWord name="ENEMY_HOVER_ALARM" func="no" />
+        <KeyWord name="ENEMY_HOVER_CLAXON" func="no" />
+        <KeyWord name="ENEMY_HOVER_DETECTOR" func="no" />
+        <KeyWord name="ENEMY_HOVER_PATROLLER" func="no" />
+        <KeyWord name="ENEMY_HOVER_SENSOR" func="no" />
+        <KeyWord name="ENEMY_HOWLING_LEOPARD" func="no" />
+        <KeyWord name="ENEMY_HUNTER_GHOST" func="no" />
+        <KeyWord name="ENEMY_HYDRATTLER" func="no" />
+        <KeyWord name="ENEMY_HYDRATTLER_HEAD_A_EM269" func="no" />
+        <KeyWord name="ENEMY_HYDRATTLER_HEAD_A_EM273" func="no" />
+        <KeyWord name="ENEMY_HYDRATTLER_HEAD_B_EM270" func="no" />
+        <KeyWord name="ENEMY_HYDRATTLER_HEAD_B_EM274" func="no" />
+        <KeyWord name="ENEMY_HYDRATTLER_HEAD_C_EM271" func="no" />
+        <KeyWord name="ENEMY_HYDRATTLER_HEAD_C_EM275" func="no" />
+        <KeyWord name="ENEMY_HYDRATTLER_HEAD_D_EM272" func="no" />
+        <KeyWord name="ENEMY_HYDRATTLER_HEAD_D_EM276" func="no" />
+        <KeyWord name="ENEMY_HYPER_KELOLON" func="no" />
+        <KeyWord name="ENEMY_ICE_GIANT" func="no" />
+        <KeyWord name="ENEMY_ICE_RAPTOR" func="no" />
+        <KeyWord name="ENEMY_ICEFIRE_WOLF_GHOST" func="no" />
+        <KeyWord name="ENEMY_IMMORTAL_WINGS" func="no" />
+        <KeyWord name="ENEMY_IMPOSTER_EYE" func="no" />
+        <KeyWord name="ENEMY_INTERCEPT_DYNADRONE" func="no" />
+        <KeyWord name="ENEMY_INTERCEPT_ELECTROGUE" func="no" />
+        <KeyWord name="ENEMY_IRON_POO_SNAKE" func="no" />
+        <KeyWord name="ENEMY_JEELALA" func="no" />
+        <KeyWord name="ENEMY_JEELALAS_GHOST" func="no" />
+        <KeyWord name="ENEMY_JELLY_JOLT" func="no" />
+        <KeyWord name="ENEMY_JUMBO_GHOST" func="no" />
+        <KeyWord name="ENEMY_JUMBO_MECHA_ROBO" func="no" />
+        <KeyWord name="ENEMY_JUMBO_POO" func="no" />
+        <KeyWord name="ENEMY_JUMBO_RAINBOW_POO" func="no" />
+        <KeyWord name="ENEMY_KAISER_KELOLON" func="no" />
+        <KeyWord name="ENEMY_KELOLON" func="no" />
+        <KeyWord name="ENEMY_KELOLON_DEFENDER" func="no" />
+        <KeyWord name="ENEMY_KESU" func="no" />
+        <KeyWord name="ENEMY_KILLER_BAT" func="no" />
+        <KeyWord name="ENEMY_KING_GHOST" func="no" />
+        <KeyWord name="ENEMY_KING_POO" func="no" />
+        <KeyWord name="ENEMY_KOCHI_KOCHI" func="no" />
+        <KeyWord name="ENEMY_KU" func="no" />
+        <KeyWord name="ENEMY_LAND_CRAB" func="no" />
+        <KeyWord name="ENEMY_LAND_SHARK" func="no" />
+        <KeyWord name="ENEMY_LAND_SHARK_A" func="no" />
+        <KeyWord name="ENEMY_LAND_SHARK_B" func="no" />
+        <KeyWord name="ENEMY_LAND_SHARK_C" func="no" />
+        <KeyWord name="ENEMY_LAND_TEMPLE_TURTLE" func="no" />
+        <KeyWord name="ENEMY_LASER_ROBO_SCORPION" func="no" />
+        <KeyWord name="ENEMY_LAZY_BEAR" func="no" />
+        <KeyWord name="ENEMY_LAZY_GUMMYFISH" func="no" />
+        <KeyWord name="ENEMY_LAZY_SPINE_GHOST" func="no" />
+        <KeyWord name="ENEMY_LEFT_EYE_BS115" func="no" />
+        <KeyWord name="ENEMY_LEFT_EYE_BS117" func="no" />
+        <KeyWord name="ENEMY_LEFT_HAND" func="no" />
+        <KeyWord name="ENEMY_LEFT_PIPE" func="no" />
+        <KeyWord name="ENEMY_LEG_PIPE" func="no" />
+        <KeyWord name="ENEMY_LETHAL_STINGER" func="no" />
+        <KeyWord name="ENEMY_LONG_JUMPENGUIN" func="no" />
+        <KeyWord name="ENEMY_LOVE_CRAB" func="no" />
+        <KeyWord name="ENEMY_MACHINE_GUN_CRAB" func="no" />
+        <KeyWord name="ENEMY_MACHINE_GUNNER" func="no" />
+        <KeyWord name="ENEMY_MAD_EYE" func="no" />
+        <KeyWord name="ENEMY_MAD_FANG_MAMMOTH" func="no" />
+        <KeyWord name="ENEMY_MAD_SCARLET_SPEAR" func="no" />
+        <KeyWord name="ENEMY_MAGIC_JELLYFISH" func="no" />
+        <KeyWord name="ENEMY_MAI" func="no" />
+        <KeyWord name="ENEMY_MARUMARO" func="no" />
+        <KeyWord name="ENEMY_MASKED_SKIMMER" func="no" />
+        <KeyWord name="ENEMY_MECHA_ROBO" func="no" />
+        <KeyWord name="ENEMY_MECHA_SHOGUN" func="no" />
+        <KeyWord name="ENEMY_MECHATACLYSM" func="no" />
+        <KeyWord name="ENEMY_MECHOSAUR" func="no" />
+        <KeyWord name="ENEMY_MEDIC_MAINTENANCER" func="no" />
+        <KeyWord name="ENEMY_MEGA_BEAK" func="no" />
+        <KeyWord name="ENEMY_MELANCHOLY_GHOST" func="no" />
+        <KeyWord name="ENEMY_MIDNIGHT_GHOST" func="no" />
+        <KeyWord name="ENEMY_MINOTAUR" func="no" />
+        <KeyWord name="ENEMY_MISFORTUNE_MURAL" func="no" />
+        <KeyWord name="ENEMY_MISSILE_MOLE" func="no" />
+        <KeyWord name="ENEMY_MIST_KING" func="no" />
+        <KeyWord name="ENEMY_MIST_QUEEN" func="no" />
+        <KeyWord name="ENEMY_MIST_WALKER" func="no" />
+        <KeyWord name="ENEMY_MOODY_DRAGON" func="no" />
+        <KeyWord name="ENEMY_MOON_LASER" func="no" />
+        <KeyWord name="ENEMY_MOUNTAIN_CRAB" func="no" />
+        <KeyWord name="ENEMY_NAZOE" func="no" />
+        <KeyWord name="ENEMY_NENE_BS01" func="no" />
+        <KeyWord name="ENEMY_NENE_BS02" func="no" />
+        <KeyWord name="ENEMY_NENES_LEG" func="no" />
+        <KeyWord name="ENEMY_NINJA_GHOST" func="no" />
+        <KeyWord name="ENEMY_ORANGE_GRUNT" func="no" />
+        <KeyWord name="ENEMY_ORANGE_SOLDIER" func="no" />
+        <KeyWord name="ENEMY_ORB_BS132" func="no" />
+        <KeyWord name="ENEMY_ORB_BS133" func="no" />
+        <KeyWord name="ENEMY_ORE_HERMIT" func="no" />
+        <KeyWord name="ENEMY_PARALYZING_SCORPION" func="no" />
+        <KeyWord name="ENEMY_PARVENU_PELICAN" func="no" />
+        <KeyWord name="ENEMY_PATCHWORK_PUPPET" func="no" />
+        <KeyWord name="ENEMY_PELICON" func="no" />
+        <KeyWord name="ENEMY_PERILOUS_MONKEY" func="no" />
+        <KeyWord name="ENEMY_PHANTOM_DRAGON" func="no" />
+        <KeyWord name="ENEMY_PHANTOM_PELICAN" func="no" />
+        <KeyWord name="ENEMY_PHOENIX" func="no" />
+        <KeyWord name="ENEMY_PINK_GRUNT" func="no" />
+        <KeyWord name="ENEMY_PINK_SOLDIER" func="no" />
+        <KeyWord name="ENEMY_PIPER" func="no" />
+        <KeyWord name="ENEMY_PLATINUM_POO_SNAKE" func="no" />
+        <KeyWord name="ENEMY_POISON_HELMET" func="no" />
+        <KeyWord name="ENEMY_POISON_HYDRATTLER" func="no" />
+        <KeyWord name="ENEMY_POISON_MIST" func="no" />
+        <KeyWord name="ENEMY_POISON_MURAL" func="no" />
+        <KeyWord name="ENEMY_POLAR_LAZY_BEAR" func="no" />
+        <KeyWord name="ENEMY_POLEAXE_GHOST" func="no" />
+        <KeyWord name="ENEMY_POO_SNAKE" func="no" />
+        <KeyWord name="ENEMY_PROFESSOR_M" func="no" />
+        <KeyWord name="ENEMY_PUNGENT_POO_SNAKE" func="no" />
+        <KeyWord name="ENEMY_PURPLE_SKELETON" func="no" />
+        <KeyWord name="ENEMY_PYRE_RAT" func="no" />
+        <KeyWord name="ENEMY_PYRO_DRAGON" func="no" />
+        <KeyWord name="ENEMY_QUEEN_GHOST" func="no" />
+        <KeyWord name="ENEMY_RAGING_KESU" func="no" />
+        <KeyWord name="ENEMY_RAVENOUS_ACORNIVORE" func="no" />
+        <KeyWord name="ENEMY_RAZOR_WING_SKIMMER" func="no" />
+        <KeyWord name="ENEMY_RED_BARREL" func="no" />
+        <KeyWord name="ENEMY_RED_BOTTOM" func="no" />
+        <KeyWord name="ENEMY_RED_DEFENDER" func="no" />
+        <KeyWord name="ENEMY_RED_INFANTRY" func="no" />
+        <KeyWord name="ENEMY_RED_MASK_ROBOT" func="no" />
+        <KeyWord name="ENEMY_RED_RAZOR_GHOST" func="no" />
+        <KeyWord name="ENEMY_RED_SKELETON" func="no" />
+        <KeyWord name="ENEMY_RED_TOP" func="no" />
+        <KeyWord name="ENEMY_RIGHT_EYE" func="no" />
+        <KeyWord name="ENEMY_RIGHT_HAND" func="no" />
+        <KeyWord name="ENEMY_RIGHT_PIPE" func="no" />
+        <KeyWord name="ENEMY_RIOT_PUPPET" func="no" />
+        <KeyWord name="ENEMY_ROBALL" func="no" />
+        <KeyWord name="ENEMY_ROBBER_CLAM" func="no" />
+        <KeyWord name="ENEMY_ROBBER_GHOST" func="no" />
+        <KeyWord name="ENEMY_ROCK" func="no" />
+        <KeyWord name="ENEMY_ROCK_HERMIT_CRAB" func="no" />
+        <KeyWord name="ENEMY_ROCKWIND_WOLF_GHOST" func="no" />
+        <KeyWord name="ENEMY_ROLLING_BARB" func="no" />
+        <KeyWord name="ENEMY_ROLLING_RIPPER" func="no" />
+        <KeyWord name="ENEMY_RUBY_HALBIRD" func="no" />
+        <KeyWord name="ENEMY_SABER_TOOTH" func="no" />
+        <KeyWord name="ENEMY_SAI" func="no" />
+        <KeyWord name="ENEMY_SANDWORM" func="no" />
+        <KeyWord name="ENEMY_SANGUINE_SLASHER" func="no" />
+        <KeyWord name="ENEMY_SCAVENGER_WOLF_GHOST" func="no" />
+        <KeyWord name="ENEMY_SCISSOR_HAND" func="no" />
+        <KeyWord name="ENEMY_SCOWLING_DYNAMO" func="no" />
+        <KeyWord name="ENEMY_SCYTHING_SKULL_SPIDER" func="no" />
+        <KeyWord name="ENEMY_SEA_TEMPLE_TURTLE" func="no" />
+        <KeyWord name="ENEMY_SECURITY_ELECTROGUE" func="no" />
+        <KeyWord name="ENEMY_SECURITY_MECHA_ROBO" func="no" />
+        <KeyWord name="ENEMY_SENTINEL_MECHA_ROBO" func="no" />
+        <KeyWord name="ENEMY_SENTINEL_MECHA_ROBO_BODY" func="no" />
+        <KeyWord name="ENEMY_SENTINEL_MECHA_ROBO_HEAD" func="no" />
+        <KeyWord name="ENEMY_SERVANT_MECHA_ROBO_A" func="no" />
+        <KeyWord name="ENEMY_SERVANT_MECHA_ROBO_B" func="no" />
+        <KeyWord name="ENEMY_SHARKFLY" func="no" />
+        <KeyWord name="ENEMY_SHOCKING_ACORNIVORE" func="no" />
+        <KeyWord name="ENEMY_SHOOTER_GHOST" func="no" />
+        <KeyWord name="ENEMY_SHOOTER_SCORPION" func="no" />
+        <KeyWord name="ENEMY_SHRIKE_COCKATRICE" func="no" />
+        <KeyWord name="ENEMY_SHUFFLE_CLAWS" func="no" />
+        <KeyWord name="ENEMY_SHUFFLE_FANGS" func="no" />
+        <KeyWord name="ENEMY_SHUFFLE_HORNS" func="no" />
+        <KeyWord name="ENEMY_SHUFFLE_MAGE" func="no" />
+        <KeyWord name="ENEMY_SHUFFLE_WINGS" func="no" />
+        <KeyWord name="ENEMY_SILENT_KU" func="no" />
+        <KeyWord name="ENEMY_SKELETON_CAPTAIN" func="no" />
+        <KeyWord name="ENEMY_SKELETON_GENERAL" func="no" />
+        <KeyWord name="ENEMY_SKELETON_MONKEY" func="no" />
+        <KeyWord name="ENEMY_SKILLSUCKER" func="no" />
+        <KeyWord name="ENEMY_SKULL_HEAD" func="no" />
+        <KeyWord name="ENEMY_SLEEPER_MOTH" func="no" />
+        <KeyWord name="ENEMY_SLIME_ROAMER" func="no" />
+        <KeyWord name="ENEMY_SMIRKING_SCORPION" func="no" />
+        <KeyWord name="ENEMY_SNAKEFACE" func="no" />
+        <KeyWord name="ENEMY_SNAKWEEN" func="no" />
+        <KeyWord name="ENEMY_SNEEZING_CYCLOPS" func="no" />
+        <KeyWord name="ENEMY_SNOW_WOLF_GHOST" func="no" />
+        <KeyWord name="ENEMY_SOARING_GLOBE" func="no" />
+        <KeyWord name="ENEMY_SONIC_SHARKFLY" func="no" />
+        <KeyWord name="ENEMY_SONIC_STRIKE_FISH" func="no" />
+        <KeyWord name="ENEMY_SOULEATER" func="no" />
+        <KeyWord name="ENEMY_SOYO_SOYO" func="no" />
+        <KeyWord name="ENEMY_SPARK_DRAGON" func="no" />
+        <KeyWord name="ENEMY_SPELLCASTER" func="no" />
+        <KeyWord name="ENEMY_SPIKE_ARM_SENTRY" func="no" />
+        <KeyWord name="ENEMY_SPIN_LASER_DEFENDER" func="no" />
+        <KeyWord name="ENEMY_SPIN_SHIELD_DEFENDER" func="no" />
+        <KeyWord name="ENEMY_SPINE" func="no" />
+        <KeyWord name="ENEMY_SQUINTING_CYBORG" func="no" />
+        <KeyWord name="ENEMY_STANDARD_DEFENDER" func="no" />
+        <KeyWord name="ENEMY_STEALTH_MIST" func="no" />
+        <KeyWord name="ENEMY_STEEL_CRUSHER_LEOPARD" func="no" />
+        <KeyWord name="ENEMY_STEEL_EATING_TIGER" func="no" />
+        <KeyWord name="ENEMY_STEEL_GIANT" func="no" />
+        <KeyWord name="ENEMY_STEEL_MONKEY" func="no" />
+        <KeyWord name="ENEMY_STOIC_ASSASSIN_ROBOT" func="no" />
+        <KeyWord name="ENEMY_STONE_GIANT" func="no" />
+        <KeyWord name="ENEMY_STONE_POO_SNAKE" func="no" />
+        <KeyWord name="ENEMY_STONE_WOLF_GHOST" func="no" />
+        <KeyWord name="ENEMY_STONESAURUS" func="no" />
+        <KeyWord name="ENEMY_STUPEFYING_GHOST" func="no" />
+        <KeyWord name="ENEMY_SWASHBUCKLER_FISH" func="no" />
+        <KeyWord name="ENEMY_SZABO" func="no" />
+        <KeyWord name="ENEMY_TAIL" func="no" />
+        <KeyWord name="ENEMY_TAILGUNNER_ROBO_SCORPION" func="no" />
+        <KeyWord name="ENEMY_THIEF_CLAM" func="no" />
+        <KeyWord name="ENEMY_THIEF_GHOST" func="no" />
+        <KeyWord name="ENEMY_THIEF_ROBALL" func="no" />
+        <KeyWord name="ENEMY_THROAT" func="no" />
+        <KeyWord name="ENEMY_THUNDER_BEAR" func="no" />
+        <KeyWord name="ENEMY_TORNADO_RAPTOR" func="no" />
+        <KeyWord name="ENEMY_TURBULENT_MAI" func="no" />
+        <KeyWord name="ENEMY_TWO_FACED_PUPPET" func="no" />
+        <KeyWord name="ENEMY_ULTIMATE_NENE" func="no" />
+        <KeyWord name="ENEMY_ULTIMATE_SZABO" func="no" />
+        <KeyWord name="ENEMY_VENGEFUL_JEELALA" func="no" />
+        <KeyWord name="ENEMY_VERSATILE_MECHA_ROBO" func="no" />
+        <KeyWord name="ENEMY_VISAGE_VIPER" func="no" />
+        <KeyWord name="ENEMY_WANDERING_KNOWLEDGE" func="no" />
+        <KeyWord name="ENEMY_WANDERING_MALICE" func="no" />
+        <KeyWord name="ENEMY_WANDERING_PROPHET" func="no" />
+        <KeyWord name="ENEMY_WANDERING_REFLECTION" func="no" />
+        <KeyWord name="ENEMY_WANDERING_SAGE" func="no" />
+        <KeyWord name="ENEMY_WANDERING_WRATH" func="no" />
+        <KeyWord name="ENEMY_WAR_MECHA_ROBO" func="no" />
+        <KeyWord name="ENEMY_WEAK_SPOT" func="no" />
+        <KeyWord name="ENEMY_WHITE_GEAR_DEFENDER" func="no" />
+        <KeyWord name="ENEMY_WHITE_TIGER" func="no" />
+        <KeyWord name="ENEMY_WINKING_MEDIC" func="no" />
+        <KeyWord name="ENEMY_WINKING_PATROLLER" func="no" />
+        <KeyWord name="ENEMY_YASATO" func="no" />
+        <KeyWord name="ENEMY_YELLOW_CHIROPTRIDENT" func="no" />
+        <KeyWord name="ENEMY_ZEBRA_POO_SNAKE" func="no" />
+        <KeyWord name="ENEMY_ZOLA" func="no" />
+        <KeyWord name="ENEMY_ZOMBIE_MONKEY" func="no" />
+        <KeyWord name="Entity:GetChapters" func="yes">
+            <Overload retVal="number?" descr="Returns the chapter range the entity appears in. The entity appears while game.GetChapter is within the range.">
+            </Overload>
+        </KeyWord>
+        <KeyWord name="Entity:GetFacing" func="yes">
+            <Overload retVal="number?" descr="Returns the angle the entity faces.">
+            </Overload>
+        </KeyWord>
+        <KeyWord name="Entity:GetID" func="yes">
+            <Overload retVal="number" descr="Returns the id of the entity.">
+            </Overload>
+        </KeyWord>
+        <KeyWord name="Entity:GetModel" func="yes">
+            <Overload retVal="number?" descr="Returns the model number of an NPC entity.">
+            </Overload>
+        </KeyWord>
+        <KeyWord name="Entity:GetMovement" func="yes">
+            <Overload retVal="MovementDefinition?" descr="Returns how an NPC entity wanders on the loaded map.">
+            </Overload>
+        </KeyWord>
+        <KeyWord name="Entity:GetName" func="yes">
+            <Overload retVal="string?" descr="Returns the speaker name of the entity.">
+            </Overload>
+        </KeyWord>
+        <KeyWord name="Entity:GetPos" func="yes">
+            <Overload retVal="Vector?" descr="Returns the position of the entity.">
+            </Overload>
+        </KeyWord>
+        <KeyWord name="Entity:GetRadius" func="yes">
+            <Overload retVal="number?" descr="Returns the radius of a zone entity.">
+            </Overload>
+        </KeyWord>
+        <KeyWord name="Entity:GetType" func="yes">
+            <Overload retVal="ENTITY_TYPE?" descr="Returns the type of the entity.">
+            </Overload>
+        </KeyWord>
+        <KeyWord name="Entity:HasMovement" func="yes">
+            <Overload retVal="boolean?" descr="Reports whether an NPC entity wanders on the loaded map.">
+            </Overload>
+        </KeyWord>
+        <KeyWord name="Entity:Hide" func="yes">
+            <Overload retVal="boolean" descr="Hides the entity on the loaded map.">
+            </Overload>
+        </KeyWord>
+        <KeyWord name="Entity:IsMoving" func="yes">
+            <Overload retVal="boolean?" descr="Reports whether an NPC entity is walking on the loaded map.">
+            </Overload>
+        </KeyWord>
+        <KeyWord name="Entity:IsValid" func="yes">
+            <Overload retVal="boolean" descr="Reports whether the entity exists.">
+            </Overload>
+        </KeyWord>
+        <KeyWord name="Entity:IsVisible" func="yes">
+            <Overload retVal="boolean?" descr="Reports whether the entity is shown on the loaded map.">
+            </Overload>
+        </KeyWord>
+        <KeyWord name="Entity:MoveTo" func="yes">
+            <Overload retVal="boolean" descr="Walks an NPC entity to a position on the loaded map.">
+                <Param name="Vector|number[]|{x:number,y:number,z:number}:position" />
+                <Param name="number:[facing]" />
+            </Overload>
+        </KeyWord>
+        <KeyWord name="Entity:Remove" func="yes">
+            <Overload retVal="boolean" descr="Removes the entity from the map.">
+            </Overload>
+        </KeyWord>
+        <KeyWord name="Entity:SetChapters" func="yes">
+            <Overload retVal="boolean" descr="Sets the chapter range of a stock entity on the map being built.">
+                <Param name="integer:from" />
+                <Param name="integer:to" />
+            </Overload>
+        </KeyWord>
+        <KeyWord name="Entity:SetEnterHandler" func="yes">
+            <Overload retVal="boolean" descr="Sets the function that runs when the user enters a zone entity.">
+                <Param name="function:fn" />
+            </Overload>
+        </KeyWord>
+        <KeyWord name="Entity:SetFacing" func="yes">
+            <Overload retVal="boolean" descr="Turns the entity to an angle.">
+                <Param name="number:facing" />
+            </Overload>
+        </KeyWord>
+        <KeyWord name="Entity:SetModel" func="yes">
+            <Overload retVal="boolean" descr="Sets the model of an NPC entity on the map being built.">
+                <Param name="string|integer|DBRow:model" />
+            </Overload>
+        </KeyWord>
+        <KeyWord name="Entity:SetMovement" func="yes">
+            <Overload retVal="boolean" descr="Sets how an NPC entity wanders on the loaded map.">
+                <Param name="MovementDefinition:movement" />
+            </Overload>
+        </KeyWord>
+        <KeyWord name="Entity:SetName" func="yes">
+            <Overload retVal="boolean" descr="Sets the speaker name of an NPC entity on the map being built.">
+                <Param name="string:name" />
+            </Overload>
+        </KeyWord>
+        <KeyWord name="Entity:SetOpenHandler" func="yes">
+            <Overload retVal="boolean" descr="Sets the function that runs when the user opens a link entity.">
+                <Param name="function:fn" />
+            </Overload>
+        </KeyWord>
+        <KeyWord name="Entity:SetPos" func="yes">
+            <Overload retVal="boolean" descr="Moves the entity.">
+                <Param name="Vector|number[]|{x:number,y:number,z:number}:position" />
+            </Overload>
+        </KeyWord>
+        <KeyWord name="Entity:SetRadius" func="yes">
+            <Overload retVal="boolean" descr="Sets the radius of a zone entity on the map being built.">
+                <Param name="number:radius" />
+            </Overload>
+        </KeyWord>
+        <KeyWord name="Entity:SetTalkHandler" func="yes">
+            <Overload retVal="boolean" descr="Sets the function that runs when the user talks to an NPC entity.">
+                <Param name="function:fn" />
+            </Overload>
+        </KeyWord>
+        <KeyWord name="Entity:Show" func="yes">
+            <Overload retVal="boolean" descr="Shows the entity on the loaded map.">
+            </Overload>
+        </KeyWord>
+        <KeyWord name="ENTITY_TYPE_BOX" func="no" />
+        <KeyWord name="ENTITY_TYPE_ENEMY" func="no" />
+        <KeyWord name="ENTITY_TYPE_LINK" func="no" />
+        <KeyWord name="ENTITY_TYPE_NPC" func="no" />
+        <KeyWord name="ENTITY_TYPE_WARP" func="no" />
+        <KeyWord name="ENTITY_TYPE_ZONE" func="no" />
+        <KeyWord name="error" func="yes" />
+        <KeyWord name="FACE_AI" func="no" />
+        <KeyWord name="FACE_AI_BLINK" func="no" />
+        <KeyWord name="FACE_AI_CLOSE" func="no" />
+        <KeyWord name="FACE_AI_CLOSE_IN" func="no" />
+        <KeyWord name="FACE_AI_CLOSE_OUT" func="no" />
+        <KeyWord name="FACE_AI_IN" func="no" />
+        <KeyWord name="FACE_AK_CLOSE" func="no" />
+        <KeyWord name="FACE_AK_CLOSE_IN" func="no" />
+        <KeyWord name="FACE_AK_CLOSE_OUT" func="no" />
+        <KeyWord name="FACE_BLINK" func="no" />
+        <KeyWord name="FACE_CLOSE" func="no" />
+        <KeyWord name="FACE_CLOSE_IN" func="no" />
+        <KeyWord name="FACE_DO" func="no" />
+        <KeyWord name="FACE_DO_BLINK" func="no" />
+        <KeyWord name="FACE_DO_CLOSE" func="no" />
+        <KeyWord name="FACE_DO_CLOSE_IN" func="no" />
+        <KeyWord name="FACE_DO_CLOSE_OUT" func="no" />
+        <KeyWord name="FACE_DO_IN" func="no" />
+        <KeyWord name="FACE_DO_OUT" func="no" />
+        <KeyWord name="FACE_DO_REV" func="no" />
+        <KeyWord name="FACE_DO_REV_BLINK" func="no" />
+        <KeyWord name="FACE_DO_REV_CLOSE" func="no" />
+        <KeyWord name="FACE_DO_REV_CLOSE_IN" func="no" />
+        <KeyWord name="FACE_DO_REV_CLOSE_OUT" func="no" />
+        <KeyWord name="FACE_DO_REV_IN" func="no" />
+        <KeyWord name="FACE_KI" func="no" />
+        <KeyWord name="FACE_KI_BLINK" func="no" />
+        <KeyWord name="FACE_KI_CLOSE" func="no" />
+        <KeyWord name="FACE_KI_CLOSE_IN" func="no" />
+        <KeyWord name="FACE_KI_IN" func="no" />
+        <KeyWord name="FACE_KO" func="no" />
+        <KeyWord name="FACE_KO_BLINK" func="no" />
+        <KeyWord name="FACE_KO_CLOSE" func="no" />
+        <KeyWord name="FACE_KO_CLOSE_IN" func="no" />
+        <KeyWord name="FACE_KO_IN" func="no" />
+        <KeyWord name="FACE_KU_CLOSE" func="no" />
+        <KeyWord name="FACE_KU_CLOSE_IN" func="no" />
+        <KeyWord name="FACE_KU_CLOSE_OUT" func="no" />
+        <KeyWord name="FACE_KU_REV_CLOSE" func="no" />
+        <KeyWord name="FACE_KU_REV_CLOSE_IN" func="no" />
+        <KeyWord name="FACE_KU_REV_CLOSE_OUT" func="no" />
+        <KeyWord name="FACE_NK" func="no" />
+        <KeyWord name="FACE_NK_BLINK" func="no" />
+        <KeyWord name="FACE_NK_CLOSE" func="no" />
+        <KeyWord name="FACE_NK_CLOSE_IN" func="no" />
+        <KeyWord name="FACE_NK_CLOSE_OUT" func="no" />
+        <KeyWord name="FACE_NK_IN" func="no" />
+        <KeyWord name="FACE_NM_CLOSE" func="no" />
+        <KeyWord name="FACE_NM_CLOSE_IN" func="no" />
+        <KeyWord name="FACE_NM_CLOSE_OUT" func="no" />
+        <KeyWord name="FACE_NORMAL" func="no" />
+        <KeyWord name="FACE_NORMAL_IN" func="no" />
+        <KeyWord name="FACE_OD" func="no" />
+        <KeyWord name="FACE_OD_BLINK" func="no" />
+        <KeyWord name="FACE_OD_CLOSE" func="no" />
+        <KeyWord name="FACE_OD_CLOSE_IN" func="no" />
+        <KeyWord name="FACE_OD_CLOSE_OUT" func="no" />
+        <KeyWord name="FACE_OD_IN" func="no" />
+        <KeyWord name="FACE_RA" func="no" />
+        <KeyWord name="FACE_RA_BLINK" func="no" />
+        <KeyWord name="FACE_RA_CLOSE" func="no" />
+        <KeyWord name="FACE_RA_CLOSE_IN" func="no" />
+        <KeyWord name="FACE_RA_IN" func="no" />
+        <KeyWord name="FACE_SA_BLINK" func="no" />
+        <KeyWord name="FACE_SA_CLOSE" func="no" />
+        <KeyWord name="FACE_SA_CLOSE_IN" func="no" />
+        <KeyWord name="FACE_SA_CLOSE_OUT" func="no" />
+        <KeyWord name="FACE_SD_BLINK" func="no" />
+        <KeyWord name="FACE_SD_CLOSE" func="no" />
+        <KeyWord name="FACE_SD_CLOSE_IN" func="no" />
+        <KeyWord name="FACE_SD_CLOSE_OUT" func="no" />
+        <KeyWord name="FACE_SD_REV_BLINK" func="no" />
+        <KeyWord name="FACE_SD_REV_CLOSE" func="no" />
+        <KeyWord name="FACE_SD_REV_CLOSE_IN" func="no" />
+        <KeyWord name="FACE_SD_REV_CLOSE_OUT" func="no" />
+        <KeyWord name="FACE_SK_BLINK" func="no" />
+        <KeyWord name="FACE_SK_CLOSE" func="no" />
+        <KeyWord name="FACE_SK_CLOSE_IN" func="no" />
+        <KeyWord name="FACE_SK_CLOSE_OUT" func="no" />
+        <KeyWord name="FACE_SL_BLINK" func="no" />
+        <KeyWord name="FACE_SL_CLOSE" func="no" />
+        <KeyWord name="FACE_SL_CLOSE_IN" func="no" />
+        <KeyWord name="FACE_SL_CLOSE_OUT" func="no" />
+        <KeyWord name="FACE_SP" func="no" />
+        <KeyWord name="FACE_SP_BLINK" func="no" />
+        <KeyWord name="FACE_SP_CLOSE" func="no" />
+        <KeyWord name="FACE_SP_CLOSE_IN" func="no" />
+        <KeyWord name="FACE_SP_IN" func="no" />
+        <KeyWord name="FACE_TA" func="no" />
+        <KeyWord name="FACE_TB" func="no" />
+        <KeyWord name="FACE_TEST001" func="no" />
+        <KeyWord name="FACE_TEST002" func="no" />
+        <KeyWord name="FACE_TEST003" func="no" />
+        <KeyWord name="FACE_TEST004" func="no" />
+        <KeyWord name="FACE_TEST005" func="no" />
+        <KeyWord name="FACE_TEST006" func="no" />
+        <KeyWord name="FACE_TEST007" func="no" />
+        <KeyWord name="FACE_TEST008" func="no" />
+        <KeyWord name="FACE_TEST009" func="no" />
+        <KeyWord name="FACE_TEST010" func="no" />
+        <KeyWord name="game" func="no" />
+        <KeyWord name="game.GetChapter" func="yes">
+            <Overload retVal="number?" descr="Returns the chapter, the story progress number. It is 1 at the start of a new game and rises to 1930 at the ending.">
+            </Overload>
+        </KeyWord>
+        <KeyWord name="game.GetDisc" func="yes">
+            <Overload retVal="number?" descr="Returns the disc the save screen shows for the game in play.">
+            </Overload>
+        </KeyWord>
+        <KeyWord name="game.GetMode" func="yes">
+            <Overload retVal="GAME_MODE" descr="Returns the mode the game is in.">
+            </Overload>
+        </KeyWord>
+        <KeyWord name="game.GetPlayRecord" func="yes">
+            <Overload retVal="PlayRecord?" descr="Returns the play record.">
+            </Overload>
+        </KeyWord>
+        <KeyWord name="game.GetSaveInfo" func="yes">
+            <Overload retVal="SaveInfo?" descr="Returns what the save in play holds, as OnSaveLoaded receives it.">
+            </Overload>
+        </KeyWord>
+        <KeyWord name="game.GetScriptFlag" func="yes">
+            <Overload retVal="number?" descr="Returns a script flag. A flag holds two bits.">
+                <Param name="integer:id" />
+            </Overload>
+        </KeyWord>
+        <KeyWord name="game.GetScriptLocalVar" func="yes">
+            <Overload retVal="number?" descr="Returns a local variable of the current scene.">
+                <Param name="integer:index" />
+            </Overload>
+        </KeyWord>
+        <KeyWord name="game.GetScriptVar" func="yes">
+            <Overload retVal="number?" descr="Returns a global script variable.">
+                <Param name="integer:index" />
+            </Overload>
+        </KeyWord>
+        <KeyWord name="game.IsLoading" func="yes">
+            <Overload retVal="boolean" descr="Reports whether the game is loading.">
+            </Overload>
+        </KeyWord>
+        <KeyWord name="game.IsLocationTaken" func="yes">
+            <Overload retVal="boolean" descr="Reports whether a pickup point is taken. Works for a point on any map while a save is in play.">
+                <Param name="ItemLocation:location" />
+            </Overload>
+        </KeyWord>
+        <KeyWord name="game.SetLocationTaken" func="yes">
+            <Overload retVal="boolean" descr="Marks a chest or a search point taken or not taken. A chest on the loaded map keeps its look until the map loads again.">
+                <Param name="ItemLocation:location" />
+                <Param name="boolean:taken" />
+            </Overload>
+        </KeyWord>
+        <KeyWord name="game.SetScriptFlag" func="yes">
+            <Overload retVal="boolean" descr="Sets a script flag to the low two bits of the value.">
+                <Param name="integer:id" />
+                <Param name="integer:value" />
+            </Overload>
+        </KeyWord>
+        <KeyWord name="game.SetScriptLocalVar" func="yes">
+            <Overload retVal="boolean" descr="Sets a local variable of the current scene.">
+                <Param name="integer:index" />
+                <Param name="integer:value" />
+            </Overload>
+        </KeyWord>
+        <KeyWord name="game.SetScriptVar" func="yes">
+            <Overload retVal="boolean" descr="Sets a global script variable.">
+                <Param name="integer:index" />
+                <Param name="integer:value" />
+            </Overload>
+        </KeyWord>
+        <KeyWord name="GAME_MODE_BATTLE" func="no" />
+        <KeyWord name="GAME_MODE_FIELD_ACTIVE" func="no" />
+        <KeyWord name="GAME_MODE_FIELD_TRANSITION" func="no" />
+        <KeyWord name="GAME_MODE_LOADING" func="no" />
+        <KeyWord name="GAME_MODE_TITLE_OR_MENU" func="no" />
+        <KeyWord name="GAME_MODE_UNKNOWN" func="no" />
+        <KeyWord name="getmetatable" func="yes" />
+        <KeyWord name="GLOW_HP" func="no" />
+        <KeyWord name="GLOW_MP" func="no" />
+        <KeyWord name="hook" func="no" />
+        <KeyWord name="hook.Add" func="yes">
+            <Overload retVal="void" descr="Adds a function to an event under an id. It replaces the function of the event under the same id. A function that raises an error is removed.">
+                <Param name="HookName:name" />
+                <Param name="string|Entity|Model|Member|Enemy:id" />
+                <Param name="function:fn" />
+            </Overload>
+        </KeyWord>
+        <KeyWord name="hook.Remove" func="yes">
+            <Overload retVal="void" descr="Removes the function added to an event under an id.">
+                <Param name="HookName:name" />
+                <Param name="string|Entity|Model|Member|Enemy:id" />
+            </Overload>
+        </KeyWord>
+        <KeyWord name="hook.Run" func="yes">
+            <Overload retVal="void" descr="Runs the functions this mod added to an event, with the given values as arguments.">
+                <Param name="HookName:name" />
+                <Param name="any:..." />
+            </Overload>
+        </KeyWord>
+        <KeyWord name="INVALID_ABSORB" func="no" />
+        <KeyWord name="INVALID_AVOID" func="no" />
+        <KeyWord name="INVALID_COUNTER" func="no" />
+        <KeyWord name="INVALID_DANGER" func="no" />
+        <KeyWord name="INVALID_ELEMENT" func="no" />
+        <KeyWord name="INVALID_ERASE" func="no" />
+        <KeyWord name="INVALID_RANGE" func="no" />
+        <KeyWord name="INVALID_REFLECT" func="no" />
+        <KeyWord name="inventory" func="no" />
+        <KeyWord name="inventory.Add" func="yes">
+            <Overload retVal="number?" descr="Adds items to the inventory with no popup. The inventory holds at most 99 of an item. OnPreItemAdded runs first and can stop the add.">
+                <Param name="ITEM|DBRow|integer:item" />
+                <Param name="integer:count" />
+            </Overload>
+        </KeyWord>
+        <KeyWord name="inventory.GetCount" func="yes">
+            <Overload retVal="number?" descr="Returns how many of an item the party holds.">
+                <Param name="ITEM|DBRow|integer:item" />
+            </Overload>
+        </KeyWord>
+        <KeyWord name="inventory.GetGold" func="yes">
+            <Overload retVal="number?" descr="Returns the gold the party holds.">
+            </Overload>
+        </KeyWord>
+        <KeyWord name="inventory.GetItems" func="yes">
+            <Overload retVal="table" descr="Returns the items the party holds.">
+            </Overload>
+        </KeyWord>
+        <KeyWord name="inventory.GetMedals" func="yes">
+            <Overload retVal="number?" descr="Returns the medals the party holds.">
+            </Overload>
+        </KeyWord>
+        <KeyWord name="inventory.Remove" func="yes">
+            <Overload retVal="number?" descr="Removes items from the inventory, up to the number held.">
+                <Param name="ITEM|DBRow|integer:item" />
+                <Param name="integer:count" />
+            </Overload>
+        </KeyWord>
+        <KeyWord name="inventory.SetGold" func="yes">
+            <Overload retVal="boolean" descr="Sets the gold the party holds.">
+                <Param name="integer:amount" />
+            </Overload>
+        </KeyWord>
+        <KeyWord name="ipairs" func="yes" />
+        <KeyWord name="IsValid" func="yes">
+            <Overload retVal="boolean" descr="Reports whether a value is valid. A handle is valid while its object exists. nil and false are not valid, and any other value is valid.">
+                <Param name="any:[value]" />
+            </Overload>
+        </KeyWord>
+        <KeyWord name="ITEM_ACORN_SHOES" func="no" />
+        <KeyWord name="ITEM_ALACRITY_ELIXIR" func="no" />
+        <KeyWord name="ITEM_ALL_HEART" func="no" />
+        <KeyWord name="ITEM_ALUMARU_PHONOGRAPH" func="no" />
+        <KeyWord name="ITEM_AMETHYST" func="no" />
+        <KeyWord name="ITEM_AMETHYST_DRAGONS_FANG" func="no" />
+        <KeyWord name="ITEM_ANCIENT_EMBLEM_MOON" func="no" />
+        <KeyWord name="ITEM_ANCIENT_EMBLEM_SUN" func="no" />
+        <KeyWord name="ITEM_ANCIENT_EMBLEM_VOID" func="no" />
+        <KeyWord name="ITEM_ANCIENT_FEATHER" func="no" />
+        <KeyWord name="ITEM_ANCIENT_FOSSIL" func="no" />
+        <KeyWord name="ITEM_ANCIENT_KINGS_BRACELET" func="no" />
+        <KeyWord name="ITEM_ANCIENT_KINGS_EARRING" func="no" />
+        <KeyWord name="ITEM_ANCIENT_KINGS_NECKLACE" func="no" />
+        <KeyWord name="ITEM_ANCIENT_KINGS_RING" func="no" />
+        <KeyWord name="ITEM_ANCIENT_PHONOGRAPH" func="no" />
+        <KeyWord name="ITEM_ANCIENT_SORCERERS_NECKLACE" func="no" />
+        <KeyWord name="ITEM_ANCIENT_WARRIORS_BRACELET" func="no" />
+        <KeyWord name="ITEM_ANCIENT_WARRIORS_EARRING" func="no" />
+        <KeyWord name="ITEM_ANCIENT_WARRIORS_NECKLACE" func="no" />
+        <KeyWord name="ITEM_ANCIENT_WARRIORS_RING" func="no" />
+        <KeyWord name="ITEM_ANTIDOTE" func="no" />
+        <KeyWord name="ITEM_ASSASSIN_HEART" func="no" />
+        <KeyWord name="ITEM_AURORA_DROPLET" func="no" />
+        <KeyWord name="ITEM_AUTOGRAPH_PAPER" func="no" />
+        <KeyWord name="ITEM_AUTOGRAPHED_MANUSCRIPT" func="no" />
+        <KeyWord name="ITEM_BALLET_SHOES" func="no" />
+        <KeyWord name="ITEM_BANANA" func="no" />
+        <KeyWord name="ITEM_BARRIER_MAGIC_HEART" func="no" />
+        <KeyWord name="ITEM_BE_LATE_PLANT" func="no" />
+        <KeyWord name="ITEM_BELLYBUTTON_RING_OF_EARTH" func="no" />
+        <KeyWord name="ITEM_BELLYBUTTON_RING_OF_FIRE" func="no" />
+        <KeyWord name="ITEM_BELLYBUTTON_RING_OF_WATER" func="no" />
+        <KeyWord name="ITEM_BELLYBUTTON_RING_OF_WIND" func="no" />
+        <KeyWord name="ITEM_BELT_OF_HERMES" func="no" />
+        <KeyWord name="ITEM_BLACK_BELT" func="no" />
+        <KeyWord name="ITEM_BLACK_DEVICE" func="no" />
+        <KeyWord name="ITEM_BLACK_MAGIC_HEART" func="no" />
+        <KeyWord name="ITEM_BLIZZARD_DRAGONS_FANG" func="no" />
+        <KeyWord name="ITEM_BLUE_DEVICE" func="no" />
+        <KeyWord name="ITEM_BLUE_GEM_POWDER" func="no" />
+        <KeyWord name="ITEM_BLUE_SKY_EARRINGS" func="no" />
+        <KeyWord name="ITEM_BODY_BUILDERS_ELIXIR" func="no" />
+        <KeyWord name="ITEM_BOW_TIE" func="no" />
+        <KeyWord name="ITEM_BRAWLER_ELIXIR" func="no" />
+        <KeyWord name="ITEM_BROKEN_BARRIER_DEVICE" func="no" />
+        <KeyWord name="ITEM_BROKEN_ETERNAL_ENGINE" func="no" />
+        <KeyWord name="ITEM_CATEGORY_ATTACK" func="no" />
+        <KeyWord name="ITEM_CATEGORY_CURE" func="no" />
+        <KeyWord name="ITEM_CATEGORY_EQUIP" func="no" />
+        <KeyWord name="ITEM_CATEGORY_GROW" func="no" />
+        <KeyWord name="ITEM_CATEGORY_IMPORTANT" func="no" />
+        <KeyWord name="ITEM_CATEGORY_MAGICBOOK" func="no" />
+        <KeyWord name="ITEM_CATEGORY_SUPPORT" func="no" />
+        <KeyWord name="ITEM_CHAIN" func="no" />
+        <KeyWord name="ITEM_CHAMPIONS_BELT" func="no" />
+        <KeyWord name="ITEM_CLOVER_SHARD" func="no" />
+        <KeyWord name="ITEM_COATING_PART_A" func="no" />
+        <KeyWord name="ITEM_COATING_PART_B" func="no" />
+        <KeyWord name="ITEM_COOKIE_RECIPE" func="no" />
+        <KeyWord name="ITEM_COPPER_BRACELET" func="no" />
+        <KeyWord name="ITEM_COPPER_EARRING" func="no" />
+        <KeyWord name="ITEM_COPPER_NECKLACE" func="no" />
+        <KeyWord name="ITEM_COPPER_RING" func="no" />
+        <KeyWord name="ITEM_CREATURE_COMPENDIUM" func="no" />
+        <KeyWord name="ITEM_CRIMSON_EARRINGS" func="no" />
+        <KeyWord name="ITEM_CROSS_TRAINERS" func="no" />
+        <KeyWord name="ITEM_CROWN_OF_THE_KING_GHOST" func="no" />
+        <KeyWord name="ITEM_CRYSTAL_BRACELET" func="no" />
+        <KeyWord name="ITEM_CRYSTAL_EARRING" func="no" />
+        <KeyWord name="ITEM_CRYSTAL_NECKLACE" func="no" />
+        <KeyWord name="ITEM_CRYSTAL_RING" func="no" />
+        <KeyWord name="ITEM_CURE_ALL" func="no" />
+        <KeyWord name="ITEM_DEATH_EARRING" func="no" />
+        <KeyWord name="ITEM_DEEP_GREEN_EARRINGS" func="no" />
+        <KeyWord name="ITEM_DEEP_SEA_KEY" func="no" />
+        <KeyWord name="ITEM_DEODORANT" func="no" />
+        <KeyWord name="ITEM_DESIGNER_VASE" func="no" />
+        <KeyWord name="ITEM_DEVEE_ELIXIR" func="no" />
+        <KeyWord name="ITEM_DEVEE_IDOL" func="no" />
+        <KeyWord name="ITEM_DEVEE_PHONOGRAPH" func="no" />
+        <KeyWord name="ITEM_DIAMOND_BRACELET" func="no" />
+        <KeyWord name="ITEM_DIAMOND_EARRING" func="no" />
+        <KeyWord name="ITEM_DIAMOND_ENCRUSTED_RING" func="no" />
+        <KeyWord name="ITEM_DIAMOND_NECKLACE" func="no" />
+        <KeyWord name="ITEM_DIAMOND_POWDER" func="no" />
+        <KeyWord name="ITEM_DIAMOND_RING" func="no" />
+        <KeyWord name="ITEM_DOG_COLLAR" func="no" />
+        <KeyWord name="ITEM_DRAGON_BRACELET" func="no" />
+        <KeyWord name="ITEM_DUNGEON_KEY" func="no" />
+        <KeyWord name="ITEM_EARTH_BRACELET" func="no" />
+        <KeyWord name="ITEM_EARTH_EARRING" func="no" />
+        <KeyWord name="ITEM_EARTH_NECKLACE" func="no" />
+        <KeyWord name="ITEM_EARTH_RING" func="no" />
+        <KeyWord name="ITEM_ELEVATOR_KEY" func="no" />
+        <KeyWord name="ITEM_EMERALD" func="no" />
+        <KeyWord name="ITEM_ENIGMA_MED_APRICOT" func="no" />
+        <KeyWord name="ITEM_ENIGMA_MED_AQUA" func="no" />
+        <KeyWord name="ITEM_ENIGMA_MED_CANARY" func="no" />
+        <KeyWord name="ITEM_ENIGMA_MED_CARMINE" func="no" />
+        <KeyWord name="ITEM_ENIGMA_MED_CHOCOLATE" func="no" />
+        <KeyWord name="ITEM_ENIGMA_MED_IVORY" func="no" />
+        <KeyWord name="ITEM_ENIGMA_MED_LAVENDER" func="no" />
+        <KeyWord name="ITEM_ENIGMA_MED_NAVY" func="no" />
+        <KeyWord name="ITEM_ENIGMA_MED_OLIVE" func="no" />
+        <KeyWord name="ITEM_ENIGMA_MED_ROSE" func="no" />
+        <KeyWord name="ITEM_ENIGMA_MED_VERMILION" func="no" />
+        <KeyWord name="ITEM_ENIGMA_MED_VIOLET" func="no" />
+        <KeyWord name="ITEM_ENIGMA_MED_VIRIDIAN" func="no" />
+        <KeyWord name="ITEM_EPISTLE_OF_THE_KING_GHOST" func="no" />
+        <KeyWord name="ITEM_ETERNAL_ENGINE_BRACELET" func="no" />
+        <KeyWord name="ITEM_ETERNAL_ENGINE_EARRING" func="no" />
+        <KeyWord name="ITEM_ETERNAL_ENGINE_NECKLACE" func="no" />
+        <KeyWord name="ITEM_ETERNAL_ENGINE_RING" func="no" />
+        <KeyWord name="ITEM_ETERNITY_BRACELET" func="no" />
+        <KeyWord name="ITEM_ETERNITY_EARRING" func="no" />
+        <KeyWord name="ITEM_ETERNITY_NECKLACE" func="no" />
+        <KeyWord name="ITEM_ETERNITY_RING" func="no" />
+        <KeyWord name="ITEM_EYEPATCH" func="no" />
+        <KeyWord name="ITEM_FIGHTERS_CHARM" func="no" />
+        <KeyWord name="ITEM_FINAL_WAR_NECKLACE" func="no" />
+        <KeyWord name="ITEM_FIRE_EARRING" func="no" />
+        <KeyWord name="ITEM_FIRE_NECKLACE" func="no" />
+        <KeyWord name="ITEM_FIRE_RING" func="no" />
+        <KeyWord name="ITEM_FIREPLACE_KEY" func="no" />
+        <KeyWord name="ITEM_FIRST_AID_URN" func="no" />
+        <KeyWord name="ITEM_FISH_SHAPED_KEY" func="no" />
+        <KeyWord name="ITEM_FLAME_BRACELET" func="no" />
+        <KeyWord name="ITEM_FLAWLESS_AMETHYST" func="no" />
+        <KeyWord name="ITEM_FLAWLESS_EMERALD" func="no" />
+        <KeyWord name="ITEM_FLAWLESS_RUBY" func="no" />
+        <KeyWord name="ITEM_FLAWLESS_SAPPHIRE" func="no" />
+        <KeyWord name="ITEM_FLIP_FLOPS" func="no" />
+        <KeyWord name="ITEM_FLOWER_SHARD" func="no" />
+        <KeyWord name="ITEM_FORBIDDEN_CRYSTALS" func="no" />
+        <KeyWord name="ITEM_FORTIFICATION_ELIXIR" func="no" />
+        <KeyWord name="ITEM_FRESH_GARLIC" func="no" />
+        <KeyWord name="ITEM_FUSHIRAS_LETTER" func="no" />
+        <KeyWord name="ITEM_GABO_LEAF" func="no" />
+        <KeyWord name="ITEM_GEM_OF_JIBRAL" func="no" />
+        <KeyWord name="ITEM_GENERALIST_HEART" func="no" />
+        <KeyWord name="ITEM_GHOST_CRUSHER_BRACELET" func="no" />
+        <KeyWord name="ITEM_GIANT_LIGHT_CRYSTAL" func="no" />
+        <KeyWord name="ITEM_GIANT_SHADOW_CRYSTAL" func="no" />
+        <KeyWord name="ITEM_GIVEWAY_LEAF" func="no" />
+        <KeyWord name="ITEM_GLOWING_LIQUID" func="no" />
+        <KeyWord name="ITEM_GOLDEN_ETERNAL_ENGINE" func="no" />
+        <KeyWord name="ITEM_GOLDEN_POO" func="no" />
+        <KeyWord name="ITEM_GORGO_ELIXIR" func="no" />
+        <KeyWord name="ITEM_GRAND_AMETHYST" func="no" />
+        <KeyWord name="ITEM_GRAND_EMERALD" func="no" />
+        <KeyWord name="ITEM_GRAND_LIGHT_CRYSTAL" func="no" />
+        <KeyWord name="ITEM_GRAND_RUBY" func="no" />
+        <KeyWord name="ITEM_GRAND_SAPPHIRE" func="no" />
+        <KeyWord name="ITEM_GRAND_SHADOW_CRYSTAL" func="no" />
+        <KeyWord name="ITEM_GRAND_TRIBES_BRACELET" func="no" />
+        <KeyWord name="ITEM_GRAND_TRIBES_EARRING" func="no" />
+        <KeyWord name="ITEM_GRAND_TRIBES_NECKLACE" func="no" />
+        <KeyWord name="ITEM_GRAND_TRIBES_RING" func="no" />
+        <KeyWord name="ITEM_GRAVITIC_BRACELET" func="no" />
+        <KeyWord name="ITEM_GRAVITIC_EARRING" func="no" />
+        <KeyWord name="ITEM_GRAVITIC_NECKLACE" func="no" />
+        <KeyWord name="ITEM_GRAVITIC_RING" func="no" />
+        <KeyWord name="ITEM_GREEN_DEVICE" func="no" />
+        <KeyWord name="ITEM_GREEN_GEM_POWDER" func="no" />
+        <KeyWord name="ITEM_GUARDIAN_HEART" func="no" />
+        <KeyWord name="ITEM_HAPPY_PHONOGRAPH" func="no" />
+        <KeyWord name="ITEM_HEAD_DOCTORS_OFFICE_KEY" func="no" />
+        <KeyWord name="ITEM_HEATSINK_PARTS" func="no" />
+        <KeyWord name="ITEM_HEAVING_HERB" func="no" />
+        <KeyWord name="ITEM_HEXAGONAL_CRYSTAL" func="no" />
+        <KeyWord name="ITEM_HIMIKOS_BRACELET" func="no" />
+        <KeyWord name="ITEM_HIMIKOS_EARRING" func="no" />
+        <KeyWord name="ITEM_HIMIKOS_NECKLACE" func="no" />
+        <KeyWord name="ITEM_HIMIKOS_RING" func="no" />
+        <KeyWord name="ITEM_HP_UP_ELIXIR" func="no" />
+        <KeyWord name="ITEM_IANS_PHONOGRAPH" func="no" />
+        <KeyWord name="ITEM_INFINITY_BRACELET" func="no" />
+        <KeyWord name="ITEM_INFINITY_EARRING" func="no" />
+        <KeyWord name="ITEM_INFINITY_NECKLACE" func="no" />
+        <KeyWord name="ITEM_INFINITY_RING" func="no" />
+        <KeyWord name="ITEM_INVISIBILITY_ELIXIR" func="no" />
+        <KeyWord name="ITEM_IRIDESCENT_CYCLONE" func="no" />
+        <KeyWord name="ITEM_IRIDESCENT_WIND" func="no" />
+        <KeyWord name="ITEM_JET_BLACK_EARRINGS" func="no" />
+        <KeyWord name="ITEM_JIBRAL_BRACELET" func="no" />
+        <KeyWord name="ITEM_JIBRAL_EARRING" func="no" />
+        <KeyWord name="ITEM_JIBRAL_NECKLACE" func="no" />
+        <KeyWord name="ITEM_JIBRAL_RING" func="no" />
+        <KeyWord name="ITEM_JIROS_COLLAR" func="no" />
+        <KeyWord name="ITEM_JIROS_RING" func="no" />
+        <KeyWord name="ITEM_KELOLON_ELIXIR" func="no" />
+        <KeyWord name="ITEM_KELOLON_NECKLACE" func="no" />
+        <KeyWord name="ITEM_KELOLON_POWDER" func="no" />
+        <KeyWord name="ITEM_KERCHIEF" func="no" />
+        <KeyWord name="ITEM_KEY_TO_LAYER_ONE" func="no" />
+        <KeyWord name="ITEM_KEY_TO_LAYER_THREE" func="no" />
+        <KeyWord name="ITEM_KEY_TO_LAYER_TWO" func="no" />
+        <KeyWord name="ITEM_KIMONO_SASH" func="no" />
+        <KeyWord name="ITEM_KLUKES_COLLAR" func="no" />
+        <KeyWord name="ITEM_LASER_BARRIER_PARTS" func="no" />
+        <KeyWord name="ITEM_LEATHER_BELT" func="no" />
+        <KeyWord name="ITEM_LEI" func="no" />
+        <KeyWord name="ITEM_LIFE_CRUSHER_BRACELET" func="no" />
+        <KeyWord name="ITEM_LIGHT_CRYSTAL" func="no" />
+        <KeyWord name="ITEM_LIGHT_SPHERE" func="no" />
+        <KeyWord name="ITEM_LOCK_ON_UPGRADE_PART_A" func="no" />
+        <KeyWord name="ITEM_LOCK_ON_UPGRADE_PART_B" func="no" />
+        <KeyWord name="ITEM_LUMINOUS_POWDER" func="no" />
+        <KeyWord name="ITEM_LV_1_CURE_POISON" func="no" />
+        <KeyWord name="ITEM_LV_1_DEFLECT" func="no" />
+        <KeyWord name="ITEM_LV_1_FLARE" func="no" />
+        <KeyWord name="ITEM_LV_1_HEAL" func="no" />
+        <KeyWord name="ITEM_LV_1_HEAL_UP" func="no" />
+        <KeyWord name="ITEM_LV_1_SHELL" func="no" />
+        <KeyWord name="ITEM_LV_1_SHIELD" func="no" />
+        <KeyWord name="ITEM_LV_1_SHINE" func="no" />
+        <KeyWord name="ITEM_LV_1_SLEEP" func="no" />
+        <KeyWord name="ITEM_LV_1_SLOW" func="no" />
+        <KeyWord name="ITEM_LV_1_WATER" func="no" />
+        <KeyWord name="ITEM_LV_1_WIND" func="no" />
+        <KeyWord name="ITEM_LV_2_CURE_KELOLON" func="no" />
+        <KeyWord name="ITEM_LV_2_DIZZY" func="no" />
+        <KeyWord name="ITEM_LV_2_EXTRACT" func="no" />
+        <KeyWord name="ITEM_LV_2_GROUND" func="no" />
+        <KeyWord name="ITEM_LV_2_POISON" func="no" />
+        <KeyWord name="ITEM_LV_2_QUICK" func="no" />
+        <KeyWord name="ITEM_LV_2_REGENERATE" func="no" />
+        <KeyWord name="ITEM_LV_2_RESIST" func="no" />
+        <KeyWord name="ITEM_LV_2_SHADOW" func="no" />
+        <KeyWord name="ITEM_LV_2_TRAPFLOOR" func="no" />
+        <KeyWord name="ITEM_LV_2_WALL" func="no" />
+        <KeyWord name="ITEM_LV_2_ZEPHYR" func="no" />
+        <KeyWord name="ITEM_LV_3_ANCHOR" func="no" />
+        <KeyWord name="ITEM_LV_3_CANCEL" func="no" />
+        <KeyWord name="ITEM_LV_3_FLARA" func="no" />
+        <KeyWord name="ITEM_LV_3_HEALA" func="no" />
+        <KeyWord name="ITEM_LV_3_PANIC" func="no" />
+        <KeyWord name="ITEM_LV_3_REFLECT" func="no" />
+        <KeyWord name="ITEM_LV_3_REVIVE" func="no" />
+        <KeyWord name="ITEM_LV_3_SHELLA" func="no" />
+        <KeyWord name="ITEM_LV_3_SHIELDA" func="no" />
+        <KeyWord name="ITEM_LV_3_SLOWA" func="no" />
+        <KeyWord name="ITEM_LV_3_WATERA" func="no" />
+        <KeyWord name="ITEM_LV_3_WINDA" func="no" />
+        <KeyWord name="ITEM_LV_4_ATTACK_UP" func="no" />
+        <KeyWord name="ITEM_LV_4_CURE_PARALYSIS" func="no" />
+        <KeyWord name="ITEM_LV_4_EXTRACTA" func="no" />
+        <KeyWord name="ITEM_LV_4_GROUNDA" func="no" />
+        <KeyWord name="ITEM_LV_4_KELOLON" func="no" />
+        <KeyWord name="ITEM_LV_4_QUICKA" func="no" />
+        <KeyWord name="ITEM_LV_4_RESISTA" func="no" />
+        <KeyWord name="ITEM_LV_4_SHADOWA" func="no" />
+        <KeyWord name="ITEM_LV_4_SHINA" func="no" />
+        <KeyWord name="ITEM_LV_4_TRAPFLOORA" func="no" />
+        <KeyWord name="ITEM_LV_4_WALLA" func="no" />
+        <KeyWord name="ITEM_LV_4_ZEPHYRA" func="no" />
+        <KeyWord name="ITEM_LV_5_ERASE" func="no" />
+        <KeyWord name="ITEM_LV_5_FLARUS" func="no" />
+        <KeyWord name="ITEM_LV_5_HEALUS" func="no" />
+        <KeyWord name="ITEM_LV_5_HP_MAX_UP" func="no" />
+        <KeyWord name="ITEM_LV_5_PARALYZE" func="no" />
+        <KeyWord name="ITEM_LV_5_REFLECTA" func="no" />
+        <KeyWord name="ITEM_LV_5_REGENERA" func="no" />
+        <KeyWord name="ITEM_LV_5_SHELLUS" func="no" />
+        <KeyWord name="ITEM_LV_5_SHIELDUS" func="no" />
+        <KeyWord name="ITEM_LV_5_SLOWUS" func="no" />
+        <KeyWord name="ITEM_LV_5_WATERUS" func="no" />
+        <KeyWord name="ITEM_LV_5_WINDUS" func="no" />
+        <KeyWord name="ITEM_LV_6_CURE_ALL" func="no" />
+        <KeyWord name="ITEM_LV_6_CURSE" func="no" />
+        <KeyWord name="ITEM_LV_6_EXTRACTUS" func="no" />
+        <KeyWord name="ITEM_LV_6_GROUNDUS" func="no" />
+        <KeyWord name="ITEM_LV_6_MAGIC_ATK_UP" func="no" />
+        <KeyWord name="ITEM_LV_6_PREVIVE" func="no" />
+        <KeyWord name="ITEM_LV_6_QUICKUS" func="no" />
+        <KeyWord name="ITEM_LV_6_RESISTUS" func="no" />
+        <KeyWord name="ITEM_LV_6_SHADOWUS" func="no" />
+        <KeyWord name="ITEM_LV_6_TRAPFLOORUS" func="no" />
+        <KeyWord name="ITEM_LV_6_WALLUS" func="no" />
+        <KeyWord name="ITEM_LV_6_ZEPHYRUS" func="no" />
+        <KeyWord name="ITEM_MAGIC_CRYSTAL_BRACELET" func="no" />
+        <KeyWord name="ITEM_MAGIC_CRYSTAL_EARRING" func="no" />
+        <KeyWord name="ITEM_MAGIC_CRYSTAL_NECKLACE" func="no" />
+        <KeyWord name="ITEM_MAGIC_CRYSTAL_RING" func="no" />
+        <KeyWord name="ITEM_MAGIC_ELIXIR" func="no" />
+        <KeyWord name="ITEM_MAGIC_LIFE_CRUSHER_BRACELET" func="no" />
+        <KeyWord name="ITEM_MAGIC_SHOES" func="no" />
+        <KeyWord name="ITEM_MAGICAL_FORTIFICATION_ELIXIR" func="no" />
+        <KeyWord name="ITEM_MAGICAL_MEDICINE" func="no" />
+        <KeyWord name="ITEM_MARUMAROS_COLLAR" func="no" />
+        <KeyWord name="ITEM_MASTER_THIEF_MANUAL" func="no" />
+        <KeyWord name="ITEM_MECHAT_ENHANCEMENT_PARTS" func="no" />
+        <KeyWord name="ITEM_MEDICINE" func="no" />
+        <KeyWord name="ITEM_MEGA_HP_UP_ELIXIR" func="no" />
+        <KeyWord name="ITEM_MEGA_INVISIBILITY_ELIXIR" func="no" />
+        <KeyWord name="ITEM_MEGA_MAGICAL_MEDICINE" func="no" />
+        <KeyWord name="ITEM_MEGA_MEDICINE" func="no" />
+        <KeyWord name="ITEM_MEGA_MP_UP_ELIXIR" func="no" />
+        <KeyWord name="ITEM_MENTAL_SURGE" func="no" />
+        <KeyWord name="ITEM_MIRROR_BRACELET" func="no" />
+        <KeyWord name="ITEM_MIRROR_EARRING" func="no" />
+        <KeyWord name="ITEM_MIRROR_NECKLACE" func="no" />
+        <KeyWord name="ITEM_MIRROR_RING" func="no" />
+        <KeyWord name="ITEM_MISSILE_UPGRADE_PART_A" func="no" />
+        <KeyWord name="ITEM_MISSILE_UPGRADE_PART_B" func="no" />
+        <KeyWord name="ITEM_MITHRIL_BRACELET" func="no" />
+        <KeyWord name="ITEM_MITHRIL_EARRING" func="no" />
+        <KeyWord name="ITEM_MITHRIL_NECKLACE" func="no" />
+        <KeyWord name="ITEM_MITHRIL_RING" func="no" />
+        <KeyWord name="ITEM_MOBILITY_BALM" func="no" />
+        <KeyWord name="ITEM_MONK_HEART" func="no" />
+        <KeyWord name="ITEM_MOODY_DRAGONS_FANG" func="no" />
+        <KeyWord name="ITEM_MP_BOOST_ELIXIR" func="no" />
+        <KeyWord name="ITEM_MYSTERY_PART_ALPHA" func="no" />
+        <KeyWord name="ITEM_MYSTERY_PART_BETA" func="no" />
+        <KeyWord name="ITEM_MYSTERY_PART_DEUX" func="no" />
+        <KeyWord name="ITEM_MYSTERY_PART_GAMMA" func="no" />
+        <KeyWord name="ITEM_MYSTERY_PART_TROIS" func="no" />
+        <KeyWord name="ITEM_MYSTERY_PART_UN" func="no" />
+        <KeyWord name="ITEM_NENES_BRACELET" func="no" />
+        <KeyWord name="ITEM_NENES_EARRING" func="no" />
+        <KeyWord name="ITEM_NENES_NECKLACE" func="no" />
+        <KeyWord name="ITEM_NENES_RING" func="no" />
+        <KeyWord name="ITEM_NO_GHOST_DEVICE" func="no" />
+        <KeyWord name="ITEM_NOTHING_GLASSES" func="no" />
+        <KeyWord name="ITEM_OCTAGON_CRYSTAL" func="no" />
+        <KeyWord name="ITEM_ORDEAL_BRACELET" func="no" />
+        <KeyWord name="ITEM_ORDEAL_EARRING" func="no" />
+        <KeyWord name="ITEM_ORDEAL_NECKLACE" func="no" />
+        <KeyWord name="ITEM_ORDEAL_RING" func="no" />
+        <KeyWord name="ITEM_PARALLEL_ETERNAL_ENGINE" func="no" />
+        <KeyWord name="ITEM_PART_OF_ETERNAL_ENGINE" func="no" />
+        <KeyWord name="ITEM_PHANTOM_DRAGONS_FANG" func="no" />
+        <KeyWord name="ITEM_PHOENIX_TALON" func="no" />
+        <KeyWord name="ITEM_PHOENIX_TEARS" func="no" />
+        <KeyWord name="ITEM_PHOENIX_WING" func="no" />
+        <KeyWord name="ITEM_PLATINUM_BRACELET" func="no" />
+        <KeyWord name="ITEM_PLATINUM_EARRING" func="no" />
+        <KeyWord name="ITEM_PLATINUM_NECKLACE" func="no" />
+        <KeyWord name="ITEM_PLATINUM_RING" func="no" />
+        <KeyWord name="ITEM_POISON_POWDER" func="no" />
+        <KeyWord name="ITEM_POO_BRACELET" func="no" />
+        <KeyWord name="ITEM_POWER_SWAP_DART" func="no" />
+        <KeyWord name="ITEM_PRINCESS_KISS" func="no" />
+        <KeyWord name="ITEM_PRISMATIC_CRYSTAL" func="no" />
+        <KeyWord name="ITEM_PRISMATIC_CYCLONE_BRACELET" func="no" />
+        <KeyWord name="ITEM_PRISMATIC_WIND_BRACELET" func="no" />
+        <KeyWord name="ITEM_RADIANT_FLOUR" func="no" />
+        <KeyWord name="ITEM_RARE_FLOWER" func="no" />
+        <KeyWord name="ITEM_RED_DEVICE" func="no" />
+        <KeyWord name="ITEM_RED_GEM_POWDER" func="no" />
+        <KeyWord name="ITEM_RENEW_BRACELET" func="no" />
+        <KeyWord name="ITEM_RENEW_EARRING" func="no" />
+        <KeyWord name="ITEM_RENEW_NECKLACE" func="no" />
+        <KeyWord name="ITEM_RENEW_RING" func="no" />
+        <KeyWord name="ITEM_REPEATER_WEED" func="no" />
+        <KeyWord name="ITEM_REVERSE_BADGE" func="no" />
+        <KeyWord name="ITEM_RIBBON" func="no" />
+        <KeyWord name="ITEM_RING_OF_THE_FINAL_WAR" func="no" />
+        <KeyWord name="ITEM_ROYALS_RING" func="no" />
+        <KeyWord name="ITEM_RUBY" func="no" />
+        <KeyWord name="ITEM_SACRED_TREE_SHARD" func="no" />
+        <KeyWord name="ITEM_SAFE_KEY" func="no" />
+        <KeyWord name="ITEM_SAHLIAS_COOKIE" func="no" />
+        <KeyWord name="ITEM_SAPPHIRE" func="no" />
+        <KeyWord name="ITEM_SAPPHIRE_POWDER" func="no" />
+        <KeyWord name="ITEM_SCARF" func="no" />
+        <KeyWord name="ITEM_SHABBY_BOOK" func="no" />
+        <KeyWord name="ITEM_SHADOW_CRYSTAL" func="no" />
+        <KeyWord name="ITEM_SHADOWSTEP_SHOES" func="no" />
+        <KeyWord name="ITEM_SHELL_BADGE" func="no" />
+        <KeyWord name="ITEM_SHELL_EARRING" func="no" />
+        <KeyWord name="ITEM_SHIELD_BADGE" func="no" />
+        <KeyWord name="ITEM_SHIELD_EARRING" func="no" />
+        <KeyWord name="ITEM_SHOES_OF_HERMES" func="no" />
+        <KeyWord name="ITEM_SHOES_OF_THE_ANCIENTS" func="no" />
+        <KeyWord name="ITEM_SHUFFLE_BOMB" func="no" />
+        <KeyWord name="ITEM_SHUFFLE_BREASTPLATE" func="no" />
+        <KeyWord name="ITEM_SHUFFLE_EMBLEM" func="no" />
+        <KeyWord name="ITEM_SHUFFLE_GAUNTLET" func="no" />
+        <KeyWord name="ITEM_SHUFFLE_HELMET" func="no" />
+        <KeyWord name="ITEM_SHUFFLE_KEY" func="no" />
+        <KeyWord name="ITEM_SHUS_COLLAR" func="no" />
+        <KeyWord name="ITEM_SHUS_RING" func="no" />
+        <KeyWord name="ITEM_SILVER_BRACELET" func="no" />
+        <KeyWord name="ITEM_SILVER_EARRING" func="no" />
+        <KeyWord name="ITEM_SILVER_NECKLACE" func="no" />
+        <KeyWord name="ITEM_SILVER_RING" func="no" />
+        <KeyWord name="ITEM_SLEEP_POWDER" func="no" />
+        <KeyWord name="ITEM_SOURCE_BATTLE" func="no" />
+        <KeyWord name="ITEM_SOURCE_CAMP" func="no" />
+        <KeyWord name="ITEM_SOURCE_CHEST" func="no" />
+        <KeyWord name="ITEM_SOURCE_DOWNLOAD" func="no" />
+        <KeyWord name="ITEM_SOURCE_EQUIPMENT" func="no" />
+        <KeyWord name="ITEM_SOURCE_MINIGAME" func="no" />
+        <KeyWord name="ITEM_SOURCE_MOD" func="no" />
+        <KeyWord name="ITEM_SOURCE_SCRIPT" func="no" />
+        <KeyWord name="ITEM_SOURCE_SEARCH_POINT" func="no" />
+        <KeyWord name="ITEM_SOURCE_SHOP" func="no" />
+        <KeyWord name="ITEM_SOURCE_STEAL" func="no" />
+        <KeyWord name="ITEM_SOURCE_VICTORY_DROP" func="no" />
+        <KeyWord name="ITEM_SPARK_DRAGONS_FANG" func="no" />
+        <KeyWord name="ITEM_SPECIAL_GIFT_CARD" func="no" />
+        <KeyWord name="ITEM_SPIRIT_OF_THE_ELDER_TREE" func="no" />
+        <KeyWord name="ITEM_SPRING_BREEZE_KERCHIEF" func="no" />
+        <KeyWord name="ITEM_STALACTITE_RING" func="no" />
+        <KeyWord name="ITEM_STEADINESS_SALVE" func="no" />
+        <KeyWord name="ITEM_STOMACH_BAND" func="no" />
+        <KeyWord name="ITEM_STONE_BE_GONE" func="no" />
+        <KeyWord name="ITEM_STONE_BRACELET" func="no" />
+        <KeyWord name="ITEM_STONE_EARRING" func="no" />
+        <KeyWord name="ITEM_STONE_NECKLACE" func="no" />
+        <KeyWord name="ITEM_STONE_RING" func="no" />
+        <KeyWord name="ITEM_STONE_SHOES" func="no" />
+        <KeyWord name="ITEM_STOUT_GARLIC" func="no" />
+        <KeyWord name="ITEM_SUN_NECKLACE" func="no" />
+        <KeyWord name="ITEM_SUPERMETAL_BRACELET" func="no" />
+        <KeyWord name="ITEM_SUPERMETAL_EARRING" func="no" />
+        <KeyWord name="ITEM_SUPERMETAL_NECKLACE" func="no" />
+        <KeyWord name="ITEM_SUPERMETAL_RING" func="no" />
+        <KeyWord name="ITEM_SUPPORT_MAGIC_HEART" func="no" />
+        <KeyWord name="ITEM_SWORD_MASTER_HEART" func="no" />
+        <KeyWord name="ITEM_TECH_CRUSHER_BRACELET" func="no" />
+        <KeyWord name="ITEM_THE_WAY_OF_THE_THIEF" func="no" />
+        <KeyWord name="ITEM_THORN_BRANCH" func="no" />
+        <KeyWord name="ITEM_THORN_GRASS" func="no" />
+        <KeyWord name="ITEM_THORN_VINES" func="no" />
+        <KeyWord name="ITEM_TORIPOS_AUTOGRAPH" func="no" />
+        <KeyWord name="ITEM_TREASURE_CHEST_KEY" func="no" />
+        <KeyWord name="ITEM_ULTIMATE_WEAPON_BRACELET" func="no" />
+        <KeyWord name="ITEM_ULTRA_HARD_MOD" func="no" />
+        <KeyWord name="ITEM_ULTRA_MAGICAL_MEDICINE" func="no" />
+        <KeyWord name="ITEM_ULTRA_MEDICINE" func="no" />
+        <KeyWord name="ITEM_VITALITY_ELIXIR" func="no" />
+        <KeyWord name="ITEM_WAR_MAGE_ELIXIR" func="no" />
+        <KeyWord name="ITEM_WARP_KEY" func="no" />
+        <KeyWord name="ITEM_WATER_BRACELET" func="no" />
+        <KeyWord name="ITEM_WATER_EARRING" func="no" />
+        <KeyWord name="ITEM_WATER_NECKLACE" func="no" />
+        <KeyWord name="ITEM_WATER_RING" func="no" />
+        <KeyWord name="ITEM_WEAPON_PARTS" func="no" />
+        <KeyWord name="ITEM_WHIMSICAL_HEART" func="no" />
+        <KeyWord name="ITEM_WHITE_DEVICE" func="no" />
+        <KeyWord name="ITEM_WHITE_GOLD_EARRINGS" func="no" />
+        <KeyWord name="ITEM_WHITE_MAGIC_HEART" func="no" />
+        <KeyWord name="ITEM_WIND_BRACELET" func="no" />
+        <KeyWord name="ITEM_WIND_EARRING" func="no" />
+        <KeyWord name="ITEM_WIND_NECKLACE" func="no" />
+        <KeyWord name="ITEM_WIND_RING" func="no" />
+        <KeyWord name="ITEM_WITCHS_CHARM" func="no" />
+        <KeyWord name="ITEM_WORTHLESS_JUNK_107" func="no" />
+        <KeyWord name="ITEM_WORTHLESS_JUNK_108" func="no" />
+        <KeyWord name="ITEM_WORTHLESS_JUNK_321" func="no" />
+        <KeyWord name="ITEM_YELLOW_GEM_POWDER" func="no" />
+        <KeyWord name="ITEM_ZEPHYR_CHOCOLATE" func="no" />
+        <KeyWord name="load" func="yes">
+            <Overload retVal="function?" descr="Compiles Lua source text and returns it as a function.">
+                <Param name="any:chunk" />
+                <Param name="string:[chunkname]" />
+                <Param name="any:[mode]" />
+                <Param name="any:[env]" />
+            </Overload>
+        </KeyWord>
+        <KeyWord name="log" func="no" />
+        <KeyWord name="log.Error" func="yes">
+            <Overload retVal="void" descr="Writes the arguments to the log at error level, with the mod folder name. Each argument is converted to text, and tabs separate them.">
+                <Param name="any:..." />
+            </Overload>
+        </KeyWord>
+        <KeyWord name="log.Info" func="yes">
+            <Overload retVal="void" descr="Writes the arguments to the log at info level, with the mod folder name. Each argument is converted to text, and tabs separate them.">
+                <Param name="any:..." />
+            </Overload>
+        </KeyWord>
+        <KeyWord name="log.Warn" func="yes">
+            <Overload retVal="void" descr="Writes the arguments to the log at warning level, with the mod folder name. Each argument is converted to text, and tabs separate them.">
+                <Param name="any:..." />
+            </Overload>
+        </KeyWord>
+        <KeyWord name="map" func="no" />
+        <KeyWord name="map.AddEnemy" func="yes">
+            <Overload retVal="Entity?" descr="Adds an enemy entry to the map being built.">
+                <Param name="EnemyDefinition:definition" />
+            </Overload>
+        </KeyWord>
+        <KeyWord name="map.AddLink" func="yes">
+            <Overload retVal="Entity?" descr="Adds a link entry to the map being built.">
+                <Param name="LinkDefinition:definition" />
+            </Overload>
+        </KeyWord>
+        <KeyWord name="map.AddModel" func="yes">
+            <Overload retVal="Model?" descr="Adds a model to the loaded field map.">
+                <Param name="string:path" />
+                <Param name="table:[options]" />
+            </Overload>
+        </KeyWord>
+        <KeyWord name="map.AddNPC" func="yes">
+            <Overload retVal="Entity?" descr="Adds an NPC entry. Inside an OnPreMapLoaded hook or a scene script file function the entry joins the map being built. Elsewhere it joins the loaded map.">
+                <Param name="NPCDefinition:definition" />
+            </Overload>
+        </KeyWord>
+        <KeyWord name="map.AddTeam" func="yes">
+            <Overload retVal="Team?" descr="Adds an enemy team to the map being built.">
+                <Param name="TeamDefinition:definition" />
+            </Overload>
+        </KeyWord>
+        <KeyWord name="map.AddZone" func="yes">
+            <Overload retVal="Entity?" descr="Adds a zone entry to the map being built.">
+                <Param name="ZoneDefinition:definition" />
+            </Overload>
+        </KeyWord>
+        <KeyWord name="map.Clear" func="yes">
+            <Overload retVal="number?" descr="Removes entries from the map being built.">
+                <Param name="ENTITY_TYPE|integer:[type]" />
+            </Overload>
+        </KeyWord>
+        <KeyWord name="map.GetEntities" func="yes">
+            <Overload retVal="table" descr="Returns the entities of every entry of the map.">
+            </Overload>
+        </KeyWord>
+        <KeyWord name="map.GetEntity" func="yes">
+            <Overload retVal="Entity?" descr="Returns the entity of an entry of the map.">
+                <Param name="Entity|integer:entity" />
+            </Overload>
+        </KeyWord>
+        <KeyWord name="map.GetInfo" func="yes">
+            <Overload retVal="MapInfo?" descr="Returns the identity of the current map.">
+            </Overload>
+        </KeyWord>
+        <KeyWord name="map.GetLocations" func="yes">
+            <Overload retVal="table?" descr="Returns the pickup points of a map.">
+                <Param name="string:[stem]" />
+            </Overload>
+        </KeyWord>
+        <KeyWord name="map.GetModels" func="yes">
+            <Overload retVal="table" descr="Returns every model that map.AddModel added.">
+            </Overload>
+        </KeyWord>
+        <KeyWord name="map.GetNames" func="yes">
+            <Overload retVal="table" descr="Returns the map names map.GetLocations takes. No map has to be loaded.">
+            </Overload>
+        </KeyWord>
+        <KeyWord name="map.Remove" func="yes">
+            <Overload retVal="boolean" descr="Removes an entry from the map. On the loaded map it removes only an NPC that map.AddNPC added.">
+                <Param name="Entity|integer:entity" />
+            </Overload>
+        </KeyWord>
+        <KeyWord name="map.ShowMessage" func="yes">
+            <Overload retVal="boolean" descr="Shows text, or an item as obtained, in the message window of an item pickup. The message waits until the user walks the field with no script, event or other window running. Messages show one at a time, and at most eight wait.">
+                <Param name="string|ITEM|DBRow|integer:message" />
+                <Param name="integer:[count]" />
+            </Overload>
+        </KeyWord>
+        <KeyWord name="math.abs" func="yes" />
+        <KeyWord name="math.acos" func="yes" />
+        <KeyWord name="math.asin" func="yes" />
+        <KeyWord name="math.atan" func="yes" />
+        <KeyWord name="math.ceil" func="yes" />
+        <KeyWord name="math.cos" func="yes" />
+        <KeyWord name="math.deg" func="yes" />
+        <KeyWord name="math.exp" func="yes" />
+        <KeyWord name="math.floor" func="yes" />
+        <KeyWord name="math.fmod" func="yes" />
+        <KeyWord name="math.log" func="yes" />
+        <KeyWord name="math.max" func="yes" />
+        <KeyWord name="math.min" func="yes" />
+        <KeyWord name="math.modf" func="yes" />
+        <KeyWord name="math.rad" func="yes" />
+        <KeyWord name="math.random" func="yes" />
+        <KeyWord name="math.randomseed" func="yes" />
+        <KeyWord name="math.sin" func="yes" />
+        <KeyWord name="math.sqrt" func="yes" />
+        <KeyWord name="math.tan" func="yes" />
+        <KeyWord name="math.tointeger" func="yes" />
+        <KeyWord name="math.type" func="yes" />
+        <KeyWord name="math.ult" func="yes" />
+        <KeyWord name="Member:AddSkill" func="yes">
+            <Overload retVal="boolean" descr="Teaches a skill to the member.">
+                <Param name="any:[skill]" />
+            </Overload>
+        </KeyWord>
+        <KeyWord name="Member:GetClass" func="yes">
+            <Overload retVal="CLASS?" descr="Returns the class the member has active.">
+            </Overload>
+        </KeyWord>
+        <KeyWord name="Member:GetClassRank" func="yes">
+            <Overload retVal="number?" descr="Returns the rank of the member in a class.">
+                <Param name="CLASS:class" />
+            </Overload>
+        </KeyWord>
+        <KeyWord name="Member:GetLevel" func="yes">
+            <Overload retVal="number?" descr="Returns the level of the member.">
+            </Overload>
+        </KeyWord>
+        <KeyWord name="Member:GetMaxMP" func="yes">
+            <Overload retVal="number?" descr="Returns the maximum MP of the member.">
+            </Overload>
+        </KeyWord>
+        <KeyWord name="Member:GetMP" func="yes">
+            <Overload retVal="number?" descr="Returns the MP of the member.">
+            </Overload>
+        </KeyWord>
+        <KeyWord name="Member:GetName" func="yes">
+            <Overload retVal="string?" descr="Returns the name the game shows for the party member.">
+            </Overload>
+        </KeyWord>
+        <KeyWord name="Member:GetOrder" func="yes">
+            <Overload retVal="number?" descr="Returns the position of the member in the party.">
+            </Overload>
+        </KeyWord>
+        <KeyWord name="Member:GetSlotID" func="yes">
+            <Overload retVal="number" descr="Returns the character slot of the party member.">
+            </Overload>
+        </KeyWord>
+        <KeyWord name="Member:GetStats" func="yes">
+            <Overload retVal="table?" descr="Returns the combat stats of the member.">
+            </Overload>
+        </KeyWord>
+        <KeyWord name="Member:RemoveSkill" func="yes">
+            <Overload retVal="boolean" descr="Removes a skill from the member.">
+                <Param name="any:[skill]" />
+            </Overload>
+        </KeyWord>
+        <KeyWord name="mod" func="no" />
+        <KeyWord name="mod.GetFolder" func="yes">
+            <Overload retVal="string" descr="Returns the folder name of the running mod.">
+            </Overload>
+        </KeyWord>
+        <KeyWord name="mod.GetID" func="yes">
+            <Overload retVal="string" descr="Returns the id of the running mod. The save holds the save table of the mod under this id.">
+            </Overload>
+        </KeyWord>
+        <KeyWord name="mod.GetName" func="yes">
+            <Overload retVal="string" descr="Returns the name of the running mod.">
+            </Overload>
+        </KeyWord>
+        <KeyWord name="mod.GetSaveData" func="yes">
+            <Overload retVal="table?" descr="Returns the save table of the running mod. The table is the same for the whole session. Every save writes it, and it is filled again when play starts, before OnSaveLoaded. The table holds tables, strings, numbers and booleans. A string key that reads as an integer cannot be saved. A save holds at most 1 MiB of the table and 32 levels of nested tables. A db row, or a table an Add returns, is saved by its key and loads back as one. A table that cannot be saved is logged, and the mod keeps the data of its last capture.">
+            </Overload>
+        </KeyWord>
+        <KeyWord name="mod.GetVersion" func="yes">
+            <Overload retVal="string" descr="Returns the version of the running mod.">
+            </Overload>
+        </KeyWord>
+        <KeyWord name="mod.IsSaveDataValid" func="yes">
+            <Overload retVal="boolean" descr="Reports whether the save table of the running mod can be saved.">
+            </Overload>
+        </KeyWord>
+        <KeyWord name="Model:GetID" func="yes">
+            <Overload retVal="number" descr="Returns the id of the model.">
+            </Overload>
+        </KeyWord>
+        <KeyWord name="Model:GetPath" func="yes">
+            <Overload retVal="string?" descr="Returns the path the model was added from.">
+            </Overload>
+        </KeyWord>
+        <KeyWord name="Model:GetPos" func="yes">
+            <Overload retVal="Vector?" descr="Returns the position of the model.">
+            </Overload>
+        </KeyWord>
+        <KeyWord name="Model:GetRotation" func="yes">
+            <Overload retVal="Vector?" descr="Returns the rotation of the model.">
+            </Overload>
+        </KeyWord>
+        <KeyWord name="Model:GetScale" func="yes">
+            <Overload retVal="Vector?" descr="Returns the scale of the model.">
+            </Overload>
+        </KeyWord>
+        <KeyWord name="Model:IsLoaded" func="yes">
+            <Overload retVal="boolean?" descr="Reports whether the model has loaded.">
+            </Overload>
+        </KeyWord>
+        <KeyWord name="Model:IsValid" func="yes">
+            <Overload retVal="boolean" descr="Reports whether the model exists. A model exists until its map unloads or Model:Remove removes it.">
+            </Overload>
+        </KeyWord>
+        <KeyWord name="Model:Remove" func="yes">
+            <Overload retVal="boolean" descr="Removes the model from the map.">
+            </Overload>
+        </KeyWord>
+        <KeyWord name="Model:SetPos" func="yes">
+            <Overload retVal="boolean" descr="Moves the model.">
+                <Param name="Vector|number[]|{x:number,y:number,z:number}:[position]" />
+            </Overload>
+        </KeyWord>
+        <KeyWord name="Model:SetRotation" func="yes">
+            <Overload retVal="boolean" descr="Rotates the model.">
+                <Param name="Vector|number[]|{x:number,y:number,z:number}:[rotation]" />
+            </Overload>
+        </KeyWord>
+        <KeyWord name="Model:SetScale" func="yes">
+            <Overload retVal="boolean" descr="Scales the model.">
+                <Param name="number|Vector|number[]|{x:number,y:number,z:number}:[scale]" />
+            </Overload>
+        </KeyWord>
+        <KeyWord name="MOTION_BT_AP01" func="no" />
+        <KeyWord name="MOTION_BT_AP02" func="no" />
+        <KeyWord name="MOTION_BT_AT01A" func="no" />
+        <KeyWord name="MOTION_BT_AT01B" func="no" />
+        <KeyWord name="MOTION_BT_AT01C" func="no" />
+        <KeyWord name="MOTION_BT_AV01" func="no" />
+        <KeyWord name="MOTION_BT_CA01" func="no" />
+        <KeyWord name="MOTION_BT_CA02" func="no" />
+        <KeyWord name="MOTION_BT_CA03" func="no" />
+        <KeyWord name="MOTION_BT_CA04" func="no" />
+        <KeyWord name="MOTION_BT_CA05" func="no" />
+        <KeyWord name="MOTION_BT_CB01A" func="no" />
+        <KeyWord name="MOTION_BT_CC01" func="no" />
+        <KeyWord name="MOTION_BT_DD01" func="no" />
+        <KeyWord name="MOTION_BT_DD02" func="no" />
+        <KeyWord name="MOTION_BT_DD03" func="no" />
+        <KeyWord name="MOTION_BT_DM01" func="no" />
+        <KeyWord name="MOTION_BT_DM02" func="no" />
+        <KeyWord name="MOTION_BT_DM05" func="no" />
+        <KeyWord name="MOTION_BT_DY01" func="no" />
+        <KeyWord name="MOTION_BT_ES01" func="no" />
+        <KeyWord name="MOTION_BT_GD01A" func="no" />
+        <KeyWord name="MOTION_BT_GD01B" func="no" />
+        <KeyWord name="MOTION_BT_GD01C" func="no" />
+        <KeyWord name="MOTION_BT_GS01A" func="no" />
+        <KeyWord name="MOTION_BT_GS01B" func="no" />
+        <KeyWord name="MOTION_BT_GS01C" func="no" />
+        <KeyWord name="MOTION_BT_IT01" func="no" />
+        <KeyWord name="MOTION_BT_IT02" func="no" />
+        <KeyWord name="MOTION_BT_MB01" func="no" />
+        <KeyWord name="MOTION_BT_MF01" func="no" />
+        <KeyWord name="MOTION_BT_MG01" func="no" />
+        <KeyWord name="MOTION_BT_MG02" func="no" />
+        <KeyWord name="MOTION_BT_MG03" func="no" />
+        <KeyWord name="MOTION_BT_MG04" func="no" />
+        <KeyWord name="MOTION_BT_MG05" func="no" />
+        <KeyWord name="MOTION_BT_PL01A" func="no" />
+        <KeyWord name="MOTION_BT_PL01B" func="no" />
+        <KeyWord name="MOTION_BT_PL01C" func="no" />
+        <KeyWord name="MOTION_BT_RA01B" func="no" />
+        <KeyWord name="MOTION_BT_RA02B" func="no" />
+        <KeyWord name="MOTION_BT_RA03B" func="no" />
+        <KeyWord name="MOTION_BT_RA04B" func="no" />
+        <KeyWord name="MOTION_BT_RA05B" func="no" />
+        <KeyWord name="MOTION_BT_RE01" func="no" />
+        <KeyWord name="MOTION_BT_RF01" func="no" />
+        <KeyWord name="MOTION_BT_SK01A" func="no" />
+        <KeyWord name="MOTION_BT_SK01B" func="no" />
+        <KeyWord name="MOTION_BT_SK01C" func="no" />
+        <KeyWord name="MOTION_BT_SK02A" func="no" />
+        <KeyWord name="MOTION_BT_SK02B" func="no" />
+        <KeyWord name="MOTION_BT_SK02C" func="no" />
+        <KeyWord name="MOTION_BT_SK03A" func="no" />
+        <KeyWord name="MOTION_BT_SK03B" func="no" />
+        <KeyWord name="MOTION_BT_SK03C" func="no" />
+        <KeyWord name="MOTION_BT_SK04A" func="no" />
+        <KeyWord name="MOTION_BT_SK04B" func="no" />
+        <KeyWord name="MOTION_BT_SK04C" func="no" />
+        <KeyWord name="MOTION_BT_SK05A" func="no" />
+        <KeyWord name="MOTION_BT_SK05B" func="no" />
+        <KeyWord name="MOTION_BT_SK05C" func="no" />
+        <KeyWord name="MOTION_BT_SK06A" func="no" />
+        <KeyWord name="MOTION_BT_SK06B" func="no" />
+        <KeyWord name="MOTION_BT_SK06C" func="no" />
+        <KeyWord name="MOTION_BT_SK09B" func="no" />
+        <KeyWord name="MOTION_BT_SK10B" func="no" />
+        <KeyWord name="MOTION_BT_SL01" func="no" />
+        <KeyWord name="MOTION_BT_SM01A" func="no" />
+        <KeyWord name="MOTION_BT_SM01B" func="no" />
+        <KeyWord name="MOTION_BT_SM01C" func="no" />
+        <KeyWord name="MOTION_BT_ST01A" func="no" />
+        <KeyWord name="MOTION_BT_ST01B" func="no" />
+        <KeyWord name="MOTION_BT_ST01C" func="no" />
+        <KeyWord name="MOTION_BT_ST02A" func="no" />
+        <KeyWord name="MOTION_BT_ST02B" func="no" />
+        <KeyWord name="MOTION_BT_ST02C" func="no" />
+        <KeyWord name="MOTION_BT_ST03A" func="no" />
+        <KeyWord name="MOTION_BT_ST03B" func="no" />
+        <KeyWord name="MOTION_BT_ST03C" func="no" />
+        <KeyWord name="MOTION_BT_WI01" func="no" />
+        <KeyWord name="MOTION_BT_WT01" func="no" />
+        <KeyWord name="MOTION_BT_WT02" func="no" />
+        <KeyWord name="MOTION_BT_WT03" func="no" />
+        <KeyWord name="MOTION_FD_AP01" func="no" />
+        <KeyWord name="MOTION_FD_AP02" func="no" />
+        <KeyWord name="MOTION_FD_AT01A" func="no" />
+        <KeyWord name="MOTION_FD_AT02A" func="no" />
+        <KeyWord name="MOTION_FD_AT02B" func="no" />
+        <KeyWord name="MOTION_FD_AT02C" func="no" />
+        <KeyWord name="MOTION_FD_LV01" func="no" />
+        <KeyWord name="MOTION_FD_SN01" func="no" />
+        <KeyWord name="MOTION_FD_SP01A" func="no" />
+        <KeyWord name="next" func="yes" />
+        <KeyWord name="pairs" func="yes" />
+        <KeyWord name="party" func="no" />
+        <KeyWord name="party.GetAliveMembers" func="yes">
+            <Overload retVal="table" descr="Returns every member with HP above 0.">
+            </Overload>
+        </KeyWord>
+        <KeyWord name="party.GetLeader" func="yes">
+            <Overload retVal="Member?" descr="Returns the member that leads the party.">
+            </Overload>
+        </KeyWord>
+        <KeyWord name="party.GetLowestHP" func="yes">
+            <Overload retVal="Member?" descr="Returns the member with the lowest HP among those with HP above 0.">
+            </Overload>
+        </KeyWord>
+        <KeyWord name="party.GetMember" func="yes">
+            <Overload retVal="Member?" descr="Returns the party member for a character or a party position.">
+                <Param name="CHARA|integer:[index]" />
+            </Overload>
+        </KeyWord>
+        <KeyWord name="party.GetMembers" func="yes">
+            <Overload retVal="table" descr="Returns every member of the party.">
+            </Overload>
+        </KeyWord>
+        <KeyWord name="party.HasMember" func="yes">
+            <Overload retVal="boolean" descr="Reports whether the party has a member in a slot.">
+                <Param name="CHARA|integer:[member]" />
+            </Overload>
+        </KeyWord>
+        <KeyWord name="pcall" func="yes" />
+        <KeyWord name="POPUP_COLOR_DAMAGE" func="no" />
+        <KeyWord name="POPUP_COLOR_HEAL" func="no" />
+        <KeyWord name="POPUP_COLOR_MP_DAMAGE" func="no" />
+        <KeyWord name="POPUP_COLOR_MP_HEAL" func="no" />
+        <KeyWord name="POPUP_PLATE_CRITICAL" func="no" />
+        <KeyWord name="POPUP_PLATE_DEFEND" func="no" />
+        <KeyWord name="POPUP_PLATE_GUARD" func="no" />
+        <KeyWord name="POPUP_PLATE_MISS" func="no" />
+        <KeyWord name="POPUP_PLATE_QUICK" func="no" />
+        <KeyWord name="POPUP_PLATE_REFLECTION" func="no" />
+        <KeyWord name="POPUP_PLATE_SHELL" func="no" />
+        <KeyWord name="POPUP_PLATE_SHIELD" func="no" />
+        <KeyWord name="POPUP_PLATE_SLOW" func="no" />
+        <KeyWord name="print" func="yes">
+            <Overload retVal="void" descr="Writes the arguments to the log at info level, with the mod folder name. Each argument is converted to text, and tabs separate them.">
+                <Param name="any:..." />
+            </Overload>
+        </KeyWord>
+        <KeyWord name="PROTECTION_GUARD" func="no" />
+        <KeyWord name="PROTECTION_TOTAL_GUARD" func="no" />
+        <KeyWord name="RACE_GHOST" func="no" />
+        <KeyWord name="RACE_LIVING_MAGICAL_MONSTER" func="no" />
+        <KeyWord name="RACE_LIVING_MONSTER" func="no" />
+        <KeyWord name="RACE_MACHINE" func="no" />
+        <KeyWord name="rawequal" func="yes" />
+        <KeyWord name="rawget" func="yes" />
+        <KeyWord name="rawlen" func="yes" />
+        <KeyWord name="rawset" func="yes" />
+        <KeyWord name="REACH_BACK_ONLY" func="no" />
+        <KeyWord name="REACH_FRONT_ONLY" func="no" />
+        <KeyWord name="REACH_LONG_RANGE" func="no" />
+        <KeyWord name="REACH_NONE" func="no" />
+        <KeyWord name="REACH_SHORT_RANGE" func="no" />
+        <KeyWord name="REMOVAL_BLOWN_AWAY" func="no" />
+        <KeyWord name="REMOVAL_EATEN" func="no" />
+        <KeyWord name="REMOVAL_VANISH" func="no" />
+        <KeyWord name="REMOVES_BOTH" func="no" />
+        <KeyWord name="REMOVES_BUFFS_AND_DEBUFFS" func="no" />
+        <KeyWord name="REMOVES_TIMED_STAT_AND_RESISTANCE_CHANGES" func="no" />
+        <KeyWord name="require" func="yes">
+            <Overload retVal="any" descr="Runs lua/&lt;name&gt;.lua of the mod once and returns its result. A later call with the same name returns the result of the first call.">
+                <Param name="string:name" />
+            </Overload>
+        </KeyWord>
+        <KeyWord name="ROW_BACK" func="no" />
+        <KeyWord name="ROW_FRONT" func="no" />
+        <KeyWord name="ROW_SWAP" func="no" />
+        <KeyWord name="SAVE_START_LOAD_GAME" func="no" />
+        <KeyWord name="SAVE_START_NEW_GAME" func="no" />
+        <KeyWord name="SAVE_START_NEW_GAME_PLUS" func="no" />
+        <KeyWord name="SAVE_START_RETRY" func="no" />
+        <KeyWord name="SAVE_STATUS_MISSING" func="no" />
+        <KeyWord name="SAVE_STATUS_OK" func="no" />
+        <KeyWord name="SAVE_STATUS_STALE" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_BCM01_BT_SK02A" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_BCM02_BT_SK01A" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_BCM02_BT_SK03A" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_BCM02_BT_SK04A" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_BCM02_BT_SK05A" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_BCM02_BT_SK06A" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_BCM02_BT_SK07A" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_BCM04_BT_SK01A" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_BCM04_BT_SK02A" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_BCM04_BT_SK03A" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_BCM04_BT_SK04A" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_BCM04_BT_SK05A" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_BCM04_BT_SK06A" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_BCM05_BT_SK01A" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_BCM05_BT_SK02A" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_BCM06_BT_SK01A" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_BCM06_BT_SK05A" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_BCM07_BT_SK01A" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_BCM07_BT_SK02A" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_BCM07_BT_SK06A" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_BCM08_BT_SK01A" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_BCM08_BT_SK04A" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_BCM08_BT_SK05A" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_BCM08_BT_SK06A" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_BCM09_BT_SK01A" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_BCM09_BT_SK02A" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_BCM09_BT_SK05A" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_BCM09_BT_SK06A" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_BCM10_BT_SK02A" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_BCM10_BT_SK03A" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_BCM10_BT_SK04A" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_BCM10_BT_SK05A" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_BCM10_BT_SK06A" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_BCM15_BT_SK01A" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_BCM15_BT_SK02A" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_BCM15_BT_SK04A" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_BCM17_BT_SK01A" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_BCM17_BT_SK02A" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_BCM17_BT_SK03A" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_BCM17_BT_SK04A" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_BCM19_BT_SK01A" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_BCM19_BT_SK03A" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_BCM19_BT_SK04A" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_BCM21_BT_SK01A" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_BCM21_BT_SK02A" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_BCM21_BT_SK03A" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_BCM21_BT_SK04A" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_BCM21_BT_SK06A" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_BCM23_BT_SK01A" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_BCM23_BT_SK02A" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_BCM23_BT_SK03A" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_BCM24_BT_SK01A" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_BCM24_BT_SK02A" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_BCM24_BT_SK03A" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_BCM24_BT_SK05A" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_BCM24_BT_SK06A" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_BCM25_BT_SK01A" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_BCM25_BT_SK02A" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_BCM25_BT_SK03A" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_BCM25_BT_SK04A" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_BCM26_BT_SK01A" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_BCM26_BT_SK03A" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_BCM26_BT_SK05A" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_BCM27_BT_SK01A" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_BCM27_BT_SK03A" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_BCM28_BT_SK01A" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_BCM28_BT_SK02A" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_BCM28_BT_SK03A" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_BCM29_BT_SK01A" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_BCM29_BT_SK02A" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_BCM29_BT_SK03A" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_BCM29_BT_SK04A" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_BCM29_BT_SK05A" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_BCM30_BT_SK01A" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_BCM30_BT_SK02A" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_BCM30_BT_SK03A" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_BCM31_BT_SK05A" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_BCM32_BT_SK01A" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_BCM32_BT_SK02A" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_BCM32_BT_SK04A" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_BCM32_BT_SK06A" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_BCM33_BT_SK05A" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_BCM34_BT_SK02A" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_BCM34_BT_SK03A" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_BCM35_BT_SK01A" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_BCM35_BT_SK02A" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_BCM35_BT_SK03A" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_BCM35_BT_SK04A" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_BCM36_BT_SK01A" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_BCM36_BT_SK02A" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_BCM36_BT_SK03A" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_BCM36_BT_SK04A" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_BCM36_BT_SK05A" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_BCM38_BT_SK01A" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_BCM38_BT_SK02A" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_BCM38_BT_SK05A" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_BCM38_BT_SK08A" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_BCM39_BT_SK01A" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_BCM39_BT_SK02A" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_BCM39_BT_SK03A" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_BCM39_BT_SK05A" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_BCM41_BT_SK01A" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_BCM41_BT_SK02A" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_BCM41_BT_SK04A" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_BCM41_BT_SK06A" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_BCM47_BT_SK01A" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_BCM47_BT_SK05A" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_BCM48_BT_SK01A" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_BCM48_BT_SK02A" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_BCM49_BT_SK01A" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_BCM49_BT_SK02A" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_BCM49_BT_SK03A" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_BCM49_BT_SK04A" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_BCM49_BT_SK05A" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_BCM49_BT_SK07A" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_BCM49_BT_SK08A" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_BCM49_BT_SK09A" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_BCM56_BT_SK02A" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_BCM56_BT_SK05A" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_ECM000_SK01_L" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_ECM000_SK01_M" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_ECM000_SK01_S" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_ECM000_SK02_L" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_ECM000_SK02_M" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_ECM000_SK03_L" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_ECM000_SK03_M" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_ECM000_SK03_S" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_ECM000_SK04_M" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_ECM000_SK04_S" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_ECM000_SK05_M" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_ECM000_SK05_S" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_ECM000_SK06_L" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_ECM000_SK06_M" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_ECM000_SK08_L" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_ECM000_SK09_L" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_ECM000_SK09_M" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_ECM000_SK09_S" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_ECM000_SK10_L" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_ECM000_SK10_M" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_ECM000_SK10_S" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_ECM000_SK11_S" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_ECM000_SK12_L" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_ECM000_SK13_L" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_ECM000_SK13_M" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_ECM000_SK14_L" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_ECM000_SK14_M" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_ECM000_SK14_S" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_ECM000_SK15_L" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_ECM000_SK15_M" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_ECM000_SK16_L" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_ECMDD_045_L" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_EM_BT_BS01_SK01" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_EM_BT_BS07_DD01" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_EM_BT_BS08_DD01" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_EM_BT_BS09_DD01" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_EM_BT_BS10_DD01" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_EM_BT_BS15_DD01" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_EM_BT_BS17_DD01" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_EM_BT_BS19_DD01" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_EM_BT_BS21_DD01" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_EM_BT_BS24_DD01" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_EM_BT_BS25_DD01" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_EM_BT_BS26_DD01" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_EM_BT_BS28_DD01" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_EM_BT_BS29_DD01" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_EM_BT_BS30_DD01" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_EM_BT_BS34_DD01" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_EM_BT_BS35_DD01" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_EM_BT_BS36_DD01" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_EM_BT_BS38_DD01" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_EM_BT_BS39_DD01" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_EM_BT_BS41_DD01" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_EM_BT_BS47_DD01" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_PCM00_GD" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_PCM01_BT_CA01" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_PCM01_BT_CA02" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_PCM01_BT_CA03" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_PCM01_BT_CA04" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_PCM01_BT_CA05" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_PCM01_BT_MG01" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_PCM01_BT_MG02" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_PCM01_BT_MG03" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_PCM01_BT_MG04" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_PCM01_BT_MG05" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_PCM01_BT_RA01" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_PCM01_BT_RA02" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_PCM01_BT_RA03" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_PCM01_BT_RA04" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_PCM01_BT_RA05" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_PCM01_BT_SK01" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_PCM01_BT_SK02" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_PCM01_BT_SK03" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_PCM01_BT_SK04" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_PCM01_BT_SL01" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_PCM01_BT_SM01" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_PCM02_BT_CA01" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_PCM02_BT_CA02" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_PCM02_BT_CA03" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_PCM02_BT_CA04" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_PCM02_BT_MG01" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_PCM02_BT_MG02" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_PCM02_BT_MG03" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_PCM02_BT_MG04" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_PCM02_BT_MG05" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_PCM02_BT_RA01" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_PCM02_BT_RA02" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_PCM02_BT_RA03" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_PCM02_BT_RA04" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_PCM02_BT_RA05" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_PCM02_BT_SK01" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_PCM02_BT_SK02" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_PCM02_BT_SK03" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_PCM02_BT_SK04" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_PCM02_BT_SM01" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_PCM03_BT_CA01" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_PCM03_BT_CA02" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_PCM03_BT_CA03" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_PCM03_BT_CA04" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_PCM03_BT_CA05" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_PCM03_BT_MG01" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_PCM03_BT_MG02" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_PCM03_BT_MG03" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_PCM03_BT_MG04" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_PCM03_BT_MG05" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_PCM03_BT_RA01" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_PCM03_BT_RA02" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_PCM03_BT_RA03" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_PCM03_BT_RA04" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_PCM03_BT_RA05" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_PCM03_BT_SK01" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_PCM03_BT_SK02" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_PCM03_BT_SK03" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_PCM03_BT_SK04" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_PCM03_BT_SM01" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_PCM04_BT_CA01" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_PCM04_BT_CA02" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_PCM04_BT_CA03" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_PCM04_BT_CA04" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_PCM04_BT_CA05" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_PCM04_BT_MG02" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_PCM04_BT_MG03" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_PCM04_BT_MG04" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_PCM04_BT_MG05" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_PCM04_BT_RA01" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_PCM04_BT_RA02" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_PCM04_BT_RA03" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_PCM04_BT_RA04" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_PCM04_BT_RA05" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_PCM04_BT_SK01" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_PCM04_BT_SK02" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_PCM04_BT_SK03" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_PCM04_BT_SK04" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_PCM04_BT_SM01" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_PCM05_BT_CA01" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_PCM05_BT_CA02" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_PCM05_BT_CA03" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_PCM05_BT_CA04" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_PCM05_BT_CA05" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_PCM05_BT_MG01" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_PCM05_BT_MG02" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_PCM05_BT_MG03" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_PCM05_BT_MG04" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_PCM05_BT_MG05" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_PCM05_BT_RA01" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_PCM05_BT_RA02" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_PCM05_BT_RA03" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_PCM05_BT_RA04" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_PCM05_BT_RA05" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_PCM05_BT_SK01" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_PCM05_BT_SK02" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_PCM05_BT_SK03" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_PCM05_BT_SK04" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_PCM05_BT_SM01" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_PCM_BT_MG03_C" func="no" />
+        <KeyWord name="SCRIPT_CAMERA_PCM_BT_SK02_C" func="no" />
+        <KeyWord name="SCRIPT_COMMAND_SET_CAMERA" func="no" />
+        <KeyWord name="SCRIPT_COMMAND_SET_CAMERA_MODE" func="no" />
+        <KeyWord name="SCRIPT_COMMAND_SET_CAMERA_QUAKE" func="no" />
+        <KeyWord name="SCRIPT_COMMAND_SET_COLOR" func="no" />
+        <KeyWord name="SCRIPT_COMMAND_SET_D2ANIME" func="no" />
+        <KeyWord name="SCRIPT_COMMAND_SET_DAMAGE" func="no" />
+        <KeyWord name="SCRIPT_COMMAND_SET_EFFECT" func="no" />
+        <KeyWord name="SCRIPT_COMMAND_SET_EFFSEQ" func="no" />
+        <KeyWord name="SCRIPT_COMMAND_SET_END" func="no" />
+        <KeyWord name="SCRIPT_COMMAND_SET_EXTEND" func="no" />
+        <KeyWord name="SCRIPT_COMMAND_SET_FACE" func="no" />
+        <KeyWord name="SCRIPT_COMMAND_SET_FADE" func="no" />
+        <KeyWord name="SCRIPT_COMMAND_SET_LIP" func="no" />
+        <KeyWord name="SCRIPT_COMMAND_SET_MAP_CHANGE" func="no" />
+        <KeyWord name="SCRIPT_COMMAND_SET_MODE_CHANGE" func="no" />
+        <KeyWord name="SCRIPT_COMMAND_SET_MOTION" func="no" />
+        <KeyWord name="SCRIPT_COMMAND_SET_MOVE" func="no" />
+        <KeyWord name="SCRIPT_COMMAND_SET_NODE_THROW" func="no" />
+        <KeyWord name="SCRIPT_COMMAND_SET_POSTEFFECT" func="no" />
+        <KeyWord name="SCRIPT_COMMAND_SET_ROTATE" func="no" />
+        <KeyWord name="SCRIPT_COMMAND_SET_SCENE_FADE" func="no" />
+        <KeyWord name="SCRIPT_COMMAND_SET_SCENE_LIGHT" func="no" />
+        <KeyWord name="SCRIPT_COMMAND_SET_SCENE_PAUSE" func="no" />
+        <KeyWord name="SCRIPT_COMMAND_SET_SCENE_SLOW" func="no" />
+        <KeyWord name="SCRIPT_COMMAND_SET_SE" func="no" />
+        <KeyWord name="SCRIPT_COMMAND_SET_SE_VOLUME" func="no" />
+        <KeyWord name="SCRIPT_COMMAND_SET_SILUET_CHANGE" func="no" />
+        <KeyWord name="SCRIPT_COMMAND_SET_SILUET_COLOR" func="no" />
+        <KeyWord name="SCRIPT_COMMAND_SET_SILUET_ENABLE" func="no" />
+        <KeyWord name="SCRIPT_COMMAND_SET_SILUET_EXTEND" func="no" />
+        <KeyWord name="SCRIPT_COMMAND_SET_SILUET_MOTION" func="no" />
+        <KeyWord name="SCRIPT_COMMAND_SET_SILUET_ROTATE" func="no" />
+        <KeyWord name="SCRIPT_COMMAND_SET_SKILL_END" func="no" />
+        <KeyWord name="SCRIPT_COMMAND_SET_SM_MOTION" func="no" />
+        <KeyWord name="SCRIPT_COMMAND_SET_VIBRATION" func="no" />
+        <KeyWord name="SCRIPT_HIT_BACK" func="no" />
+        <KeyWord name="SCRIPT_HIT_FRONT" func="no" />
+        <KeyWord name="SCRIPT_HIT_LEFT" func="no" />
+        <KeyWord name="SCRIPT_HIT_NONE" func="no" />
+        <KeyWord name="SCRIPT_HIT_RANDOM" func="no" />
+        <KeyWord name="SCRIPT_HIT_RIGHT" func="no" />
+        <KeyWord name="SCRIPT_LABEL_AF01" func="no" />
+        <KeyWord name="SCRIPT_LABEL_AP01" func="no" />
+        <KeyWord name="SCRIPT_LABEL_AP02" func="no" />
+        <KeyWord name="SCRIPT_LABEL_AT01" func="no" />
+        <KeyWord name="SCRIPT_LABEL_AV01" func="no" />
+        <KeyWord name="SCRIPT_LABEL_CA01" func="no" />
+        <KeyWord name="SCRIPT_LABEL_CA02" func="no" />
+        <KeyWord name="SCRIPT_LABEL_CA03" func="no" />
+        <KeyWord name="SCRIPT_LABEL_CA04" func="no" />
+        <KeyWord name="SCRIPT_LABEL_CA05" func="no" />
+        <KeyWord name="SCRIPT_LABEL_CC01" func="no" />
+        <KeyWord name="SCRIPT_LABEL_DD01" func="no" />
+        <KeyWord name="SCRIPT_LABEL_DD02" func="no" />
+        <KeyWord name="SCRIPT_LABEL_DD03" func="no" />
+        <KeyWord name="SCRIPT_LABEL_DM01" func="no" />
+        <KeyWord name="SCRIPT_LABEL_DM02" func="no" />
+        <KeyWord name="SCRIPT_LABEL_DY01" func="no" />
+        <KeyWord name="SCRIPT_LABEL_ES01" func="no" />
+        <KeyWord name="SCRIPT_LABEL_GD01A" func="no" />
+        <KeyWord name="SCRIPT_LABEL_GD01B" func="no" />
+        <KeyWord name="SCRIPT_LABEL_GD01C" func="no" />
+        <KeyWord name="SCRIPT_LABEL_GS01A" func="no" />
+        <KeyWord name="SCRIPT_LABEL_GS01B" func="no" />
+        <KeyWord name="SCRIPT_LABEL_GS01C" func="no" />
+        <KeyWord name="SCRIPT_LABEL_IT01" func="no" />
+        <KeyWord name="SCRIPT_LABEL_IT02" func="no" />
+        <KeyWord name="SCRIPT_LABEL_MB01" func="no" />
+        <KeyWord name="SCRIPT_LABEL_MF01" func="no" />
+        <KeyWord name="SCRIPT_LABEL_MG01" func="no" />
+        <KeyWord name="SCRIPT_LABEL_MG02" func="no" />
+        <KeyWord name="SCRIPT_LABEL_MG03" func="no" />
+        <KeyWord name="SCRIPT_LABEL_MG04" func="no" />
+        <KeyWord name="SCRIPT_LABEL_MG05" func="no" />
+        <KeyWord name="SCRIPT_LABEL_MG06" func="no" />
+        <KeyWord name="SCRIPT_LABEL_PL01A" func="no" />
+        <KeyWord name="SCRIPT_LABEL_PL01B" func="no" />
+        <KeyWord name="SCRIPT_LABEL_PL01C" func="no" />
+        <KeyWord name="SCRIPT_LABEL_RA01" func="no" />
+        <KeyWord name="SCRIPT_LABEL_RA02" func="no" />
+        <KeyWord name="SCRIPT_LABEL_RA03" func="no" />
+        <KeyWord name="SCRIPT_LABEL_RA04" func="no" />
+        <KeyWord name="SCRIPT_LABEL_RA05" func="no" />
+        <KeyWord name="SCRIPT_LABEL_RE01" func="no" />
+        <KeyWord name="SCRIPT_LABEL_RF01" func="no" />
+        <KeyWord name="SCRIPT_LABEL_SC01A" func="no" />
+        <KeyWord name="SCRIPT_LABEL_SC01B" func="no" />
+        <KeyWord name="SCRIPT_LABEL_SC01C" func="no" />
+        <KeyWord name="SCRIPT_LABEL_SC02A" func="no" />
+        <KeyWord name="SCRIPT_LABEL_SC02B" func="no" />
+        <KeyWord name="SCRIPT_LABEL_SC02C" func="no" />
+        <KeyWord name="SCRIPT_LABEL_SC03A" func="no" />
+        <KeyWord name="SCRIPT_LABEL_SC03B" func="no" />
+        <KeyWord name="SCRIPT_LABEL_SC03C" func="no" />
+        <KeyWord name="SCRIPT_LABEL_SK01" func="no" />
+        <KeyWord name="SCRIPT_LABEL_SK02" func="no" />
+        <KeyWord name="SCRIPT_LABEL_SK03" func="no" />
+        <KeyWord name="SCRIPT_LABEL_SK04" func="no" />
+        <KeyWord name="SCRIPT_LABEL_SK05" func="no" />
+        <KeyWord name="SCRIPT_LABEL_SK06" func="no" />
+        <KeyWord name="SCRIPT_LABEL_SK07" func="no" />
+        <KeyWord name="SCRIPT_LABEL_SK08" func="no" />
+        <KeyWord name="SCRIPT_LABEL_SK09" func="no" />
+        <KeyWord name="SCRIPT_LABEL_SK10" func="no" />
+        <KeyWord name="SCRIPT_LABEL_SL01" func="no" />
+        <KeyWord name="SCRIPT_LABEL_SM01" func="no" />
+        <KeyWord name="SCRIPT_LABEL_ST01A" func="no" />
+        <KeyWord name="SCRIPT_LABEL_ST01B" func="no" />
+        <KeyWord name="SCRIPT_LABEL_ST01C" func="no" />
+        <KeyWord name="SCRIPT_LABEL_ST02A" func="no" />
+        <KeyWord name="SCRIPT_LABEL_ST02B" func="no" />
+        <KeyWord name="SCRIPT_LABEL_ST02C" func="no" />
+        <KeyWord name="SCRIPT_LABEL_ST03A" func="no" />
+        <KeyWord name="SCRIPT_LABEL_ST03B" func="no" />
+        <KeyWord name="SCRIPT_LABEL_ST03C" func="no" />
+        <KeyWord name="SCRIPT_LABEL_WI01" func="no" />
+        <KeyWord name="SCRIPT_LABEL_WT01" func="no" />
+        <KeyWord name="SCRIPT_LABEL_WT02" func="no" />
+        <KeyWord name="SCRIPT_NODE_SPINE0" func="no" />
+        <KeyWord name="SCRIPT_NODE_SPINE1" func="no" />
+        <KeyWord name="SCRIPT_NODE_SPINE2" func="no" />
+        <KeyWord name="SCRIPT_NODE_SPINE3" func="no" />
+        <KeyWord name="SCRIPT_NODE_SPINE4" func="no" />
+        <KeyWord name="SCRIPT_NODE_SPINE5" func="no" />
+        <KeyWord name="SCRIPT_PLACE_ALL" func="no" />
+        <KeyWord name="SCRIPT_PLACE_ALL_EX" func="no" />
+        <KeyWord name="SCRIPT_PLACE_BACK" func="no" />
+        <KeyWord name="SCRIPT_PLACE_CENTER" func="no" />
+        <KeyWord name="SCRIPT_PLACE_ENEMY" func="no" />
+        <KeyWord name="SCRIPT_PLACE_ENEMY_EX" func="no" />
+        <KeyWord name="SCRIPT_PLACE_FORWARD" func="no" />
+        <KeyWord name="SCRIPT_PLACE_NONE" func="no" />
+        <KeyWord name="SCRIPT_PLACE_ORIGIN" func="no" />
+        <KeyWord name="SCRIPT_PLACE_OWNER" func="no" />
+        <KeyWord name="SCRIPT_PLACE_PARTY" func="no" />
+        <KeyWord name="SCRIPT_PLACE_REFERENCE" func="no" />
+        <KeyWord name="SCRIPT_PLACE_SILUET" func="no" />
+        <KeyWord name="SCRIPT_PLACE_SUMMON" func="no" />
+        <KeyWord name="SCRIPT_PLACE_TARGET" func="no" />
+        <KeyWord name="SCRIPT_PLACE_WORLD" func="no" />
+        <KeyWord name="SCRIPT_POSTEFFECT_DISCOLOR" func="no" />
+        <KeyWord name="SCRIPT_POSTEFFECT_FISH_EYE" func="no" />
+        <KeyWord name="SCRIPT_POSTEFFECT_NOISE" func="no" />
+        <KeyWord name="SCRIPT_POSTEFFECT_REVERSE" func="no" />
+        <KeyWord name="SCRIPT_QUAKE_FIX" func="no" />
+        <KeyWord name="SCRIPT_QUAKE_FIX_AIM" func="no" />
+        <KeyWord name="SCRIPT_QUAKE_NONE" func="no" />
+        <KeyWord name="SCRIPT_QUAKE_RANDOM" func="no" />
+        <KeyWord name="SCRIPT_QUAKE_RANDOM_AIM" func="no" />
+        <KeyWord name="SCRIPT_VIBRATION_VV_JI01_01" func="no" />
+        <KeyWord name="SCRIPT_VIBRATION_VV_JI01_02" func="no" />
+        <KeyWord name="SCRIPT_VIBRATION_VV_JI01_03" func="no" />
+        <KeyWord name="SCRIPT_VIBRATION_VV_JI01_04" func="no" />
+        <KeyWord name="SCRIPT_VIBRATION_VV_JI01_05" func="no" />
+        <KeyWord name="SCRIPT_VIBRATION_VV_JI01_06" func="no" />
+        <KeyWord name="SCRIPT_VIBRATION_VV_JI01_07" func="no" />
+        <KeyWord name="SCRIPT_VIBRATION_VV_JI01_08" func="no" />
+        <KeyWord name="SCRIPT_VIBRATION_VV_JI02_01" func="no" />
+        <KeyWord name="SCRIPT_VIBRATION_VV_JI02_02" func="no" />
+        <KeyWord name="SCRIPT_VIBRATION_VV_JI02_03" func="no" />
+        <KeyWord name="SCRIPT_VIBRATION_VV_JI02_04" func="no" />
+        <KeyWord name="SCRIPT_VIBRATION_VV_JI02_05" func="no" />
+        <KeyWord name="SCRIPT_VIBRATION_VV_JI02_06" func="no" />
+        <KeyWord name="SCRIPT_VIBRATION_VV_JI02_07" func="no" />
+        <KeyWord name="SCRIPT_VIBRATION_VV_JI02_08" func="no" />
+        <KeyWord name="SCRIPT_VIBRATION_VV_JI03_01" func="no" />
+        <KeyWord name="SCRIPT_VIBRATION_VV_JI03_02" func="no" />
+        <KeyWord name="SCRIPT_VIBRATION_VV_JI03_03" func="no" />
+        <KeyWord name="SCRIPT_VIBRATION_VV_JI03_04" func="no" />
+        <KeyWord name="SCRIPT_VIBRATION_VV_JI03_05" func="no" />
+        <KeyWord name="SCRIPT_VIBRATION_VV_JI03_06" func="no" />
+        <KeyWord name="SCRIPT_VIBRATION_VV_JI03_07" func="no" />
+        <KeyWord name="SCRIPT_VIBRATION_VV_JI04_01" func="no" />
+        <KeyWord name="SCRIPT_VIBRATION_VV_JI04_02" func="no" />
+        <KeyWord name="SCRIPT_VIBRATION_VV_JI04_03" func="no" />
+        <KeyWord name="SCRIPT_VIBRATION_VV_JI04_04" func="no" />
+        <KeyWord name="SCRIPT_VIBRATION_VV_JI04_05" func="no" />
+        <KeyWord name="SCRIPT_VIBRATION_VV_JI04_06" func="no" />
+        <KeyWord name="SCRIPT_VIBRATION_VV_JI05_01" func="no" />
+        <KeyWord name="SCRIPT_VIBRATION_VV_JI05_02" func="no" />
+        <KeyWord name="SCRIPT_VIBRATION_VV_JI05_03" func="no" />
+        <KeyWord name="SCRIPT_VIBRATION_VV_JI05_04" func="no" />
+        <KeyWord name="SCRIPT_VIBRATION_VV_JI05_05" func="no" />
+        <KeyWord name="SCRIPT_VIBRATION_VV_JI05_06" func="no" />
+        <KeyWord name="SCRIPT_VIBRATION_VV_JI05_07" func="no" />
+        <KeyWord name="SCRIPT_VIBRATION_VV_JI05_08" func="no" />
+        <KeyWord name="SEARCH_KIND_GOLD" func="no" />
+        <KeyWord name="SEARCH_KIND_ITEM" func="no" />
+        <KeyWord name="SEARCH_KIND_MEDAL" func="no" />
+        <KeyWord name="SEARCH_KIND_NOTHING" func="no" />
+        <KeyWord name="select" func="yes" />
+        <KeyWord name="setmetatable" func="yes" />
+        <KeyWord name="shop" func="no" />
+        <KeyWord name="shop.Add" func="yes">
+            <Overload retVal="table" descr="Adds a shop with a buy list. Its number is 900 to 999 and stays the same for the run. A second call with the same key replaces the list. The shop reads the list at the next visit.">
+                <Param name="ShopDefinition:definition" />
+            </Overload>
+        </KeyWord>
+        <KeyWord name="shop.AddItem" func="yes">
+            <Overload retVal="void" descr="Adds an item to the buy list of a shop, or sets its price when the list holds it. The shop reads the list at the next visit.">
+                <Param name="any:shop" />
+                <Param name="ITEM|DBRow|integer:item" />
+                <Param name="integer:[price]" />
+            </Overload>
+        </KeyWord>
+        <KeyWord name="shop.RemoveItem" func="yes">
+            <Overload retVal="void" descr="Removes an item from the buy list of a shop. The shop reads the list at the next visit.">
+                <Param name="any:shop" />
+                <Param name="ITEM|DBRow|integer:item" />
+            </Overload>
+        </KeyWord>
+        <KeyWord name="SIDE_ALLY" func="no" />
+        <KeyWord name="SIDE_ENEMY" func="no" />
+        <KeyWord name="SKILL_FLAG_CAN_HIT_TARGETS_THAT_DIVE" func="no" />
+        <KeyWord name="SKILL_FLAG_GOLD_WON_GROWS_BY_HP_LOST" func="no" />
+        <KeyWord name="SKILL_FLAG_HIDES_SKILL_NAME" func="no" />
+        <KeyWord name="SKILL_FLAG_IGNORES_DEFENSE" func="no" />
+        <KeyWord name="SKILL_FLAG_SKIPS_TARGET_STATE_CHECKS" func="no" />
+        <KeyWord name="SKILL_FLAG_SKIPS_WALL_AND_REFLECT_CHECKS" func="no" />
+        <KeyWord name="sound" func="no" />
+        <KeyWord name="sound.Play" func="yes">
+            <Overload retVal="boolean" descr="Plays a sound cue.">
+                <Param name="string:cue" />
+            </Overload>
+        </KeyWord>
+        <KeyWord name="string.byte" func="yes" />
+        <KeyWord name="string.char" func="yes" />
+        <KeyWord name="string.find" func="yes" />
+        <KeyWord name="string.format" func="yes" />
+        <KeyWord name="string.gmatch" func="yes" />
+        <KeyWord name="string.gsub" func="yes" />
+        <KeyWord name="string.len" func="yes" />
+        <KeyWord name="string.lower" func="yes" />
+        <KeyWord name="string.match" func="yes" />
+        <KeyWord name="string.pack" func="yes" />
+        <KeyWord name="string.packsize" func="yes" />
+        <KeyWord name="string.rep" func="yes" />
+        <KeyWord name="string.reverse" func="yes" />
+        <KeyWord name="string.sub" func="yes" />
+        <KeyWord name="string.unpack" func="yes" />
+        <KeyWord name="string.upper" func="yes" />
+        <KeyWord name="SWAP_ATTACK_AND_MAGIC_STATS" func="no" />
+        <KeyWord name="SWAP_HP_AND_MP" func="no" />
+        <KeyWord name="SWAP_STATUS_AILMENTS" func="no" />
+        <KeyWord name="table.concat" func="yes" />
+        <KeyWord name="table.insert" func="yes" />
+        <KeyWord name="table.move" func="yes" />
+        <KeyWord name="table.pack" func="yes" />
+        <KeyWord name="table.remove" func="yes" />
+        <KeyWord name="table.sort" func="yes" />
+        <KeyWord name="table.unpack" func="yes" />
+        <KeyWord name="TARGET_SHAPE_CIRCLE" func="no" />
+        <KeyWord name="TARGET_SHAPE_COLUMN" func="no" />
+        <KeyWord name="TARGET_SHAPE_FORMATION" func="no" />
+        <KeyWord name="TARGET_SHAPE_NONE" func="no" />
+        <KeyWord name="TARGET_SHAPE_PARTY" func="no" />
+        <KeyWord name="TARGET_SHAPE_ROW" func="no" />
+        <KeyWord name="TARGET_SHAPE_SINGLE" func="no" />
+        <KeyWord name="TARGET_SIDE_ALL" func="no" />
+        <KeyWord name="TARGET_SIDE_ALLY" func="no" />
+        <KeyWord name="TARGET_SIDE_ENEMY" func="no" />
+        <KeyWord name="Team:GetID" func="yes">
+            <Overload retVal="number" descr="Returns the index of the team on the map.">
+            </Overload>
+        </KeyWord>
+        <KeyWord name="timer" func="no" />
+        <KeyWord name="timer.Create" func="yes">
+            <Overload retVal="void" descr="Calls a function at an interval. It replaces the timer under the same id.">
+                <Param name="string|Entity|Model|Member|Enemy:id" />
+                <Param name="number:delay" />
+                <Param name="number:repetitions" />
+                <Param name="function:fn" />
+            </Overload>
+        </KeyWord>
+        <KeyWord name="timer.IsActive" func="yes">
+            <Overload retVal="boolean" descr="Reports whether a timer is active under an id.">
+                <Param name="string|Entity|Model|Member|Enemy:id" />
+            </Overload>
+        </KeyWord>
+        <KeyWord name="timer.Remove" func="yes">
+            <Overload retVal="void" descr="Removes the timer created under an id.">
+                <Param name="string|Entity|Model|Member|Enemy:id" />
+            </Overload>
+        </KeyWord>
+        <KeyWord name="timer.Simple" func="yes">
+            <Overload retVal="void" descr="Calls a function once after a delay.">
+                <Param name="number:delay" />
+                <Param name="function:fn" />
+            </Overload>
+        </KeyWord>
+        <KeyWord name="tonumber" func="yes" />
+        <KeyWord name="tostring" func="yes" />
+        <KeyWord name="TRANCE_ALL" func="no" />
+        <KeyWord name="TRANCE_ONE" func="no" />
+        <KeyWord name="type" func="yes" />
+        <KeyWord name="USABLE_BATTLE" func="no" />
+        <KeyWord name="USABLE_FIELD" func="no" />
+        <KeyWord name="utf8.char" func="yes" />
+        <KeyWord name="utf8.codepoint" func="yes" />
+        <KeyWord name="utf8.codes" func="yes" />
+        <KeyWord name="utf8.len" func="yes" />
+        <KeyWord name="utf8.offset" func="yes" />
+        <KeyWord name="Vector" func="yes">
+            <Overload retVal="Vector" descr="Creates a Vector from three coordinates.">
+                <Param name="number:x" />
+                <Param name="number:y" />
+                <Param name="number:z" />
+            </Overload>
+        </KeyWord>
+        <KeyWord name="Vector:Distance" func="yes">
+            <Overload retVal="number" descr="Returns the distance from the Vector to another point.">
+                <Param name="Vector|number[]|{x:number,y:number,z:number}:[other]" />
+            </Overload>
+        </KeyWord>
+        <KeyWord name="Vector:Length" func="yes">
+            <Overload retVal="number" descr="Returns the length of the Vector.">
+            </Overload>
+        </KeyWord>
+        <KeyWord name="VERSION" func="no" />
+        <KeyWord name="warn" func="yes" />
+        <KeyWord name="xpcall" func="yes" />
+    </AutoComplete>
+</NotepadPlus>

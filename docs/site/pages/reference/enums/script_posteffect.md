@@ -1,0 +1,11 @@
+# SCRIPT_POSTEFFECT_ constants
+
+This page lists the SCRIPT_POSTEFFECT_ constants.
+
+| Constant | Value |
+|---|---|
+| `SCRIPT_POSTEFFECT_FISH_EYE` | 0 |
+| `SCRIPT_POSTEFFECT_DISCOLOR` | 1 |
+| `SCRIPT_POSTEFFECT_NOISE` | 2 |
+| `SCRIPT_POSTEFFECT_REVERSE` | 3 |
+

@@ -8,26 +8,34 @@
 #include "gpu/constant_buffers.h"
 
 #include <algorithm>
+#include <bit>
 #include <cstddef>
 #include <cstring>
+#include <iterator>
 #include <memory>
 #include <vector>
 
 #include <plume_render_interface_builders.h>
-#include <rex/runtime.h>
+#include <rex/math.h>
+#include <rex/platform/perf.h>
+#include <rex/kernel/title_runtime.h>
+#include <rex/memory/endian.h>
+#include <rex/platform.h>
 #include <rex/types.h>
 
 #include "core/logging.h"
-#include "core/memory_helpers.h"
-#include "core/profiling.h"
+#include "core/mem.h"
 #include "gpu/d3d.h"
 #include "gpu/device.h"
+#include "gpu/frame.h"
+#include "gpu/host_resource_heap.h"
 #include "gpu/hooks/tweaks.h"
 #include "gpu/sampler_cache.h"
+#include "core/cvar_table.h"
 #include "gpu/settings.h"
 #include "gpu/shaders/shader_cache.h"
 
-#if defined(__x86_64__) || defined(_M_X64)
+#if defined(REX_ARCH_AMD64)
 #include <immintrin.h>
 #endif
 
@@ -60,10 +68,10 @@ struct FrameUpload {
   u32 peakChunkCount = 0;
 };
 
-// DecodeFromFetch + ResolveSlotLocked (mutex + hash lookup) run per bound slot
-// on EVERY draw, and the fetch constants almost never change between draws, so
-// a 24-byte compare replaces them on the hot path. Sampler heap slots are never
-// reclaimed, so a cached index stays valid until device teardown.
+// A slot is decoded again only when its fetch constant was flagged and its
+// bytes differ. The setters flag a slot on every call, changed or not.
+// Sampler heap slots are never reclaimed, so a cached index stays valid until
+// device teardown.
 struct SamplerSlotCache {
   u8 fc[sizeof(DeviceFetchConstant)]{};
   u32 sampler = 0;
@@ -72,12 +80,47 @@ struct SamplerSlotCache {
   bool valid = false;
 };
 
+// Per-slot results of the texture walk. A slot is recomputed when its binding
+// changes, and every slot is recomputed when the render or depth target changes
+// or any texture changes what it samples (GuestTexture::SampleGeneration).
+struct TextureSlotCache {
+  const GuestTexture *bound[16]{};
+  u32 texture2D[16]{};
+  u32 texture3D[16]{};
+  u32 textureCube[16]{};
+  float scaleX[16]{};
+  float scaleY[16]{};
+  // Slots whose sampled texture has a descriptor. Only these take a sampler.
+  u32 sampledSlots = 0;
+  u32 comparisonSlots = 0;
+  u32 clamp3DSlots = 0;
+  u32 scaledSlots = 0;
+  u64 generation = 0;
+  const GuestTexture *renderTarget = nullptr;
+  const GuestTexture *depthStencil = nullptr;
+  bool valid = false;
+
+  void Recompute(const VideoState &vs, u32 i);
+};
+
+// Byte-swapped copy of one guest constant block, so a flush swaps only the
+// groups the engine flagged and then copies the whole block to the upload.
+struct ConstantShadow {
+  alignas(16) u8 bytes[kConstantBlockBytes];
+  bool valid = false;
+};
+
 struct UploadState {
   FrameUpload frames[kNumFrames];
+  ConstantShadow vsShadow;
+  ConstantShadow psShadow;
   u32 cursor = 0;
   SharedConstants shared{};
   SharedConstants lastUploaded{};
   SamplerSlotCache samplerSlots[16];
+  // m_Mask[2] fetch bits, kept until that slot is next sampled.
+  u64 fetchPending = 0;
+  TextureSlotCache textureSlots;
   float shadowPcfScale = 1.0f;
   bool sharedBound = false;
   bool ready = false;
@@ -89,8 +132,8 @@ UploadState &upload_state() {
 }
 
 void RecomputeShadowPcfScale(UploadState &s) {
-  const f64 dist = std::clamp(ShadowCoverageScale(), 1.0, 4.0);
-  const f64 dim = std::max(512, Settings::Get().ShadowDimension());
+  const f64 dist = std::clamp(ShadowCoverageScale(), 1.0, kMaxShadowDistance);
+  const f64 dim = std::max(512, bd::cvars::Get().shadow_dimension.Get());
   s.shadowPcfScale = static_cast<float>(std::max(1.0 / dist, 1024.0 / dim));
 }
 
@@ -107,13 +150,13 @@ bool CreateChunk(UploadChunk &chunk) {
                                 plume::RenderBufferFlag::DEVICE_ADDRESSABLE),
       "cb-upload-chunk");
   if (!chunk.buffer) {
-    BD_ERROR("constant_buffers: createBuffer({} MiB chunk) failed",
+    REXBD_ERROR("constant_buffers: createBuffer({} MiB chunk) failed",
              kUploadChunkSize / (1024 * 1024));
     return false;
   }
   chunk.mapped = reinterpret_cast<u8 *>(chunk.buffer->map());
   if (!chunk.mapped) {
-    BD_ERROR("constant_buffers: RenderBuffer::map() returned null");
+    REXBD_ERROR("constant_buffers: RenderBuffer::map() returned null");
     chunk.buffer.reset();
     return false;
   }
@@ -125,12 +168,12 @@ ConstantAllocation Allocate(UploadState &s, u32 size, u32 alignment) {
   if (!s.ready)
     return {};
   if (size > kUploadChunkSize) {
-    BD_ERROR("constant_buffers: single allocation {} exceeds chunk size {}",
+    REXBD_ERROR("constant_buffers: single allocation {} exceeds chunk size {}",
              size, kUploadChunkSize);
     return {};
   }
   FrameUpload &up = s.frames[s.cursor];
-  u32 off = (up.chunkOffset + alignment - 1) & ~(alignment - 1);
+  u32 off = rex::RoundUpPow2(up.chunkOffset, alignment);
   if (off + size > kUploadChunkSize) {
     ++up.chunkIndex;
     off = 0;
@@ -145,7 +188,7 @@ ConstantAllocation Allocate(UploadState &s, u32 size, u32 alignment) {
     const u32 total = up.chunkIndex + 1;
     if (total > up.peakChunkCount) {
       up.peakChunkCount = total;
-      BD_DEBUG("constant_buffers: slot {} grew to {} chunk(s) ({} MiB total)",
+      REXBD_DEBUG("constant_buffers: slot {} grew to {} chunk(s) ({} MiB total)",
                s.cursor, total, total * (kUploadChunkSize / (1024 * 1024)));
     }
   }
@@ -158,7 +201,7 @@ ConstantAllocation Allocate(UploadState &s, u32 size, u32 alignment) {
   return a;
 }
 
-// kFlushNaN=true also flushes NaN -> +0 in the same pass. Xenos float ALU obeys
+// Also flushes NaN -> +0 in the byte swap pass. Xenos float ALU obeys
 // the X360/D3D9 "multiply by zero yields zero" rule (0*NaN=0), so BD's
 // degenerate constants (e.g. the bloom/glare 0/0 weight normalization when
 // intensity is zero) are harmless on hardware. Our recompiled D3D12 shaders use
@@ -166,8 +209,7 @@ ConstantAllocation Allocate(UploadState &s, u32 size, u32 alignment) {
 // post-fx composite. No BD shader reinterprets a float constant register as
 // int, so the flush cannot corrupt int-encoded data. Branchless (cmov) and
 // fused into the byte swap so it adds no extra memory pass.
-template <bool kFlushNaN>
-void CopyByteSwap32Impl(u8 *dst, u32 guest_va, u32 size) {
+void CopyByteSwap32FlushNaN(u8 *dst, u32 guest_va, u32 size) {
   const auto *src = bd::mem::at<const u32>(guest_va);
   if (!src) {
     std::memset(dst, 0, size);
@@ -176,7 +218,7 @@ void CopyByteSwap32Impl(u8 *dst, u32 guest_va, u32 size) {
   const u32 count = size / sizeof(u32);
   auto *out = reinterpret_cast<u32 *>(dst);
   u32 i = 0;
-#if defined(__x86_64__) || defined(_M_X64)
+#if defined(REX_ARCH_AMD64)
   const __m128i abs_mask = _mm_set1_epi32(0x7FFFFFFF);
   const __m128i inf_bits = _mm_set1_epi32(0x7F800000);
   for (; i + 4 <= count; i += 4) {
@@ -184,35 +226,17 @@ void CopyByteSwap32Impl(u8 *dst, u32 guest_va, u32 size) {
     v = _mm_or_si128(_mm_slli_epi16(v, 8), _mm_srli_epi16(v, 8));
     v = _mm_shufflelo_epi16(v, _MM_SHUFFLE(2, 3, 0, 1));
     v = _mm_shufflehi_epi16(v, _MM_SHUFFLE(2, 3, 0, 1));
-    if constexpr (kFlushNaN) {
-      const __m128i is_nan =
-          _mm_cmpgt_epi32(_mm_and_si128(v, abs_mask), inf_bits);
-      v = _mm_andnot_si128(is_nan, v);
-    }
+    const __m128i is_nan =
+        _mm_cmpgt_epi32(_mm_and_si128(v, abs_mask), inf_bits);
+    v = _mm_andnot_si128(is_nan, v);
     _mm_storeu_si128(reinterpret_cast<__m128i *>(out + i), v);
   }
 #endif
   for (; i < count; ++i) {
-#if defined(_MSC_VER)
-    const u32 v = _byteswap_ulong(src[i]);
-#else
-    const u32 v = __builtin_bswap32(src[i]);
-#endif
-    if constexpr (kFlushNaN) {
-      // NaN iff exponent all-1 and mantissa != 0, i.e. |bits| > +Inf bits.
-      out[i] = (v & 0x7FFFFFFFu) > 0x7F800000u ? 0u : v;
-    } else {
-      out[i] = v;
-    }
+    const u32 v = rex::byte_swap(src[i]);
+    // NaN iff exponent all-1 and mantissa != 0, i.e. |bits| > +Inf bits.
+    out[i] = (v & 0x7FFFFFFFu) > 0x7F800000u ? 0u : v;
   }
-}
-
-void CopyByteSwap32(u8 *dst, u32 guest_va, u32 size) {
-  CopyByteSwap32Impl<false>(dst, guest_va, size);
-}
-
-void CopyByteSwap32FlushNaN(u8 *dst, u32 guest_va, u32 size) {
-  CopyByteSwap32Impl<true>(dst, guest_va, size);
 }
 
 } // namespace
@@ -229,6 +253,7 @@ bool TryInit() {
   }
   for (auto &slot : s.samplerSlots)
     slot.valid = false;
+  s.textureSlots.valid = false;
   s.sharedBound = false;
   RecomputeShadowPcfScale(s);
   s.ready = true;
@@ -248,64 +273,154 @@ void ResetFrame(u32 slot) {
 
 void InvalidateSharedBinding() { upload_state().sharedBound = false; }
 
+void ResetConstantShadows() {
+  auto &s = upload_state();
+  s.vsShadow.valid = false;
+  s.psShadow.valid = false;
+  for (auto &slot : s.samplerSlots)
+    slot.valid = false;
+  s.textureSlots.valid = false;
+  s.sharedBound = false;
+}
+
+namespace {
+
 // c50.xy is BD's NDC->UV half-scale (0.5 on hw). bd_blur_ps reconstructs its
-// sample UV as uv = c50.xy*(ndc+1), so it MUST be 0.5. The guest derives it
-// from sceneDim/1280x720*0.5, letting output res and supersampling leak in, and
-// the pass oversamples until the source collapses into the top-left. bd_blur_ps
-// is the ONLY pixel shader reading c50 as this screen->UV scale (verified
-// across all 17 c50-using PS). The rest own c50 as material data, so a blanket
-// pin would corrupt them (bd_lightshaft_ps's g_vLightShaftDiffuse -> gray
-// god rays). bdCameraRefractionUvScaleHook pins device reg50 at the
-// bdCameraRender writers, and this catches blur draws those writers miss.
+// sample UV as uv = c50.xy*(ndc+1), so it must be 0.5. The guest derives it
+// from sceneDim/1280x720*0.5, which leaks output resolution and supersampling
+// in and collapses the source into the top-left. bd_blur_ps is the only pixel
+// shader using c50 as this scale. The rest use c50 as material data, so a
+// blanket pin would corrupt them (bd_lightshaft_ps's g_vLightShaftDiffuse
+// turns gray). bdCameraRefractionUvScaleHook pins reg50 at the bdCameraRender
+// writers, and this catches blur draws they miss.
 constexpr u32 kScreenUVScaleRegByteOffset = 50 * 16;
 constexpr u64 kBDBlurPSHash = 0xD94E164866C3B9BCull;
 void PinScreenUVScaleReg(u8 *block) {
-  auto *ps = bd::gpu::state().pipelineState.pixelShader;
-  const u64 h = (ps && ps->shaderCacheEntry) ? ps->shaderCacheEntry->hash : 0;
-  if (h == kBDBlurPSHash) {
+  const auto *ps = bd::gpu::state().pipelineState.pixelShader;
+  if (bd::gpu::ShaderHash(ps) == kBDBlurPSHash) {
     auto *reg = reinterpret_cast<float *>(block + kScreenUVScaleRegByteOffset);
     reg[0] = 0.5f;
     reg[1] = 0.5f;
   }
 }
 
-ConstantAllocation UploadVertexShaderConstants(u32 device_guest) {
-  BD_CPU_ZONE("UploadVSConstants");
+// The pending masks hold one bit per 4-register group, c0 to c3 in the top bit.
+constexpr u32 kGroupBytes = 4 * 16;
+
+constexpr u32 kSamplerSlotCount = 16;
+constexpr u64 kSampledFetchPendingBits =
+    ((1ull << kSamplerSlotCount) - 1)
+    << (kFetchPendingSlot0Bit + 1 - kSamplerSlotCount);
+
+void RefreshShadow(ConstantShadow &shadow, u32 block_guest, u64 groups) {
+  if (!shadow.valid) {
+    CopyByteSwap32FlushNaN(shadow.bytes, block_guest, kConstantBlockBytes);
+    shadow.valid = true;
+    return;
+  }
+  while (groups) {
+    const u32 group = static_cast<u32>(std::countl_zero(groups));
+    CopyByteSwap32FlushNaN(shadow.bytes + group * kGroupBytes,
+                           block_guest + group * kGroupBytes, kGroupBytes);
+    groups &= ~(1ull << (63 - group));
+  }
+}
+
+void TextureSlotCache::Recompute(const VideoState &vs, u32 i) {
+  GuestTexture *bound_texture = vs.textures[i];
+  const u32 bit = 1u << i;
+  bound[i] = bound_texture;
+  texture2D[i] = kNullTexture2DDescriptorIndex;
+  texture3D[i] = kNullTexture3DDescriptorIndex;
+  textureCube[i] = kNullTextureCubeDescriptorIndex;
+  sampledSlots &= ~bit;
+  comparisonSlots &= ~bit;
+  clamp3DSlots &= ~bit;
+  scaledSlots &= ~bit;
+
+  const GuestTexture *tex = SampledTexture(vs, bound_texture);
+  if (tex && tex->descriptorIndex != kInvalidDescriptorIndex) {
+    switch (tex->viewDimension) {
+    case plume::RenderTextureViewDimension::TEXTURE_3D:
+      texture3D[i] = tex->descriptorIndex;
+      // X360: a 2D fetch on a 3D resource reads slice 0, so publish the
+      // volume as its slice-0 2D view too so tfetch2D samples the base layer.
+      if (tex->companion2D &&
+          tex->companion2D->descriptorIndex != kInvalidDescriptorIndex) {
+        texture2D[i] = tex->companion2D->descriptorIndex;
+      }
+      break;
+    case plume::RenderTextureViewDimension::TEXTURE_CUBE:
+      textureCube[i] = tex->descriptorIndex;
+      break;
+    case plume::RenderTextureViewDimension::TEXTURE_2D:
+    case plume::RenderTextureViewDimension::UNKNOWN:
+    default:
+      texture2D[i] = tex->descriptorIndex;
+      if (vs.shadow_comparison_supported && tex->format == vs.depth_stencil_format &&
+          tex->sampleCount == plume::RenderSampleCount::COUNT_1)
+        comparisonSlots |= bit;
+      // BD static reflection cubes bind as a 2D atlas yet the water/glass
+      // shader cube-fetches the slot, so publish the sliced TextureCube
+      // companion so tfetchCube resolves a real cube, not the null cube.
+      if (tex->companionCube &&
+          tex->companionCube->descriptorIndex != kInvalidDescriptorIndex) {
+        textureCube[i] = tex->companionCube->descriptorIndex;
+      }
+      break;
+    }
+    sampledSlots |= bit;
+    if (tex->viewDimension == plume::RenderTextureViewDimension::TEXTURE_3D)
+      clamp3DSlots |= bit;
+  }
+
+  if (bound_texture &&
+      !(bound_texture->scaleX == 1.0f && bound_texture->scaleY == 1.0f)) {
+    scaledSlots |= bit;
+    scaleX[i] = bound_texture->scaleX;
+    scaleY[i] = bound_texture->scaleY;
+  }
+}
+
+} // namespace
+
+ConstantAllocation UploadVSConstants(u32 device_guest, u64 groups) {
+  REX_PROFILE_SCOPE("UploadVSConstants");
   auto &s = upload_state();
   if (!device_guest)
     return {};
+  RefreshShadow(s.vsShadow,
+                device_guest + offsetof(D3DDevice, vsFloatConstants), groups);
   auto alloc = Allocate(s, kConstantBlockBytes, kCBVAlignment);
   if (!alloc.memory)
     return {};
-  CopyByteSwap32FlushNaN(alloc.memory,
-                         device_guest + offsetof(D3DDevice, vsFloatConstants),
-                         kConstantBlockBytes);
+  std::memcpy(alloc.memory, s.vsShadow.bytes, kConstantBlockBytes);
   return alloc;
 }
 
-ConstantAllocation UploadPixelShaderConstants(u32 device_guest) {
-  BD_CPU_ZONE("UploadPSConstants");
+ConstantAllocation UploadPSConstants(u32 device_guest, u64 groups) {
+  REX_PROFILE_SCOPE("UploadPSConstants");
   auto &s = upload_state();
   if (!device_guest)
     return {};
+  RefreshShadow(s.psShadow,
+                device_guest + offsetof(D3DDevice, psFloatConstants), groups);
   auto alloc = Allocate(s, kConstantBlockBytes, kCBVAlignment);
   if (!alloc.memory)
     return {};
-  CopyByteSwap32FlushNaN(alloc.memory,
-                         device_guest + offsetof(D3DDevice, psFloatConstants),
-                         kConstantBlockBytes);
+  std::memcpy(alloc.memory, s.psShadow.bytes, kConstantBlockBytes);
   PinScreenUVScaleReg(alloc.memory);
   return alloc;
 }
 
 ConstantAllocation UploadSharedConstants(u32 device_guest) {
-  BD_CPU_ZONE("UploadSharedConstants");
+  REX_PROFILE_SCOPE("UploadSharedConstants");
   auto &s = upload_state();
   if (!s.ready)
     return {};
   // bd_anisotropy participates in DecodeFromFetch's output, so a live change
   // must miss the per-slot cache so stale sampler indices are re-resolved.
-  const i32 aniso_now = Settings::Get().Anisotropy();
+  const i32 aniso_now = bd::cvars::Get().anisotropy.Get();
 
   // vs.textures is authoritative: our SetTexture hook replaces BD's recompiled
   // body, so the engine's per-slot bound-texture shadow (device+0x2FF0+slot*4)
@@ -314,85 +429,80 @@ ConstantAllocation UploadSharedConstants(u32 device_guest) {
   // hardware it does not rebuild the fetch constant), so vs.textures holds the
   // last real texture per slot, exactly what the GPU would still be sampling.
   auto &vs = bd::gpu::state();
-  const auto *device_p = bd::mem::at<const D3DDevice>(device_guest);
-  for (u32 i = 0; i < 16; ++i) {
-    s.shared.samplerIndices[i] = 0;
-    s.shared.texture2DIndices[i] = bd::gpu::kNullTexture2DDescriptorIndex;
-    s.shared.texture3DIndices[i] = bd::gpu::kNullTexture3DDescriptorIndex;
-    s.shared.textureCubeIndices[i] = bd::gpu::kNullTextureCubeDescriptorIndex;
+  auto *device_p = bd::mem::at<D3DDevice>(device_guest);
 
-    bd::gpu::GuestTexture *tex = vs.textures[i];
-    if (tex && tex->sourceSurface && tex->sourceSurface->texture &&
-        tex->sourceSurface->sampleCount == plume::RenderSampleCount::COUNT_1 &&
-        tex->sourceSurface != vs.render_target &&
-        tex->sourceSurface != vs.depth_stencil &&
-        tex->sourceSurface->descriptorIndex !=
-            bd::gpu::kInvalidDescriptorIndex) {
-      tex = tex->sourceSurface;
+  const u64 generation = GuestTexture::SampleGeneration();
+  auto &c = s.textureSlots;
+  u32 dirty = 0;
+  if (!c.valid || c.generation != generation ||
+      c.renderTarget != vs.render_target || c.depthStencil != vs.depth_stencil) {
+    dirty = 0xFFFFu;
+  } else {
+    for (u32 i = 0; i < 16; ++i) {
+      if (c.bound[i] != vs.textures[i])
+        dirty |= 1u << i;
     }
-    if (tex && tex->descriptorIndex != bd::gpu::kInvalidDescriptorIndex) {
-      switch (tex->viewDimension) {
-      case plume::RenderTextureViewDimension::TEXTURE_3D:
-        s.shared.texture3DIndices[i] = tex->descriptorIndex;
-        // X360: a 2D fetch on a 3D resource reads slice 0, so publish the
-        // volume as its slice-0 2D view too so tfetch2D samples the base layer.
-        if (tex->companion2D && tex->companion2D->descriptorIndex !=
-                                    bd::gpu::kInvalidDescriptorIndex) {
-          s.shared.texture2DIndices[i] = tex->companion2D->descriptorIndex;
-        }
-        break;
-      case plume::RenderTextureViewDimension::TEXTURE_CUBE:
-        s.shared.textureCubeIndices[i] = tex->descriptorIndex;
-        break;
-      case plume::RenderTextureViewDimension::TEXTURE_2D:
-      case plume::RenderTextureViewDimension::UNKNOWN:
-      default:
-        s.shared.texture2DIndices[i] = tex->descriptorIndex;
-        // BD static reflection cubes bind as a 2D atlas yet the water/glass
-        // shader cube-fetches the slot, so publish the sliced TextureCube
-        // companion so tfetchCube resolves a real cube, not the null cube.
-        if (tex->companionCube && tex->companionCube->descriptorIndex !=
-                                      bd::gpu::kInvalidDescriptorIndex) {
-          s.shared.textureCubeIndices[i] = tex->companionCube->descriptorIndex;
-        }
-        break;
-      }
+  }
+  for (u32 slots = dirty; slots; slots &= slots - 1)
+    c.Recompute(vs, static_cast<u32>(std::countr_zero(slots)));
+  c.generation = generation;
+  c.renderTarget = vs.render_target;
+  c.depthStencil = vs.depth_stencil;
+  c.valid = true;
 
-      // X360 stores sampler state in fetchConstants[N].dword[*]. The
-      // SetSamplerState_* setters are unhooked and run their recompiled bodies,
-      // so the address mode bits there are valid.
-      if (device_p) {
-        const auto &fc_be = device_p->fetchConstants[i];
-        const bool clamp3d =
-            tex->viewDimension == plume::RenderTextureViewDimension::TEXTURE_3D;
-        auto &sc = s.samplerSlots[i];
-        if (sc.valid && sc.clamp3d == clamp3d && sc.aniso == aniso_now &&
-            std::memcmp(sc.fc, &fc_be, sizeof(sc.fc)) == 0) {
-          s.shared.samplerIndices[i] = sc.sampler;
-        } else {
-          const u32 fc[6] = {
-              u32(fc_be.dword[0]), u32(fc_be.dword[1]), u32(fc_be.dword[2]),
-              u32(fc_be.dword[3]), u32(fc_be.dword[4]), u32(fc_be.dword[5]),
-          };
-          auto desc = DecodeFromFetch(fc);
+  std::memcpy(s.shared.texture2DIndices, c.texture2D, sizeof(c.texture2D));
+  std::memcpy(s.shared.texture3DIndices, c.texture3D, sizeof(c.texture3D));
+  std::memcpy(s.shared.textureCubeIndices, c.textureCube,
+              sizeof(c.textureCube));
+  std::fill(std::begin(s.shared.samplerIndices),
+            std::end(s.shared.samplerIndices), 0u);
 
-          // Shell fur volumes encode shell depth in W, and X360-default WRAP
-          // wraps a z=0 fetch's second tap to the tip slice and halves density,
-          // so force CLAMP to keep both taps on the dense base slice.
-          if (clamp3d) {
-            desc.addressW = plume::RenderTextureAddressMode::CLAMP;
-          }
-          const u32 resolved = ResolveSlotLocked(desc);
-          std::memcpy(sc.fc, &fc_be, sizeof(sc.fc));
-          sc.sampler = resolved;
-          sc.aniso = aniso_now;
-          sc.clamp3d = clamp3d;
-          sc.valid = true;
-          s.shared.samplerIndices[i] = resolved;
+  // X360 stores sampler state in fetchConstants[N].dword[*]. The
+  // SetSamplerState_* setters and their inlined copies run their recompiled
+  // bodies and flag each write in m_Mask[2]. The hooked draws replace the
+  // draw prologue that cleared those bits, so they are consumed here.
+  if (device_p) {
+    const u64 guest_pending = u64(device_p->m_Mask[2]);
+    if (const u64 fetch = guest_pending & kSampledFetchPendingBits) {
+      s.fetchPending |= fetch;
+      device_p->m_Mask[2] = guest_pending & ~kSampledFetchPendingBits;
+    }
+    for (u32 slots = c.sampledSlots; slots; slots &= slots - 1) {
+      const u32 i = static_cast<u32>(std::countr_zero(slots));
+      const u64 pending_bit = 1ull << (kFetchPendingSlot0Bit - i);
+      const auto &fc_be = device_p->fetchConstants[i];
+      const bool clamp3d = (c.clamp3DSlots >> i) & 1u;
+      auto &sc = s.samplerSlots[i];
+      const bool flagged = (s.fetchPending & pending_bit) != 0;
+      s.fetchPending &= ~pending_bit;
+      if (sc.valid && sc.clamp3d == clamp3d && sc.aniso == aniso_now &&
+          (!flagged || std::memcmp(sc.fc, &fc_be, sizeof(sc.fc)) == 0)) {
+        s.shared.samplerIndices[i] = sc.sampler;
+      } else {
+        const u32 fc[6] = {
+            u32(fc_be.dword[0]), u32(fc_be.dword[1]), u32(fc_be.dword[2]),
+            u32(fc_be.dword[3]), u32(fc_be.dword[4]), u32(fc_be.dword[5]),
+        };
+        auto desc = DecodeFromFetch(fc);
+
+        // Shell fur volumes encode shell depth in W, and X360-default WRAP
+        // wraps a z=0 fetch's second tap to the tip slice and halves density,
+        // so force CLAMP to keep both taps on the dense base slice.
+        if (clamp3d) {
+          desc.addressW = plume::RenderTextureAddressMode::CLAMP;
         }
+        const u32 resolved = ResolveSlotLocked(desc);
+        std::memcpy(sc.fc, &fc_be, sizeof(sc.fc));
+        sc.sampler = resolved;
+        sc.aniso = aniso_now;
+        sc.clamp3d = clamp3d;
+        sc.valid = true;
+        s.shared.samplerIndices[i] = resolved;
       }
     }
   }
+  if (vs.prefiltered_slot0)
+    s.shared.texture2DIndices[0] = vs.prefiltered_slot0->descriptorIndex;
 
   // Shader bool constants: VS at device+0x2700, PS at device+0x2710, 4 BE
   // dwords each. Shaders branch on BOOL_BIT(n) of a 256-bit register file
@@ -404,6 +514,21 @@ ConstantAllocation UploadSharedConstants(u32 device_guest) {
       s.shared.booleansArr[4 + i] =
           device ? u32(device->psBoolConstants[i]) : 0u;
     }
+  }
+
+  float target_kx = 1.0f;
+  float target_ky = 1.0f;
+  bd::gpu::BoundTargetScale(vs, target_kx, target_ky);
+  s.shared.pixelScaleInvX = 1.0f / target_kx;
+  s.shared.pixelScaleInvY = 1.0f / target_ky;
+  // The highest scaled slot sets the fetch scale.
+  s.shared.scaledFetchSlots = c.scaledSlots;
+  s.shared.fetchScaleX = 1.0f;
+  s.shared.fetchScaleY = 1.0f;
+  if (c.scaledSlots) {
+    const u32 last = 31u - static_cast<u32>(std::countl_zero(c.scaledSlots));
+    s.shared.fetchScaleX = c.scaleX[last];
+    s.shared.fetchScaleY = c.scaleY[last];
   }
 
   s.shared.alphaThreshold = bd::gpu::Video::AlphaThreshold();
@@ -425,13 +550,26 @@ ConstantAllocation UploadSharedConstants(u32 device_guest) {
       vs.vertex_declaration ? vs.vertex_declaration->sintTexcoords : 0u;
 
   s.shared.shadowPcfScale = s.shadowPcfScale;
+  // The sun map's compares run in the sampler where the device supports it.
+  s.shared.shadowComparisonSlots = c.comparisonSlots;
+  // The near map is sampled where its resolve left it.
+  s.shared.shadowNearBand = 0.0f;
+  if (const auto &nearMap = vs.sun_shadow_near; nearMap.texture) {
+    const GuestTexture *sampled = SampledTexture(vs, nearMap.texture);
+    if (sampled && sampled->descriptorIndex != kInvalidDescriptorIndex) {
+      s.shared.shadowNearIndex = sampled->descriptorIndex;
+      s.shared.shadowNearBand = nearMap.band;
+      std::copy_n(nearMap.uv, 4, s.shared.shadowNearUV);
+      std::copy_n(nearMap.depth, 2, s.shared.shadowNearDepth);
+    }
+  }
 
   // Viewport extent, not the render target's: the NDC->pixel mapping this
   // cancels is the viewport's. +x/-y = half a pixel right and down.
-  s.shared.blitHalfPixelOffsetX =
-      vs.viewport.width > 0.0f ? 1.0f / vs.viewport.width : 0.0f;
-  s.shared.blitHalfPixelOffsetY =
-      vs.viewport.height > 0.0f ? -1.0f / vs.viewport.height : 0.0f;
+  const float host_vp_w = vs.viewport.width * target_kx;
+  const float host_vp_h = vs.viewport.height * target_ky;
+  s.shared.blitHalfPixelOffsetX = host_vp_w > 0.0f ? 1.0f / host_vp_w : 0.0f;
+  s.shared.blitHalfPixelOffsetY = host_vp_h > 0.0f ? -1.0f / host_vp_h : 0.0f;
 
   // Byte-identical to the block already bound on this command list: the live
   // CBV is still correct, skip the upload and let the caller skip the rebind.
@@ -451,17 +589,13 @@ ConstantAllocation UploadSharedConstants(u32 device_guest) {
   return alloc;
 }
 
-ConstantAllocation UploadGuestBytesByteSwap32(u32 guest_va, u32 size,
-                                              u32 alignment) {
-  BD_CPU_ZONE("UploadGuestBytesByteSwap32");
-  auto &s = upload_state();
-  if (!s.ready || !guest_va || !size)
-    return {};
-  auto alloc = Allocate(s, size, alignment);
-  if (!alloc.memory)
-    return {};
-  CopyByteSwap32(alloc.memory, guest_va, size);
-  return alloc;
+void ByteSwap32ToHost(u8 *dst, u32 guest_va, u32 size) {
+  const auto *src = bd::mem::at<const u32>(guest_va);
+  if (!src) {
+    std::memset(dst, 0, size);
+    return;
+  }
+  rex::memory::copy_and_swap_32_unaligned(dst, src, size / sizeof(u32));
 }
 
 ConstantAllocation UploadGuestBytes(u32 guest_va, u32 size, u32 alignment) {
@@ -473,7 +607,7 @@ ConstantAllocation UploadGuestBytes(u32 guest_va, u32 size, u32 alignment) {
     return {};
   const auto *src = bd::mem::at<const u8>(guest_va);
   if (!src) {
-    BD_WARN("constant_buffers: UploadGuestBytes translate failed for "
+    REXBD_WARN("constant_buffers: UploadGuestBytes translate failed for "
             "guest_va={:#x}",
             guest_va);
     return {};

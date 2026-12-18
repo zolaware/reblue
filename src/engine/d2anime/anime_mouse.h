@@ -8,12 +8,15 @@
  */
 #pragma once
 
+#include <atomic>
 #include <functional>
 
 #include <rex/types.h>
+#include <rex/utility.h>
 
 #include "engine/d2anime/anime_menu.h"
 #include "engine/d2anime/command_select_task.h"
+#include "engine/input/actions.h"
 #include "engine/task.h"
 
 namespace bd::engine {
@@ -26,7 +29,7 @@ namespace bd::engine {
 // Observe and act are split across a frame boundary. Acting from inside the
 // tick would put a cursor write in the middle of the engine's own cursor
 // bookkeeping.
-class MenuMouse {
+class MenuMouse : public rex::NonCopyable {
 public:
   static MenuMouse &Get();
 
@@ -35,22 +38,41 @@ public:
   void Observe(u32 menuVA);
   void ObserveCommandSelect(u32 taskVA);
 
-  // Once per engine frame from bdInputSystemUpdate. Publishes whether a menu
-  // is on screen, then applies whatever the previous frame observed.
+  // Once per engine frame from bdInputSystemUpdate. Publishes the input
+  // owner, then applies whatever the previous frame observed.
   void BeginFrame();
+
+  InputOwner Owner() const;
+
+  // True while a d2anime menu has input focus. Published by the AnimeMenu_Update
+  // hook.
+  bool MenuOwnsInput() const;
+
+  // True while mouse look holds the pointer. That needs the mouse on, and no
+  // menu or host window that wants the cursor.
+  bool LookActive() const;
+  void UpdateMouseLook();
 
   // Whether the pointer, rather than the pad, currently owns the cursor. The
   // pad takes it back through the setter.
-  bool MouseHasCursor() const { return mouseHasCursor_; }
+  bool MouseHasCursor() const;
   void SetMouseHasCursor(bool has) { mouseHasCursor_ = has; }
 
   // Pointer menus are on and the pointer holds the cursor. Every screen that
   // acts on a click opens with this.
   bool PointerActive() const;
 
-  // For a selection surface that is neither list, so escape and right-click
-  // still read as cancel. The battle's target step is the case.
-  void MarkInputOwned() { sawAnyMenu_ = true; }
+  // For a surface that is neither list, naming the owner its input belongs
+  // to. The battle's target step is the case.
+  void MarkInputOwned(InputOwner owner) { owned_ |= OwnerBit(owner); }
+
+  bool Claim(InputOwner owner, bool padMoved);
+
+  void PlayCursorMove() const;
+
+  bool Moved(u32 menuVA) const { return movedMenu_.Is(menuVA); }
+
+  static bool CursorInMenuSpace(f32 &x, f32 &y);
 
   // A list whose entries are not all selectable installs this and the pointer
   // refuses to park on one it rejects. The settings pages are the case: their
@@ -70,16 +92,36 @@ public:
   // the grab, so the button layer swallows it for as long as this stands.
   bool DraggingScrollbar() const { return static_cast<bool>(dragList_); }
 
+  // The pointer's left button going down this tick, which is also a confirm.
+  // A screen with a surface beside its focused list reads it before the
+  // engine does. False once spent, for a press the scrollbar holds, and for a
+  // tick carrying a forced press.
+  bool Clicked() const;
+
+  // The click went to the caller's own surface. The engine reads the confirm
+  // as unpressed for the rest of the tick, and the action stays released
+  // until the button is let go.
+  void SpendClick();
+  bool ClickSpent() const { return clickSpent_; }
+
+  // Moves a focused list's cursor the way hover does. A list without focus is
+  // left alone.
+  void Select(const AnimeMenu &menu, int index);
+
   // Takes the cursor from hover the way a pad press does and anchors the
   // reclaim guard where the pointer sits: a spin jiggles the mouse a pixel or
   // two, which must not count as the deliberate move that hands hover it back.
   void ArmWheelGuard();
 
+  // After the title unloaded. Releases every menu handle and the row filter
+  // and returns the pointer state to its startup values.
+  void Reset();
+
 private:
   // Walks the focused list a row at a time while the pointer is held above or
   // below its rows, which reaches entries outside the scroll window.
   void EdgeScroll(u32 va, bool commandSelect);
-  void WheelScroll(u32 va, int detents);
+  void WheelScroll(u32 va, int detents, bool commandSelect);
 
   // Grabs the scrollbar the engine draws beside a list too long for its window,
   // and follows the pointer with it. The one motion neither hover nor the wheel
@@ -102,12 +144,14 @@ private:
   static constexpr int kEdgeScrollDelay = 10;
   static constexpr int kEdgeScrollInterval = 3;
 
+  void PublishOwner(OwnerMask marked);
+
   MenuMouse() = default;
-  MenuMouse(const MenuMouse &) = delete;
-  MenuMouse &operator=(const MenuMouse &) = delete;
 
   RowFilter rowFilter_;
-  bool sawAnyMenu_ = false;
+  OwnerMask owned_ = 0;
+  std::atomic<InputOwner> owner_{InputOwner::Field};
+  std::atomic<bool> menuOwnsInput_{false};
   bool mouseHasCursor_ = false;
   int wheel_ = 0;
 
@@ -116,6 +160,7 @@ private:
   AnimeMenu focusedMenu_;
   CommandSelectTask focusedSelect_;
   AnimeMenu pendingMenu_;
+  AnimeMenu movedMenu_;
   int pendingIndex_ = -1;
   CommandSelectTask pendingSelect_;
   int pendingSelectIndex_ = -1;
@@ -131,6 +176,7 @@ private:
   Task dragList_;
   f32 dragGrab_ = 0.0f;
   bool buttonWasDown_ = false;
+  bool clickSpent_ = false;
 
   // Where the pointer sat when the wheel last scrolled, in window pixels.
   bool wheelGuard_ = false;

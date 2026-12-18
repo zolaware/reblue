@@ -1,6 +1,6 @@
 /**
  * @file    core/logging.h
- * @brief   BD_* logging macros bound to the bd log category.
+ * @brief   The bd log category.
  *
  * @copyright Copyright (c) 2026 Tom Clay <tomc@tctechstuff.com>
  *            All rights reserved.
@@ -8,27 +8,24 @@
  *            See LICENSE file in the project root for full license text.
  */
 #pragma once
-#include <rex/logging.h>
+#include <rex/logging/log_category.h>
 
-#include "core/settings.h"
+REXLOG_CATEGORY(bd, "reblue title code")
+REXLOG_CATEGORY(engine, "engine output")
+REXLOG_TABLE(kReblueLog, bd, engine)
 
-REXLOG_DEFINE_CATEGORY(bd)
-
-#define BD_TRACE(...) REXLOG_CAT_TRACE(::rex::log::bd(), __VA_ARGS__)
-#define BD_DEBUG(...) REXLOG_CAT_DEBUG(::rex::log::bd(), __VA_ARGS__)
-#define BD_INFO(...) REXLOG_CAT_INFO(::rex::log::bd(), __VA_ARGS__)
-#define BD_WARN(...) REXLOG_CAT_WARN(::rex::log::bd(), __VA_ARGS__)
-#define BD_ERROR(...) REXLOG_CAT_ERROR(::rex::log::bd(), __VA_ARGS__)
-#define BD_CRITICAL(...) REXLOG_CAT_CRITICAL(::rex::log::bd(), __VA_ARGS__)
-
-#define BD_DEV_WARN(...)                                                       \
-  do {                                                                         \
-    if (::bd::Settings::Get().Devmode())                                       \
-      BD_WARN(__VA_ARGS__);                                                    \
-  } while (0)
-
-#define BD_DEV_INFO(...)                                                       \
-  do {                                                                         \
-    if (::bd::Settings::Get().Devmode())                                       \
-      BD_INFO(__VA_ARGS__);                                                    \
-  } while (0)
+#define REXBD_TRACE(fmt, ...) REXLOG_CAT_TRACE(::rex::log::bd, fmt __VA_OPT__(, ) __VA_ARGS__)
+#define REXBD_DEV(fmt, ...) REXLOG_CAT_DEV(::rex::log::bd, fmt __VA_OPT__(, ) __VA_ARGS__)
+#define REXBD_DEBUG(fmt, ...) REXLOG_CAT_DEBUG(::rex::log::bd, fmt __VA_OPT__(, ) __VA_ARGS__)
+#define REXBD_INFO(fmt, ...) REXLOG_CAT_INFO(::rex::log::bd, fmt __VA_OPT__(, ) __VA_ARGS__)
+#define REXBD_WARN(fmt, ...) REXLOG_CAT_WARN(::rex::log::bd, fmt __VA_OPT__(, ) __VA_ARGS__)
+#define REXBD_WARN_ONCE(once, key, fmt, ...)                           \
+  REXLOG_CAT_ONCE(::rex::log::bd, ::rex::log::Level::kWarn, once, key, \
+                  fmt __VA_OPT__(, ) __VA_ARGS__)
+#define REXBD_WARN_FIRST(n, fmt, ...) \
+  REXLOG_CAT_FIRST(::rex::log::bd, ::rex::log::Level::kWarn, n, fmt __VA_OPT__(, ) __VA_ARGS__)
+#define REXBD_ERROR(fmt, ...) REXLOG_CAT_ERROR(::rex::log::bd, fmt __VA_OPT__(, ) __VA_ARGS__)
+#define REXBD_ERROR_FIRST(n, fmt, ...) \
+  REXLOG_CAT_FIRST(::rex::log::bd, ::rex::log::Level::kError, n, fmt __VA_OPT__(, ) __VA_ARGS__)
+#define REXBD_CRITICAL(fmt, ...) \
+  REXLOG_CAT_CRITICAL(::rex::log::bd, fmt __VA_OPT__(, ) __VA_ARGS__)

@@ -9,19 +9,18 @@
  */
 #pragma once
 
-#include <plume_render_interface.h>
+#include <optional>
 
-namespace rex::ui {
-class Window;
+#include <plume_render_interface.h>
+#include <rex/platform/native_window.h>
+
+namespace rex {
+struct NativeWindow;
 }
 
 namespace bd::platform {
 
-// Fill 'out' with the swapchain surface target for 'window'. The window is
-// the single SDK SDL3 window on every platform. Only the handle plume needs
-// differs, since its RenderWindow type is per-platform: a Win32 HWND, an
-// NSWindow plus CAMetalLayer, or the SDL window itself on Linux. Returns false
-// and logs when that handle is unavailable.
-bool GetNativeRenderWindow(rex::ui::Window *window, plume::RenderWindow &out);
+std::optional<plume::RenderWindow>
+ToRenderWindow(const rex::NativeWindow &native);
 
 } // namespace bd::platform

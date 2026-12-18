@@ -9,19 +9,38 @@
 #include <algorithm>
 #include <chrono>
 #include <cstdlib>
+#include <ctime>
 #include <format>
 #include <fstream>
 #include <sstream>
+#include <string_view>
+#include <vector>
 
-#include <rex/logging.h>
+#include <rex/filesystem/file_system.h>
+#include <rex/logging/log_category.h>
+#include <rex/platform.h>
+#include <rex/platform/file.h>
+#include <rex/platform/thread.h>
+#include <rex/string/text.h>
 
+#include "core/app_root.h"
 #include "core/logging.h"
-#include "core/time_util.h"
-#include "vfs/settings.h"
+#include "core/parse.h"
+#include "core/cvar_table.h"
 
 namespace bd::vfs {
 
 namespace {
+
+std::tm LocalTime(std::time_t t) {
+  std::tm tm{};
+#if REX_PLATFORM_WIN32
+  localtime_s(&tm, &t);
+#else
+  localtime_r(&t, &tm);
+#endif
+  return tm;
+}
 
 std::pair<std::string, std::string> SplitPackPath(const std::string &path) {
   auto sep = path.find('\\');
@@ -30,7 +49,7 @@ std::pair<std::string, std::string> SplitPackPath(const std::string &path) {
   return {path.substr(0, sep), path.substr(sep + 1)};
 }
 
-const char *FileSourceStr(FileSource s) {
+const char *ToString(FileSource s) {
   switch (s) {
   case FileSource::Mod:
     return "mod";
@@ -50,10 +69,55 @@ const char *FileSourceStr(FileSource s) {
   return "unknown";
 }
 
+std::string QuoteCSV(std::string_view field) {
+  std::string out;
+  out.reserve(field.size() + 2);
+  out += '"';
+  for (const char c : field) {
+    if (c == '"')
+      out += '"';
+    out += c;
+  }
+  out += '"';
+  return out;
+}
+
+// Reads quoted and bare fields alike, so summaries written before the path
+// fields were quoted still load.
+std::vector<std::string> SplitCSVLine(std::string_view line) {
+  std::vector<std::string> fields;
+  std::string field;
+  bool quoted = false;
+  for (size_t i = 0; i < line.size(); ++i) {
+    const char c = line[i];
+    if (quoted) {
+      if (c != '"') {
+        field += c;
+      } else if (i + 1 < line.size() && line[i + 1] == '"') {
+        field += '"';
+        ++i;
+      } else {
+        quoted = false;
+      }
+    } else if (c == '"') {
+      quoted = true;
+    } else if (c == ',') {
+      fields.push_back(std::move(field));
+      field.clear();
+    } else {
+      field += c;
+    }
+  }
+  fields.push_back(std::move(field));
+  return fields;
+}
+
+constexpr auto kFlushInterval = std::chrono::seconds(10);
+
 std::string NowLocalTimestamp() {
   auto tt =
       std::chrono::system_clock::to_time_t(std::chrono::system_clock::now());
-  std::tm local_tm = bd::LocalTime(tt);
+  std::tm local_tm = LocalTime(tt);
   char buf[20];
   std::strftime(buf, sizeof(buf), "%Y-%m-%d %H:%M:%S", &local_tm);
   return buf;
@@ -67,7 +131,7 @@ std::string NowFileTimestamp() {
   auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(
                 now.time_since_epoch()) %
             1000;
-  std::tm local_tm = bd::LocalTime(tt);
+  std::tm local_tm = LocalTime(tt);
   char buf[16];
   std::strftime(buf, sizeof(buf), "%Y%m%d_%H%M%S", &local_tm);
   return std::format("{}_{:03}", buf, ms.count());
@@ -82,86 +146,95 @@ void AccessLog::Init(const std::filesystem::path &disc_root) {
 
   disc_root_ = disc_root;
 
-  log_dir_ = rex::LoggingConfig().log_dir;
+  log_dir_ = bd::AppRootFolder() / "logs";
 
   PruneOldDetailLogsLocked();
   LoadSummaryLocked();
+
+  if (!writer_.joinable())
+    writer_ = rex::platform::Spawn(
+        "access log", [this](std::stop_token stop) { WriterLoop(stop); });
+}
+
+void AccessLog::Shutdown() {
+  if (writer_.joinable()) {
+    writer_.request_stop();
+    writer_.join();
+  }
+  Flush();
+}
+
+void AccessLog::WriterLoop(std::stop_token stop) {
+  std::unique_lock lock(mutex_);
+  while (!wake_.wait_for(lock, stop, kFlushInterval, [] { return false; }) &&
+         !stop.stop_requested()) {
+    lock.unlock();
+    Flush();
+    lock.lock();
+  }
 }
 
 // Restore cumulative counts from previous sessions.
 void AccessLog::LoadSummaryLocked() {
-  std::ifstream ifs(log_dir_ / "file_access_summary.csv");
-  if (!ifs)
+  const auto bytes =
+      rex::platform::ReadHostFile(log_dir_ / "file_access_summary.csv");
+  if (!bytes)
     return;
 
-  std::string line;
-  std::getline(ifs, line);
-
-  while (std::getline(ifs, line)) {
+  const std::string_view text(reinterpret_cast<const char *>(bytes->data()),
+                              bytes->size());
+  const auto lines = rex::string::utf8_split(text, "\n");
+  for (size_t i = 1; i < lines.size(); ++i) {
+    const auto line = rex::string::Trim(lines[i]);
     if (line.empty())
       continue;
 
     // pack,inner_path,total_accesses,total_overrides[,total_misses]
-    std::istringstream ss(line);
-    std::string pack, inner, accesses_str, overrides_str, misses_str;
-    if (!std::getline(ss, pack, ','))
+    auto fields = SplitCSVLine(line);
+    if (fields.size() < 4)
       continue;
-    if (!std::getline(ss, inner, ','))
-      continue;
-    if (!std::getline(ss, accesses_str, ','))
-      continue;
-    if (!std::getline(ss, overrides_str, ','))
-      continue;
-    std::getline(ss, misses_str, ','); // optional, absent in old summaries
 
-    auto key = pack + "\\" + inner;
+    auto key = fields[0] + "\\" + fields[1];
     auto &entry = entries_[key];
-    entry.pack = std::move(pack);
-    entry.inner_path = std::move(inner);
-    entry.access_count = std::strtoull(accesses_str.c_str(), nullptr, 10);
-    entry.override_count = std::strtoull(overrides_str.c_str(), nullptr, 10);
+    entry.pack = std::move(fields[0]);
+    entry.inner_path = std::move(fields[1]);
+    entry.access_count = ParseNumber<u64>(fields[2]).value_or(0);
+    entry.override_count = ParseNumber<u64>(fields[3]).value_or(0);
     entry.miss_count =
-        misses_str.empty() ? 0 : std::strtoull(misses_str.c_str(), nullptr, 10);
+        fields.size() < 5 ? 0 : ParseNumber<u64>(fields[4]).value_or(0);
   }
 
   if (!entries_.empty())
-    BD_TRACE("[mods] restored {} entries from previous summary",
+    REXBD_TRACE("mods restored {} entries from previous summary",
              entries_.size());
 }
 
 void AccessLog::Record(const std::string &key, FileSource source) {
-  if (!Settings::Get().ModLog())
+  if (!bd::cvars::Get().mod_log.Get())
     return;
 
-  bool should_flush = false;
-  {
-    std::lock_guard lock(mutex_);
+  auto [pack, inner] = SplitPackPath(key);
+  auto datetime = NowLocalTimestamp();
+  std::lock_guard lock(mutex_);
 
-    auto [pack, inner] = SplitPackPath(key);
-
-    auto &entry = entries_[key];
-    if (entry.access_count == 0) {
-      entry.pack = pack;
-      entry.inner_path = inner;
-    }
-    entry.access_count++;
-    if (source == FileSource::Mod)
-      entry.override_count++;
-    if (source == FileSource::Missing)
-      entry.miss_count++;
-
-    pending_detail_.push_back(
-        {NowLocalTimestamp(), std::move(pack), std::move(inner), source});
-
-    should_flush = (pending_detail_.size() % 100 == 0);
+  auto &entry = entries_[key];
+  if (entry.access_count == 0) {
+    entry.pack = pack;
+    entry.inner_path = inner;
   }
+  entry.access_count++;
+  if (source == FileSource::Mod)
+    entry.override_count++;
+  if (source == FileSource::Missing)
+    entry.miss_count++;
+  summary_dirty_ = true;
 
-  if (should_flush)
-    Flush();
+  pending_detail_.push_back(
+      {std::move(datetime), std::move(pack), std::move(inner), source});
 }
 
 void AccessLog::RecordEngineHit(const std::string &key) {
-  if (!Settings::Get().ModLog())
+  if (!bd::cvars::Get().mod_log.Get())
     return;
 
   std::filesystem::path disc_root;
@@ -176,7 +249,7 @@ void AccessLog::RecordEngineHit(const std::string &key) {
 }
 
 void AccessLog::PruneOldDetailLogsLocked() {
-  i32 keep = Settings::Get().ModLogKeep();
+  i32 keep = bd::cvars::Get().mod_log_keep.Get();
   if (keep < 1)
     keep = 1;
 
@@ -203,10 +276,10 @@ void AccessLog::PruneOldDetailLogsLocked() {
     std::error_code dec;
     std::filesystem::remove(files[i], dec);
     if (dec)
-      BD_WARN("[mods] failed to prune {}: {}", files[i].string(),
+      REXBD_WARN("mods failed to prune {}: {}", files[i].string(),
               dec.message());
   }
-  BD_INFO("[mods] pruned {} old access-log file(s), keeping newest {}",
+  REXBD_INFO("mods pruned {} old access-log file(s), keeping newest {}",
           to_delete, keep);
 }
 
@@ -220,7 +293,7 @@ void AccessLog::PrepareDetailPathLocked() {
   std::error_code ec;
   std::filesystem::create_directories(dir, ec);
   if (ec) {
-    BD_ERROR("[mods] failed to create {}: {}", dir.string(), ec.message());
+    REXBD_ERROR("mods failed to create {}: {}", dir.string(), ec.message());
     session_detail_capped_ =
         true; // stop retrying (and re-logging) this session
     return;
@@ -229,75 +302,90 @@ void AccessLog::PrepareDetailPathLocked() {
 }
 
 void AccessLog::Flush() {
-  std::lock_guard lock(mutex_);
+  std::lock_guard write_lock(write_mutex_);
 
-  if (entries_.empty() && pending_detail_.empty())
-    return;
+  // Copied out under the lock so recording never waits on the file writes.
+  std::vector<FileAccessEntry> summary;
+  std::vector<DetailEntry> detail;
+  std::filesystem::path detail_path;
+  {
+    std::lock_guard lock(mutex_);
+    if (!summary_dirty_ && pending_detail_.empty())
+      return;
+    if (summary_dirty_) {
+      summary.reserve(entries_.size());
+      for (const auto &[key, entry] : entries_)
+        summary.push_back(entry);
+      summary_dirty_ = false;
+    }
+    detail.swap(pending_detail_);
+    if (!detail.empty()) {
+      PrepareDetailPathLocked();
+      if (!session_detail_capped_)
+        detail_path = session_detail_path_;
+    }
+  }
 
   std::error_code dir_ec;
   std::filesystem::create_directories(log_dir_, dir_ec);
   if (dir_ec) {
-    BD_ERROR("[mods] failed to create log dir {}: {}", log_dir_.string(),
+    REXBD_ERROR("mods failed to create log dir {}: {}", log_dir_.string(),
              dir_ec.message());
+    std::lock_guard lock(mutex_);
     session_detail_capped_ = true; // unwritable: don't accumulate in RAM
     pending_detail_.clear();
     return;
   }
 
   // Summary CSV: truncate + rewrite with cumulative totals.
-  if (!entries_.empty()) {
+  if (!summary.empty()) {
     auto summary_path = log_dir_ / "file_access_summary.csv";
-    std::ofstream ofs(summary_path, std::ios::trunc);
-    if (!ofs) {
-      BD_ERROR("[mods] failed to write summary to {}", summary_path.string());
+    std::ostringstream text;
+    text << "pack,inner_path,total_accesses,total_overrides,total_misses\n";
+
+    std::sort(summary.begin(), summary.end(), [](const auto &a, const auto &b) {
+      if (a.pack != b.pack)
+        return a.pack < b.pack;
+      return a.inner_path < b.inner_path;
+    });
+
+    for (const auto &e : summary) {
+      text << QuoteCSV(e.pack) << "," << QuoteCSV(e.inner_path) << ","
+           << e.access_count << ","
+           << e.override_count << "," << e.miss_count << "\n";
+    }
+
+    if (auto written = rex::platform::WriteHostFile(summary_path, text.str());
+        !written) {
+      REXBD_ERROR("mods failed to write summary to {}: {}",
+                  summary_path.string(), written.error().message);
+      std::lock_guard lock(mutex_);
+      summary_dirty_ = true;
     } else {
-      ofs << "pack,inner_path,total_accesses,total_overrides,total_misses\n";
-
-      std::vector<const FileAccessEntry *> sorted;
-      sorted.reserve(entries_.size());
-      for (const auto &[key, entry] : entries_)
-        sorted.push_back(&entry);
-      std::sort(sorted.begin(), sorted.end(), [](auto *a, auto *b) {
-        if (a->pack != b->pack)
-          return a->pack < b->pack;
-        return a->inner_path < b->inner_path;
-      });
-
-      for (const auto *e : sorted) {
-        ofs << e->pack << "," << e->inner_path << "," << e->access_count << ","
-            << e->override_count << "," << e->miss_count << "\n";
-      }
-
-      BD_TRACE("[mods] wrote summary ({} entries) to {}", sorted.size(),
+      REXBD_TRACE("mods wrote summary ({} entries) to {}", summary.size(),
                summary_path.string());
     }
   }
 
-  // Detail CSV: append-only with timestamps, one file per session.
-  if (pending_detail_.empty())
+  // Detail CSV: append-only with timestamps, one file per session. Rows that
+  // reach a capped or unwritable log are dropped rather than retained.
+  if (detail.empty() || detail_path.empty())
     return;
-
-  PrepareDetailPathLocked();
-  if (session_detail_capped_ || session_detail_path_.empty()) {
-    pending_detail_.clear(); // capped or unwritable: don't accumulate in RAM
-    return;
-  }
-
-  const auto &detail_path = session_detail_path_;
 
   // Per-session size guard turns the count-based retention ceiling hard: worst
   // case on disk is (bd_mod_log_keep + 1) * bd_mod_log_max_mb (the retained
   // sessions plus this active one).
-  i32 max_mb = Settings::Get().ModLogMaxMB();
+  i32 max_mb = bd::cvars::Get().mod_log_max_mb.Get();
   if (max_mb > 0) {
     std::error_code sec;
     u64 cur = std::filesystem::exists(detail_path, sec)
                   ? std::filesystem::file_size(detail_path, sec)
                   : 0;
     if (!sec && cur >= static_cast<u64>(max_mb) * 1024ull * 1024ull) {
-      BD_WARN("[mods] detail log hit {} MB cap, stopping detail capture for "
+      REXBD_WARN("mods detail log hit {} MB cap, stopping detail capture for "
               "this session ({})",
               max_mb, detail_path.string());
+      std::lock_guard lock(mutex_);
       session_detail_capped_ = true;
       pending_detail_.clear();
       return;
@@ -310,21 +398,20 @@ void AccessLog::Flush() {
 
   std::ofstream ofs(detail_path, std::ios::app);
   if (!ofs) {
-    BD_ERROR("[mods] failed to write detail log to {}", detail_path.string());
-    pending_detail_.clear(); // drop rather than retain unboundedly
+    REXBD_ERROR("mods failed to write detail log to {}", detail_path.string());
     return;
   }
 
   if (needs_header)
     ofs << "datetime,pack,inner_path,source\n";
-  for (const auto &d : pending_detail_) {
-    ofs << d.datetime << "," << d.pack << "," << d.inner_path << ","
-        << FileSourceStr(d.source) << "\n";
+  for (const auto &d : detail) {
+    ofs << d.datetime << "," << QuoteCSV(d.pack) << ","
+        << QuoteCSV(d.inner_path) << ","
+        << ToString(d.source) << "\n";
   }
 
-  BD_TRACE("[mods] appended {} detail entries to {}", pending_detail_.size(),
+  REXBD_TRACE("mods appended {} detail entries to {}", detail.size(),
            detail_path.string());
-  pending_detail_.clear();
 }
 
 } // namespace bd::vfs

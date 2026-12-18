@@ -10,11 +10,11 @@
 #include <fstream>
 #include <string_view>
 
+#include <rex/platform/thread.h>
 #include <rex/types.h>
 
 #include "core/logging.h"
-#include "core/threading.h"
-#include "vfs/settings.h"
+#include "core/cvar_table.h"
 
 namespace bd::vfs {
 
@@ -28,23 +28,27 @@ constexpr std::string_view kWarmRoots[] = {"pack", "snd_memory",
 Prefetch::~Prefetch() { Shutdown(); }
 
 void Prefetch::Init(const std::filesystem::path &game_root) {
-  if (!Settings::Get().DiscPrefetch() || game_root.empty())
+  if (!bd::cvars::Get().disc_prefetch.Get() || game_root.empty())
     return;
 
   Shutdown();
-  stop_ = false;
-  worker_ = std::thread([this, game_root] { Walk(game_root); });
+  worker_ = rex::platform::Spawn(
+      "prefetch", [this, game_root](std::stop_token stop) {
+        Walk(stop, game_root);
+      });
 }
 
 void Prefetch::Shutdown() {
   if (!worker_.joinable())
     return;
-  stop_ = true;
+  worker_.request_stop();
   worker_.join();
 }
 
-void Prefetch::Walk(const std::filesystem::path &game_root) {
-  bd::DemoteThreadToBackground();
+void Prefetch::Walk(std::stop_token stop,
+                    const std::filesystem::path &game_root) {
+  rex::platform::SetCurrentThreadPriority(
+      rex::platform::ThreadPriority::kLowest);
 
   const auto started = std::chrono::steady_clock::now();
   u64 warmed = 0;
@@ -59,7 +63,7 @@ void Prefetch::Walk(const std::filesystem::path &game_root) {
 
     const std::filesystem::recursive_directory_iterator end;
     while (it != end) {
-      if (stop_)
+      if (stop.stop_requested())
         return;
 
       std::error_code stat_ec;
@@ -75,13 +79,13 @@ void Prefetch::Walk(const std::filesystem::path &game_root) {
     }
   }
 
-  if (stop_)
+  if (stop.stop_requested())
     return;
 
   const auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(
                            std::chrono::steady_clock::now() - started)
                            .count();
-  BD_INFO("[prefetch] warmed {} file(s) in {} ms", warmed, elapsed);
+  REXBD_INFO("prefetch warmed {} file(s) in {} ms", warmed, elapsed);
 }
 
 } // namespace bd::vfs

@@ -8,6 +8,7 @@
  * @license   BSD 3-Clause License
  *            See LICENSE file in the project root for full license text.
  */
+#include "core/cvar_table.h"
 #include "gpu/frame.h"
 
 #include <cstddef>
@@ -15,9 +16,10 @@
 
 #include <plume_render_interface.h>
 
+#include <rex/platform/perf.h>
+
 #include "core/logging.h"
-#include "core/memory_helpers.h"
-#include "core/profiling.h"
+#include "core/mem.h"
 #include "gpu/backend.h"
 #include "gpu/constant_buffers.h"
 #include "gpu/format.h"
@@ -26,10 +28,6 @@
 
 namespace bd::gpu {
 namespace {
-
-// BD g_renderStateCache: DWORD array indexed by D3DRS byte offset, written
-// only by bdSetRenderState.
-constexpr u32 kRenderStateCacheVa = 0x82DBE1A8;
 
 // Guest D3DRENDERSTATETYPE byte offsets. Only the fields
 // ReadDeviceRenderState consumes are modeled.
@@ -55,21 +53,21 @@ struct BdRenderStateCache {
   u8 pad_0090[212 - 144];  // +0x90
   be_u32 colorWriteEnable; // +0xD4 (212) D3DRS_COLORWRITEENABLE
 };
-static_assert(offsetof(BdRenderStateCache, zEnable) == 40);
-static_assert(offsetof(BdRenderStateCache, zFunc) == 44);
-static_assert(offsetof(BdRenderStateCache, zWriteEnable) == 48);
-static_assert(offsetof(BdRenderStateCache, fillMode) == 52);
-static_assert(offsetof(BdRenderStateCache, cullMode) == 56);
-static_assert(offsetof(BdRenderStateCache, stencilEnable) == 108);
-static_assert(offsetof(BdRenderStateCache, twoSidedStencilMode) == 112);
-static_assert(offsetof(BdRenderStateCache, stencilFail) == 116);
-static_assert(offsetof(BdRenderStateCache, stencilZFail) == 120);
-static_assert(offsetof(BdRenderStateCache, stencilPass) == 124);
-static_assert(offsetof(BdRenderStateCache, stencilFunc) == 128);
-static_assert(offsetof(BdRenderStateCache, stencilRef) == 132);
-static_assert(offsetof(BdRenderStateCache, stencilMask) == 136);
-static_assert(offsetof(BdRenderStateCache, stencilWriteMask) == 140);
-static_assert(offsetof(BdRenderStateCache, colorWriteEnable) == 212);
+static_assert(offsetof(BdRenderStateCache, zEnable) == 0x28);
+static_assert(offsetof(BdRenderStateCache, zFunc) == 0x2C);
+static_assert(offsetof(BdRenderStateCache, zWriteEnable) == 0x30);
+static_assert(offsetof(BdRenderStateCache, fillMode) == 0x34);
+static_assert(offsetof(BdRenderStateCache, cullMode) == 0x38);
+static_assert(offsetof(BdRenderStateCache, stencilEnable) == 0x6C);
+static_assert(offsetof(BdRenderStateCache, twoSidedStencilMode) == 0x70);
+static_assert(offsetof(BdRenderStateCache, stencilFail) == 0x74);
+static_assert(offsetof(BdRenderStateCache, stencilZFail) == 0x78);
+static_assert(offsetof(BdRenderStateCache, stencilPass) == 0x7C);
+static_assert(offsetof(BdRenderStateCache, stencilFunc) == 0x80);
+static_assert(offsetof(BdRenderStateCache, stencilRef) == 0x84);
+static_assert(offsetof(BdRenderStateCache, stencilMask) == 0x88);
+static_assert(offsetof(BdRenderStateCache, stencilWriteMask) == 0x8C);
+static_assert(offsetof(BdRenderStateCache, colorWriteEnable) == 0xD4);
 
 // Blend state comes from the Xenos register shadow, where the guest SDK folds
 // AlphaBlendEnable and friends together across many call sites.
@@ -102,7 +100,7 @@ void ReadDeviceRenderState(VideoState &s, u32 device_guest) {
 
   // Depth/cull/fill/color-write come from BD's own render state cache, not the
   // register shadow, whose enable bits BD suppresses behind regs[3046]==0.
-  const auto *rs = bd::mem::at<const BdRenderStateCache>(kRenderStateCacheVa);
+  const auto *rs = bd::mem::at<const BdRenderStateCache>(addr::kRenderStateCache);
   if (rs) {
     Video::SetDirtyValue(dirty, ps.zEnable, rs->zEnable != 0u);
     // bdEngineInit seeds the cache from device getters reblue never fills, so
@@ -119,8 +117,11 @@ void ReadDeviceRenderState(VideoState &s, u32 device_guest) {
     // reach the host only here: they bracket their draws in
     // bdSetRenderState(D3DRS_FILLMODE) with no other host-visible signal.
     Video::SetDirtyValue(dirty, ps.fillMode, ConvertFillMode(rs->fillMode));
+    const i32 color_write_override = Video::ColorWriteOverride();
     Video::SetDirtyValue(dirty, ps.colorWriteEnable,
-                         rs->colorWriteEnable & 0xFu);
+                         color_write_override >= 0
+                             ? static_cast<u32>(color_write_override) & 0xFu
+                             : rs->colorWriteEnable & 0xFu);
 
     auto mask_or_default = [](be_u32 v) -> u8 {
       return v ? static_cast<u8>(v & 0xFFu) : 0xFFu;
@@ -144,12 +145,26 @@ void ReadDeviceRenderState(VideoState &s, u32 device_guest) {
                          mask_or_default(rs->stencilWriteMask));
   }
 }
-} // namespace
 
-bool Video::FlushRenderState(u32 device_guest) {
-  std::lock_guard lock(state().mutex);
-  return FlushRenderStateLocked(device_guest);
+// Every writer of the float constant shadows ORs its register group into
+// m_Mask[0] (VS) or m_Mask[1] (PS), as the original draw prologue expects. The
+// hooked draws never clear them, so they are consumed here.
+void FlushDirtyConstantMasks(VideoState &s, u32 device_guest) {
+  auto *dev = bd::mem::at<D3DDevice>(device_guest);
+  if (!dev)
+    return;
+  if (const u64 vs = u64(dev->m_Mask[0])) {
+    s.dirtyStates.vertexShaderConstants = true;
+    s.vsConstantGroups |= vs;
+    dev->m_Mask[0] = 0;
+  }
+  if (const u64 ps = u64(dev->m_Mask[1])) {
+    s.dirtyStates.pixelShaderConstants = true;
+    s.psConstantGroups |= ps;
+    dev->m_Mask[1] = 0;
+  }
 }
+} // namespace
 
 bool Video::FlushRenderStateLocked(u32 device_guest) {
   auto &s = state();
@@ -162,7 +177,7 @@ bool Video::FlushRenderStateLocked(u32 device_guest) {
   if (!s.draw_framebuffer_bound)
     return false;
   // CPU zone: a GPU zone here would add two GPU timestamps per draw.
-  BD_CPU_ZONE("FlushRenderState");
+  REX_PROFILE_SCOPE("FlushRenderState");
 
   // Fold the Set*-hook mirrors into the pipelineState the PSO lookup reads.
   SetDirtyValue(s.dirtyStates.pipelineState, s.pipelineState.vertexShader,
@@ -201,12 +216,14 @@ bool Video::FlushRenderStateLocked(u32 device_guest) {
   if (!s.pipelineState.vertexShader || !s.pipelineState.vertexDeclaration) {
     u32 n;
     if (DiagShouldLog(3, s.render_target, &n)) {
-      BD_DEV_WARN("[draw-diag] #{} draw dropped: vs={} decl={} ps={} rt={}x{}", n,
-             static_cast<void *>(s.pipelineState.vertexShader),
-             static_cast<void *>(s.pipelineState.vertexDeclaration),
-             static_cast<void *>(s.pipelineState.pixelShader),
-             s.render_target ? s.render_target->width : 0,
-             s.render_target ? s.render_target->height : 0);
+      if (::bd::cvars::Get().devmode.Get()) {
+        REXBD_WARN("draw-diag #{} draw dropped: vs={} decl={} ps={} rt={}x{}", n,
+               static_cast<void *>(s.pipelineState.vertexShader),
+               static_cast<void *>(s.pipelineState.vertexDeclaration),
+               static_cast<void *>(s.pipelineState.pixelShader),
+               s.render_target ? s.render_target->width : 0,
+               s.render_target ? s.render_target->height : 0);
+      }
     }
     return false;
   }
@@ -222,13 +239,15 @@ bool Video::FlushRenderStateLocked(u32 device_guest) {
     if (!pso) {
       u32 n;
       if (DiagShouldLog(4, s.render_target, &n)) {
-        BD_DEV_WARN("[draw-diag] #{} draw dropped: PSO build failed (vs={} ps={} "
-               "rt={}x{} fmt={})",
-               n, static_cast<void *>(s.pipelineState.vertexShader),
-               static_cast<void *>(s.pipelineState.pixelShader),
-               s.render_target ? s.render_target->width : 0,
-               s.render_target ? s.render_target->height : 0,
-               u32(s.pipelineState.renderTargetFormat));
+        if (::bd::cvars::Get().devmode.Get()) {
+          REXBD_WARN("draw-diag #{} draw dropped: PSO build failed (vs={} ps={} "
+                 "rt={}x{} fmt={})",
+                 n, static_cast<void *>(s.pipelineState.vertexShader),
+                 static_cast<void *>(s.pipelineState.pixelShader),
+                 s.render_target ? s.render_target->width : 0,
+                 s.render_target ? s.render_target->height : 0,
+                 u32(s.pipelineState.renderTargetFormat));
+        }
       }
       return false;
     }
@@ -244,13 +263,16 @@ bool Video::FlushRenderStateLocked(u32 device_guest) {
     return false;
   }
 
-  // The Set*ShaderConstant wrappers dirty-track these, so clean means the bound
+  // The engine's pending masks dirty-track these, so clean means the bound
   // constants are still live and the 4 KiB byte swap upload can be skipped.
-  // Vulkan push offsets 0/8/16 follow the guest PushConstants member order
-  // emitted by the recompiler.
+  // Vulkan push offsets 0/8/16 follow the PushConstants member order emitted by
+  // the recompiler.
   if (device_guest) {
+    FlushDirtyConstantMasks(s, device_guest);
     if (s.dirtyStates.vertexShaderConstants) {
-      auto vs_alloc = UploadVertexShaderConstants(device_guest);
+      auto vs_alloc =
+          UploadVSConstants(device_guest, s.vsConstantGroups);
+      s.vsConstantGroups = 0;
       if (vs_alloc.size) {
 #if defined(REBLUE_D3D12)
         s.command_list->setGraphicsRootDescriptor(vs_alloc.ref, 0);
@@ -262,7 +284,9 @@ bool Video::FlushRenderStateLocked(u32 device_guest) {
     }
 
     if (s.dirtyStates.pixelShaderConstants) {
-      auto ps_alloc = UploadPixelShaderConstants(device_guest);
+      auto ps_alloc =
+          UploadPSConstants(device_guest, s.psConstantGroups);
+      s.psConstantGroups = 0;
       if (ps_alloc.size) {
 #if defined(REBLUE_D3D12)
         s.command_list->setGraphicsRootDescriptor(ps_alloc.ref, 1);
@@ -274,10 +298,9 @@ bool Video::FlushRenderStateLocked(u32 device_guest) {
       }
     }
 
-    // SharedConstants rebuilds from live guest state every draw: the sampler
-    // fetch constants are written by unhooked recompiled code, so there is no
-    // dirty signal. The upload is skipped internally when the built block is
-    // byte-identical to the one already bound on this list.
+    // SharedConstants rebuilds every draw. The upload is skipped internally
+    // when the built block is byte-identical to the one already bound on this
+    // list.
     auto sc_alloc = UploadSharedConstants(device_guest);
     if (sc_alloc.size) {
 #if defined(REBLUE_D3D12)

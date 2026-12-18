@@ -9,25 +9,34 @@
  * @license   BSD 3-Clause License
  *            See LICENSE file in the project root for full license text.
  */
-#include <rex/hook.h>
+#include <rex/ppc/hook.h>
 #include <rex/memory.h>
-#include <rex/runtime.h>
-#include <rex/system/xcontent.h>
-#include <rex/system/xtypes.h>
+#include <rex/kernel/title_runtime.h>
+#include <rex/kernel/types/content.h>
+#include <rex/kernel/types/status.h>
+#include <rex/logging/log_category.h>
 #include <rex/types.h>
+#include <rex/ppc/midasm.h>
 
-#include <algorithm>
 #include <cstring>
+#include <iterator>
 #include <string>
 #include <vector>
 
 #include "core/logging.h"
-#include "core/memory_helpers.h"
-#include "engine/save/save_store.h"
+#include "core/mem.h"
+#include "engine/lua/lua_mods.h"
+#include "engine/save/mod_row_swap.h"
+#include "engine/save/save_manager.h"
 #include "engine/save/save_types.h"
-#include "engine/settings.h"
+#include "core/cvar_table.h"
+#include "engine/settings/settings.h"
 
-using rex::X_RESULT;
+using rex::kernel::X_RESULT;
+using rex::kernel::X_ERROR_ALREADY_EXISTS;
+using rex::kernel::X_ERROR_INVALID_PARAMETER;
+using rex::kernel::X_ERROR_PATH_NOT_FOUND;
+using rex::kernel::X_ERROR_SUCCESS;
 
 namespace {
 
@@ -47,33 +56,31 @@ enum class ContentCreateDisposition : u32 {
 };
 constexpr u32 kContentDispositionMask = 0xF;
 
-constexpr u32 kContentTaskMaxSlots = 30;
-
 } // namespace
 
 // XContentCreate, a thunk onto XamContentCreateEx: nine arguments,
 // the last one passed on the caller's stack at r1+0x54. Handle root "save"
 // locally, defer any other root to the original (no other roots reach this in
 // BD).
-//
-// Raw, on the inherited context: a typed REX_IMPORT re-roots the engine stack
-// at ThreadState's r1 and overwrites the frames live underneath it.
-REX_EXTERN(__imp__rex_XContentCreateWrapper);
-REX_HOOK_RAW(rex_XContentCreateWrapper) {
-  const auto *root = bd::mem::at<const char>(ctx.r4.u32);
-  const auto *content = bd::mem::at<const bd::engine::XContentData>(ctx.r5.u32);
-  const u32 flags = ctx.r6.u32;
-  auto *disposition = bd::mem::at<be_u32>(ctx.r7.u32);
+REX_IMPORT(__imp__rex_XContentCreateWrapper, XContentCreateWrapper,
+           u32(u32, u32, u32, u32, u32, u32, u32, u64, u32));
+u32 rex_XContentCreateWrapper_hook(u32 userIndex, u32 rootName, u32 contentData,
+                                   u32 flags, u32 dispositionOut,
+                                   u32 licenseMaskOut, u32 cacheSize,
+                                   u64 contentSize, u32 overlapped) {
+  const auto *root = bd::mem::at<const char>(rootName);
+  const auto *content = bd::mem::at<const rex::kernel::XCONTENT_DATA>(contentData);
+  auto *disposition = bd::mem::at<be_u32>(dispositionOut);
 
   if (!root || std::strncmp(root, "save", 5) != 0 || !content) {
-    __imp__rex_XContentCreateWrapper(ctx, base);
-    return;
+    return XContentCreateWrapper(userIndex, rootName, contentData, flags,
+                                 dispositionOut, licenseMaskOut, cacheSize,
+                                 contentSize, overlapped);
   }
 
-  std::string slot(content->szFileName,
-                   ::strnlen(content->szFileName, sizeof(content->szFileName)));
+  std::string slot = content->GetFileName();
 
-  const bool exists = bd::engine::SaveSlotExists(slot);
+  const bool exists = bd::engine::SaveStore::Get().Exists(slot);
   const u32 requested = flags & kContentDispositionMask;
   u32 result = X_ERROR_INVALID_PARAMETER;
   u32 out_disposition = 0;
@@ -82,7 +89,7 @@ REX_HOOK_RAW(rex_XContentCreateWrapper) {
   case ContentCreateDisposition::kCreateNew:
     if (exists) {
       result = X_ERROR_ALREADY_EXISTS;
-    } else if (bd::engine::CreateSaveSlotDir(slot)) {
+    } else if (bd::engine::SaveStore::Get().Create(slot)) {
       out_disposition = u32(XContentDisposition::kNew);
       result = X_ERROR_SUCCESS;
     } else {
@@ -91,7 +98,7 @@ REX_HOOK_RAW(rex_XContentCreateWrapper) {
     break;
   case ContentCreateDisposition::kCreateAlways:
   case ContentCreateDisposition::kOpenAlways:
-    if (bd::engine::CreateSaveSlotDir(slot)) {
+    if (bd::engine::SaveStore::Get().Create(slot)) {
       out_disposition = u32(exists ? XContentDisposition::kExisting
                                    : XContentDisposition::kNew);
       result = X_ERROR_SUCCESS;
@@ -110,17 +117,18 @@ REX_HOOK_RAW(rex_XContentCreateWrapper) {
     }
     break;
   default:
-    BD_WARN("[savehook] unexpected disposition {} for slot '{}'", requested,
+    REXBD_WARN("savehook unexpected disposition {} for slot '{}'", requested,
             slot);
     break;
   }
 
   if (result == X_ERROR_SUCCESS)
-    bd::engine::SetCurrentSaveSlot(slot);
+    bd::engine::SaveStore::Get().SetCurrent(slot);
   if (disposition)
     *disposition = out_disposition;
-  ctx.r3.u64 = result;
+  return result;
 }
+REX_HOOK(rex_XContentCreateWrapper, rex_XContentCreateWrapper_hook);
 
 // ContentTask::OnDeviceSelected: BD's save slot enumeration.
 // Replace the XAM enumerator with the host save store: synthesize one
@@ -135,22 +143,24 @@ u32 ContentTask__OnDeviceSelected_hook(u32 task) {
   if (!ct)
     return 0;
 
-  const u32 device_id = ct->DeviceId;
-  const std::vector<std::string> slots = bd::engine::ListSaveSlots();
+  const u32 device_id = ct->deviceId;
+  const std::vector<std::string> slots = bd::engine::SaveStore::Get().Slots();
+  const u32 capacity = static_cast<u32>(std::size(ct->entries));
   u32 count = 0;
   for (const std::string &slot : slots) {
-    if (count >= kContentTaskMaxSlots)
+    if (count >= capacity)
       break;
-    bd::engine::XContentData &entry = ct->entries[count];
+    rex::kernel::XCONTENT_DATA &entry = ct->entries[count];
     std::memset(&entry, 0, sizeof(entry));
-    entry.DeviceID = device_id;
-    entry.dwContentType = u32(rex::system::XContentType::kSavedGame);
-    const size_t n =
-        std::min<size_t>(slot.size(), sizeof(entry.szFileName) - 1);
-    std::memcpy(entry.szFileName, slot.data(), n);
+    entry.device_id = device_id;
+    entry.content_type = rex::kernel::XContentType::kSavedGame;
+    entry.SetFileName(slot);
     ++count;
   }
-  ct->Count = count;
+  if (slots.size() > capacity)
+    REXBD_WARN("{} save slots found, the load screen shows {}", slots.size(),
+               capacity);
+  ct->count = count;
   return 0;
 }
 REX_HOOK(ContentTask__OnDeviceSelected, ContentTask__OnDeviceSelected_hook);
@@ -158,16 +168,16 @@ REX_HOOK(ContentTask__OnDeviceSelected, ContentTask__OnDeviceSelected_hook);
 // ContentTask::CheckForAnySavedGame: returns whether any
 // saved-game content exists, and TitleTask__Update gates the "Load Game" entry
 // on it. Answer from the host save store (the XAM tree is empty). The original
-// SelectedUser == PrimaryUser guard is preserved for identical timing. Do NOT
-// call __imp__ (it would rescan the empty XAM tree). Same ListSaveSlots()
+// selectedUser == primaryUser guard is preserved for identical timing. Do NOT
+// call __imp__ (it would rescan the empty XAM tree). Same Slots()
 // source as OnDeviceSelected keeps this consistent with the enumerated slots.
 u32 ContentTask__CheckForAnySavedGame_hook(u32 task) {
   if (!task)
     return 0;
   auto *ct = bd::mem::at<bd::engine::ContentTask>(task);
-  if (!ct || u32(ct->SelectedUser) != u32(ct->PrimaryUser))
+  if (!ct || u32(ct->selectedUser) != u32(ct->primaryUser))
     return 0;
-  return bd::engine::ListSaveSlots().empty() ? 0 : 1;
+  return bd::engine::SaveStore::Get().Slots().empty() ? 0 : 1;
 }
 REX_HOOK(ContentTask__CheckForAnySavedGame,
          ContentTask__CheckForAnySavedGame_hook);
@@ -182,10 +192,36 @@ u32 bdSaveGameWriteThumbnail_hook(u32 /*task*/, u32 /*filenamePtr*/) {
 }
 REX_HOOK(bdSaveGameWriteThumbnail, bdSaveGameWriteThumbnail_hook);
 
+// Its callers are bdSaveGameWrite, which writes the block to the slot, and
+// the two that keep it as the game over retry point: script opcode 5046 and
+// ScriptManTask::Update after a retry.
+REX_DETOUR(bdSaveBlockCapture, u32, (u32 task)) {
+  bd::engine::LuaMods::Get().CaptureSaveData();
+  const u32 result = original(task);
+  bd::engine::ModRowSwap::Get().Extract();
+  return result;
+}
+
+REX_DETOUR(bdSaveGameWrite, u32, (u32 task)) {
+  const u32 result = original(task);
+  const auto *screen = bd::mem::try_at<const bd::engine::SaveDataTask>(task);
+  if (screen && i32(screen->writeFailed) == 0)
+    bd::engine::SaveStore::Get().SaveModData();
+  return result;
+}
+
+REX_DETOUR(bdSaveGameLoad, u32, (u32 task, u32 slot)) {
+  const u32 result = original(task, slot);
+  bd::engine::SaveStore::Get().LoadModData();
+  return result;
+}
+
 // Midasm hook body, name externed by the generated dispatch.
 // Camp_IsSaveAvailable answers "is an in-range save point present?". Camp's top
 // menu gates entry 12's enabled flag on it (what makes A deny) and paints btn11
 // DisableColor, and nothing past that re-checks.
-bool bdCampSaveAnywhereHook() {
-  return bd::engine::Settings::Get().SaveAnywhere();
+REX_MIDASM_BRANCH(bdCampSaveAnywhereHook, ()) {
+  return bd::cvars::Get().save_anywhere.Get();
 }
+REX_MIDASM_AT(bdCampSaveAnywhereHook, kbdCampSaveAnywhereHook, before,
+              kbdCampSaveAnywhereHook_Target);

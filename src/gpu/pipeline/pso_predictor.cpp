@@ -6,19 +6,22 @@
 
 #include <algorithm>
 #include <cstddef>
-#include <format>
 #include <mutex>
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
 
-#include <rex/ppc.h>
-#include <rex/runtime.h>
+#include <rex/hash.h>
+#include <rex/logging/log_category.h>
+#include <rex/ppc/context.h>
+#include <rex/kernel/title_runtime.h>
 #include <rex/types.h>
+#include <rex/ppc/midasm.h>
 
 #include "core/logging.h"
-#include "core/memory_helpers.h"
+#include "core/mem.h"
 #include "gpu/device.h"
+#include "gpu/format.h"
 #include "gpu/host_resource_heap.h"
 #include "gpu/pipeline/pipeline_cache.h"
 #include "gpu/pipeline/pipeline_state.h"
@@ -32,7 +35,9 @@ namespace {
 
 #include "gpu/pipeline/cache/pso_state_templates.h"
 
-constexpr u32 kShaderTableVa = 0x82DDBA90;
+namespace addr {
+constexpr u32 kShaderTable = 0x82DDBA90;
+} // namespace addr
 constexpr u32 kTechniqueCount = 32;
 constexpr u32 kColumnCount = 6;
 constexpr u32 kSkinCount = 2;
@@ -48,23 +53,10 @@ struct ShaderTableEntry_t {
   /* 0x44 */ char psPath[0x40];
   /* 0x84 */ be_u32 psHandle;
 };
-static_assert(sizeof(ShaderTableEntry_t) == 0x88);
+REX_STATIC_ASSERT_SIZE(ShaderTableEntry_t, 0x88);
 static_assert(offsetof(ShaderTableEntry_t, vsHandle) == 0x40);
 static_assert(offsetof(ShaderTableEntry_t, psPath) == 0x44);
 static_assert(offsetof(ShaderTableEntry_t, psHandle) == 0x84);
-
-// The model object the loader hands the predictor. Only the two fields the
-// technique closure needs are named.
-struct VisualObject_t {
-  /* 0x000 */ u8 _pad000[0x740];
-  // kToonMarkerValue marks the view-toon class, whose models reach the toon
-  // closure on top of whatever base technique they carry.
-  /* 0x740 */ be_u32 classMarker;
-  /* 0x744 */ u8 _pad744[0x474];
-  /* 0xBB8 */ be_u32 baseTechnique;
-};
-static_assert(offsetof(VisualObject_t, classMarker) == 0x740);
-static_assert(offsetof(VisualObject_t, baseTechnique) == 0xBB8);
 
 // One slot of the 32-entry declaration cache at 0x82DBE830, which
 // hcgVertexDeclarationRegist keys by packed vertex format word and whose
@@ -80,25 +72,16 @@ struct VertexDeclSlot_t {
   /* 0x08 */ be_u32 formatWord;
   /* 0x0C */ be_u32 decl;
 };
-static_assert(sizeof(VertexDeclSlot_t) == 0x10);
+REX_STATIC_ASSERT_SIZE(VertexDeclSlot_t, 0x10);
 static_assert(offsetof(VertexDeclSlot_t, refCount) == 0x04);
 static_assert(offsetof(VertexDeclSlot_t, formatWord) == 0x08);
 static_assert(offsetof(VertexDeclSlot_t, decl) == 0x0C);
-
-// D3DVERTEXELEMENT9 usages marking a bone palette (skinned, _env) format.
-constexpr u8 kUsageBlendWeight = 1;
-constexpr u8 kUsageBlendIndices = 2;
 
 struct TableSlot {
   GuestShader *vs = nullptr;
   GuestShader *ps = nullptr;
   u64 vsHash = 0;
   u64 psHash = 0;
-};
-
-struct TablePairInfo {
-  u8 tech, col, skin;
-  std::string vsName, psName;
 };
 
 struct DeclRecord {
@@ -114,21 +97,16 @@ struct AssetInfo {
   std::vector<u32> requesters; // VisualObject VAs
 };
 
+Video::ModelTechniqueReader g_techniqueReader = nullptr;
+
 std::mutex g_mutex;
 TableSlot g_slots[kTechniqueCount][kColumnCount][kSkinCount];
 bool g_tableSnapshotted = false;
-std::unordered_map<u64, TablePairInfo> g_tablePairs;     // pairKey -> info
 std::unordered_map<u32, AssetInfo> g_assets;             // by LoadModel VA
 std::unordered_map<u32, std::vector<u32>> g_modelTechs;  // by VO VA
 std::unordered_map<u32, std::vector<u32>> g_modelAssets; // VO -> LMs
-std::unordered_set<u64> g_emitted;   // (tech, declHash) emission guard
-std::unordered_set<u64> g_predicted; // pair-level verification set
-std::unordered_set<u32> g_knownBaseTechs;
+std::unordered_set<u64> g_emitted; // (tech, declHash) emission guard
 thread_local u32 t_currentAssetVa = 0;
-
-u64 PairKey(u64 vsHash, u64 psHash) {
-  return vsHash ^ (psHash * 0x9E3779B97F4A7C15ull);
-}
 
 // handleVa = hcg slot pointer from the table, and the D3D shader VA is
 // *handleVa.
@@ -136,20 +114,6 @@ GuestShader *ShaderFromHandle(u32 handleVa) {
   const u32 shaderVa = bd::mem::try_load<u32>(handleVa);
   return shaderVa ? HostResourceHeap::FromGuest<GuestShader>(shaderVa)
                   : nullptr;
-}
-
-u64 ShaderHash(GuestShader *s) {
-  if (!s || !s->shaderCacheEntry)
-    return 0;
-  return s->shaderCacheEntry->hash;
-}
-
-std::string BaseName(const char *path) {
-  if (!path)
-    return {};
-  std::string s(path);
-  const auto pos = s.find_last_of('\\');
-  return pos == std::string::npos ? s : s.substr(pos + 1);
 }
 
 // Caller holds g_mutex. Returns false while the guest table is still empty
@@ -163,7 +127,7 @@ bool SnapshotTableLocked() {
       for (u32 skin = 0; skin < kSkinCount; ++skin) {
         const u32 index = (tech * kColumnCount + col) * kSkinCount + skin;
         const u32 entryVa =
-            kShaderTableVa + index * u32(sizeof(ShaderTableEntry_t));
+            addr::kShaderTable + index * u32(sizeof(ShaderTableEntry_t));
         GuestShader *vs = ShaderFromHandle(bd::mem::try_field<u32>(
             entryVa, offsetof(ShaderTableEntry_t, vsHandle)));
         const u64 vsHash = ShaderHash(vs);
@@ -177,16 +141,6 @@ bool SnapshotTableLocked() {
         slot.vsHash = vsHash;
         slot.psHash = ShaderHash(ps);
         ++resolved;
-        TablePairInfo info;
-        info.tech = static_cast<u8>(tech);
-        info.col = static_cast<u8>(col);
-        info.skin = static_cast<u8>(skin);
-        info.vsName = BaseName(
-            bd::mem::str(entryVa + offsetof(ShaderTableEntry_t, vsPath)));
-        info.psName = BaseName(
-            bd::mem::str(entryVa + offsetof(ShaderTableEntry_t, psPath)));
-        g_tablePairs.try_emplace(PairKey(slot.vsHash, slot.psHash),
-                                 std::move(info));
       }
     }
   }
@@ -239,16 +193,14 @@ std::vector<u32> ReachableTechniques(u32 base) {
 // Caller holds g_mutex and has a valid snapshot. Crosses one (technique,
 // decl) with the template table and enqueues the results. The active load
 // token, thread-local to the precache, gates the model-ready wait.
-size_t EmitTechDeclLocked(u32 tech, const DeclRecord &d) {
-  const u64 guard = d.decl->hash ^ (u64(tech) * 0x9E3779B97F4A7C15ull);
-  if (!g_emitted.insert(guard).second)
-    return 0;
+void EmitTechDeclLocked(u32 tech, const DeclRecord &d) {
+  if (!g_emitted.insert(rex::hash_combine(d.decl->hash, tech)).second)
+    return;
 
   const plume::RenderSampleCounts msaa = Video::CvarMSAASampleCount();
   const u8 family = kPSOFamilyOfTech[tech];
   const u32 declSpec =
       d.decl->hasR11G11B10Normal ? kSpecConstantR11G11B10Normal : 0u;
-  size_t emitted = 0;
   for (const auto &g : g_psoTemplateGroups) {
     if (g.family != family)
       continue;
@@ -270,35 +222,13 @@ size_t EmitTechDeclLocked(u32 tech, const DeclRecord &d) {
             p.specConstants = g.specs[sp] | declSpec;
             SanitizePipelineState(p);
             EnqueuePipeline(p);
-            ++emitted;
-            // The templates carry sampleCount=COUNT_1 (config-independent), but
-            // under bd_msaa the scene pass draws at the cvar count and its PSO
-            // key includes sampleCount, so the COUNT_1 entry misses and every
-            // scene PSO would compile on the render thread at first draw. Twin
-            // the scene signature (the only surface pair BD multisamples) here,
-            // mirroring the recorder's residual twin, so the predictor, the
-            // bulk precompile path, covers the MSAA variants too.
-            if (msaa != plume::RenderSampleCount::COUNT_1 &&
-                p.renderTargetFormat == Video::SceneColorFormat() &&
-                plume::RenderFormatIsStencil(p.depthStencilFormat)) {
-              PipelineState ms = p;
-              ms.sampleCount = msaa;
-              EnqueuePipeline(ms);
-              ++emitted;
-            }
+            if (const auto ms = SceneMSAATwin(p, msaa))
+              EnqueuePipeline(*ms);
           }
         }
       }
     }
   }
-#ifdef REBLUE_PSO_CAP
-  if (emitted)
-    BD_DEBUG("pso_predict: emitted {} pipeline(s) tech={} decl=0x{:016X} "
-             "stride={}{}",
-             emitted, tech, d.decl->hash, d.stride,
-             d.skinned ? " skinned" : "");
-#endif
-  return emitted;
 }
 
 // Caller holds g_mutex and has a valid snapshot. Crosses every technique of
@@ -327,44 +257,34 @@ bool TrySnapshotLocked() {
   return true;
 }
 
-// Caller holds g_mutex and has a valid snapshot. Pair-level verification
-// bookkeeping: marks every table pair the closure
-// can bind as predicted.
-void MarkPairsPredictedLocked(const std::vector<u32> &techs, size_t &candidates,
-                              size_t &fresh) {
-  for (const u32 t : techs) {
-    for (u32 col = 0; col < kColumnCount; ++col) {
-      for (u32 skin = 0; skin < kSkinCount; ++skin) {
-        const TableSlot &slot = g_slots[t][col][skin];
-        if (!slot.vs)
-          continue;
-        ++candidates;
-        if (g_predicted.insert(PairKey(slot.vsHash, slot.psHash)).second)
-          ++fresh;
-      }
-    }
-  }
+} // namespace
+
+u64 ShaderHash(const GuestShader *s) {
+  if (!s || !s->shaderCacheEntry)
+    return 0;
+  return s->shaderCacheEntry->hash;
 }
 
-} // namespace
+void Video::SetModelTechniqueReader(ModelTechniqueReader reader) {
+  g_techniqueReader = reader;
+}
 
 void OnModelTechniqueKnown(u32 visualVa, bool loadRequest) {
   if (!visualVa)
     return;
 
-  const u32 tech = bd::mem::try_field<u32>(
-      visualVa, offsetof(VisualObject_t, baseTechnique), kTechniqueCount);
+  u32 tech = kTechniqueCount;
+  u32 toonMarker = 0;
+  if (g_techniqueReader)
+    g_techniqueReader(visualVa, tech, toonMarker);
   if (tech >= kTechniqueCount) {
     static std::unordered_set<u32> s_badTech;
     std::lock_guard<std::mutex> lock(g_mutex);
     if (s_badTech.insert(tech).second)
-      BD_WARN("pso_predict: model base technique {} out of range (vo=0x{:08X})",
+      REXBD_WARN("pso_predict: model base technique {} out of range (vo=0x{:08X})",
               tech, visualVa);
     return;
   }
-  const u32 toonMarker =
-      bd::mem::try_field<u32>(visualVa, offsetof(VisualObject_t, classMarker));
-
   std::vector<u32> reachable = ReachableTechniques(tech);
   if (toonMarker == kToonMarkerValue) {
     for (const u32 t : ReachableTechniques(1))
@@ -372,13 +292,8 @@ void OnModelTechniqueKnown(u32 visualVa, bool loadRequest) {
         reachable.push_back(t);
   }
 
-  size_t candidates = 0, fresh = 0;
   {
     std::lock_guard<std::mutex> lock(g_mutex);
-    g_knownBaseTechs.insert(tech);
-    if (toonMarker == kToonMarkerValue)
-      g_knownBaseTechs.insert(1);
-
     std::vector<u32> &techs = g_modelTechs[visualVa];
     if (loadRequest) {
       // Fresh load (or reused VA): drop stale techniques and asset links, and
@@ -395,7 +310,6 @@ void OnModelTechniqueKnown(u32 visualVa, bool loadRequest) {
 
     if (!TrySnapshotLocked())
       return;
-    MarkPairsPredictedLocked(reachable, candidates, fresh);
     for (const u32 lm : g_modelAssets[visualVa]) {
       const auto it = g_assets.find(lm);
       if (it == g_assets.end())
@@ -405,12 +319,6 @@ void OnModelTechniqueKnown(u32 visualVa, bool loadRequest) {
           EmitTechDeclLocked(t, d);
     }
   }
-#ifdef REBLUE_PSO_CAP
-  if (fresh)
-    BD_DEBUG("pso_predict: model tech={}{} -> {} candidate pair(s), {} new",
-             tech, toonMarker == kToonMarkerValue ? "+toon" : "", candidates,
-             fresh);
-#endif
 }
 
 void OnLoadModelCreated(u32 loadModelVa, u32 visualVa) {
@@ -449,12 +357,6 @@ void OnLoadBegin(u32 loadModelVa) {
     // stale VOs only re-emit crossings the g_emitted guard bounds.
     if (it != g_assets.end())
       it->second.decls.clear();
-#ifdef REBLUE_PSO_CAP
-    if (it == g_assets.end() || it->second.requesters.empty())
-      BD_DEBUG("pso_predict: load-begin asset=0x{:08X} has no requester yet "
-               "(LH_Model preload?)",
-               loadModelVa);
-#endif
   }
 }
 
@@ -473,8 +375,9 @@ void OnDeclRegistered(u32 slotVa, u8 stride) {
 
   bool skinned = false;
   for (u32 i = 0; i < decl->vertexElementCount; ++i) {
-    const u8 usage = decl->vertexElements[i].usage;
-    if (usage == kUsageBlendWeight || usage == kUsageBlendIndices) {
+    const auto usage = static_cast<D3DDeclUsage>(decl->vertexElements[i].usage);
+    if (usage == D3DDeclUsage::kBlendWeight ||
+        usage == D3DDeclUsage::kBlendIndices) {
       skinned = true;
       break;
     }
@@ -492,6 +395,19 @@ void OnDeclRegistered(u32 slotVa, u8 stride) {
   EmitAssetDeclLocked(asset, rec);
 }
 
+void ResetPredictions() {
+  std::lock_guard<std::mutex> lock(g_mutex);
+  for (auto &tech : g_slots)
+    for (auto &col : tech)
+      for (TableSlot &slot : col)
+        slot = TableSlot{};
+  g_tableSnapshotted = false;
+  g_assets.clear();
+  g_modelTechs.clear();
+  g_modelAssets.clear();
+  g_emitted.clear();
+}
+
 void ReemitPredictions() {
   std::lock_guard<std::mutex> lock(g_mutex);
   g_emitted.clear();
@@ -502,82 +418,54 @@ void ReemitPredictions() {
       EmitAssetDeclLocked(asset, d);
 }
 
-bool IsPairPredicted(u64 vsHash, u64 psHash) {
-  std::lock_guard<std::mutex> lock(g_mutex);
-  return g_predicted.contains(PairKey(vsHash, psHash));
-}
-
-std::string DescribePair(u64 vsHash, u64 psHash) {
-  std::lock_guard<std::mutex> lock(g_mutex);
-  const auto it = g_tablePairs.find(PairKey(vsHash, psHash));
-  if (it == g_tablePairs.end())
-    return {};
-  const auto &e = it->second;
-  return std::format("tech={} col={} skin={} {}+{}", e.tech, e.col, e.skin,
-                     e.vsName, e.psName);
-}
-
 } // namespace bd::gpu
 
 // Midasm hooks: bracket bdSceneGraphBuild so predicted PSOs are queued before
 // the model goes live. Hook C registers decls, and bdModelLoadEnd closes the
 // token.
-void bdModelLoadBeginHook(PPCRegister &r30) {
-  if (!bd::gpu::PrecacheEnabled())
-    return;
+REX_MIDASM_HOOK(bdModelLoadBeginHook, (u32 loadModelVa)) {
   bd::gpu::BeginLoadCapture();
-  bd::gpu::OnLoadBegin(r30.u32);
+  bd::gpu::OnLoadBegin(loadModelVa);
 }
+REX_MIDASM_AT(bdModelLoadBeginHook, kbdModelLoadBeginHook, before, r30);
 
-void bdModelLoadRequestTechHook(PPCRegister &r3) {
-  bd::gpu::OnModelTechniqueKnown(r3.u32, true);
+REX_MIDASM_HOOK(bdModelLoadRequestTechHook, (u32 visualVa)) {
+  bd::gpu::OnModelTechniqueKnown(visualVa, true);
 }
+REX_MIDASM_AT(bdModelLoadRequestTechHook, kbdModelLoadRequestTechHook, before,
+              r3);
 
-void bdModelLoadAssetMapHook(PPCRegister &r3, PPCRegister &r31) {
-  bd::gpu::OnLoadModelCreated(r3.u32, r31.u32);
+REX_MIDASM_HOOK(bdModelLoadAssetMapHook, (u32 loadModelVa, u32 visualVa)) {
+  bd::gpu::OnLoadModelCreated(loadModelVa, visualVa);
 }
+REX_MIDASM_AT(bdModelLoadAssetMapHook, kbdModelLoadAssetMapHook, before, r3,
+              r31);
 
 // Late technique writers: fire after 'stw rX, 0xBB8(rBase)', re-emit closure.
-void bdTechAssignCloudHook(PPCRegister &r31) {
-  bd::gpu::OnModelTechniqueKnown(r31.u32, false);
+REX_MIDASM_HOOK(bdTechAssignHook, (u32 visualVa)) {
+  bd::gpu::OnModelTechniqueKnown(visualVa, false);
 }
-void bdTechAssignWaterHook(PPCRegister &r31) {
-  bd::gpu::OnModelTechniqueKnown(r31.u32, false);
-}
-void bdTechAssignEffectHook(PPCRegister &r31) {
-  bd::gpu::OnModelTechniqueKnown(r31.u32, false);
-}
-void bdTechAssignSssHook(PPCRegister &r31) {
-  bd::gpu::OnModelTechniqueKnown(r31.u32, false);
-}
-void bdTechAssignFrescoHook(PPCRegister &r3) {
-  bd::gpu::OnModelTechniqueKnown(r3.u32, false);
-}
-void bdTechAssignWaterfallHook(PPCRegister &r31) {
-  bd::gpu::OnModelTechniqueKnown(r31.u32, false);
-}
-void bdTechAssignWaterfallBHook(PPCRegister &r25) {
-  bd::gpu::OnModelTechniqueKnown(r25.u32, false);
-}
-void bdTechAssignMdlTextHook(PPCRegister &r25) {
-  bd::gpu::OnModelTechniqueKnown(r25.u32, false);
-}
-void bdTechAssignMdlMirrorHook(PPCRegister &r25) {
-  bd::gpu::OnModelTechniqueKnown(r25.u32, false);
-}
-void bdTechAssignWindHook(PPCRegister &r29) {
-  bd::gpu::OnModelTechniqueKnown(r29.u32, false);
-}
+REX_MIDASM_AT(bdTechAssignHook, kbdTechAssignHook_1, after, r31);
+REX_MIDASM_AT(bdTechAssignHook, kbdTechAssignHook_2, after, r31);
+REX_MIDASM_AT(bdTechAssignHook, kbdTechAssignHook_3, after, r31);
+REX_MIDASM_AT(bdTechAssignHook, kbdTechAssignHook_4, after, r31);
+REX_MIDASM_AT(bdTechAssignHook, kbdTechAssignHook_5, after, r3);
+REX_MIDASM_AT(bdTechAssignHook, kbdTechAssignHook_6, after, r31);
+REX_MIDASM_AT(bdTechAssignHook, kbdTechAssignHook_7, after, r25);
+REX_MIDASM_AT(bdTechAssignHook, kbdTechAssignHook_8, after, r25);
+REX_MIDASM_AT(bdTechAssignHook, kbdTechAssignHook_9, after, r25);
+REX_MIDASM_AT(bdTechAssignHook, kbdTechAssignHook_10, after, r29);
 
-void bdModelLoadEndHook() {
+REX_MIDASM_HOOK(bdModelLoadEndHook, ()) {
   bd::gpu::OnLoadEnd();
   bd::gpu::EndLoadCapture();
 }
+REX_MIDASM_AT(bdModelLoadEndHook, kbdModelLoadEndHook, before);
 
 // r3 = the declaration cache slot hcgVertexDeclarationRegist returned, r31 =
 // per-vertex stride.
-void bdSceneGraphPredictDeclHook(PPCRegister &r3, PPCRegister &r31) {
-  if (!bd::gpu::PrecacheEnabled())
-    return;
-  bd::gpu::OnDeclRegistered(r3.u32, static_cast<u8>(r31.u32));
+REX_MIDASM_HOOK(bdSceneGraphPredictDeclHook, (u32 slotVa, u32 stride)) {
+  bd::gpu::OnDeclRegistered(slotVa, static_cast<u8>(stride));
 }
+REX_MIDASM_AT(bdSceneGraphPredictDeclHook, kbdSceneGraphPredictDeclHook, before,
+              r3, r31);

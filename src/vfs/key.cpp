@@ -7,39 +7,28 @@
 #include "vfs/key.h"
 
 #include <algorithm>
-#include <cctype>
 
+#include <rex/string/text.h>
 #include <rex/types.h>
 
-#include "core/memory_helpers.h"
+#include "core/mem.h"
+#include "core/shared_globals.h"
 
 namespace bd::vfs {
 
 namespace addr {
 inline constexpr u32 kBasePath = 0x827A84F8;     // g_bdBasePath
-inline constexpr u32 kLocaleId = 0x827A8578;     // g_bdLocaleId
 inline constexpr u32 kLocaleTable = 0x82780A24;  // locale-string pointer table
 inline constexpr u32 kYYIndexArray = 0x82775710; // per-selector locale indices
-inline constexpr u32 kYYSelector = 0x82DC40D8;   // current _yy. selector
 } // namespace addr
 
 namespace {
 
 std::string ReadLocaleString(int locale_index) {
   const u32 str_addr =
-      mem::load<u32>(addr::kLocaleTable + static_cast<u32>(locale_index) * 4);
-  return mem::str(str_addr);
-}
-
-bool StartsWithNoCase(std::string_view text, std::string_view prefix) {
-  if (prefix.empty() || text.size() < prefix.size())
-    return false;
-  for (size_t i = 0; i < prefix.size(); ++i) {
-    if (std::tolower(static_cast<unsigned char>(text[i])) !=
-        std::tolower(static_cast<unsigned char>(prefix[i])))
-      return false;
-  }
-  return true;
+      mem::load<u32>(addr::kLocaleTable + static_cast<u32>(locale_index) *
+                                              u32(sizeof(be_u32)));
+  return mem::cstr(str_addr);
 }
 
 std::string Normalize(std::string_view raw_path, std::string_view base_path) {
@@ -54,12 +43,10 @@ std::string Normalize(std::string_view raw_path, std::string_view base_path) {
       path.remove_prefix(1);
   }
 
-  if (StartsWithNoCase(path, base_path))
+  if (rex::string::utf8_starts_with_case(path, base_path))
     path.remove_prefix(base_path.size());
 
-  std::string key(path);
-  std::transform(key.begin(), key.end(), key.begin(),
-                 [](unsigned char c) { return std::tolower(c); });
+  std::string key = rex::string::utf8_lower_ascii(path);
   std::replace(key.begin(), key.end(), '/', '\\');
 
   if (!key.empty() && key.front() == '\\')
@@ -72,7 +59,7 @@ std::string Normalize(std::string_view raw_path, std::string_view base_path) {
 Key Key::FromGuestPath(std::string_view raw) {
   // g_bdBasePath is fixed by bdFileSystemInit, which has run by the time any IO
   // hook fires, so one read stands for the process.
-  static const std::string base = mem::str(addr::kBasePath);
+  static const std::string base = mem::cstr(addr::kBasePath);
   return Key(Normalize(raw, base));
 }
 
@@ -91,20 +78,28 @@ Key Key::Slice(size_t from, size_t to) const {
                                                        : to - from));
 }
 
+std::optional<Key> Key::DownloadAlias() const {
+  constexpr std::string_view kDatabasePrefix = "database\\";
+  if (!key_.starts_with(kDatabasePrefix))
+    return std::nullopt;
+  return Key("download\\" + key_.substr(kDatabasePrefix.size()));
+}
+
 Key Key::Localized() const {
   std::string result = key_;
 
   if (auto xx = result.find("_xx."); xx != std::string::npos) {
-    auto locale = ReadLocaleString(mem::load<i32>(addr::kLocaleId));
+    auto locale = ReadLocaleString(mem::global_load_fast(globals::kLocaleId));
     if (!locale.empty())
       result.replace(xx, 3, locale);
     return Key(std::move(result));
   }
 
   if (auto yy = result.find("_yy."); yy != std::string::npos) {
-    const i32 selector = mem::load<i32>(addr::kYYSelector);
+    const i32 selector = mem::global_load_fast(globals::kVoiceType);
     auto locale = ReadLocaleString(
-        mem::load<i32>(addr::kYYIndexArray + static_cast<u32>(selector) * 4));
+        mem::load<i32>(addr::kYYIndexArray +
+                       static_cast<u32>(selector) * u32(sizeof(be_i32))));
     if (!locale.empty())
       result.replace(yy, 3, locale);
     return Key(std::move(result));
@@ -112,7 +107,7 @@ Key Key::Localized() const {
 
   // _zz. is the same substitution except locale 0 drops the marker entirely.
   if (auto zz = result.find("_zz."); zz != std::string::npos) {
-    const i32 locale_id = mem::load<i32>(addr::kLocaleId);
+    const i32 locale_id = mem::global_load_fast(globals::kLocaleId);
     if (locale_id == 0) {
       result.erase(zz, 3);
     } else {

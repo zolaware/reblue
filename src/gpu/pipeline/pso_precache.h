@@ -13,32 +13,33 @@
 #include <atomic>
 #include <cstddef>
 #include <memory>
+#include <optional>
 #include <rex/types.h>
 
 #include "gpu/pipeline/pipeline_state.h"
 
 namespace bd::gpu {
 
-// Outstanding compiles for one load batch. Decremented after every build
-// attempt, success OR failure, so a failed compile cannot gate a load forever.
+// Compiles enqueued for one load batch.
 class CompileToken {
 public:
   u32 Total() const { return total_.load(std::memory_order_acquire); }
 
-  void AddPending() {
-    pending_.fetch_add(1, std::memory_order_acq_rel);
-    total_.fetch_add(1, std::memory_order_acq_rel);
-  }
-  void ReleasePending() { pending_.fetch_sub(1, std::memory_order_acq_rel); }
+  void AddPending() { total_.fetch_add(1, std::memory_order_acq_rel); }
 
 private:
-  std::atomic<u32> pending_{0};
   std::atomic<u32> total_{0};
 };
 
 using TokenPtr = std::shared_ptr<CompileToken>;
 
-bool PrecacheEnabled();
+// Templates and captures carry sampleCount=COUNT_1 so they stay
+// config-independent, but under bd_msaa the scene pass draws at the cvar count
+// and its PSO key includes sampleCount. The scene signature, the only surface
+// pair BD multisamples, needs this twin or every scene PSO compiles on the
+// render thread at first draw.
+std::optional<PipelineState> SceneMSAATwin(const PipelineState &state,
+                                           plume::RenderSampleCounts msaa);
 
 // 'state' MUST already be sanitized (SanitizePipelineState) so its dedup hash
 // matches the cache key. Auto-attaches to the thread's active load capture
@@ -57,5 +58,15 @@ void EnqueuePipelinePriority(const PipelineState &state);
 // first draw compiles lazily on the render thread (pipeline_cache).
 void BeginLoadCapture();
 void EndLoadCapture();
+
+// Stops the compiler threads and joins them. Queued work is dropped.
+void StopPSOPrecache();
+
+// Discards queued work, refuses new work and returns once no compile is
+// running. The threads stay up.
+void SuspendPSOPrecache();
+
+// Accepts work again with an empty dedup set.
+void ResetPSOPrecache();
 
 } // namespace bd::gpu

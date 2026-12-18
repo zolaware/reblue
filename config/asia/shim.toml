@@ -1,0 +1,48 @@
+[shim]
+CreateFileA        = 0x8248B6E0
+ReadFile           = 0x8248CB58
+WriteFile          = 0x8248B460
+SetFilePointer     = 0x8248B318
+GetFileSize        = 0x8248CD08
+GetFileSizeEx      = 0x8248E5E8
+SetEndOfFile       = 0x8248B270
+FlushFileBuffers   = 0x826E1CF8
+DeleteFileA        = 0x8248B628
+CloseHandle        = 0x8248B238
+FindFirstFileA     = 0x8248DBC0
+FindNextFileA      = 0x8248DC50
+CreateDirectoryA   = 0x8248D5D8
+MoveFileA          = 0x8248BDF8
+SetFileAttributesA = 0x8248D4F8
+
+RtlAllocateHeap    = 0x82469400
+RtlFreeHeap        = 0x82469CE8
+RtlSizeHeap        = 0x82468698
+RtlReAllocateHeap  = 0x82469FD0
+
+memcpy             = 0x826BF6D0
+memmove            = 0x826C03E0
+memset             = 0x826BFC50
+memchr             = 0x826C2750
+XMemCpy            = 0x8248BA30
+XMemSet128         = 0x8248B8C8
+memset_vmx         = 0x8248D188
+memcpy_s           = 0x826BECF8
+memmove_s          = 0x826BEDD0
+
+strncmp            = 0x826BF450
+strncpy            = 0x826C0CF8
+strchr             = 0x826C17C0
+strstr             = 0x826C1CC0
+strrchr            = 0x826C1D40
+strtok             = 0x826C16A0
+_stricmp           = 0x826C5580
+strcpy_s           = 0x826C79D0
+lstrlenA           = 0x8248D4D0
+lstrcpyA           = 0x8248D430
+lstrcpynA          = 0x8248D450
+lstrcatA           = 0x8248D498
+lstrcmpiA          = 0x8248D3A0
+
+atan2              = 0x826C1A70
+atof               = 0x826C1698

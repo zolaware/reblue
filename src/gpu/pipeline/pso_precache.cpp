@@ -14,9 +14,11 @@
 #include <thread>
 #include <unordered_set>
 #include <utility>
+#include <vector>
+
+#include <rex/platform/thread.h>
 
 #include "core/logging.h"
-#include "core/threading.h"
 #include "gpu/device.h"
 #include "gpu/pipeline/pipeline_cache.h"
 #include "gpu/settings.h"
@@ -31,7 +33,12 @@ struct WorkItem {
 };
 
 std::mutex g_queueMutex;
-std::condition_variable g_queueCv;
+std::condition_variable_any g_queueCv;
+std::condition_variable g_idleCv;
+// Both guarded by g_queueMutex. A worker counts its item in the section that
+// pops it. An empty queue with a zero count then means no work is left.
+u32 g_inFlight = 0;
+bool g_suspended = false;
 // Two lanes share one mutex/cv. Priority holds a load's own predicted PSOs so
 // they compile ahead of the background backlog (boot replay residual + global
 // coverage), the set a draw in the first frames after a load needs warm.
@@ -55,31 +62,32 @@ void ProcessItem(WorkItem &item) {
       const size_t n =
           g_buildFailures.fetch_add(1, std::memory_order_relaxed) + 1;
       if (n == 1 || (n & 0x3FF) == 0)
-        BD_WARN("pso_precache: GetOrCreatePipeline returned null ({} total, "
+        REXBD_WARN("pso_precache: GetOrCreatePipeline returned null ({} total, "
                 "possible device-loss/transient-alloc failure)",
                 n);
     }
   } catch (const std::exception &e) {
-    BD_ERROR("pso_precache GetOrCreatePipeline exception: {}", e.what());
+    REXBD_ERROR("pso_precache GetOrCreatePipeline exception: {}", e.what());
   } catch (...) {
-    BD_ERROR("pso_precache GetOrCreatePipeline unknown exception");
+    REXBD_ERROR("pso_precache GetOrCreatePipeline unknown exception");
   }
-
-  // Release even on a nullptr build or thrown compile so the gate cannot hang.
-  if (item.token)
-    item.token->ReleasePending();
 }
 
-void WorkerLoop() {
+std::vector<std::jthread> g_workers;
+
+void WorkerLoop(const std::stop_token &stop) {
   // A load hands every worker an 8ms link at once, and at normal priority that
   // convoy preempts the render thread and the frame stretches to 300ms.
-  DemoteThreadToBackground();
-  for (;;) {
+  rex::platform::SetCurrentThreadPriority(
+      rex::platform::ThreadPriority::kLowest);
+  while (!stop.stop_requested()) {
     WorkItem item;
     {
       std::unique_lock<std::mutex> lock(g_queueMutex);
-      g_queueCv.wait(
-          lock, [] { return !g_priorityQueue.empty() || !g_queue.empty(); });
+      if (!g_queueCv.wait(lock, stop, [] {
+            return !g_priorityQueue.empty() || !g_queue.empty();
+          }))
+        return;
       if (!g_priorityQueue.empty()) {
         item = std::move(g_priorityQueue.front());
         g_priorityQueue.pop_front();
@@ -89,36 +97,59 @@ void WorkerLoop() {
       } else {
         continue;
       }
+      ++g_inFlight;
     }
-    try {
-      ProcessItem(item);
-    } catch (const std::exception &e) {
-      BD_ERROR("pso_precache worker exception: {}", e.what());
-    } catch (...) {
-      BD_ERROR("pso_precache worker unknown exception");
-    }
+    ProcessItem(item);
+    std::lock_guard<std::mutex> lock(g_queueMutex);
+    if (--g_inFlight == 0)
+      g_idleCv.notify_all();
   }
 }
 
 void StartWorkerPool() {
   std::call_once(g_startOnce, [] {
-    const unsigned hw = std::thread::hardware_concurrency();
+    const unsigned hw = rex::platform::GetLogicalProcessorCount();
     unsigned count = hw > 3 ? (hw * 2u) / 3u : 2u;
     if (hw > 5u && count > hw - 3u)
       count = hw - 3u; // leave 3 for the game
     if (count < 2u)
       count = 2u;
-    // Never joinable: a static vector of these std::terminates if the message
-    // loop unwinds to main instead of exiting via TerminateProcessNow.
+    std::lock_guard<std::mutex> lock(g_queueMutex);
     for (unsigned i = 0; i < count; ++i)
-      std::thread(WorkerLoop).detach();
-    BD_DEBUG("pso_precache: started {} compiler thread(s)", count);
+      g_workers.push_back(rex::platform::Spawn("pso precache", WorkerLoop));
+    REXBD_DEBUG("pso_precache: started {} compiler thread(s)", count);
   });
 }
 
 } // namespace
 
-bool PrecacheEnabled() { return Settings::Get().PSOPrecache(); }
+void StopPSOPrecache() {
+  std::vector<std::jthread> workers;
+  {
+    std::lock_guard<std::mutex> lock(g_queueMutex);
+    workers.swap(g_workers);
+  }
+  for (auto &worker : workers)
+    worker.request_stop();
+  g_queueCv.notify_all();
+}
+
+void SuspendPSOPrecache() {
+  std::unique_lock<std::mutex> lock(g_queueMutex);
+  g_suspended = true;
+  g_priorityQueue.clear();
+  g_queue.clear();
+  g_idleCv.wait(lock, [] { return g_inFlight == 0; });
+}
+
+void ResetPSOPrecache() {
+  {
+    std::lock_guard<std::mutex> lock(g_dedupMutex);
+    g_queuedOrDone.clear();
+  }
+  std::lock_guard<std::mutex> lock(g_queueMutex);
+  g_suspended = false;
+}
 
 namespace {
 
@@ -135,10 +166,12 @@ void EnqueueResolved(const PipelineState &state, TokenPtr token,
 
   StartWorkerPool();
 
-  if (token)
-    token->AddPending();
   {
     std::lock_guard<std::mutex> lock(g_queueMutex);
+    if (g_suspended)
+      return;
+    if (token)
+      token->AddPending();
     if (priority)
       g_priorityQueue.push_back(WorkItem{state, std::move(token)});
     else
@@ -149,8 +182,19 @@ void EnqueueResolved(const PipelineState &state, TokenPtr token,
 
 } // namespace
 
+std::optional<PipelineState> SceneMSAATwin(const PipelineState &state,
+                                           plume::RenderSampleCounts msaa) {
+  if (msaa == plume::RenderSampleCount::COUNT_1 ||
+      state.renderTargetFormat != Video::SceneColorFormat() ||
+      !plume::RenderFormatIsStencil(state.depthStencilFormat))
+    return std::nullopt;
+  PipelineState twin = state;
+  twin.sampleCount = msaa;
+  return twin;
+}
+
 void EnqueuePipeline(const PipelineState &state) {
-  if (!PrecacheEnabled() || !Video::HostDevice())
+  if (!Video::HostDevice())
     return;
   TokenPtr token = t_currentLoadToken; // auto-attach to active load capture
   // Capture before the move: argument evaluation order is unspecified, and
@@ -160,7 +204,7 @@ void EnqueuePipeline(const PipelineState &state) {
 }
 
 void EnqueuePipelinePriority(const PipelineState &state) {
-  if (!PrecacheEnabled() || !Video::HostDevice())
+  if (!Video::HostDevice())
     return;
   EnqueueResolved(state, nullptr, true); // ignore t_currentLoadToken
 }
@@ -180,7 +224,7 @@ void EndLoadCapture() {
 
   // Pushed to the priority lane and warm ahead of background work, so a heavy
   // load spawn still can't freeze the load thread for hundreds of ms.
-  BD_DEBUG("pso_precache: load queued {} priority pipeline(s) (cache total {})",
+  REXBD_DEBUG("pso_precache: load queued {} priority pipeline(s) (cache total {})",
            enqueued, PipelineCacheSize());
 }
 

@@ -7,26 +7,29 @@
  */
 #include "installer/disc_install.h"
 
-#include <rex/filesystem/device.h>
-#include <rex/filesystem/devices/disc_image_device.h>
-#include <rex/filesystem/devices/stfs_container_device.h>
-#include <rex/filesystem/entry.h>
-#include <rex/system/xcontent.h>
+#include <rex/filesystem/file_system.h>
+#include <rex/filesystem/file_system_factory.h>
+#include <rex/filesystem/stfs.h>
+#include <rex/module.h>
+#include <rex/platform/file.h>
+#include <rex/kernel/module.h>
+#include <rex/kernel/types/content.h>
+#include <rex/string/text.h>
 
+#include <algorithm>
 #include <array>
-#include <fstream>
+#include <exception>
 #include <map>
+#include <optional>
 #include <set>
 #include <string_view>
 #include <utility>
 #include <vector>
 
-#include "core/app_root.h"
 #include "core/i18n.h"
 #include "core/logging.h"
 #include "core/xcontent.h"
 #include "embedded.h"
-#include "installer/boot_languages.h"
 #include "vfs/vfs.h"
 
 namespace bd::installer {
@@ -39,33 +42,213 @@ std::string DiscMarker(int disc_number) {
   return "bd_disc_" + std::to_string(disc_number) + ".xml";
 }
 
+bool ValidateDisc(const rex::filesystem::IContainerImage &container,
+                  const rex::filesystem::ContainerNode &root, int disc_number) {
+  return FindEntry(container, root, DiscMarker(disc_number)) != nullptr;
+}
+
+constexpr std::string_view kDefaultXEX = "default.xex";
+
+constexpr std::string_view kDigestMount = "\\Device\\Install";
+
+// Mounts source as type and reads the section digest of the default.xex in
+// its folder.
+std::optional<SectionDigest>
+ReadSectionDigest(rex::filesystem::ProviderType type, const fs::path &source,
+                  const std::string &folder) {
+  auto *factory = REX_FILES();
+  if (!factory)
+    return std::nullopt;
+  const auto files = factory->Create();
+  const auto mounted = files->Mount(
+      {.path = std::string(kDigestMount), .type = type, .source = source});
+  if (!mounted) {
+    REXBD_ERROR("installer cannot mount {}: {}",
+                rex::string::PathToUTF8(source),
+                mounted.error().GetDescription());
+    return std::nullopt;
+  }
+  std::string path(kDigestMount);
+  if (!folder.empty())
+    path += "\\" + folder;
+  path += "\\";
+  path += kDefaultXEX;
+  const auto digest = factory->ReadImageDigest(*files, path);
+  if (!digest) {
+    REXBD_ERROR("installer cannot read the digest of {}: {}", path,
+                digest.error().GetDescription());
+    return std::nullopt;
+  }
+  return *digest;
+}
+
 } // namespace
 
-bool ValidateDisc(rex::filesystem::Entry &root, int disc_number) {
-  return root.ResolvePath(DiscMarker(disc_number)) != nullptr;
-}
-
-std::string DiscFingerprint(size_t content_size, rex::filesystem::Entry &root,
-                            int disc_number) {
-  size_t marker_size = 0;
-  if (auto *entry = root.ResolvePath(DiscMarker(disc_number)); entry != nullptr)
-    marker_size = entry->size();
-  return std::to_string(content_size) + ":" + std::to_string(marker_size);
-}
-
-DiscImage::DiscImage(std::unique_ptr<rex::filesystem::Device> device,
-                     size_t content_size)
-    : device_(std::move(device)), content_size_(content_size) {
-  auto *root = device_->ResolvePath("");
+std::optional<SectionDigest> DiscImage::Digest(int disc_number) const {
+  const auto *root = Root(disc_number);
   if (!root)
-    return;
+    return std::nullopt;
+  return ReadSectionDigest(
+      container_->GetType() == rex::filesystem::ContainerType::kGDFX
+          ? rex::filesystem::ProviderType::kDiscImage
+          : rex::filesystem::ProviderType::kSTFS,
+      container_->GetPath(), container_->GetNodePath(*root));
+}
+
+std::optional<std::string>
+DiscSet::SetInstall(const fs::path &game,
+                    const std::optional<SetIdentity> &recorded) {
+  installed_ = Installed{.recorded = recorded};
+  if (!recorded) {
+    installed_->release = ReadSectionDigest(
+        rex::filesystem::ProviderType::kHostDirectory, game, {});
+    installed_->languages =
+        vfs::BootLanguages::FromFile(game / "bd_boot.ini");
+    if (!installed_->release)
+      REXBD_WARN("installer cannot read the release of {}, a repair takes "
+                 "the discs of either release",
+                 rex::string::PathToUTF8(game));
+  }
   for (int n = 1; n <= kDiscCount; ++n) {
-    if (ValidateDisc(*root, n)) {
-      roots_[n - 1] = root;
+    if (const auto &added = discs_[n - 1]) {
+      if (auto refusal = InstallRefusal(*added, "an added disc", n))
+        return refusal;
+    }
+  }
+  return std::nullopt;
+}
+
+// Without a recorded set, only the installed bd_boot.ini tells the two
+// Western sets apart. Unticked languages, adds from another set and removals
+// change its [Language] and [Voice] lines, and [MovieVoice] holds the voices
+// of the set the movies came from. A repair is refused only when none of the
+// installed languages but English is on the discs and [MovieVoice] differs
+// from their voices. It is confirmed only when every installed language is
+// on the discs and [MovieVoice] equals their voices.
+DiscSet::Match DiscSet::Compare(const SetIdentity &disc) const {
+  if (installed_->recorded)
+    return disc == *installed_->recorded ? Match::kSame : Match::kOther;
+  if (!installed_->release)
+    return Match::kUnknown;
+  if (disc.digest != *installed_->release)
+    return Match::kOther;
+
+  const vfs::BootLanguages &ini = installed_->languages;
+  const auto on_disc = [&disc](const std::string &code) {
+    return std::ranges::contains(disc.text, code) ||
+           std::ranges::contains(disc.voice, code);
+  };
+  std::set<std::string> extra = ini.All();
+  extra.erase(std::string(vfs::BootLanguages::kRequired));
+  if (extra.empty())
+    return Match::kUnknown;
+  const bool movies = ini.Movie() == disc.voice;
+  if (!movies && std::ranges::none_of(extra, on_disc))
+    return Match::kOther;
+  if (movies && std::ranges::all_of(ini.All(), on_disc))
+    return Match::kSame;
+  return Match::kUnknown;
+}
+
+std::optional<std::string> DiscSet::InstallRefusal(const SetIdentity &disc,
+                                                   std::string_view name,
+                                                   int disc_number) const {
+  if (!installed_ || Compare(disc) != Match::kOther)
+    return std::nullopt;
+  const SetIdentity::Record set = disc.ToRecord();
+  if (installed_->recorded) {
+    const SetIdentity::Record installed = installed_->recorded->ToRecord();
+    REXBD_ERROR("installer refused {} as DVD {}, its set is {} with text [{}] "
+                "and voice [{}], the install has {} with text [{}] and voice "
+                "[{}]",
+                name, disc_number, set.digest, set.text, set.voice,
+                installed.digest, installed.text, installed.voice);
+  } else {
+    const SetIdentity::Record installed =
+        SetIdentity{.digest = *installed_->release,
+                    .text = installed_->languages.Text(),
+                    .voice = installed_->languages.Voice()}
+            .ToRecord();
+    const SetIdentity::Record movies =
+        SetIdentity{.voice = installed_->languages.Movie()}.ToRecord();
+    REXBD_ERROR("installer refused {} as DVD {}, its set is {} with text [{}] "
+                "and voice [{}], the install has {} with text [{}], voice [{}] "
+                "and movie voice [{}]",
+                name, disc_number, set.digest, set.text, set.voice,
+                installed.digest, installed.text, installed.voice,
+                movies.voice);
+  }
+  return I18N::Get().Text("installer.error.other_set");
+}
+
+std::optional<std::string> DiscSet::Add(const DiscImage &image,
+                                        int disc_number) {
+  const std::string name =
+      rex::string::PathToUTF8(image.container().GetPath().filename());
+  const auto digest = image.Digest(disc_number);
+  if (!digest) {
+    REXBD_ERROR("installer cannot read the {} header in {}", kDefaultXEX, name);
+    return std::string();
+  }
+  if (!std::ranges::contains(allowed_, *digest)) {
+    REXBD_ERROR("installer refused {}, its {} section digest is {}", name,
+                kDefaultXEX, SetIdentity{.digest = *digest}.ToRecord().digest);
+    return I18N::Get().Text(*digest == kJapaneseReleaseSectionDigest
+                                ? "installer.error.japanese_release"
+                                : "installer.error.incompatible_disc");
+  }
+  const vfs::BootLanguages languages =
+      vfs::BootLanguages::FromDisc(image.container(), *image.Root(disc_number));
+  SetIdentity disc{*digest, languages.Text(), languages.Voice()};
+  if (auto refusal = InstallRefusal(disc, name, disc_number))
+    return refusal;
+  for (int other = 1; other <= kDiscCount; ++other) {
+    const auto &added = discs_[other - 1];
+    if (other == disc_number || !added || *added == disc)
+      continue;
+    const SetIdentity::Record set = disc.ToRecord();
+    const SetIdentity::Record before = added->ToRecord();
+    REXBD_ERROR("installer refused {} as DVD {}, its {} section digest is {} "
+                "with text [{}] and voice [{}], DVD {} has {} with text [{}] "
+                "and voice [{}]",
+                name, disc_number, kDefaultXEX, set.digest, set.text,
+                set.voice, other, before.digest, before.text, before.voice);
+    return I18N::Get().Fmt("installer.error.mixed_sets", disc_number, other);
+  }
+  discs_[disc_number - 1] = std::move(disc);
+  return std::nullopt;
+}
+
+std::optional<SetIdentity> DiscSet::Identity() const {
+  const bool complete = std::ranges::all_of(
+      discs_, [](const auto &added) { return added.has_value(); });
+  if (!installed_)
+    return complete ? discs_[0] : std::nullopt;
+  if (complete && Compare(*discs_[0]) == Match::kSame)
+    return discs_[0];
+  return installed_->recorded;
+}
+
+std::string DiscImage::Fingerprint(int disc_number) const {
+  size_t marker_size = 0;
+  if (const auto *entry = FindEntry(*container_, *Root(disc_number),
+                                    DiscMarker(disc_number));
+      entry != nullptr)
+    marker_size = entry->info.size;
+  return std::to_string(content_size_) + ":" + std::to_string(marker_size);
+}
+
+DiscImage::DiscImage(std::unique_ptr<rex::filesystem::IContainerImage> container,
+                     size_t content_size)
+    : container_(std::move(container)), content_size_(content_size) {
+  const auto &root = container_->GetRoot();
+  for (int n = 1; n <= kDiscCount; ++n) {
+    if (ValidateDisc(*container_, root, n)) {
+      roots_[n - 1] = &root;
       continue;
     }
-    auto *sub = root->ResolvePath("Disc" + std::to_string(n));
-    if (sub && ValidateDisc(*sub, n))
+    const auto *sub = container_->Find("Disc" + std::to_string(n));
+    if (sub && ValidateDisc(*container_, *sub, n))
       roots_[n - 1] = sub;
   }
 }
@@ -77,21 +260,23 @@ std::unique_ptr<DiscImage> DiscImage::Open(const fs::path &file) {
   if (!fs::is_regular_file(file, ec))
     return nullptr;
 
-  auto disc = std::make_unique<rex::filesystem::DiscImageDevice>("", file);
-  if (disc->Initialize())
-    return std::make_unique<DiscImage>(std::move(disc),
+  auto *files = REX_FILES();
+  if (!files)
+    return nullptr;
+  auto opened = files->OpenContainer(file);
+  if (!opened)
+    return nullptr;
+  auto container = std::move(*opened);
+  if (container->GetType() == rex::filesystem::ContainerType::kGDFX)
+    return std::make_unique<DiscImage>(std::move(container),
                                        fs::file_size(file, ec));
 
-  auto header = rex::filesystem::StfsContainerDevice::ReadPackageHeader(file);
-  if (!header || !header->header.is_magic_valid())
+  const auto *header = container->GetHeader();
+  if (!header)
     return nullptr;
-  if (static_cast<rex::system::XContentType>(header->metadata.content_type) !=
-          rex::system::XContentType::kGamesOnDemand ||
+  if (static_cast<rex::kernel::XContentType>(header->metadata.content_type) !=
+          rex::kernel::XContentType::kGamesOnDemand ||
       header->metadata.execution_info.title_id != kBlueDragonTitleId)
-    return nullptr;
-  auto container =
-      std::make_unique<rex::filesystem::StfsContainerDevice>("", file);
-  if (!container->Initialize())
     return nullptr;
   return std::make_unique<DiscImage>(
       std::move(container),
@@ -103,20 +288,8 @@ namespace {
 std::vector<std::string> LoadManifest() {
   const std::string_view blob = bd::Embedded("installer/manifest.txt").text();
   std::vector<std::string> out;
-  out.reserve(8192);
-  size_t start = 0;
-  for (size_t i = 0; i <= blob.size(); ++i) {
-    const bool eol = (i == blob.size() || blob[i] == '\n');
-    if (!eol)
-      continue;
-    size_t end = i;
-    if (end > start && blob[end - 1] == '\r')
-      --end;
-    if (end > start) {
-      out.emplace_back(blob.substr(start, end - start));
-    }
-    start = i + 1;
-  }
+  for (const std::string_view line : rex::string::utf8_split(blob, "\r\n", true))
+    out.emplace_back(line);
   return out;
 }
 
@@ -137,24 +310,35 @@ bool IsUnsafePath(const std::string &path) {
   return false;
 }
 
-void CollectDiscFiles(
-    rex::filesystem::Entry *dir, const std::string &prefix,
-    std::vector<std::pair<std::string, rex::filesystem::Entry *>> &out) {
-  for (const auto &child : dir->children()) {
-    std::string child_path = prefix + "/" + child->name();
-    if (child->attributes() & rex::filesystem::kFileAttributeDirectory) {
-      CollectDiscFiles(child.get(), child_path, out);
+struct DiscEntry {
+  const rex::filesystem::IContainerImage *container = nullptr;
+  const rex::filesystem::ContainerNode *node = nullptr;
+
+  explicit operator bool() const { return node != nullptr; }
+  DiscEntry Find(std::string_view path) const {
+    return {container, FindEntry(*container, *node, path)};
+  }
+};
+
+void CollectDiscFiles(const DiscEntry &dir, const std::string &prefix,
+                      std::vector<std::pair<std::string, DiscEntry>> &out) {
+  for (const u32 index : dir.node->children) {
+    const DiscEntry child{dir.container, &dir.container->GetNodes()[index]};
+    std::string child_path = prefix + "/" + child.node->info.name;
+    if (IsDirectory(*child.node)) {
+      CollectDiscFiles(child, child_path, out);
     } else {
-      out.emplace_back(std::move(child_path), child.get());
+      out.emplace_back(std::move(child_path), child);
     }
   }
 }
 
-bool ExtractOne(rex::filesystem::Entry *entry, const fs::path &dest_path,
+bool ExtractOne(const DiscEntry &entry, const fs::path &dest_path,
                 InstallProgress &progress) {
-  if (CopyEntry(*entry, dest_path))
+  if (CopyEntry(*entry.container, *entry.node, dest_path))
     return true;
-  progress.SetError(i18n::Fmt("installer.error.copy_failed", entry->path()));
+  progress.SetError(I18N::Get().Fmt("installer.error.copy_failed",
+                                    entry.container->GetNodePath(*entry.node)));
   progress.failed.store(true);
   return false;
 }
@@ -165,14 +349,13 @@ constexpr std::string_view kIPKMagic = "IPK1";
 bool IsDamagedIPK(const std::string &relative_path, const fs::path &file) {
   if (!relative_path.ends_with(kIPKExt))
     return false;
-  char magic[kIPKMagic.size()] = {};
-  std::ifstream in(file, std::ios::binary);
-  in.read(magic, sizeof(magic));
-  return in.gcount() != static_cast<std::streamsize>(sizeof(magic)) ||
-         std::string_view(magic, sizeof(magic)) != kIPKMagic;
+  const auto magic = rex::platform::ReadHostFile(file, 0, kIPKMagic.size());
+  return !magic || magic->size() != kIPKMagic.size() ||
+         std::string_view(reinterpret_cast<const char *>(magic->data()),
+                          magic->size()) != kIPKMagic;
 }
 
-using DiscRoots = std::array<rex::filesystem::Entry *, kDiscCount>;
+using DiscRoots = std::array<DiscEntry, kDiscCount>;
 
 bool OpenRoots(const std::array<fs::path, kDiscCount> &sources,
                std::map<fs::path, std::unique_ptr<DiscImage>> &images,
@@ -182,13 +365,33 @@ bool OpenRoots(const std::array<fs::path, kDiscCount> &sources,
     if (!image)
       image = DiscImage::Open(sources[i]);
     if (image)
-      roots[i] = image->Root(i + 1);
+      roots[i] = {&image->container(), image->Root(i + 1)};
     if (!roots[i]) {
-      progress.SetError(i18n::Fmt("installer.error.open_source",
-                                  sources[i].filename().string(), i + 1));
+      progress.SetError(I18N::Get().Fmt("installer.error.open_source",
+                                        sources[i].filename().string(), i + 1));
       progress.failed.store(true);
       return false;
     }
+  }
+  return true;
+}
+
+bool CheckReleases(const std::array<fs::path, kDiscCount> &sources,
+                   const std::map<fs::path, std::unique_ptr<DiscImage>> &images,
+                   std::span<const SectionDigest> allowed,
+                   InstallProgress &progress) {
+  DiscSet discs(allowed);
+  for (int i = 0; i < kDiscCount; ++i) {
+    const auto refusal = discs.Add(*images.at(sources[i]), i + 1);
+    if (!refusal)
+      continue;
+    progress.SetError(!refusal->empty()
+                          ? *refusal
+                          : I18N::Get().Fmt("installer.error.open_source",
+                                            sources[i].filename().string(),
+                                            i + 1));
+    progress.failed.store(true);
+    return false;
   }
   return true;
 }
@@ -227,8 +430,6 @@ std::string ForwardSlashes(const std::string &path) {
 }
 
 constexpr std::string_view kMovieDirs[] = {"movie/", "map/movie/"};
-constexpr std::string_view kPackPrefix = "pack/packmem_";
-constexpr std::string_view kVoiceDirs[] = {"snd_memory_", "snd_stream_"};
 
 bool IsMovieRow(const std::string &path) {
   const std::string norm = ForwardSlashes(path);
@@ -247,16 +448,15 @@ bool Wanted(const std::string &path, const Selected &selection) {
       return selection.movies;
   }
 
-  if (norm.rfind(kPackPrefix, 0) == 0 && norm.ends_with(kIPKExt)) {
-    const size_t start = kPackPrefix.size();
-    const size_t len = norm.size() - start - kIPKExt.size();
-    return selection.text.count(norm.substr(start, len)) != 0;
-  }
-
   const std::string head = norm.substr(0, norm.find('/'));
-  for (auto dir : kVoiceDirs) {
-    if (head.rfind(dir, 0) == 0)
-      return selection.voice.count(head.substr(dir.size())) != 0;
+  for (const I18N::LocaleInfo &locale : I18N::kLocales) {
+    const std::string code(locale.lower);
+    const auto files = vfs::BootLanguages::Files(code);
+    if (norm == files.pack.generic_string())
+      return selection.text.count(code) != 0;
+    if (head == files.memory.generic_string() ||
+        head == files.stream.generic_string())
+      return selection.voice.count(code) != 0;
   }
 
   return true;
@@ -264,7 +464,7 @@ bool Wanted(const std::string &path, const Selected &selection) {
 
 struct PlanItem {
   std::string path;
-  rex::filesystem::Entry *entry;
+  DiscEntry entry;
   size_t size;
   bool needs_copy;
 };
@@ -278,22 +478,24 @@ struct InstallPlan {
   size_t hits_per_disc[kDiscCount] = {};
   std::set<std::string> seen_lang;
 
-  bool WillCopy(const std::string &path, rex::filesystem::Entry *entry) const {
+  bool WillCopy(const std::string &path, const DiscEntry &entry) const {
     if (!entry)
       return false;
     if (!skip_present)
       return true;
     std::error_code ec;
     const auto present = dest / fs::path(path);
-    if (!fs::exists(present, ec) || fs::file_size(present, ec) != entry->size())
+    if (!fs::exists(present, ec) ||
+        fs::file_size(present, ec) != entry.node->info.size)
       return true;
     return IsDamagedIPK(path, present);
   }
 
-  void Add(const std::string &path, rex::filesystem::Entry *entry, int disc,
+  void Add(const std::string &path, const DiscEntry &entry, int disc,
            bool force = false) {
-    const size_t size = entry ? entry->size() : 0;
-    const bool needs_copy = force ? entry != nullptr : WillCopy(path, entry);
+    const size_t size = entry ? static_cast<size_t>(entry.node->info.size) : 0;
+    const bool needs_copy = force ? static_cast<bool>(entry)
+                                  : WillCopy(path, entry);
     if (needs_copy)
       total_bytes += size;
     if (disc >= 0)
@@ -307,8 +509,8 @@ struct InstallPlan {
       if (IsUnsafePath(path) || !IsMovieRow(path))
         continue;
       for (int di = 0; di < kDiscCount; ++di) {
-        auto *e = roots[di]->ResolvePath(path);
-        if (e == nullptr)
+        const auto e = roots[di].Find(path);
+        if (!e)
           continue;
         Add(path, e, di, true);
         break;
@@ -318,15 +520,16 @@ struct InstallPlan {
 
   void AddLanguage(const DiscRoots &roots, const std::string &lang, bool text,
                    bool voice) {
-    const std::string packmem = "pack/packmem_" + lang + ".ipk";
-    const std::string lang_dirs[] = {"snd_memory_" + lang,
-                                     "snd_stream_" + lang};
+    const auto files = vfs::BootLanguages::Files(lang);
+    const std::string packmem = files.pack.generic_string();
+    const std::string lang_dirs[] = {files.memory.generic_string(),
+                                     files.stream.generic_string()};
     for (int di = 0; di < kDiscCount; ++di) {
-      auto *root = roots[di];
+      const auto &root = roots[di];
 
       if (text) {
-        if (auto *e = root->ResolvePath(packmem);
-            e != nullptr && seen_lang.insert(packmem).second) {
+        if (const auto e = root.Find(packmem);
+            e && seen_lang.insert(packmem).second) {
           Add(packmem, e, di);
         }
       }
@@ -335,12 +538,10 @@ struct InstallPlan {
         continue;
 
       for (const auto &dir_name : lang_dirs) {
-        auto *d = root->ResolvePath(dir_name);
-        if (d == nullptr ||
-            !(d->attributes() & rex::filesystem::kFileAttributeDirectory)) {
+        const auto d = root.Find(dir_name);
+        if (!d || !IsDirectory(*d.node))
           continue;
-        }
-        std::vector<std::pair<std::string, rex::filesystem::Entry *>> files;
+        std::vector<std::pair<std::string, DiscEntry>> files;
         CollectDiscFiles(d, dir_name, files);
         for (auto &[rel, entry] : files) {
           if (!seen_lang.insert(rel).second)
@@ -361,7 +562,7 @@ bool RunCopyLoop(const InstallPlan &plan, const fs::path &game_data_dest,
       break;
 
     if (!item.needs_copy) {
-      if (item.entry != nullptr)
+      if (item.entry)
         ++skipped;
       progress.files_done.fetch_add(1);
       continue;
@@ -374,8 +575,9 @@ bool RunCopyLoop(const InstallPlan &plan, const fs::path &game_data_dest,
       return false;
 
     if (IsDamagedIPK(item.path, dest_path)) {
-      BD_ERROR("Damaged archive on the install source: {}", item.path);
-      progress.SetError(i18n::Fmt("installer.error.damaged_source", item.path));
+      REXBD_ERROR("Damaged archive on the install source: {}", item.path);
+      progress.SetError(
+          I18N::Get().Fmt("installer.error.damaged_source", item.path));
       progress.failed.store(true);
       return false;
     }
@@ -387,22 +589,147 @@ bool RunCopyLoop(const InstallPlan &plan, const fs::path &game_data_dest,
   return !progress.failed.load() && !progress.canceled.load();
 }
 
-BootLanguages DiscUnion(const DiscRoots &roots) {
-  BootLanguages out = BootLanguages::FromDisc(*roots[0]);
-  for (int i = 1; i < kDiscCount; ++i) {
-    const BootLanguages other = BootLanguages::FromDisc(*roots[i]);
-    out.Add(other, other.All());
-  }
+// 'length' bytes of a disc file from 'offset'. Empty on a short read.
+std::vector<u8> ReadDiscBytes(const DiscEntry &entry, u64 offset, u64 length) {
+  const u64 size = entry.node->info.size;
+  if (offset > size || length > size - offset)
+    return {};
+  std::vector<u8> out(static_cast<size_t>(length));
+  if (out.empty())
+    return out;
+  const auto read = entry.container->Read(*entry.node, offset, out);
+  if (!read || *read != out.size())
+    return {};
   return out;
 }
 
-bool FlushBootIni(const BootLanguages &langs, const fs::path &game_data_dest,
-                  InstallProgress &progress) {
+// The engine builds a voice language's lip sync names from the voice type
+// ('%s%s.lip') and names its staff roll list sequence\staff\voicelist_yy.u16.
+// Every other record with a language suffix belongs to that language's text.
+bool IsVoiceRecord(std::string_view stem, std::string_view extension) {
+  return extension == ".lip" || stem.starts_with("voicelist_");
+}
+
+// The archives every language shares, on every disc of the set.
+std::vector<std::pair<std::string, DiscEntry>>
+SharedArchives(const DiscRoots &roots) {
+  std::vector<std::pair<std::string, DiscEntry>> archives;
+  for (const DiscEntry &root : roots) {
+    std::vector<std::pair<std::string, DiscEntry>> files;
+    CollectDiscFiles(root, "", files);
+    for (auto &[path, entry] : files) {
+      const std::string lower = rex::string::utf8_lower_ascii(path);
+      const std::string_view name =
+          std::string_view(lower).substr(lower.rfind('/') + 1);
+      if (lower.ends_with(kIPKExt) && !name.starts_with("packmem_"))
+        archives.emplace_back(std::move(path), entry);
+    }
+  }
+  return archives;
+}
+
+// A language's records in the archives every language shares are its text,
+// fonts, tutorial screens and title logos, and its voice's lip sync. Only the
+// installed set's shared archives are on disk. Each language in 'languages'
+// gets its records in a text and a voice archive of its own. Counts one file
+// done per archive in 'archives'.
+bool CopySharedRecords(
+    const std::vector<std::pair<std::string, DiscEntry>> &archives,
+    const std::vector<LanguageChoice> &languages, const fs::path &game,
+    InstallProgress &progress) {
+  if (std::ranges::none_of(languages, [](const LanguageChoice &lang) {
+        return lang.text || lang.voice;
+      })) {
+    progress.files_done.fetch_add(archives.size());
+    return true;
+  }
+
+  struct Output {
+    std::vector<vfs::IPKStoredRecord> records;
+    std::set<std::string> names;
+  };
+  std::map<fs::path, Output> outputs;
+  for (const auto &[path, entry] : archives) {
+    if (progress.canceled.load())
+      return false;
+    progress.SetCurrentFile(path);
+
+    const u64 table_size = vfs::IPKMount::TableSize(
+        ReadDiscBytes(entry, 0, vfs::IPKMount::kHeaderSize));
+    const std::vector<u8> table =
+        table_size ? ReadDiscBytes(entry, 0, table_size) : std::vector<u8>{};
+    for (const vfs::IPKRecord &record : vfs::IPKMount::Records(table)) {
+      const std::string lower = rex::string::utf8_lower_ascii(record.name);
+      const size_t slash = lower.rfind('\\');
+      const std::string_view base =
+          slash == std::string::npos
+              ? std::string_view(lower)
+              : std::string_view(lower).substr(slash + 1);
+      const size_t dot = base.rfind('.');
+      const std::string_view stem = base.substr(0, dot);
+      const std::string_view extension =
+          dot == std::string_view::npos ? std::string_view{}
+                                        : base.substr(dot);
+      const bool voice = IsVoiceRecord(stem, extension);
+
+      for (const LanguageChoice &lang : languages) {
+        if (!(voice ? lang.voice : lang.text) ||
+            !stem.ends_with("_" + lang.code))
+          continue;
+        const auto files = vfs::BootLanguages::Files(lang.code);
+        Output &out = outputs[voice ? files.voiceArchive : files.textArchive];
+        if (!out.names.insert(lower).second)
+          break;
+        std::vector<u8> stored =
+            ReadDiscBytes(entry, record.offset, record.zsize);
+        if (stored.size() != record.zsize) {
+          REXBD_ERROR("Could not read {} from {}", record.name, path);
+          progress.SetError(
+              I18N::Get().Fmt("installer.error.copy_failed", record.name));
+          progress.failed.store(true);
+          return false;
+        }
+        out.records.push_back({.record = record, .stored = std::move(stored)});
+        break;
+      }
+    }
+    progress.files_done.fetch_add(1);
+  }
+
+  for (const auto &[relative, out] : outputs) {
+    const fs::path dest = game / relative;
+    progress.SetCurrentFile(rex::string::PathToUTF8(relative));
+    std::error_code ec;
+    fs::create_directories(dest.parent_path(), ec);
+    if (!rex::platform::WriteHostFile(dest, vfs::IPKMount::Build(out.records))) {
+      REXBD_ERROR("Could not write {}", dest.string());
+      progress.SetError(I18N::Get().Fmt("installer.error.copy_failed",
+                                        rex::string::PathToUTF8(relative)));
+      progress.failed.store(true);
+      return false;
+    }
+    REXBD_INFO("Language records: {} ({} records)",
+               rex::string::PathToUTF8(relative), out.records.size());
+  }
+  return true;
+}
+
+std::array<vfs::BootLanguages, kDiscCount>
+DiscLanguages(const DiscRoots &roots) {
+  std::array<vfs::BootLanguages, kDiscCount> out;
+  for (int i = 0; i < kDiscCount; ++i)
+    out[i] = vfs::BootLanguages::FromDisc(*roots[i].container, *roots[i].node);
+  return out;
+}
+
+bool FlushBootIni(const vfs::BootLanguages &langs,
+                  const fs::path &game_data_dest, InstallProgress &progress) {
   const auto ini_path = game_data_dest / "bd_boot.ini";
   if (langs.Flush(ini_path))
     return true;
-  BD_ERROR("Failed to update '{}'", ini_path.string());
-  progress.SetError(i18n::Fmt("installer.error.boot_ini", ini_path.string()));
+  REXBD_ERROR("Failed to update '{}'", ini_path.string());
+  progress.SetError(
+      I18N::Get().Fmt("installer.error.boot_ini", ini_path.string()));
   progress.failed.store(true);
   return false;
 }
@@ -411,36 +738,65 @@ void RebuildPackIndex(const fs::path &game_data_dest,
                       InstallProgress &progress) {
   progress.SetCurrentFile("pack index");
   vfs::VFS::BuildPackIndex(game_data_dest,
-                           bd::CacheRootFor(game_data_dest.parent_path()));
+                           vfs::Paths(game_data_dest, {}).Cache());
+}
+
+template <typename F> std::thread Guarded(InstallProgress &progress, F body) {
+  return std::thread([&progress, body = std::move(body)]() mutable {
+    std::string what;
+    try {
+      body();
+      return;
+    } catch (const std::exception &e) {
+      what = e.what();
+    } catch (...) {
+      what = "unknown";
+    }
+    REXBD_ERROR("Installer thread stopped on an exception: {}", what);
+    progress.SetError(I18N::Get().Fmt("installer.error.exception", what));
+    progress.failed.store(true);
+    progress.complete.store(true);
+  });
 }
 
 } // namespace
+
+InstallSelection InstallSelection::FromInstall(const fs::path &game) {
+  InstallSelection selection;
+  const vfs::BootLanguages installed =
+      vfs::BootLanguages::FromFile(game / "bd_boot.ini");
+  for (const auto &code : installed.All())
+    selection.languages.push_back(
+        {code, installed.HasText(code), installed.HasVoice(code)});
+  std::error_code ec;
+  selection.movies = fs::is_directory(game / "movie", ec);
+  return selection;
+}
 
 std::thread
 Installer::RunAsync(const std::array<fs::path, kDiscCount> &sources,
                     const fs::path &game_data_dest, bool repair,
                     const InstallSelection &selection,
-                    InstallProgress &progress) {
-  return std::thread([sources, game_data_dest, repair, selection, &progress]() {
+                    InstallProgress &progress, bool require_complete) {
+  return Guarded(progress, [sources, game_data_dest, repair, selection, &progress, require_complete]() {
     std::map<fs::path, std::unique_ptr<DiscImage>> images;
     DiscRoots roots{};
-    if (!OpenRoots(sources, images, roots, progress)) {
+    if (!OpenRoots(sources, images, roots, progress) ||
+        !CheckReleases(sources, images, kGameInstallSectionDigests, progress)) {
       progress.complete.store(true);
       return;
     }
 
-    std::set<std::string> available;
-    for (auto *root : roots) {
-      const std::set<std::string> langs = BootLanguages::FromDisc(*root).All();
-      available.insert(langs.begin(), langs.end());
-    }
+    const vfs::BootLanguages disc =
+        vfs::BootLanguages::Union(DiscLanguages(roots));
+    std::set<std::string> available = disc.All();
     if (available.empty())
-      available.insert("us");
+      available.emplace(vfs::BootLanguages::kRequired);
     {
       std::string joined;
       for (const auto &l : available)
         joined += l + " ";
-      BD_INFO("Installer: languages available on discs: {}", joined);
+      REXBD_INFO("Installer: languages available on discs: {}", joined);
     }
 
     Selected chosen = Resolve(selection);
@@ -455,13 +811,13 @@ Installer::RunAsync(const std::array<fs::path, kDiscCount> &sources,
       std::string voice_list;
       for (const auto &l : chosen.voice)
         voice_list += l + " ";
-      BD_INFO("Installer: text [{}], voice [{}], movies {}", text_list,
+      REXBD_INFO("Installer: text [{}], voice [{}], movies {}", text_list,
               voice_list, chosen.movies ? "yes" : "no");
     }
 
     const auto manifest = LoadManifest();
     if (manifest.empty()) {
-      progress.SetError(i18n::Text("installer.error.manifest_missing"));
+      progress.SetError(I18N::Get().Text("installer.error.manifest_missing"));
       progress.failed.store(true);
       progress.complete.store(true);
       return;
@@ -475,25 +831,26 @@ Installer::RunAsync(const std::array<fs::path, kDiscCount> &sources,
 
     for (const auto &path : manifest) {
       if (IsUnsafePath(path)) {
-        BD_ERROR("Manifest contains unsafe path: {}", path);
-        progress.SetError(i18n::Fmt("installer.error.manifest_bad", path));
+        REXBD_ERROR("Manifest contains unsafe path: {}", path);
+        progress.SetError(
+            I18N::Get().Fmt("installer.error.manifest_bad", path));
         progress.failed.store(true);
         progress.complete.store(true);
         return;
       }
       if (!Wanted(path, chosen))
         continue;
-      rex::filesystem::Entry *entry = nullptr;
+      DiscEntry entry;
       int disc = -1;
       for (int i = 0; i < kDiscCount; ++i) {
-        if (auto *e = roots[i]->ResolvePath(path); e != nullptr) {
+        if (const auto e = roots[i].Find(path)) {
           entry = e;
           disc = i;
           break;
         }
       }
       if (!entry) {
-        BD_WARN("MISSING: {} (not on any disc)", path);
+        REXBD_WARN("MISSING: {} (not on any disc)", path);
         ++missing;
       }
       plan.Add(path, entry, disc);
@@ -509,9 +866,17 @@ Installer::RunAsync(const std::array<fs::path, kDiscCount> &sources,
     progress.files_total.store(plan.items.size());
     progress.bytes_total.store(plan.total_bytes);
 
-    BD_INFO("Install plan ({}): {} files, {} bytes to copy",
+    if (require_complete && missing) {
+      progress.SetError(
+          I18N::Get().Fmt("installer.error.discs_incomplete", missing));
+      progress.failed.store(true);
+      progress.complete.store(true);
+      return;
+    }
+
+    REXBD_INFO("Install plan ({}): {} files, {} bytes to copy",
             repair ? "repair" : "full", plan.items.size(), plan.total_bytes);
-    BD_INFO("  DVD1: {} files, DVD2: {} files, DVD3: {} files, missing: {}",
+    REXBD_INFO("  DVD1: {} files, DVD2: {} files, DVD3: {} files, missing: {}",
             plan.hits_per_disc[0], plan.hits_per_disc[1], plan.hits_per_disc[2],
             missing);
 
@@ -524,8 +889,7 @@ Installer::RunAsync(const std::array<fs::path, kDiscCount> &sources,
       return;
     }
 
-    const BootLanguages disc = DiscUnion(roots);
-    BootLanguages installed = disc;
+    vfs::BootLanguages installed = disc;
     installed.Keep(chosen.text, chosen.voice);
     installed.SetMovie(chosen.movies ? disc.Voice()
                                      : std::vector<std::string>());
@@ -534,13 +898,13 @@ Installer::RunAsync(const std::array<fs::path, kDiscCount> &sources,
       return;
     }
 
-    const auto marker_path = game_data_dest / "reblue_install.marker";
-    std::ofstream marker(marker_path, std::ios::trunc);
-    marker << "installed";
-    if (!marker) {
-      BD_ERROR("Failed to write install marker at '{}'", marker_path.string());
-      progress.SetError(i18n::Fmt("installer.error.finish_failed",
-                                  game_data_dest.string()));
+    const auto marker_path = game_data_dest / kInstallMarker;
+    if (auto written = rex::platform::WriteHostFile(marker_path, "installed");
+        !written) {
+      REXBD_ERROR("Failed to write install marker at '{}': {}",
+                  marker_path.string(), written.error().message);
+      progress.SetError(I18N::Get().Fmt("installer.error.finish_failed",
+                                        game_data_dest.string()));
       progress.failed.store(true);
       progress.complete.store(true);
       return;
@@ -549,10 +913,10 @@ Installer::RunAsync(const std::array<fs::path, kDiscCount> &sources,
     RebuildPackIndex(game_data_dest, progress);
 
     if (repair) {
-      BD_INFO("Repair complete: {} files already present, {} missing on discs.",
+      REXBD_INFO("Repair complete: {} files already present, {} missing on discs.",
               skipped, missing);
     } else {
-      BD_INFO("Installation complete ({} files missing - see log).", missing);
+      REXBD_INFO("Installation complete ({} files missing - see log).", missing);
     }
     progress.complete.store(true);
   });
@@ -562,10 +926,12 @@ std::thread Installer::AddLanguagesAsync(
     const std::array<fs::path, kDiscCount> &sources,
     const fs::path &game_data_dest, const InstallSelection &selection,
     InstallProgress &progress) {
-  return std::thread([sources, game_data_dest, selection, &progress]() {
+  return Guarded(progress, [sources, game_data_dest, selection, &progress]() {
     std::map<fs::path, std::unique_ptr<DiscImage>> images;
     DiscRoots roots{};
-    if (!OpenRoots(sources, images, roots, progress)) {
+    if (!OpenRoots(sources, images, roots, progress) ||
+        !CheckReleases(sources, images, kLanguageSourceSectionDigests,
+                       progress)) {
       progress.complete.store(true);
       return;
     }
@@ -582,7 +948,7 @@ std::thread Installer::AddLanguagesAsync(
     if (chosen.movies) {
       const auto manifest = LoadManifest();
       if (manifest.empty()) {
-        progress.SetError(i18n::Text("installer.error.manifest_missing"));
+        progress.SetError(I18N::Get().Text("installer.error.manifest_missing"));
         progress.failed.store(true);
         progress.complete.store(true);
         return;
@@ -590,7 +956,8 @@ std::thread Installer::AddLanguagesAsync(
       plan.AddMovies(roots, manifest);
     }
 
-    progress.files_total.store(plan.items.size());
+    const auto archives = SharedArchives(roots);
+    progress.files_total.store(plan.items.size() + archives.size());
     progress.bytes_total.store(plan.total_bytes);
 
     std::string joined;
@@ -610,7 +977,7 @@ std::thread Installer::AddLanguagesAsync(
         joined += ' ';
       joined += "movies";
     }
-    BD_INFO("Language install plan: {} ({} files, {} bytes to copy)", joined,
+    REXBD_INFO("Language install plan: {} ({} files, {} bytes to copy)", joined,
             plan.items.size(), plan.total_bytes);
 
     size_t skipped = 0;
@@ -619,10 +986,50 @@ std::thread Installer::AddLanguagesAsync(
       return;
     }
 
-    BootLanguages installed =
-        BootLanguages::FromFile(game_data_dest / "bd_boot.ini");
-    const BootLanguages disc = DiscUnion(roots);
-    BootLanguages picked = disc;
+    // Text the install holds whole is not copied again. A selected
+    // language whose voice is installed without its voice archive gets one.
+    const vfs::Paths paths(game_data_dest, {});
+    const std::set<std::string> held = vfs::BootLanguages::BootRecords(paths);
+    const vfs::BootLanguages before =
+        vfs::BootLanguages::FromFile(game_data_dest / "bd_boot.ini");
+    std::vector<LanguageChoice> shared;
+    for (const LanguageChoice &lang : selection.languages) {
+      const auto files = vfs::BootLanguages::Files(lang.code);
+      std::error_code ec;
+      shared.push_back(
+          {.code = lang.code,
+           .text = lang.text && !vfs::BootLanguages::HasCompleteText(
+                                    paths, held, lang.code),
+           .voice = lang.voice ||
+                    (before.HasVoice(lang.code) &&
+                     !fs::exists(game_data_dest / files.voiceArchive, ec))});
+    }
+    if (!CopySharedRecords(archives, shared, game_data_dest, progress)) {
+      progress.complete.store(true);
+      return;
+    }
+
+    const std::set<std::string> records = vfs::BootLanguages::BootRecords(paths);
+    for (const std::string &code : chosen.text) {
+      if (vfs::BootLanguages::HasCompleteText(paths, records, code))
+        continue;
+      REXBD_ERROR("Language {} text is incomplete after the copy. bd_boot.ini "
+                  "is left as it was.",
+                  rex::string::utf8_upper_ascii(code));
+      progress.SetError(I18N::Get().Fmt(
+          "installer.error.copy_failed",
+          rex::string::PathToUTF8(
+              vfs::BootLanguages::Files(code).textArchive)));
+      progress.failed.store(true);
+      progress.complete.store(true);
+      return;
+    }
+
+    vfs::BootLanguages installed =
+        vfs::BootLanguages::FromFile(game_data_dest / "bd_boot.ini");
+    const vfs::BootLanguages disc =
+        vfs::BootLanguages::Union(DiscLanguages(roots));
+    vfs::BootLanguages picked = disc;
     picked.Keep(chosen.text, chosen.voice);
     installed.Add(picked, chosen.Codes());
     if (chosen.movies)
@@ -634,7 +1041,7 @@ std::thread Installer::AddLanguagesAsync(
 
     RebuildPackIndex(game_data_dest, progress);
 
-    BD_INFO("Language install complete: {}", joined);
+    REXBD_INFO("Language install complete: {}", joined);
     progress.complete.store(true);
   });
 }
@@ -642,11 +1049,12 @@ std::thread Installer::AddLanguagesAsync(
 std::thread Installer::RemoveLanguageAsync(const fs::path &game_data_dest,
                                            const std::string &lang,
                                            InstallProgress &progress) {
-  return std::thread([game_data_dest, lang, &progress]() {
-    const std::array<fs::path, 3> targets = {
-        game_data_dest / "pack" / ("packmem_" + lang + ".ipk"),
-        game_data_dest / ("snd_memory_" + lang),
-        game_data_dest / ("snd_stream_" + lang)};
+  return Guarded(progress, [game_data_dest, lang, &progress]() {
+    const auto files = vfs::BootLanguages::Files(lang);
+    const std::array<fs::path, 5> targets = {
+        game_data_dest / files.pack, game_data_dest / files.memory,
+        game_data_dest / files.stream, game_data_dest / files.textArchive,
+        game_data_dest / files.voiceArchive};
 
     progress.files_total.store(targets.size());
 
@@ -661,7 +1069,7 @@ std::thread Installer::RemoveLanguageAsync(const fs::path &game_data_dest,
         fs::remove(target, ec);
 
       if (ec) {
-        BD_ERROR("Failed to delete '{}': {}", target.string(), ec.message());
+        REXBD_ERROR("Failed to delete '{}': {}", target.string(), ec.message());
         progress.SetError(ec.message());
         progress.failed.store(true);
         progress.complete.store(true);
@@ -670,8 +1078,8 @@ std::thread Installer::RemoveLanguageAsync(const fs::path &game_data_dest,
       progress.files_done.fetch_add(1);
     }
 
-    BootLanguages installed =
-        BootLanguages::FromFile(game_data_dest / "bd_boot.ini");
+    vfs::BootLanguages installed =
+        vfs::BootLanguages::FromFile(game_data_dest / "bd_boot.ini");
     installed.Remove(lang);
     if (!FlushBootIni(installed, game_data_dest, progress)) {
       progress.complete.store(true);
@@ -680,7 +1088,7 @@ std::thread Installer::RemoveLanguageAsync(const fs::path &game_data_dest,
 
     RebuildPackIndex(game_data_dest, progress);
 
-    BD_INFO("Language removal complete: {}", lang);
+    REXBD_INFO("Language removal complete: {}", lang);
     progress.complete.store(true);
   });
 }

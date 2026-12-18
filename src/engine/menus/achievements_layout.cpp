@@ -7,13 +7,13 @@
  */
 #include "engine/menus/achievements_layout.h"
 
-#include "engine/achievements/achievement_icon_tex.h"
-#include "engine/achievements/achievement_list.h"
+#include "engine/achievements/achievements.h"
 
-#include <algorithm>
 #include <format>
 #include <initializer_list>
 #include <string>
+
+#include <rex/string/text.h>
 
 namespace bd::engine {
 
@@ -35,20 +35,20 @@ struct FadeStep {
 } // namespace
 
 void AchievementRowTemplate::declareVars(CsvBuilder &b) {
-  b.vars(score, iconU0, iconV0, iconU1, iconV1, rowAlpha, iconAlpha,
-         iconDimAlpha, lineAlpha);
+  b.vars(Score, IconU0, IconV0, IconU1, IconV1, RowAlpha, IconAlpha,
+         IconDimAlpha, LineAlpha);
   ToggleRowTemplate::declareVars(b);
 }
 
 // The whole row fades with the list rather than holding the base's fixed 128.
-AnimeWindow AchievementRowTemplate::rowWindow() const {
-  AnimeWindow w = ToggleRowTemplate::rowWindow();
-  w.alphaExpr = rowAlpha.name();
+WndOrg AchievementRowTemplate::rowWindow() const {
+  WndOrg w = ToggleRowTemplate::rowWindow();
+  w.alphaExpr = RowAlpha;
   return w;
 }
 
-AnimeMessage AchievementRowTemplate::rowLabel() const {
-  AnimeMessage m = ToggleRowTemplate::rowLabel();
+MsgOrg AchievementRowTemplate::rowLabel() const {
+  MsgOrg m = ToggleRowTemplate::rowLabel();
   m.offsetX = kLabelX;
   m.fontW = kFontW;
   m.fontH = kFontH;
@@ -61,100 +61,106 @@ void AchievementRowTemplate::buildValue(CsvBuilder &b) {
   // The same camp-style rule a settings row ends on, drawn from the same inset
   // and overhang so the two sections' lines sit on one column.
   b.comment("camp-style divider line under the row")
-      .frame(AnimeFrameRel{.frameStart = "start",
-                           .posRef = "pos",
-                           .offsetX = kLineX,
-                           .offsetY = pos_.h - 1,
-                           .w = pos_.w + kLineOverhang,
-                           .h = 1,
-                           .alphaRef = lineAlpha.name(),
-                           .priorityExpr = kLinePri})
+      .frame(FrameOrg{.frameStart = "start",
+                      .posRef = "pos",
+                      .offsetX = kLineX,
+                      .offsetY = pos_.h - 1,
+                      .w = pos_.w + kLineOverhang,
+                      .h = 1,
+                      .alphaRef = LineAlpha.name(),
+                      .priorityExpr = kLinePri})
       .blank();
 
   // The gamerscore is the label again, moved right and reading its own
   // variable.
-  AnimeMessage gamerscore = rowLabel();
+  MsgOrg gamerscore = rowLabel();
   gamerscore.offsetX = scoreX_;
-  gamerscore.contentVar = score.name();
+  gamerscore.contentVar = Score.name();
   b.message(gamerscore);
 
   // The lit and dimmed copies of the same atlas cell, so the pair carries the
   // lock state.
-  const char *alphaVars[] = {iconAlpha.name(), iconDimAlpha.name()};
+  const AnimeExpr alphaVars[] = {IconAlpha, IconDimAlpha};
   static_assert(std::size(alphaVars) == std::size(kCheckStates));
 
   b.blank().comment("achievement icon, dimmed while locked").comment(kColsTex);
   for (size_t i = 0; i < std::size(kCheckStates); ++i)
-    b.tex(AnimeTex{.frameStart = kCheckStates[i].gate,
-                   .posRef = "pos",
-                   .offsetX = kIconX,
-                   .offsetY = CenterY(kIconSize),
-                   .w = kIconSize,
-                   .h = kIconSize,
-                   .file = kAchievementIconAtlasRef,
-                   .tag = kCheckStates[i].tag,
-                   .priorityExpr = kIconPri,
-                   .u0Expr = iconU0.name(),
-                   .v0Expr = iconV0.name(),
-                   .u1Expr = iconU1.name(),
-                   .v1Expr = iconV1.name(),
-                   .alphaExpr = alphaVars[i]});
+    b.tex(TexOrg{.frameStart = kCheckStates[i].gate,
+                 .posRef = "pos",
+                 .offsetX = kIconX,
+                 .offsetY = CenterY(kIconSize),
+                 .w = kIconSize,
+                 .h = kIconSize,
+                 .file = Achievements::kIconAtlasRef,
+                 .tag = kCheckStates[i].tag,
+                 .priorityExpr = kIconPri,
+                 .u0Expr = IconU0,
+                 .v0Expr = IconV0,
+                 .u1Expr = IconU1,
+                 .v1Expr = IconV1,
+                 .alphaExpr = alphaVars[i]});
 }
 
-void AchievementRowTemplate::PopulateNames(const AnimeMenu &menu) {
-  const auto &rows = GetAchievementList();
-  menu.ForEachSlot([&](int, int i, AnimeData vb) {
-    if (i < 0 || i >= static_cast<int>(rows.size())) {
-      vb.SetText("Name", std::string());
-      vb.SetText("Score", std::string());
-      return;
-    }
-    vb.SetText("Name", rows[i].label);
-    vb.SetText("Score", std::format("{}G", rows[i].gamerscore));
-  });
-}
+void AchievementRowTemplate::FillEntries(AnimeMenu menu) {
+  auto &achievements = Achievements::Get();
+  achievements.SyncIconAtlas();
+  const auto &rows = achievements.Rows();
+  const auto &row = Screen();
 
-void AchievementRowTemplate::RefreshVisuals(AnimeMenu menu, f32 fade) {
-  SyncAchievementIconAtlas();
-  const auto &rows = GetAchievementList();
-  const u32 enColor = menu.EnableColor();
-  const u32 disColor = menu.DisableColor();
+  // ResetAndRebuild puts the cursor and the scroll window back on the first
+  // row. A visit reopens where the last one left off, as it did when the
+  // entries outlived the visit.
+  const int cursor = menu.CursorIndex();
+  const int scroll = int(menu.ScrollOffset());
 
-  menu.ForEachRow(rows.size(), [&](int slot, int i, AnimeData vb) {
-    const bool unlocked = rows[i].unlocked;
-
-    // Only the alpha channel carries the fade. The tint has to stay the
-    // enabled or disabled color the row is meant to draw in. ChkOn / ChkOff,
-    // which SetToggleRow writes, pick between the full-alpha and the dimmed
-    // copy of the same cell.
-    const u32 color = unlocked ? enColor : disColor;
-    const u32 alpha = static_cast<u32>(((color >> 24) & 0xFF) * fade);
-    menu.SetToggleRow(slot, vb, unlocked,
-                      (color & 0x00FFFFFFu) | (alpha << 24));
-
-    vb.SetFloat("RowAlpha", kRowAlpha * fade);
-    vb.SetFloat("IconAlpha", kIconAlpha * fade);
-    vb.SetFloat("IconDimAlpha", kIconDimAlpha * fade);
-    vb.SetFloat("LineAlpha", kLineAlpha * fade);
+  menu.ResetAndRebuild();
+  for (size_t i = 0; i < rows.size(); ++i) {
+    const AchievementRow &entry = rows[i];
+    const int index = static_cast<int>(i);
+    // The enabled flag picks EnableColor or DisableColor for the row. ChkOn
+    // and ChkOff pick the lit or the dimmed copy of the icon.
+    menu.AddEntryData(index, entry.unlocked);
+    menu.SetItemString(index, row.name.name(),
+                       rex::string::ToUTF16(entry.label));
+    menu.SetItemString(
+        index, row.Score.name(),
+        rex::string::ToUTF16(std::format("{}G", entry.gamerscore)));
+    menu.SetItemFloat(index, row.chkOn.name(), entry.unlocked ? 1.0f : -1.0f);
+    menu.SetItemFloat(index, row.chkOff.name(), entry.unlocked ? -1.0f : 1.0f);
 
     // An achievement with no icon takes a transparent cell.
-    const AchievementIconUv uv = AchievementIconUVFor(rows[i].id);
-    vb.SetFloat("IconU0", uv.u0);
-    vb.SetFloat("IconV0", uv.v0);
-    vb.SetFloat("IconU1", uv.u1);
-    vb.SetFloat("IconV1", uv.v1);
-  });
+    const AchievementIconUv uv = achievements.IconUV(entry.id);
+    menu.SetItemFloat(index, row.IconU0.name(), uv.u0);
+    menu.SetItemFloat(index, row.IconV0.name(), uv.v0);
+    menu.SetItemFloat(index, row.IconU1.name(), uv.u1);
+    menu.SetItemFloat(index, row.IconV1.name(), uv.v1);
+  }
+
+  menu.SetCursorAndScroll(cursor, scroll);
 }
 
-// Mirrors ConfigLayout::SetListCount: the +20 is the window's own padding, and
-// defaultItem must be 0 or the engine pre-creates entries the host then
-// duplicates through AddEntryData. The catalog is never empty (the XDBF ships
-// 43), so there is no no-data branch here.
-void AchievementsLayout::SetRowCount(size_t count) {
-  const int rows = static_cast<int>(std::min(count, kMaxVisibleRows));
-  list.rows = rows;
-  list.h = rows * list.itemH + 20;
-  list.defaultItem = 0;
+// Only the alpha channel of the tint carries the fade. Each rebuild writes
+// Color from the menu's two colors by the entry's enabled flag (0x8217EDEC,
+// 0x8217EE24), and the task walk (0x8212A380) runs the list either before or
+// after the Diary task that calls this. The list preloaded under the Items
+// task runs first, and the row's own Color written here is what draws. A list
+// loaded under the Diary task runs after, and its rebuild takes the faded
+// menu colors.
+void AchievementRowTemplate::SetFade(AnimeMenu menu, f32 fade) {
+  const auto &row = Screen();
+  const u32 enColor = vColor::ScaleAlpha(row.enableColor.argb(), fade);
+  const u32 disColor = vColor::ScaleAlpha(row.disableColor.argb(), fade);
+  menu.SetEnableColor(enColor);
+  menu.SetDisableColor(disColor);
+
+  menu.ForEachSlot([&](int slot, int, AnimeData vb) {
+    vb.SetColor(row.color.name(),
+                menu.ItemDataEnabled(slot) ? enColor : disColor);
+    vb.SetFloat(row.RowAlpha.name(), kRowAlpha * fade);
+    vb.SetFloat(row.IconAlpha.name(), kIconAlpha * fade);
+    vb.SetFloat(row.IconDimAlpha.name(), kIconDimAlpha * fade);
+    vb.SetFloat(row.LineAlpha.name(), kLineAlpha * fade);
+  });
 }
 
 void AchievementsLayout::build(CsvBuilder &b) {
@@ -162,23 +168,14 @@ void AchievementsLayout::build(CsvBuilder &b) {
   // a column of left-aligned rows and reads as misaligned rather than as a
   // caption.
   const auto rowDesc = [this](int y, const char *var) {
-    return AnimeMessageAbs{.frameStart = "start",
-                           .x = kListX,
-                           .y = y,
-                           .fontW = 15,
-                           .fontH = 19,
-                           .priority = 1,
-                           .alpha = 200,
-                           .r = 190,
-                           .g = 190,
-                           .b = 190,
-                           .contentVar = var,
-                           .alphaExpr = descAlpha.name()};
+    MsgOrg m = DescLine(kListX, y, var);
+    m.alphaExpr = DescAlpha;
+    return m;
   };
 
   b.comment("variable definitions").vars(start, alpha);
-  Declare(b, title, rowLabel, summary, rowDesc0, rowDesc1, listAlpha,
-          descAlpha);
+  Declare(b, Title, rowLabel, Summary, RowDesc0, RowDesc1, ListAlpha,
+          DescAlpha);
   b.blank();
 
   b.comment("record names, shared with the top screen")
@@ -186,30 +183,30 @@ void AchievementsLayout::build(CsvBuilder &b) {
       .blank();
 
   b.comment("screen title")
-      .tex(AnimeTexAbs{.frameStart = "start",
-                       .x = 115,
-                       .y = 35,
-                       .w = 64,
-                       .h = 64,
-                       .uv = kWholeTexture,
-                       .file = "res\\icon_diary"})
-      .message(AnimeMessageAbs{.frameStart = "start",
-                               .x = 180,
-                               .y = 45,
-                               .fontW = 38,
-                               .fontH = 48,
-                               .priority = 0,
-                               .contentVar = title.name()})
-      .message(AnimeMessageAbs{.frameStart = "start",
-                               .x = kListX,
-                               .y = 112,
-                               .fontW = 18,
-                               .fontH = 22,
-                               .priority = 1,
-                               .g = 220,
-                               .b = 120,
-                               .contentVar = summary.name(),
-                               .alphaExpr = listAlpha.name()})
+      .tex(TexOrg{.frameStart = "start",
+                  .x = kCampIconX,
+                  .y = kCampIconY,
+                  .w = kCampIconSize,
+                  .h = kCampIconSize,
+                  .uv = kWholeTexture,
+                  .file = "res\\icon_diary"})
+      .message(MsgOrg{.frameStart = "start",
+                      .x = kCampTitleX,
+                      .y = kCampTitleY,
+                      .fontW = 38,
+                      .fontH = 48,
+                      .priority = 0,
+                      .contentVar = Title.name()})
+      .message(MsgOrg{.frameStart = "start",
+                      .x = kListX,
+                      .y = 112,
+                      .fontW = 18,
+                      .fontH = 22,
+                      .priority = 1,
+                      .g = 220,
+                      .b = 120,
+                      .contentVar = Summary.name(),
+                      .alphaExpr = ListAlpha})
       .blank();
 
   // The record strip, redrawn at the slid-left column exactly as every stock
@@ -218,68 +215,65 @@ void AchievementsLayout::build(CsvBuilder &b) {
   // alone takes the ON window at full alpha.
   b.comment("record strip anchors, one per row").comment(kColsPosPri);
   for (int row = 0; row < kRowCount; ++row)
-    b.pos(AnimePos{kRowPos[row], kSubCellX, RowAnchorY(row), kCellW, kCellH,
-                   kStripPri, true});
+    b.pos(vPos{kRowPos[row], kSubCellX, RowAnchorY(row), kCellW, kCellH,
+               kStripPri, true});
 
   b.blank().comment(kColsWindow);
   for (int row = 0; row < kRowCount; ++row) {
     const bool selected = row == kAchievementsRow;
-    b.window(AnimeWindow{.frameStart = "start",
-                         .posRef = kRowPos[row],
-                         .wndTypeLiteral = selected ? "BTN01_ON" : "BTN01_OF",
-                         .alpha = selected ? 255 : 128,
-                         .offsetY = kRowWndDY});
+    b.window(WndOrg{.frameStart = "start",
+                    .posRef = kRowPos[row],
+                    .wndTypeLiteral = selected ? kWndBtnOn : kWndBtnOff,
+                    .alpha = selected ? 255 : 128,
+                    .offsetY = kRowWndDY});
   }
 
   b.blank().comment(kColsTex);
   for (int row = 0; row < kRowCount; ++row)
-    b.tex(AnimeTex{.frameStart = "start",
-                   .posRef = kRowPos[row],
-                   .offsetX = kRowIconDX,
-                   .offsetY = IconY(row) - RowAnchorY(row),
-                   .w = kIconSize,
-                   .h = kIconSize,
-                   .priority = kStripIconPri,
-                   .uv = kWholeTexture,
-                   .file = kIcons[row]});
+    b.tex(TexOrg{.frameStart = "start",
+                 .posRef = kRowPos[row],
+                 .offsetX = kRowIconDX,
+                 .offsetY = IconY(row) - RowAnchorY(row),
+                 .w = kIconSize,
+                 .h = kIconSize,
+                 .priority = kStripIconPri,
+                 .uv = kWholeTexture,
+                 .file = kIcons[row]});
 
   b.blank().comment(kColsMessage);
   for (int row = 0; row < kRowCount; ++row)
-    b.message(AnimeMessage{.frameStart = "start",
-                           .posRef = kRowPos[row],
-                           .offsetX = kRowLabelDX,
-                           .offsetY = kRowLabelDY,
-                           .fontW = kLabelFontW,
-                           .fontH = kLabelFontH,
-                           .priority = kStripLabelPri,
-                           .alphaRef = "alpha",
-                           .colorR = "255",
-                           .colorG = "255",
-                           .colorB = "255",
-                           .contentVar = RowLabel(row, rowLabel.name())});
+    b.message(MsgOrg{.frameStart = "start",
+                     .posRef = kRowPos[row],
+                     .offsetX = kRowLabelDX,
+                     .offsetY = kRowLabelDY,
+                     .fontW = kLabelFontW,
+                     .fontH = kLabelFontH,
+                     .priority = kStripLabelPri,
+                     .contentVar = RowLabel(row, rowLabel.name()),
+                     .alphaExpr = "alpha"});
 
   b.blank()
       .comment(kColsFrame)
-      .frame(AnimeFrame{.frameStart = "start",
-                        .x = 594,
-                        .y = 116,
-                        .w = 2,
-                        .h = 479,
-                        .priority = 4,
-                        .alphaRef = "alpha-127",
-                        .tag = "#line"})
+      .frame(FrameOrg{.frameStart = "start",
+                      .x = kDividerX,
+                      .y = kDividerY,
+                      .w = 2,
+                      .h = kDividerH,
+                      .priority = 4,
+                      .alphaRef = "alpha-127",
+                      .tag = "#line"})
       .blank()
       .comment("list")
-      .menu(list)
+      .menu(AchvList)
       .blank()
       .comment("selected row description")
-      .message(rowDesc(560, rowDesc0.name()))
-      .message(rowDesc(584, rowDesc1.name()));
+      .message(rowDesc(560, RowDesc0.name()))
+      .message(rowDesc(584, RowDesc1.name()));
 }
 
 void AchievementsTransitionLayout::build(CsvBuilder &b) {
   b.comment("variable definitions").var(dispInterval);
-  Declare(b, title, rowLabel);
+  Declare(b, Title, rowLabel);
   b.blank();
 
   b.comment("record and camp string bundles")
@@ -295,7 +289,7 @@ void AchievementsTransitionLayout::build(CsvBuilder &b) {
       .comment(kColsPanel);
   for (int i = 0; i < kColumnCount; ++i)
     b.panel(
-        AnimePanel{column[i].c_str(), ":d2anime\\M_itm_catbtn.csv", "1", 0, 1});
+        D2AniOrg{column[i].c_str(), ":d2anime\\M_itm_catbtn.csv", "1", 0, 1});
   b.blank();
 
   // Each property of the redrawn column, one full pass per property, the way
@@ -337,15 +331,15 @@ void AchievementsTransitionLayout::build(CsvBuilder &b) {
   for (int row = 0; row < kRowCount; ++row) {
     const bool selected = row == kAchievementsRow;
     slide(row, [&](Key k, const char *fs, int iv, bool atTop) {
-      b.window(AnimeWindow{.frameStart = fs,
-                           .frameInterval = iv,
-                           .x = atTop ? kTopCellX : kSubCellX,
-                           .y = CellY(row),
-                           .w = kCellW,
-                           .h = kCellH,
-                           .priority = kStripPri,
-                           .wndTypeLiteral = selected ? "BTN01_ON" : "BTN01_OF",
-                           .alpha = selected ? 255 : 128},
+      b.window(WndOrg{.frameStart = fs,
+                      .frameInterval = iv,
+                      .x = atTop ? kTopCellX : kSubCellX,
+                      .y = CellY(row),
+                      .w = kCellW,
+                      .h = kCellH,
+                      .priority = kStripPri,
+                      .wndTypeLiteral = selected ? kWndBtnOn : kWndBtnOff,
+                      .alpha = selected ? 255 : 128},
                k);
     });
     b.blank();
@@ -354,15 +348,15 @@ void AchievementsTransitionLayout::build(CsvBuilder &b) {
   b.comment(kColsTex);
   for (int row = 0; row < kRowCount; ++row) {
     slide(row, [&](Key k, const char *fs, int iv, bool atTop) {
-      b.tex(AnimeTexAbs{.frameStart = fs,
-                        .frameInterval = iv,
-                        .x = atTop ? kTopIconX : kSubIconX,
-                        .y = IconY(row),
-                        .w = kIconSize,
-                        .h = kIconSize,
-                        .priority = kStripIconPri,
-                        .uv = kWholeTexture,
-                        .file = kIcons[row]},
+      b.tex(TexOrg{.frameStart = fs,
+                   .frameInterval = iv,
+                   .x = atTop ? kTopIconX : kSubIconX,
+                   .y = IconY(row),
+                   .w = kIconSize,
+                   .h = kIconSize,
+                   .priority = kStripIconPri,
+                   .uv = kWholeTexture,
+                   .file = kIcons[row]},
             k);
     });
     b.blank();
@@ -372,14 +366,14 @@ void AchievementsTransitionLayout::build(CsvBuilder &b) {
   for (int row = 0; row < kRowCount; ++row) {
     const char *label = RowLabel(row, rowLabel.name());
     slide(row, [&](Key k, const char *fs, int iv, bool atTop) {
-      b.message(AnimeMessageAbs{.frameStart = fs,
-                                .frameInterval = iv,
-                                .x = atTop ? kTopLabelX : kSubLabelX,
-                                .y = LabelY(row),
-                                .fontW = kLabelFontW,
-                                .fontH = kLabelFontH,
-                                .priority = kStripLabelPri,
-                                .contentVar = label},
+      b.message(MsgOrg{.frameStart = fs,
+                       .frameInterval = iv,
+                       .x = atTop ? kTopLabelX : kSubLabelX,
+                       .y = LabelY(row),
+                       .fontW = kLabelFontW,
+                       .fontH = kLabelFontH,
+                       .priority = kStripLabelPri,
+                       .contentVar = label},
                 k);
     });
     b.blank();
@@ -390,30 +384,30 @@ void AchievementsTransitionLayout::build(CsvBuilder &b) {
   const auto fadeMsg = [&](const auto &chain, int x, int y, int fw, int fh,
                            const char *var) {
     for (const auto &s : chain)
-      b.message(AnimeMessageAbs{.frameStart = s.frameStart,
-                                .frameInterval = s.interval,
-                                .x = x,
-                                .y = y,
-                                .fontW = fw,
-                                .fontH = fh,
-                                .priority = 0,
-                                .alpha = s.alpha,
-                                .contentVar = var},
+      b.message(MsgOrg{.frameStart = s.frameStart,
+                       .frameInterval = s.interval,
+                       .x = x,
+                       .y = y,
+                       .fontW = fw,
+                       .fontH = fh,
+                       .priority = 0,
+                       .alpha = s.alpha,
+                       .contentVar = var},
                 s.key);
   };
   const auto fadeTex = [&](const auto &chain, int x, int y, int size,
                            const char *file) {
     for (const auto &s : chain)
-      b.tex(AnimeTexAbs{.frameStart = s.frameStart,
-                        .frameInterval = s.interval,
-                        .x = x,
-                        .y = y,
-                        .w = size,
-                        .h = size,
-                        .priority = 0,
-                        .alpha = s.alpha,
-                        .uv = kWholeTexture,
-                        .file = file},
+      b.tex(TexOrg{.frameStart = s.frameStart,
+                   .frameInterval = s.interval,
+                   .x = x,
+                   .y = y,
+                   .w = size,
+                   .h = size,
+                   .priority = 0,
+                   .alpha = s.alpha,
+                   .uv = kWholeTexture,
+                   .file = file},
             s.key);
   };
 
@@ -430,9 +424,9 @@ void AchievementsTransitionLayout::build(CsvBuilder &b) {
                                   {Key::Hold, "0", kTailHold, 255}};
 
   b.comment("the 'Items' header and its icon fading out");
-  fadeMsg(kFadeOut, kTitleX, kTitleY, 43, 48, kOldTitle);
+  fadeMsg(kFadeOut, kCampTitleX, kCampTitleY, 43, 48, kOldTitle);
   b.blank();
-  fadeTex(kFadeOut, kTitleIconX, kTitleIconY, kTitleIconW, kOldTitleIcon);
+  fadeTex(kFadeOut, kCampIconX, kCampIconY, kCampIconSize, kOldTitleIcon);
   b.blank();
 
   b.comment("the top screen's 'Category' heading goes with it");
@@ -440,64 +434,64 @@ void AchievementsTransitionLayout::build(CsvBuilder &b) {
   b.blank();
 
   b.comment("the divider retracts downwards and grows back at the new column");
-  b.frame(AnimeFrame{.frameStart = "1",
-                     .frameInterval = 11,
-                     .x = kOldDividerX,
-                     .y = kOldDividerY,
-                     .w = 2,
-                     .h = kOldDividerH,
-                     .priority = 4,
-                     .alphaRef = "128"},
+  b.frame(FrameOrg{.frameStart = "1",
+                   .frameInterval = 11,
+                   .x = kOldDividerX,
+                   .y = kOldDividerY,
+                   .w = 2,
+                   .h = kOldDividerH,
+                   .priority = 4,
+                   .alphaRef = "128"},
           Key::Start);
-  b.frame(AnimeFrame{.frameStart = "",
-                     .x = kOldDividerX,
-                     .y = kOldDividerY + kOldDividerH,
-                     .w = 2,
-                     .h = 1,
-                     .priority = 4,
-                     .alphaRef = "0"},
+  b.frame(FrameOrg{.frameStart = "",
+                   .x = kOldDividerX,
+                   .y = kOldDividerY + kOldDividerH,
+                   .w = 2,
+                   .h = 1,
+                   .priority = 4,
+                   .alphaRef = "0"},
           Key::To);
   b.blank();
 
-  const AnimeFrame newDivider{.frameStart = "0",
-                              .frameInterval = 1,
-                              .x = kDividerX,
-                              .y = kDividerY,
-                              .w = 2,
-                              .h = kDividerH,
-                              .priority = 4,
-                              .alphaRef = "128"};
-  b.frame(AnimeFrame{.frameStart = "6",
-                     .frameInterval = 12,
-                     .x = kDividerX,
-                     .y = kDividerY + kDividerH,
-                     .w = 2,
-                     .h = 1,
-                     .priority = 4,
-                     .alphaRef = "0"},
+  const FrameOrg newDivider{.frameStart = "0",
+                            .frameInterval = 1,
+                            .x = kDividerX,
+                            .y = kDividerY,
+                            .w = 2,
+                            .h = kDividerH,
+                            .priority = 4,
+                            .alphaRef = "128"};
+  b.frame(FrameOrg{.frameStart = "6",
+                   .frameInterval = 12,
+                   .x = kDividerX,
+                   .y = kDividerY + kDividerH,
+                   .w = 2,
+                   .h = 1,
+                   .priority = 4,
+                   .alphaRef = "0"},
           Key::Start);
-  b.frame(AnimeFrame{.frameStart = "",
-                     .x = kDividerX,
-                     .y = kDividerY,
-                     .w = 2,
-                     .h = kDividerH,
-                     .priority = 4,
-                     .alphaRef = "128"},
+  b.frame(FrameOrg{.frameStart = "",
+                   .x = kDividerX,
+                   .y = kDividerY,
+                   .w = 2,
+                   .h = kDividerH,
+                   .priority = 4,
+                   .alphaRef = "128"},
           Key::To);
   b.frame(newDivider, Key::Hold);
-  b.frame(AnimeFrame{.frameStart = "0",
-                     .frameInterval = kTailHold,
-                     .x = kDividerX,
-                     .y = kDividerY,
-                     .w = 2,
-                     .h = kDividerH,
-                     .priority = 4,
-                     .alphaRef = "128"},
+  b.frame(FrameOrg{.frameStart = "0",
+                   .frameInterval = kTailHold,
+                   .x = kDividerX,
+                   .y = kDividerY,
+                   .w = 2,
+                   .h = kDividerH,
+                   .priority = 4,
+                   .alphaRef = "128"},
           Key::Hold);
   b.blank();
 
   b.comment("this screen's own title, fading in behind a shrinking icon");
-  fadeMsg(kFadeIn, kTitleX, kTitleY, 38, 48, title.name());
+  fadeMsg(kFadeIn, kCampTitleX, kCampTitleY, 38, 48, Title.name());
   b.blank();
 
   // The icon does not just fade: it starts oversized and off the top and
@@ -509,21 +503,21 @@ void AchievementsTransitionLayout::build(CsvBuilder &b) {
     int interval, x, y, size, alpha;
   } titleIcon[] = {
       {Key::Start, "10", 8, 70, -10, 153, 0},
-      {Key::To, "", 0, kTitleIconX, kTitleIconY, kTitleIconW, 255},
-      {Key::Hold, "0", 1, kTitleIconX, kTitleIconY, kTitleIconW, 255},
-      {Key::Hold, "0", kTailHold, kTitleIconX, kTitleIconY, kTitleIconW, 255},
+      {Key::To, "", 0, kCampIconX, kCampIconY, kCampIconSize, 255},
+      {Key::Hold, "0", 1, kCampIconX, kCampIconY, kCampIconSize, 255},
+      {Key::Hold, "0", kTailHold, kCampIconX, kCampIconY, kCampIconSize, 255},
   };
   for (const auto &s : titleIcon)
-    b.tex(AnimeTexAbs{.frameStart = s.frameStart,
-                      .frameInterval = s.interval,
-                      .x = s.x,
-                      .y = s.y,
-                      .w = s.size,
-                      .h = s.size,
-                      .priority = 0,
-                      .alpha = s.alpha,
-                      .uv = kWholeTexture,
-                      .file = kIcons[kAchievementsRow]},
+    b.tex(TexOrg{.frameStart = s.frameStart,
+                 .frameInterval = s.interval,
+                 .x = s.x,
+                 .y = s.y,
+                 .w = s.size,
+                 .h = s.size,
+                 .priority = 0,
+                 .alpha = s.alpha,
+                 .uv = kWholeTexture,
+                 .file = kIcons[kAchievementsRow]},
           s.key);
 }
 
@@ -551,38 +545,38 @@ void AchievementsRowLayout::build(CsvBuilder &b) {
 
   const auto emit = [&](std::initializer_list<Step> chain) {
     for (const auto &s : chain)
-      b.window(AnimeWindow{.frameStart = s.frameStart,
-                           .frameInterval = s.interval,
-                           .x = s.atTop ? kTopCellX : kSubCellX,
-                           .y = cellY,
-                           .w = kCellW,
-                           .h = kCellH,
-                           .priority = kStripPri,
-                           .wndTypeLiteral = "BTN01_OF",
-                           .alpha = s.alpha * 128 / 255},
+      b.window(WndOrg{.frameStart = s.frameStart,
+                      .frameInterval = s.interval,
+                      .x = s.atTop ? kTopCellX : kSubCellX,
+                      .y = cellY,
+                      .w = kCellW,
+                      .h = kCellH,
+                      .priority = kStripPri,
+                      .wndTypeLiteral = kWndBtnOff,
+                      .alpha = s.alpha * 128 / 255},
                s.key);
     for (const auto &s : chain)
-      b.tex(AnimeTexAbs{.frameStart = s.frameStart,
-                        .frameInterval = s.interval,
-                        .x = s.atTop ? kTopIconX : kSubIconX,
-                        .y = iconY,
-                        .w = kIconSize,
-                        .h = kIconSize,
-                        .priority = kStripIconPri,
-                        .alpha = s.alpha,
-                        .uv = kWholeTexture,
-                        .file = icon},
+      b.tex(TexOrg{.frameStart = s.frameStart,
+                   .frameInterval = s.interval,
+                   .x = s.atTop ? kTopIconX : kSubIconX,
+                   .y = iconY,
+                   .w = kIconSize,
+                   .h = kIconSize,
+                   .priority = kStripIconPri,
+                   .alpha = s.alpha,
+                   .uv = kWholeTexture,
+                   .file = icon},
             s.key);
     for (const auto &s : chain)
-      b.message(AnimeMessageAbs{.frameStart = s.frameStart,
-                                .frameInterval = s.interval,
-                                .x = s.atTop ? kTopLabelX : kSubLabelX,
-                                .y = labelY,
-                                .fontW = kLabelFontW,
-                                .fontH = kLabelFontH,
-                                .priority = kStripLabelPri,
-                                .alpha = s.alpha,
-                                .contentVar = label.name()},
+      b.message(MsgOrg{.frameStart = s.frameStart,
+                       .frameInterval = s.interval,
+                       .x = s.atTop ? kTopLabelX : kSubLabelX,
+                       .y = labelY,
+                       .fontW = kLabelFontW,
+                       .fontH = kLabelFontH,
+                       .priority = kStripLabelPri,
+                       .alpha = s.alpha,
+                       .contentVar = label.name()},
                 s.key);
     b.blank();
   };
@@ -592,21 +586,21 @@ void AchievementsRowLayout::build(CsvBuilder &b) {
   // The top screen draws this cell's window from SltTop's own sixth entry, so
   // a second one here would double-blend it.
   b.comment("top screen, static");
-  b.tex(AnimeTexAbs{.frameStart = top.name(),
-                    .x = kTopIconX,
-                    .y = iconY,
-                    .w = kIconSize,
-                    .h = kIconSize,
-                    .priority = kStripIconPri,
-                    .uv = kWholeTexture,
-                    .file = icon});
-  b.message(AnimeMessageAbs{.frameStart = top.name(),
-                            .x = kTopLabelX,
-                            .y = labelY,
-                            .fontW = kLabelFontW,
-                            .fontH = kLabelFontH,
-                            .priority = kStripLabelPri,
-                            .contentVar = label.name()});
+  b.tex(TexOrg{.frameStart = top.name(),
+               .x = kTopIconX,
+               .y = iconY,
+               .w = kIconSize,
+               .h = kIconSize,
+               .priority = kStripIconPri,
+               .uv = kWholeTexture,
+               .file = icon});
+  b.message(MsgOrg{.frameStart = top.name(),
+                   .x = kTopLabelX,
+                   .y = labelY,
+                   .fontW = kLabelFontW,
+                   .fontH = kLabelFontH,
+                   .priority = kStripLabelPri,
+                   .contentVar = label.name()});
   b.blank();
 
   b.comment("battle / adventure / item / monster transition, fades in place");
@@ -638,37 +632,37 @@ void AchievementsPreviewLayout::build(CsvBuilder &b) {
   b.blank();
 
   b.comment("a sixth cell below the pane's own five").comment(kColsWindow);
-  b.window(AnimeWindow{.frameStart = "start",
-                       .x = kTopCellX,
-                       .y = CellY(kAchievementsRow),
-                       .w = kCellW,
-                       .h = kCellH,
-                       .priority = kStripPri,
-                       .wndTypeLiteral = "BTN01_OF",
-                       .alphaExpr = kPaneWindowAlpha});
+  b.window(WndOrg{.frameStart = "start",
+                  .x = kTopCellX,
+                  .y = CellY(kAchievementsRow),
+                  .w = kCellW,
+                  .h = kCellH,
+                  .priority = kStripPri,
+                  .wndTypeLiteral = kWndBtnOff,
+                  .alphaExpr = kPaneWindowAlpha});
   b.blank();
 
   b.comment(kColsTex);
-  b.tex(AnimeTexAbs{.frameStart = "start",
-                    .x = kTopIconX,
-                    .y = IconY(kAchievementsRow),
-                    .w = kIconSize,
-                    .h = kIconSize,
-                    .priority = kStripIconPri,
-                    .uv = kWholeTexture,
-                    .file = kIcons[kAchievementsRow],
-                    .alphaExpr = alpha.name()});
+  b.tex(TexOrg{.frameStart = "start",
+               .x = kTopIconX,
+               .y = IconY(kAchievementsRow),
+               .w = kIconSize,
+               .h = kIconSize,
+               .priority = kStripIconPri,
+               .uv = kWholeTexture,
+               .file = kIcons[kAchievementsRow],
+               .alphaExpr = alpha});
   b.blank();
 
   b.comment(kColsMessage);
-  b.message(AnimeMessageAbs{.frameStart = "start",
-                            .x = kTopLabelX,
-                            .y = LabelY(kAchievementsRow),
-                            .fontW = kLabelFontW,
-                            .fontH = kLabelFontH,
-                            .priority = kStripLabelPri,
-                            .contentVar = label.name(),
-                            .alphaExpr = alpha.name()});
+  b.message(MsgOrg{.frameStart = "start",
+                   .x = kTopLabelX,
+                   .y = LabelY(kAchievementsRow),
+                   .fontW = kLabelFontW,
+                   .fontH = kLabelFontH,
+                   .priority = kStripLabelPri,
+                   .contentVar = label.name(),
+                   .alphaExpr = alpha});
 }
 
 AchievementsLayout &AchievementsLayout::Get() {
@@ -679,11 +673,6 @@ AchievementsLayout &AchievementsLayout::Get() {
 AchievementsTransitionLayout &AchievementsTransitionLayout::Get() {
   static AchievementsTransitionLayout s_transition;
   return s_transition;
-}
-
-AchievementRowTemplate &AchievementRowTemplate::Config() {
-  static AchievementRowTemplate s_row(kConfigRowW, kConfigRowH, kConfigScoreX);
-  return s_row;
 }
 
 AchievementRowTemplate &AchievementRowTemplate::Screen() {

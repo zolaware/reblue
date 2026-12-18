@@ -7,11 +7,13 @@
  */
 #include "vfs/content_catalog.h"
 #include "core/logging.h"
+#include "core/toml_file.h"
 #include "vfs/file_system.h"
 #include "vfs/mounts.h"
 
 #include <algorithm>
 
+#include <rex/platform/file.h>
 #include <toml++/toml.h>
 
 namespace bd::vfs {
@@ -24,18 +26,10 @@ constexpr const char *kDownloadDir = ".download";
 constexpr const char *kReplacedPrefix = ".replaced-";
 
 i64 ReadVersion(const std::filesystem::path &dir) {
-  const auto path = dir / kPackFile;
-  std::error_code ec;
-  if (!std::filesystem::exists(path, ec))
+  const auto tbl = LoadTOML(dir / kPackFile);
+  if (!tbl)
     return 0;
-  try {
-    auto tbl = toml::parse_file(path.string());
-    if (auto v = tbl["content"]["version"].value<i64>())
-      return *v;
-  } catch (const toml::parse_error &e) {
-    BD_WARN("[content] {} parse error: {}", path.string(), e.description());
-  }
-  return 0;
+  return (*tbl)["content"]["version"].value_or(i64{0});
 }
 
 } // namespace
@@ -54,13 +48,20 @@ std::filesystem::path ContentCatalog::StagingDirFor(std::string_view id) const {
   return root_ / (kStagingPrefix + std::string(id));
 }
 
+bool ContentCatalog::Stamp(std::string_view id, i64 version) {
+  const std::string text = "[content]\nid = \"" + std::string(id) +
+                           "\"\nversion = " + std::to_string(version) + "\n";
+  return static_cast<bool>(
+      rex::platform::WriteHostFile(StagingDirFor(id) / kPackFile, text));
+}
+
 std::filesystem::path ContentCatalog::DownloadPathFor(std::string_view id,
                                                       i64 version) const {
   return root_ / kDownloadDir /
          (std::string(id) + "-" + std::to_string(version) + ".zip");
 }
 
-std::vector<ContentPack> ContentCatalog::Snapshot() const {
+std::vector<ContentPack> ContentCatalog::Packs() const {
   std::lock_guard lock(mutex_);
   return packs_;
 }
@@ -74,7 +75,7 @@ i64 ContentCatalog::InstalledVersion(std::string_view id) const {
 
 std::filesystem::path ContentCatalog::Find(std::string_view name) const {
   std::error_code ec;
-  for (const auto &pack : Snapshot()) {
+  for (const auto &pack : Packs()) {
     auto path = pack.dir / name;
     if (std::filesystem::is_regular_file(path, ec))
       return path;
@@ -111,7 +112,7 @@ size_t ContentCatalog::Mount() {
   Unmount();
 
   size_t overrides = 0;
-  for (const auto &pack : Snapshot()) {
+  for (const auto &pack : Packs()) {
     auto mount = LooseMount::Scan(pack.dir);
     overrides += mount->KeyCount();
 
@@ -133,8 +134,8 @@ void ContentCatalog::Reload() {
   // Mount unconditionally: it unmounts first, dropping a pack that is no
   // longer there.
   const size_t overrides = Mount();
-  if (const size_t count = Snapshot().size(); count != 0)
-    BD_INFO("[content] {} pack(s), {} override(s)", count, overrides);
+  if (const size_t count = Packs().size(); count != 0)
+    REXBD_INFO("content {} pack(s), {} override(s)", count, overrides);
 }
 
 void ContentCatalog::Commit(const std::vector<std::string> &ids) {
@@ -156,7 +157,7 @@ void ContentCatalog::Commit(const std::vector<std::string> &ids) {
 
     fs::rename(staged, dir, ec);
     if (ec) {
-      BD_ERROR("[content] could not move '{}' into place: {}", id,
+      REXBD_ERROR("content could not move '{}' into place: {}", id,
                ec.message());
       if (had_old)
         fs::rename(aside, dir, ec);

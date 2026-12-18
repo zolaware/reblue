@@ -9,6 +9,9 @@
  */
 #pragma once
 
+#include <string>
+#include <string_view>
+
 #include <rex/types.h>
 
 #include "engine/d2anime/anime_menu.h"
@@ -24,6 +27,10 @@ constexpr u8 kCmdSelectDirectionBits =
 
 class CommandSelectTask : public Task {
 public:
+  // An entry's first and second columns, terminator included.
+  static constexpr u32 kTextChars = 64;
+  static constexpr u32 kSubTextChars = 32;
+
   CommandSelectTask() = default;
   explicit CommandSelectTask(u32 address) : Task(address) {}
 
@@ -36,6 +43,17 @@ public:
   int EntryCount() const;
 
   int CursorIndex() const;
+
+  // The id CommandSelectTask_AddOption gave the entry, zero past the end.
+  u32 EntryId(int index) const;
+
+  std::u16string EntryText(int index) const;
+  std::u16string EntrySubText(int index) const;
+
+  // Cut to kTextChars - 1 and kSubTextChars - 1 characters. The engine's own
+  // copies are unbounded.
+  bool SetEntryText(int index, std::u16string_view text);
+  bool SetEntrySubText(int index, std::u16string_view text);
 
   u8 InputBits() const;
 

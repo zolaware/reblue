@@ -24,6 +24,12 @@ enum class RowState : u32 {
   kIdle = 5,
 };
 
+enum class FieldEncounterState : u32 {
+  EnemyList = 0,
+  FieldSkills = 1,
+  ItemList = 2,
+};
+
 // One enemy in the list bdFieldEncounterMenuBuildRows sorts by distance.
 class FieldEncounterRow : public Object {
 public:
@@ -46,20 +52,19 @@ public:
 
   List<FieldEncounterRow> Rows() const;
 
-  // 0 enemy list, 1 field skills, 2 item list.
-  u32 State() const;
+  FieldEncounterState State() const;
   u32 Cursor() const;
   u32 EnemyRows() const;
   void SetSelectedCount(u32 count);
 
   bool StateSettled() const;
 
-  void SetState(u32 state);
+  void SetState(FieldEncounterState state);
 
   // The cursor value whose highlight bar covers the point, or -1. The inverse
   // of bdFieldEncounterMenuCursorPos, so the pointer and the drawn bar can
   // never disagree about which row was meant.
-  int CursorAt(f32 x, f32 y, u32 &state) const;
+  int CursorAt(f32 x, f32 y, FieldEncounterState &state) const;
 
   // The last cursor value the current state accepts: the fight or use row on
   // the lists, the second skill slot between them.

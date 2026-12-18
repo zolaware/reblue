@@ -14,6 +14,7 @@
 #include <type_traits>
 
 #include <plume_render_interface.h>
+#include <rex/platform.h>
 
 namespace bd::gpu {
 
@@ -22,8 +23,7 @@ struct GuestVertexDeclaration;
 
 // pack(1): PipelineState is hashed by raw bytes (XXH3_64bits over sizeof),
 // so padding would leak undefined bytes into the hash.
-#pragma pack(push, 1)
-struct PipelineState {
+REX_PACKED_STRUCT(PipelineState, {
   GuestShader *vertexShader = nullptr;
   GuestShader *pixelShader = nullptr;
   GuestVertexDeclaration *vertexDeclaration = nullptr;
@@ -73,8 +73,7 @@ struct PipelineState {
   // Dead field, always false, kept only to hold the PSO raw-byte hash / CSV
   // schema stable. Drop on the next cache regen.
   bool enhancedDOF = false;
-};
-#pragma pack(pop)
+})
 
 // PipelineState is hashed by raw bytes (XXH3 over sizeof) and embedded by value
 // into the PSO cache, so it must stay a trivially copyable POD. A sizeof
@@ -87,10 +86,8 @@ static_assert(std::is_trivially_copyable_v<PipelineState>,
               "PipelineState must stay trivially copyable (raw-byte hashed).");
 
 struct DirtyStates {
-  bool renderTargetAndDepthStencil;
   bool viewport;
   bool pipelineState;
-  bool depthBias;
   bool scissorRect;
   bool vertexShaderConstants;
   u8 vertexStreamFirst;
@@ -99,11 +96,18 @@ struct DirtyStates {
   bool pixelShaderConstants;
 
   explicit DirtyStates(bool value)
-      : renderTargetAndDepthStencil(value), viewport(value),
-        pipelineState(value), depthBias(value), scissorRect(value),
+      : viewport(value), pipelineState(value), scissorRect(value),
         vertexShaderConstants(value), vertexStreamFirst(value ? 0 : 255),
         vertexStreamLast(value ? 15 : 0), indices(value),
         pixelShaderConstants(value) {}
+
+  void MarkVertexStream(u32 slot) {
+    const u8 i = static_cast<u8>(slot);
+    if (i < vertexStreamFirst)
+      vertexStreamFirst = i;
+    if (i > vertexStreamLast)
+      vertexStreamLast = i;
+  }
 };
 
 } // namespace bd::gpu

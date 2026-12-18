@@ -1,5 +1,8 @@
 /**
  * @file    installer/installer_wizard.cpp
+ * @brief   The wizard's lifecycle, its disc, folder and DLC actions, the panel
+ *          every page draws in, and the widgets more than one page uses.
+ *
  * @copyright Copyright (c) 2026 Tom Clay <tomc@tctechstuff.com>
  *            All rights reserved.
  * @license   BSD 3-Clause License
@@ -8,121 +11,107 @@
 #include "installer/installer_wizard.h"
 
 #include <imgui.h>
-#include <rex/filesystem.h>
+#include <imgui_internal.h>
+#include <rex/platform/file.h>
+#include <rex/ui/style.h>
 #include <stb_image.h>
 
 #include <algorithm>
-#include <cctype>
 #include <cstring>
+#include <span>
 #include <functional>
 
-#include "core/app_root.h"
-#include "core/encoding.h"
+#include "core/cvar_table.h"
 #include "core/i18n.h"
 #include "core/logging.h"
-#include "core/settings.h"
-#include "core/settings_model.h"
+#include "engine/engine.h"
 #include "embedded.h"
-#include "installer/boot_languages.h"
 #include "platform/platform.h"
 #include "ui/ui.h"
 #include "vfs/vfs.h"
 
+#include <rex/module.h>
+#include <rex/ui/ui_system.h>
+
 namespace bd::installer {
 namespace {
-constexpr ImVec4 kLit(0.30f, 0.90f, 0.30f, 1.0f);
-constexpr ImVec4 kDim(0.32f, 0.34f, 0.40f, 1.0f);
-constexpr ImVec4 kStatus(0.90f, 0.70f, 0.30f, 1.0f);
-
 void Join(std::string &list, const char *item) {
   if (!list.empty())
     list += ", ";
   list += item;
 }
-
-const char *T(const char *key) { return i18n::Text(key).c_str(); }
-
-constexpr const char *kRequiredLang = "us";
-
-bool HasCode(const std::vector<std::string> &list, const std::string &code) {
-  return std::find(list.begin(), list.end(), code) != list.end();
-}
-
-std::string UpperJoin(const std::vector<std::string> &codes) {
-  std::string out;
-  for (const auto &code : codes) {
-    if (!out.empty())
-      out += ", ";
-    for (char ch : code)
-      out += static_cast<char>(std::toupper(static_cast<unsigned char>(ch)));
-  }
-  return out;
-}
-
-std::string LanguageName(const std::string &code) {
-  const std::string &name = i18n::Text("locale." + code);
-  if (!name.empty() && name.front() != '#')
-    return name;
-  std::string upper;
-  for (char ch : code)
-    upper += static_cast<char>(std::toupper(static_cast<unsigned char>(ch)));
-  return upper;
-}
-
-// Pushed only while the wizard draws, so other overlays keep the default font.
-ImFont *g_body_font = nullptr;
-ImFont *g_title_font = nullptr;
-ImFont *g_path_font = nullptr;
 } // namespace
 
-void InitInstallerFonts(ImFontAtlas *atlas) {
-  ImFontConfig cfg;
-  cfg.FontDataOwnedByAtlas = false; // blob is static, imgui must not free it
-  cfg.OversampleH = 2;
-  cfg.OversampleV = 2;
-
-  auto load = [&](float px) {
-    constexpr auto kFont = bd::Embedded("fonts/HelveticaNeueRoman.otf");
-    return atlas->AddFontFromMemoryTTF(const_cast<u8 *>(kFont.data),
-                                       static_cast<int>(kFont.size),
-                                       px, &cfg);
-  };
-  g_body_font = load(18.0f);
-  g_title_font = load(40.0f);
-  g_path_font = load(13.0f);
-  if (!g_body_font) {
-    BD_WARN(
+void InstallerWizard::InitFonts(ImFontAtlas *atlas) {
+  body_font_ = bd::ui::Theme::LoadFont(atlas, 18.0f);
+  title_font_ = bd::ui::Theme::LoadFont(atlas, 40.0f);
+  path_font_ = bd::ui::Theme::LoadFont(atlas, 13.0f);
+  if (!body_font_) {
+    REXBD_WARN(
         "Failed to load installer body font, wizard will use drawer default");
   }
 }
 
+void InstallerWizard::DrawTitle(const char *text) {
+  if (title_font_)
+    ImGui::PushFont(title_font_);
+  ImGui::TextUnformatted(text);
+  if (title_font_)
+    ImGui::PopFont();
+}
+
+void InstallerWizard::SectionHeader(const char *text) {
+  ImGui::TextUnformatted(text);
+  ImGui::Separator();
+  ImGui::Spacing();
+}
+
+void InstallerWizard::PathLine(const std::string &text, bool dim) {
+  if (path_font_)
+    ImGui::PushFont(path_font_);
+  ImGui::Indent(12.0f);
+  if (dim)
+    ImGui::TextDisabled("%s", text.c_str());
+  else
+    ImGui::TextWrapped("%s", text.c_str());
+  ImGui::Unindent(12.0f);
+  if (path_font_)
+    ImGui::PopFont();
+}
+
 InstallerWizard::InstallerWizard(
-    rex::ui::ImGuiDrawer *drawer, rex::ui::ImmediateDrawer *immediate_drawer,
-    rex::ui::WindowedAppContext &app_context,
     const std::filesystem::path &default_install_dir, bool repair,
     const InstallConfig *existing, CompletionCallback on_done)
-    : ImGuiDialog(drawer), app_context_(app_context),
-      immediate_drawer_(immediate_drawer), on_done_(std::move(on_done)),
+    : on_done_(std::move(on_done)),
       repair_(repair), install_dir_(default_install_dir) {
   // No engine yet, so this resolves to the bd_language cvar or the OS language.
-  i18n::SyncLocale();
+  engine::GameText::Get().SyncLocale();
 
-  update_check_ = bd::Settings::Get().UpdateCheck();
+  update_check_ = bd::cvars::Get().update_check.Get();
 
   if (existing) {
     for (int i = 0; i < kDiscCount; ++i)
       discs_[i].fingerprint = existing->iso_fingerprints[i];
     connector_ = existing->connector;
+    existing_ = *existing;
   }
+  if (repair_)
+    TargetInstall();
   picked_dir_ = install_dir_;
-  portable_allowed_ = !repair_ && !bd::IsPackagedApplication() &&
-                      bd::DirectoryWritable(
-                          rex::filesystem::GetExecutableFolder());
+  portable_allowed_ = !repair_ && InstallConfig::PortableSupported() &&
+                      rex::platform::IsDirectoryWritable(
+                          InstallConfig::PortableFolder());
 
   InitDLCCatalog();
 }
 
 InstallerWizard::~InstallerWizard() {
+  if (background_texture_) {
+    ImGuiContext *previous = ImGui::GetCurrentContext();
+    ImGui::SetCurrentContext(background_context_);
+    ImGui::UnregisterUserTexture(background_texture_.get());
+    ImGui::SetCurrentContext(previous);
+  }
   if (install_thread_.joinable()) {
     progress_.canceled.store(true);
     install_thread_.join();
@@ -141,68 +130,83 @@ void InstallerWizard::Finish(bool completed) {
   cfg.connector = connector_;
   for (int i = 0; i < kDiscCount; ++i)
     cfg.iso_fingerprints[i] = discs_[i].fingerprint;
+  cfg.disc_set = disc_set_.Identity();
 
-  BD_INFO("InstallerWizard: finished, completed={}", completed);
+  REXBD_INFO("InstallerWizard: finished, completed={}", completed);
 
   auto cb = on_done_;
   const WizardChoices choices = choices_;
-  app_context_.CallInUIThreadDeferred(
+  REX_UI()->PostTask(
       [cb, completed, cfg, choices]() { cb(completed, cfg, choices); });
 }
 
 void InstallerWizard::AddSource(const std::filesystem::path &file) {
   auto image = DiscImage::Open(file);
   if (!image) {
-    sources_status_ = i18n::Text("installer.status.bad_image");
+    sources_status_ = I18N::Get().Text("installer.status.bad_image");
     return;
   }
 
   std::string carried;
   std::string added;
+  std::string refused;
   for (int i = 0; i < kDiscCount; ++i) {
     auto *root = image->Root(i + 1);
     if (!root)
       continue;
-    Join(carried, kDiscLabels[i]);
-    if (discs_[i].Filled())
+    if (discs_[i].Filled()) {
+      Join(carried, kDiscLabels[i]);
       continue;
+    }
+    if (const auto refusal = disc_set_.Add(*image, i + 1)) {
+      if (refused.empty())
+        refused = *refusal;
+      continue;
+    }
+    Join(carried, kDiscLabels[i]);
     discs_[i].source = file;
-    discs_[i].fingerprint = DiscFingerprint(image->ContentSize(), *root, i + 1);
-    discs_[i].languages = BootLanguages::FromDisc(*root);
+    discs_[i].fingerprint = image->Fingerprint(i + 1);
+    discs_[i].languages =
+        vfs::BootLanguages::FromDisc(image->container(), *root);
     Join(added, kDiscLabels[i]);
   }
   RefreshLanguageChoices();
 
-  if (carried.empty())
-    sources_status_ = i18n::Text("installer.status.not_blue_dragon");
+  if (!refused.empty())
+    sources_status_ = refused;
+  else if (carried.empty())
+    sources_status_ = I18N::Get().Text("installer.status.not_blue_dragon");
   else if (added.empty())
-    sources_status_ = i18n::Fmt("installer.status.already_added", carried);
+    sources_status_ =
+        I18N::Get().Fmt("installer.status.already_added", carried);
   else
-    sources_status_ = i18n::Fmt("installer.status.added", added);
+    sources_status_ = I18N::Get().Fmt("installer.status.added", added);
 }
 
 void InstallerWizard::RemoveSource(int index) {
   const std::filesystem::path file = discs_[index].source;
-  for (auto &slot : discs_) {
-    if (slot.source == file)
-      slot = {};
+  for (int i = 0; i < kDiscCount; ++i) {
+    if (discs_[i].source != file)
+      continue;
+    discs_[i] = {};
+    disc_set_.Remove(i + 1);
   }
   RefreshLanguageChoices();
   sources_status_.clear();
 }
 
 void InstallerWizard::RefreshLanguageChoices() {
-  BootLanguages merged;
+  std::vector<vfs::BootLanguages> filled;
   for (const auto &slot : discs_) {
     if (slot.Filled())
-      merged.Add(slot.languages, slot.languages.All());
+      filled.push_back(slot.languages);
   }
-  disc_langs_ = merged;
+  disc_langs_ = vfs::BootLanguages::Union(filled);
 
   std::vector<LanguageChoice> rebuilt;
   for (const auto &code : disc_langs_.All()) {
-    const bool on_text = HasCode(disc_langs_.Text(), code);
-    const bool on_voice = HasCode(disc_langs_.Voice(), code);
+    const bool on_text = disc_langs_.HasText(code);
+    const bool on_voice = disc_langs_.HasVoice(code);
     LanguageChoice choice{code, on_text, on_voice};
     for (const auto &old : lang_picks_) {
       if (old.code != code)
@@ -211,7 +215,7 @@ void InstallerWizard::RefreshLanguageChoices() {
       choice.voice = on_voice && old.voice;
       break;
     }
-    if (code == kRequiredLang) {
+    if (!disc_langs_.Removable(code)) {
       choice.text = on_text;
       choice.voice = on_voice;
     }
@@ -219,27 +223,18 @@ void InstallerWizard::RefreshLanguageChoices() {
   }
   std::stable_partition(
       rebuilt.begin(), rebuilt.end(),
-      [](const LanguageChoice &choice) { return choice.code == kRequiredLang; });
+      [this](const LanguageChoice &choice) {
+        return !disc_langs_.Removable(choice.code);
+      });
   lang_picks_ = std::move(rebuilt);
 }
 
 InstallSelection InstallerWizard::BuildSelection() const {
-  InstallSelection selection;
-  if (!repair_) {
-    selection.languages = lang_picks_;
-    selection.movies = movies_;
-    return selection;
-  }
-
-  const auto game = std::filesystem::absolute(install_dir_) / "game";
-  const BootLanguages installed = BootLanguages::FromFile(game / "bd_boot.ini");
-  for (const auto &code : installed.All()) {
-    selection.languages.push_back({code, HasCode(installed.Text(), code),
-                                   HasCode(installed.Voice(), code)});
-  }
-  std::error_code ec;
-  selection.movies = std::filesystem::is_directory(game / "movie", ec);
-  return selection;
+  if (repair_)
+    return InstallSelection::FromInstall(
+        vfs::Paths::FromInstall(std::filesystem::absolute(install_dir_))
+            .Game());
+  return {.languages = lang_picks_, .movies = movies_};
 }
 
 bool InstallerWizard::AllDiscsFilled() const {
@@ -252,30 +247,49 @@ bool InstallerWizard::InputsReady() const {
 }
 
 void InstallerWizard::PickSource() {
-  const std::wstring anyLabel = Utf8ToWide(i18n::Text("installer.filter.any"));
-  const std::wstring isoLabel = Utf8ToWide(i18n::Text("installer.filter.iso"));
-  const bd::platform::FileFilter kSourceFilters[] = {
-      {anyLabel.c_str(), L"*.*"},
-      {isoLabel.c_str(), L"*.iso"},
-  };
-  auto picked = bd::platform::ShowOpenFileDialog(
-      Utf8ToWide(i18n::Text("installer.dialog.select_source")).c_str(),
-      kSourceFilters);
-  if (!picked)
+  auto picked = REX_UI()->ShowFileDialog(
+      {.title = I18N::Get().Text("installer.dialog.select_source"),
+       .filters = {{I18N::Get().Text("installer.filter.any"), "*"},
+                   {I18N::Get().Text("installer.filter.iso"), "iso"}}});
+  if (!picked || picked->empty())
     return;
-  AddSource(*picked);
+  AddSource(picked->front());
 }
 
 void InstallerWizard::PickInstallDir() {
-  auto picked = bd::platform::ShowOpenFolderDialog(
-      Utf8ToWide(i18n::Text("installer.dialog.select_folder")).c_str());
-  if (!picked)
+  auto picked = REX_UI()->ShowFileDialog(
+      {.mode = rex::ui::FileDialogConfig::Mode::kOpenFolder,
+       .title = I18N::Get().Text("installer.dialog.select_folder")});
+  if (!picked || picked->empty())
     return;
-  install_dir_ = *picked;
+  install_dir_ = picked->front();
   picked_dir_ = install_dir_;
   install_status_.clear();
+  if (repair_)
+    TargetInstall();
   // The store lives under the install root, so the picker has to follow it.
   InitDLCCatalog();
+}
+
+void InstallerWizard::TargetInstall() {
+  const auto install = std::filesystem::absolute(install_dir_);
+  std::error_code ec;
+  const bool recorded =
+      existing_ && std::filesystem::equivalent(existing_->install_root,
+                                               install, ec);
+  const auto refusal =
+      disc_set_.SetInstall(vfs::Paths::FromInstall(install).Game(),
+                           recorded ? existing_->disc_set : std::nullopt);
+  if (!refusal)
+    return;
+  for (int i = 0; i < kDiscCount; ++i) {
+    if (!discs_[i].Filled())
+      continue;
+    discs_[i] = {};
+    disc_set_.Remove(i + 1);
+  }
+  RefreshLanguageChoices();
+  sources_status_ = *refusal;
 }
 
 void InstallerWizard::SetPortable(bool portable) {
@@ -284,7 +298,7 @@ void InstallerWizard::SetPortable(bool portable) {
     return;
   if (portable) {
     picked_dir_ = install_dir_;
-    install_dir_ = rex::filesystem::GetExecutableFolder();
+    install_dir_ = InstallConfig::PortableFolder();
     connector_ = InstallConnector::kPortableFile;
   } else {
     install_dir_ = picked_dir_;
@@ -295,33 +309,16 @@ void InstallerWizard::SetPortable(bool portable) {
 }
 
 void InstallerWizard::StartInstall() {
-  progress_.files_done.store(0);
-  progress_.files_total.store(0);
-  progress_.bytes_done.store(0);
-  progress_.bytes_total.store(0);
-  progress_.complete.store(false);
-  progress_.failed.store(false);
-  progress_.canceled.store(false);
-  progress_.SetCurrentFile("");
-  progress_.SetError("");
+  progress_.Reset();
   done_message_.clear();
   done_success_ = false;
   install_status_.clear();
   page_ = Page::Installing;
 
   const auto abs_install = std::filesystem::absolute(install_dir_);
-  const auto abs_game = abs_install / "game";
-  const auto abs_user = abs_install / "user";
-  BD_INFO("InstallerWizard: install root -> '{}'", abs_install.string());
-  BD_INFO("InstallerWizard:   game data  -> '{}'", abs_game.string());
-  BD_INFO("InstallerWizard:   user data  -> '{}'", abs_user.string());
-
-  std::error_code ec;
-  std::filesystem::create_directories(abs_user / "dlc", ec);
-  if (ec) {
-    BD_WARN("InstallerWizard: could not create user/dlc dir '{}': {}",
-            (abs_user / "dlc").string(), ec.message());
-  }
+  const auto abs_game = vfs::Paths::FromInstall(abs_install).Game();
+  REXBD_INFO("InstallerWizard: install root -> '{}'", abs_install.string());
+  REXBD_INFO("InstallerWizard:   game data  -> '{}'", abs_game.string());
 
   std::array<std::filesystem::path, kDiscCount> sources;
   for (int i = 0; i < kDiscCount; ++i)
@@ -330,16 +327,18 @@ void InstallerWizard::StartInstall() {
     install_thread_ = Installer::RunAsync(sources, abs_game, repair_,
                                           BuildSelection(), progress_);
   } catch (const std::system_error &e) {
-    BD_ERROR("Installer::RunAsync failed to spawn worker: {}", e.what());
-    progress_.SetError(i18n::Fmt("installer.error.spawn", e.what()));
+    REXBD_ERROR("Installer::RunAsync failed to spawn worker: {}", e.what());
+    progress_.SetError(I18N::Get().Fmt("installer.error.spawn", e.what()));
     progress_.failed.store(true);
     progress_.complete.store(true);
   }
 }
 
 void InstallerWizard::StartIndexRebuild() {
-  const auto game_root = std::filesystem::absolute(install_dir_) / "game";
-  const auto cache_root = bd::CacheRootFor(game_root.parent_path());
+  const auto paths =
+      vfs::Paths::FromInstall(std::filesystem::absolute(install_dir_));
+  const auto game_root = paths.Game();
+  const auto cache_root = paths.Cache();
 
   index_rebuild_done_.store(false);
   page_ = Page::RebuildingIndex;
@@ -350,26 +349,26 @@ void InstallerWizard::StartIndexRebuild() {
       });
 }
 
-void InstallerWizard::OnDraw(ImGuiIO &) {
-  if (!background_texture_ && !background_tried_ && immediate_drawer_) {
-    background_tried_ = true;
+bool InstallerWizard::Draw(ImGuiIO &) {
+  if (!background_texture_ && !background_tried_) {
     int w = 0, h = 0, channels = 0;
     constexpr auto kLogo = bd::Embedded("installer/installer.png");
     u8 *rgba = stbi_load_from_memory(kLogo.data,
                                      static_cast<int>(kLogo.size), &w,
                                      &h, &channels, /*req_comp=*/4);
     if (!rgba) {
-      BD_ERROR("InstallerWizard: stbi_load_from_memory failed: {}",
+      REXBD_ERROR("InstallerWizard: stbi_load_from_memory failed: {}",
                stbi_failure_reason());
+      background_tried_ = true;
     } else {
-      background_texture_ = immediate_drawer_->CreateTexture(
-          static_cast<u32>(w), static_cast<u32>(h),
-          rex::ui::ImmediateTextureFilter::kLinear, /*is_repeated=*/false,
-          rgba);
+      background_texture_ = std::make_unique<ImTextureData>();
+      background_texture_->Create(ImTextureFormat_RGBA32, w, h);
+      std::memcpy(background_texture_->GetPixels(), rgba,
+                  static_cast<size_t>(w) * h * 4);
       stbi_image_free(rgba);
-      if (!background_texture_) {
-        BD_ERROR("InstallerWizard: failed to create background texture");
-      }
+      background_context_ = ImGui::GetCurrentContext();
+      ImGui::RegisterUserTexture(background_texture_.get());
+      background_tried_ = true;
     }
   }
 
@@ -385,8 +384,8 @@ void InstallerWizard::OnDraw(ImGuiIO &) {
     if (background_texture_) {
       ImVec2 p0 = vp->WorkPos;
       ImVec2 p1 = ImVec2(p0.x + vp->WorkSize.x, p0.y + vp->WorkSize.y);
-      ImGui::GetWindowDrawList()->AddImage(
-          reinterpret_cast<ImTextureID>(background_texture_.get()), p0, p1);
+      ImGui::GetWindowDrawList()->AddImage(background_texture_->GetTexRef(),
+                                           p0, p1);
     }
 
     // Dark panel keeps controls readable over the background image. Wide
@@ -399,7 +398,7 @@ void InstallerWizard::OnDraw(ImGuiIO &) {
         std::clamp(vp->WorkSize.x - kPanelMargin * 2.0f, kPanelMinWidth,
                    kPanelMaxWidth);
     ImGui::SetCursorPos(ImVec2(kPanelMargin, kPanelMargin));
-    ImGui::PushStyleColor(ImGuiCol_ChildBg, bd::ui::Theme::kPanel);
+    ImGui::PushStyleColor(ImGuiCol_ChildBg, rex::ui::ToImVec4(bd::ui::Theme::kPanel));
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(20, 20));
     ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, 6.0f);
     ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(14, 7));
@@ -412,8 +411,8 @@ void InstallerWizard::OnDraw(ImGuiIO &) {
                           ImGuiChildFlags_AutoResizeY |
                               ImGuiChildFlags_AlwaysUseWindowPadding,
                           ImGuiWindowFlags_NoSavedSettings)) {
-      if (g_body_font)
-        ImGui::PushFont(g_body_font);
+      if (body_font_)
+        ImGui::PushFont(body_font_);
       switch (page_) {
       case Page::Content:
         DrawContent();
@@ -431,7 +430,7 @@ void InstallerWizard::OnDraw(ImGuiIO &) {
         DrawDone();
         break;
       }
-      if (g_body_font)
+      if (body_font_)
         ImGui::PopFont();
     }
     ImGui::EndChild();
@@ -439,374 +438,7 @@ void InstallerWizard::OnDraw(ImGuiIO &) {
     ImGui::PopStyleColor();
   }
   ImGui::End();
-}
-
-namespace {
-void DrawTitle(const char *text) {
-  if (g_title_font)
-    ImGui::PushFont(g_title_font);
-  ImGui::TextUnformatted(text);
-  if (g_title_font)
-    ImGui::PopFont();
-}
-
-void SectionHeader(const char *text) {
-  ImGui::TextUnformatted(text);
-  ImGui::Separator();
-  ImGui::Spacing();
-}
-
-void DrawSpinner() {
-  constexpr float kRadius = 9.0f;
-  const ImVec2 pos = ImGui::GetCursorScreenPos();
-  const ImVec2 center(pos.x + kRadius, pos.y + kRadius);
-  const float t = static_cast<float>(ImGui::GetTime());
-  auto *draw_list = ImGui::GetWindowDrawList();
-  draw_list->PathArcTo(center, kRadius, t * 6.0f, t * 6.0f + 4.0f, 20);
-  draw_list->PathStroke(ImGui::GetColorU32(bd::ui::Theme::kAccentSelected), 0,
-                        3.0f);
-  ImGui::Dummy(ImVec2(kRadius * 2.0f, kRadius * 2.0f));
-}
-
-void Light(bool on) {
-  const float h = ImGui::GetFrameHeight();
-  const ImVec2 p = ImGui::GetCursorScreenPos();
-  ImGui::GetWindowDrawList()->AddCircleFilled(
-      ImVec2(p.x + h * 0.5f, p.y + h * 0.5f), h * 0.22f,
-      ImGui::GetColorU32(on ? kLit : kDim));
-  ImGui::Dummy(ImVec2(h, h));
-}
-
-void FilenameCell(const std::filesystem::path &path) {
-  if (path.empty()) {
-    ImGui::TextDisabled("%s", T("installer.status.not_selected"));
-    return;
-  }
-  ImGui::TextUnformatted(path.filename().string().c_str());
-  if (ImGui::IsItemHovered()) {
-    ImGui::SetTooltip("%s", path.string().c_str());
-  }
-}
-
-void DirectoryRow(const char *heading, const char *sublabel,
-                  const std::filesystem::path &path, const char *id,
-                  const std::function<void()> &on_change) {
-  ImGui::PushID(id);
-  // Align text baseline to the Change button so the row reads as one line.
-  ImGui::AlignTextToFramePadding();
-  ImGui::TextUnformatted(heading);
-  ImGui::SameLine();
-  ImGui::PushStyleColor(ImGuiCol_Text, bd::ui::Theme::White(0.55f));
-  ImGui::TextUnformatted(sublabel);
-  ImGui::PopStyleColor();
-  ImGui::SameLine();
-  if (ImGui::Button(T("installer.button.change")))
-    on_change();
-
-  if (g_path_font)
-    ImGui::PushFont(g_path_font);
-  ImGui::Indent(12.0f);
-  if (path.empty()) {
-    ImGui::TextDisabled("not selected");
-  } else {
-    ImGui::TextWrapped("%s", path.string().c_str());
-  }
-  ImGui::Unindent(12.0f);
-  if (g_path_font)
-    ImGui::PopFont();
-  ImGui::PopID();
-}
-
-// The label column on the Options page. Wide enough for the longest row label
-// the catalog carries, so every value strip on the page starts at one x.
-constexpr float kLabelColumn = 190.0f;
-
-bool BeginRows(const char *id) {
-  if (!ImGui::BeginTable(id, 2, ImGuiTableFlags_SizingFixedFit))
-    return false;
-  ImGui::TableSetupColumn("##label", ImGuiTableColumnFlags_WidthFixed,
-                          kLabelColumn);
-  ImGui::TableSetupColumn("##value", ImGuiTableColumnFlags_WidthStretch);
   return true;
-}
-
-// The width every row's dropdown gets, off the longest value any of them
-// offers. Uniform, so the page reads as one column of controls.
-constexpr float kValueWidth = 200.0f;
-
-// One Options row: its label, then its values in a dropdown. Whether the
-// config model drives the row or the wizard holds the value itself is the
-// caller's business, so both line up.
-void OptionRow(const char *label, int count, int selected,
-               const std::function<const char *(int)> &text,
-               const std::function<bool(int)> &disabled,
-               const std::function<void(int)> &pick) {
-  if (count <= 0)
-    return;
-  // Rows share value names ("Auto" is both a resolution and an aspect ratio),
-  // so the row's own label is what keeps their widgets distinct.
-  ImGui::PushID(label);
-  ImGui::TableNextRow();
-  ImGui::TableSetColumnIndex(0);
-  ImGui::AlignTextToFramePadding();
-  ImGui::TextUnformatted(label);
-  ImGui::TableSetColumnIndex(1);
-
-  const char *current = selected >= 0 && selected < count ? text(selected) : "";
-  ImGui::SetNextItemWidth(kValueWidth);
-  if (ImGui::BeginCombo("##value", current)) {
-    for (int i = 0; i < count; ++i) {
-      ImGui::PushID(i);
-      ImGui::BeginDisabled(disabled && disabled(i));
-      if (ImGui::Selectable(text(i), i == selected))
-        pick(i);
-      ImGui::EndDisabled();
-      if (i == selected)
-        ImGui::SetItemDefaultFocus();
-      ImGui::PopID();
-    }
-    ImGui::EndCombo();
-  }
-  ImGui::PopID();
-}
-} // namespace
-
-void InstallerWizard::DrawContent() {
-  DrawTitle(T(repair_ ? "installer.title.repair" : "installer.title.main"));
-  ImGui::Spacing();
-
-  if (repair_) {
-    ImGui::TextWrapped("%s", T("installer.repair_notice"));
-    ImGui::Spacing();
-  }
-
-  DrawDiscs();
-
-  if (!repair_) {
-    ImGui::Dummy(ImVec2(0, 10));
-    DrawLanguages();
-  }
-
-  ImGui::Dummy(ImVec2(0, 10));
-  SectionHeader(T("installer.section.install_dir"));
-  if (!repair_)
-    DrawInstallMode();
-  if (connector_ == InstallConnector::kPortableFile) {
-    ImGui::AlignTextToFramePadding();
-    ImGui::TextUnformatted(T("installer.install_location"));
-    ImGui::SameLine();
-    ImGui::PushStyleColor(ImGuiCol_Text, bd::ui::Theme::White(0.55f));
-    ImGui::TextUnformatted(
-        T(repair_ ? "installer.hint.existing" : "installer.hint.portable"));
-    ImGui::PopStyleColor();
-    if (g_path_font)
-      ImGui::PushFont(g_path_font);
-    ImGui::Indent(12.0f);
-    ImGui::TextWrapped("%s", install_dir_.string().c_str());
-    ImGui::Unindent(12.0f);
-    if (g_path_font)
-      ImGui::PopFont();
-  } else {
-    DirectoryRow(
-        T("installer.install_location"),
-        T(repair_ ? "installer.hint.existing" : "installer.hint.space"),
-        install_dir_, "install_dir", [this]() { PickInstallDir(); });
-  }
-
-  ImGui::Dummy(ImVec2(0, 10));
-  DrawDLCSection();
-  DrawFooter();
-}
-
-void InstallerWizard::DrawDiscs() {
-  SectionHeader(T("installer.section.sources"));
-
-  const char *remove_label = T("installer.dlc.remove");
-  const float remove_width = ImGui::CalcTextSize(remove_label).x +
-                             ImGui::GetStyle().FramePadding.x * 2.0f + 16.0f;
-
-  const ImGuiTableFlags flags =
-      ImGuiTableFlags_SizingFixedFit | ImGuiTableFlags_NoBordersInBody;
-  if (ImGui::BeginTable("##sources", 4, flags)) {
-    ImGui::TableSetupColumn("##light", ImGuiTableColumnFlags_WidthFixed,
-                            ImGui::GetFrameHeight());
-    ImGui::TableSetupColumn("##disc", ImGuiTableColumnFlags_WidthFixed, 70.0f);
-    ImGui::TableSetupColumn("##file", ImGuiTableColumnFlags_WidthStretch);
-    ImGui::TableSetupColumn("##remove", ImGuiTableColumnFlags_WidthFixed,
-                            remove_width);
-
-    for (int i = 0; i < kDiscCount; ++i) {
-      ImGui::PushID(i);
-      ImGui::TableNextRow();
-
-      ImGui::TableSetColumnIndex(0);
-      Light(discs_[i].Filled());
-
-      ImGui::TableSetColumnIndex(1);
-      ImGui::AlignTextToFramePadding();
-      ImGui::TextUnformatted(kDiscLabels[i]);
-
-      ImGui::TableSetColumnIndex(2);
-      ImGui::AlignTextToFramePadding();
-      FilenameCell(discs_[i].source);
-
-      ImGui::TableSetColumnIndex(3);
-      if (discs_[i].Filled() &&
-          ImGui::Button(remove_label, ImVec2(remove_width, 0)))
-        RemoveSource(i);
-
-      ImGui::PopID();
-    }
-    ImGui::EndTable();
-  }
-
-  ImGui::Spacing();
-  ImGui::BeginDisabled(AllDiscsFilled());
-  if (ImGui::Button(T("installer.button.add_source"), ImVec2(0, 0)))
-    PickSource();
-  ImGui::EndDisabled();
-  if (!sources_status_.empty()) {
-    ImGui::SameLine(0, 12);
-    ImGui::AlignTextToFramePadding();
-    ImGui::TextColored(kStatus, "%s", sources_status_.c_str());
-  }
-}
-
-void InstallerWizard::DrawLanguages() {
-  SectionHeader(T("installer.section.languages"));
-
-  if (lang_picks_.empty()) {
-    ImGui::TextDisabled("%s", T("installer.language.none"));
-    return;
-  }
-
-  const char *text_label = T("installer.language.text");
-  const float text_width = ImGui::GetFrameHeight() +
-                           ImGui::GetStyle().ItemInnerSpacing.x +
-                           ImGui::CalcTextSize(text_label).x + 16.0f;
-  const char *voice_label = T("installer.language.voice");
-  const float voice_width = ImGui::GetFrameHeight() +
-                            ImGui::GetStyle().ItemInnerSpacing.x +
-                            ImGui::CalcTextSize(voice_label).x + 16.0f;
-
-  ImGui::PushStyleVar(ImGuiStyleVar_CellPadding, ImVec2(0, 5));
-  if (ImGui::BeginTable("##languages", 3,
-                        ImGuiTableFlags_SizingFixedFit |
-                            ImGuiTableFlags_NoBordersInBody)) {
-    ImGui::TableSetupColumn("##name", ImGuiTableColumnFlags_WidthStretch);
-    ImGui::TableSetupColumn("##text", ImGuiTableColumnFlags_WidthFixed,
-                            text_width);
-    ImGui::TableSetupColumn("##voice", ImGuiTableColumnFlags_WidthFixed,
-                            voice_width);
-
-    for (size_t i = 0; i < lang_picks_.size(); ++i) {
-      LanguageChoice &pick = lang_picks_[i];
-      const bool locked = pick.code == kRequiredLang;
-      ImGui::PushID(static_cast<int>(i));
-      ImGui::TableNextRow();
-
-      ImGui::TableSetColumnIndex(0);
-      ImGui::AlignTextToFramePadding();
-      ImGui::TextUnformatted(LanguageName(pick.code).c_str());
-
-      ImGui::BeginDisabled(locked);
-      ImGui::TableSetColumnIndex(1);
-      if (HasCode(disc_langs_.Text(), pick.code))
-        ImGui::Checkbox(text_label, &pick.text);
-
-      ImGui::TableSetColumnIndex(2);
-      if (HasCode(disc_langs_.Voice(), pick.code))
-        ImGui::Checkbox(voice_label, &pick.voice);
-      ImGui::EndDisabled();
-
-      ImGui::PopID();
-    }
-    ImGui::EndTable();
-  }
-  ImGui::PopStyleVar();
-
-  ImGui::Spacing();
-  const std::string voices = UpperJoin(disc_langs_.Voice());
-  const std::string movies_label =
-      voices.empty() ? i18n::Text("installer.language.movies")
-                     : i18n::Fmt("installer.language.movies_of", voices);
-  ImGui::Checkbox(movies_label.c_str(), &movies_);
-}
-
-void InstallerWizard::DrawInstallMode() {
-  const bool portable = connector_ == InstallConnector::kPortableFile;
-  if (ImGui::RadioButton(T("installer.mode.installed"), !portable))
-    SetPortable(false);
-  ImGui::SameLine(0, 24);
-  ImGui::BeginDisabled(!portable_allowed_);
-  if (ImGui::RadioButton(T("installer.mode.portable"), portable))
-    SetPortable(true);
-  ImGui::EndDisabled();
-  if (!portable_allowed_) {
-    ImGui::SameLine();
-    ImGui::PushStyleColor(ImGuiCol_Text, bd::ui::Theme::White(0.55f));
-    ImGui::TextUnformatted(T(bd::IsPackagedApplication()
-                                 ? "installer.hint.portable_packaged"
-                                 : "installer.hint.portable_readonly"));
-    ImGui::PopStyleColor();
-  }
-}
-
-void InstallerWizard::DrawOptions() {
-  DrawTitle(T("installer.title.options"));
-  ImGui::Spacing();
-
-  SectionHeader(T("installer.section.display"));
-  if (BeginRows("##display_rows")) {
-    DrawSettingRow(SettingsPage::Display,
-                   "settings.display.display_mode.label");
-    DrawSettingRow(SettingsPage::Display, "settings.display.resolution.label");
-    DrawSettingRow(SettingsPage::Display, "settings.display.window_size.label");
-    DrawSettingRow(SettingsPage::Display,
-                   "settings.display.aspect_ratio.label");
-    ImGui::EndTable();
-  }
-
-  ImGui::Dummy(ImVec2(0, 6));
-  SectionHeader(T("installer.section.graphics"));
-  if (BeginRows("##graphics_rows")) {
-    DrawSettingRow(SettingsPage::Graphics,
-                   "settings.graphics.quality_preset.label");
-    DrawSettingRow(SettingsPage::Graphics, "settings.graphics.msaa.label");
-    DrawSettingRow(SettingsPage::Graphics,
-                   "settings.graphics.supersampling.label");
-    ImGui::EndTable();
-  }
-
-  ImGui::Dummy(ImVec2(0, 6));
-  DrawPreferences();
-  DrawFooter();
-}
-
-void InstallerWizard::DrawSettingRow(SettingsPage page, const char *label) {
-  const int row = bd::SettingsFindRow(page, label);
-  if (row < 0)
-    return;
-  OptionRow(
-      bd::SettingsLabel(page, row), bd::SettingsOptionCount(page, row),
-      bd::SettingsSelectedOption(page, row),
-      [page, row](int i) { return bd::SettingsOptionText(page, row, i); },
-      [page, row](int i) { return bd::SettingsOptionDisabled(page, row, i); },
-      [this, page, row, label](int i) {
-        if (bd::SetSelectedOption(page, row, i))
-          RecordPick(page, label, i);
-      });
-}
-
-void InstallerWizard::RecordPick(SettingsPage page, const char *label,
-                                 int option) {
-  // One entry per row, appended where the newest pick is: a preset writes the
-  // rows below it, so replaying in the order they were picked is what keeps a
-  // later choice from being undone by an earlier one.
-  std::erase_if(choices_.settings, [&](const SettingPick &p) {
-    return p.page == page && std::strcmp(p.label, label) == 0;
-  });
-  choices_.settings.push_back({page, label, option});
 }
 
 // The way back sits at the far left, the way on at the far right, so the two
@@ -817,7 +449,7 @@ void InstallerWizard::DrawFooter() {
   ImGui::Spacing();
 
   if (!install_status_.empty()) {
-    ImGui::TextColored(kStatus, "%s", install_status_.c_str());
+    ImGui::TextColored(rex::ui::ToImVec4(bd::ui::Theme::kWarning), "%s", install_status_.c_str());
     ImGui::Spacing();
   }
 
@@ -828,17 +460,19 @@ void InstallerWizard::DrawFooter() {
   // The first page has nothing to go back to, so its left edge is the way out
   // of the wizard instead.
   if (page_ == Page::Content) {
-    if (ImGui::Button(T("installer.button.exit"), kButton))
+    if (ImGui::Button(I18N::Get().Text("installer.button.exit").c_str(),
+                      kButton))
       Finish(false);
     ImGui::SameLine();
     ImGui::SetCursorPosX(ImGui::GetCursorPosX() +
                          ImGui::GetContentRegionAvail().x - kButtonWidth);
-    if (ImGui::Button(T("installer.button.next"), kButton))
+    if (ImGui::Button(I18N::Get().Text("installer.button.next").c_str(),
+                      kButton))
       page_ = Page::Options;
     return;
   }
 
-  if (ImGui::Button(T("installer.button.back"), kButton))
+  if (ImGui::Button(I18N::Get().Text("installer.button.back").c_str(), kButton))
     page_ = Page::Content;
 
   // Repair mode offers one more way on: an install whose discs still check out
@@ -850,200 +484,19 @@ void InstallerWizard::DrawFooter() {
                        forward * kButtonWidth - (forward - 1) * kGap);
 
   if (repair_) {
-    if (ImGui::Button(T("installer.button.done"), kButton))
+    if (ImGui::Button(I18N::Get().Text("installer.button.done").c_str(),
+                      kButton))
       StartIndexRebuild();
     ImGui::SameLine(0, kGap);
   }
   ImGui::BeginDisabled(!InputsReady());
-  if (ImGui::Button(T(repair_ ? "installer.button.repair"
-                              : "installer.button.install"),
+  if (ImGui::Button(I18N::Get()
+                        .Text(repair_ ? "installer.button.repair"
+                                      : "installer.button.install")
+                        .c_str(),
                     kButton))
     StartInstall();
   ImGui::EndDisabled();
-}
-
-void InstallerWizard::DrawDLCSection() {
-  SectionHeader(T("installer.section.dlc"));
-
-  auto &dlc = bd::vfs::VFS::Get().DLC();
-  const size_t count = dlc.Count();
-  if (count == 0) {
-    ImGui::TextDisabled("%s", T("installer.dlc.none"));
-  } else {
-    const char *remove_label = T("installer.dlc.remove");
-    const float remove_width = ImGui::CalcTextSize(remove_label).x +
-                               ImGui::GetStyle().FramePadding.x * 2.0f + 16.0f;
-
-    // A checkbox against a name says what the column headings used to, so the
-    // rows carry nothing over them.
-    ImGui::PushStyleVar(ImGuiStyleVar_CellPadding, ImVec2(0, 5));
-    if (ImGui::BeginTable("##dlc", 3,
-                          ImGuiTableFlags_SizingFixedFit |
-                              ImGuiTableFlags_NoBordersInBody)) {
-      ImGui::TableSetupColumn("##on", ImGuiTableColumnFlags_WidthFixed,
-                              ImGui::GetFrameHeight());
-      ImGui::TableSetupColumn("##name", ImGuiTableColumnFlags_WidthStretch);
-      ImGui::TableSetupColumn("##remove", ImGuiTableColumnFlags_WidthFixed,
-                              remove_width);
-
-      for (size_t i = 0; i < count; ++i) {
-        ImGui::PushID(static_cast<int>(i));
-        ImGui::TableNextRow();
-
-        ImGui::TableSetColumnIndex(0);
-        bool enabled = dlc.IsEnabled(i);
-        if (ImGui::Checkbox("##enabled", &enabled))
-          dlc.SetEnabled(i, enabled);
-
-        ImGui::TableSetColumnIndex(1);
-        ImGui::AlignTextToFramePadding();
-        ImGui::TextUnformatted(dlc.At(i).display_name.c_str());
-
-        ImGui::TableSetColumnIndex(2);
-        if (ImGui::Button(remove_label, ImVec2(remove_width, 0))) {
-          const std::string name = dlc.At(i).display_name;
-          dlc.Remove(i);
-          dlc.Reload();
-          dlc_results_.push_back(
-              {true, i18n::Fmt("installer.dlc.removed", name)});
-          ImGui::PopID();
-          break;
-        }
-
-        ImGui::PopID();
-      }
-      ImGui::EndTable();
-    }
-    ImGui::PopStyleVar();
-  }
-
-  ImGui::Spacing();
-  if (ImGui::Button(T("installer.dlc.add_file"), ImVec2(160, 0)))
-    PickAndInstallDLC();
-
-  if (!dlc_results_.empty()) {
-    ImGui::Spacing();
-    for (const auto &r : dlc_results_) {
-      const ImVec4 col = r.ok ? ImVec4(0.30f, 0.90f, 0.30f, 1.0f)
-                              : ImVec4(0.90f, 0.40f, 0.30f, 1.0f);
-      ImGui::TextColored(col, "%s", r.message.c_str());
-    }
-  }
-}
-
-// The URL sits under the checkbox so a person turning this on can see where
-// the build is about to call.
-void InstallerWizard::DrawPreferences() {
-  SectionHeader(T("installer.section.preferences"));
-
-  if (ImGui::Checkbox(T("installer.update_check"), &update_check_)) {
-    choices_.update_check = update_check_;
-    bd::Settings::Get().SetUpdateCheck(update_check_);
-  }
-
-  // A build with no endpoint compiled in has nothing to show, and an empty
-  // TextDisabled still takes a line and its spacing.
-  if (const std::string &url = bd::Settings::Get().UpdateUrl(); !url.empty()) {
-    if (g_path_font)
-      ImGui::PushFont(g_path_font);
-    ImGui::Indent(12.0f);
-    ImGui::TextDisabled("%s", url.c_str());
-    ImGui::Unindent(12.0f);
-    if (g_path_font)
-      ImGui::PopFont();
-  }
-
-#if defined(_WIN32)
-  if (ImGui::Checkbox(T("installer.option.shortcut"), &create_shortcut_))
-    choices_.create_shortcut = create_shortcut_;
-#endif
-  if (repair_) {
-    if (ImGui::Checkbox(T("installer.option.reset_config"), &reset_config_))
-      choices_.reset_config = reset_config_;
-  }
-}
-
-void InstallerWizard::DrawInstalling() {
-  DrawTitle(T(repair_ ? "installer.progress.repairing"
-                      : "installer.progress.installing"));
-  ImGui::Spacing();
-
-  size_t total_bytes = progress_.bytes_total.load();
-  size_t done_bytes = progress_.bytes_done.load();
-  float fraction = total_bytes == 0 ? 0.0f
-                                    : static_cast<float>(done_bytes) /
-                                          static_cast<float>(total_bytes);
-  ImGui::ProgressBar(fraction, ImVec2(-FLT_MIN, 0), nullptr);
-
-  auto format_bytes = [](size_t bytes) {
-    constexpr double kGiB = 1024.0 * 1024.0 * 1024.0;
-    constexpr double kMiB = 1024.0 * 1024.0;
-    char buf[32];
-    double b = static_cast<double>(bytes);
-    if (b >= kGiB) {
-      std::snprintf(buf, sizeof(buf), "%.2f GiB", b / kGiB);
-    } else {
-      std::snprintf(buf, sizeof(buf), "%.1f MiB", b / kMiB);
-    }
-    return std::string(buf);
-  };
-  ImGui::Text("%s / %s", format_bytes(done_bytes).c_str(),
-              format_bytes(total_bytes).c_str());
-
-  auto current = progress_.GetCurrentFile();
-  if (!current.empty())
-    ImGui::Text("%s", i18n::Fmt("installer.progress.current", current).c_str());
-
-  ImGui::Spacing();
-  if (ImGui::Button(T("installer.button.cancel"), ImVec2(120, 0))) {
-    progress_.canceled.store(true);
-  }
-
-  if (progress_.complete.load()) {
-    if (install_thread_.joinable())
-      install_thread_.join();
-    if (progress_.canceled.load()) {
-      install_status_ = i18n::Text("installer.canceled_notice");
-      // Back to the page the Install button is on, not to the first one.
-      page_ = Page::Options;
-    } else if (progress_.failed.load()) {
-      done_success_ = false;
-      done_message_ = i18n::Fmt("installer.done.failed", progress_.GetError());
-      page_ = Page::Done;
-    } else {
-      done_success_ = true;
-      done_message_ = i18n::Text(repair_ ? "installer.done.repair_complete"
-                                         : "installer.done.complete");
-      page_ = Page::Done;
-    }
-  }
-}
-
-void InstallerWizard::DrawRebuildingIndex() {
-  DrawTitle(T("installer.progress.rebuilding_index"));
-  ImGui::Spacing();
-  DrawSpinner();
-
-  if (index_rebuild_done_.load()) {
-    if (index_rebuild_thread_.joinable())
-      index_rebuild_thread_.join();
-    Finish(true);
-  }
-}
-
-void InstallerWizard::DrawDone() {
-  DrawTitle(
-      T(done_success_ ? "installer.done.title" : "installer.done.stopped"));
-  ImGui::Spacing();
-  ImGui::TextWrapped("%s", done_message_.c_str());
-  ImGui::Spacing();
-  if (done_success_) {
-    if (ImGui::Button(T("installer.button.continue"), ImVec2(120, 0)))
-      Finish(true);
-  } else {
-    if (ImGui::Button(T("installer.button.quit"), ImVec2(120, 0)))
-      Finish(false);
-  }
 }
 
 void InstallerWizard::InitDLCCatalog() {
@@ -1051,37 +504,35 @@ void InstallerWizard::InitDLCCatalog() {
   // reaching for VFS::Get().Init(): that call also opens the access log and
   // prunes the user's detail_*.csv files, which at wizard time would run
   // against default settings, not the profile's, and do so on the UI thread.
-  const bd::vfs::Paths paths(std::filesystem::absolute(install_dir_) / "game",
-                             {});
+  const auto paths =
+      vfs::Paths::FromInstall(std::filesystem::absolute(install_dir_));
   auto &dlc = bd::vfs::VFS::Get().DLC();
   dlc.Init(paths.DLC());
   dlc.Reload();
 }
 
 void InstallerWizard::PickAndInstallDLC() {
-  const std::wstring dlcLabel = Utf8ToWide(i18n::Text("installer.filter.dlc"));
-  const bd::platform::FileFilter kDLCFilters[] = {
-      {dlcLabel.c_str(), L"*.*"},
-  };
-  auto picked = bd::platform::ShowOpenFileDialog(
-      Utf8ToWide(i18n::Text("installer.dialog.select_dlc")).c_str(),
-      kDLCFilters);
-  if (!picked)
+  auto picked = REX_UI()->ShowFileDialog(
+      {.title = I18N::Get().Text("installer.dialog.select_dlc"),
+       .filters = {{I18N::Get().Text("installer.filter.dlc"), "*"}}});
+  if (!picked || picked->empty())
     return;
+  const std::filesystem::path file = picked->front();
 
-  auto validation = bd::vfs::DLCCatalog::Validate(*picked);
+  auto validation = bd::vfs::DLCCatalog::Validate(file);
   if (!validation.ok) {
     dlc_results_.push_back(
-        {false, picked->filename().string() + ": " + validation.error});
+        {false, file.filename().string() + ": " + validation.error});
     return;
   }
-  if (!bd::vfs::VFS::Get().DLC().Install(*picked)) {
-    dlc_results_.push_back({false, i18n::Fmt("installer.dlc.install_failed",
-                                             validation.display_name)});
+  if (!bd::vfs::VFS::Get().DLC().Install(file)) {
+    dlc_results_.push_back(
+        {false, I18N::Get().Fmt("installer.dlc.install_failed",
+                                validation.display_name)});
     return;
   }
   dlc_results_.push_back(
-      {true, i18n::Fmt("installer.dlc.added", validation.display_name)});
+      {true, I18N::Get().Fmt("installer.dlc.added", validation.display_name)});
 }
 
 } // namespace bd::installer

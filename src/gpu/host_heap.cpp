@@ -7,38 +7,19 @@
  */
 #include "gpu/host_heap.h"
 
+#include <atomic>
+#include <memory>
 #include <mutex>
 
-#include <o1heap.h>
-#include <rex/runtime.h>
-#include <rex/system/xmemory.h>
+#include <rex/platform/perf.h>
+#include <rex/memory.h>
+#include <rex/kernel/guest_allocator.h>
+#include <rex/kernel/guest_memory.h>
+#include <rex/kernel/heap.h>
+#include <rex/kernel/title_runtime.h>
 
 #include "core/logging.h"
-#include "core/profiling.h"
-
-// Tracy mem/plot macros. These compile to nothing without
-// REXGLUE_ENABLE_PROFILING.
-#if defined(REXGLUE_ENABLE_PROFILING)
-#define BD_MEM_ALLOC(ptr, size)                                                \
-  do {                                                                         \
-    if (TracyIsStarted)                                                        \
-      TracyAllocN((ptr), (size), "HostResourceHeap");                          \
-  } while (0)
-#define BD_MEM_FREE(ptr)                                                       \
-  do {                                                                         \
-    if (TracyIsStarted)                                                        \
-      TracyFreeN((ptr), "HostResourceHeap");                                   \
-  } while (0)
-#define BD_MEM_PLOT(name, val)                                                 \
-  do {                                                                         \
-    if (TracyIsStarted)                                                        \
-      TracyPlot((name), static_cast<double>(val));                             \
-  } while (0)
-#else
-#define BD_MEM_ALLOC(ptr, size) ((void)0)
-#define BD_MEM_FREE(ptr) ((void)0)
-#define BD_MEM_PLOT(name, val) ((void)0)
-#endif
+#include "core/mem.h"
 
 namespace bd::gpu {
 
@@ -47,14 +28,12 @@ namespace {
 // 64 MiB in the 512 MiB vA0000000 window. Host shadow structs are small, so
 // this is generous. The "HostHeap Peak Bytes" plot says when to raise it.
 constexpr u32 kHeapSize = 64u * 1024u * 1024u;
+constexpr u32 kPageSize64K = 64u * 1024u;
 
 struct HeapState {
-  std::mutex mutex; // o1heap is not internally synchronized.
-  O1HeapInstance *handle = nullptr;
-  u32 guest_va = 0;
-  void *host_base = nullptr;
+  std::mutex mutex;
+  std::unique_ptr<rex::kernel::GuestAllocator> allocator;
   u64 live_count = 0;
-  bool ready = false;
   bool oom_logged = false;
 };
 
@@ -63,14 +42,18 @@ HeapState &state() {
   return s;
 }
 
+// Shutdown leaves these set. A VA registered before Shutdown tests as inside.
+std::atomic<u32> g_block_base{0};
+std::atomic<u32> g_block_size{0};
+
 #if defined(REXGLUE_ENABLE_PROFILING)
 // Caller holds state().mutex.
 void EmitPlotsLocked(const HeapState &s) {
-  const O1HeapDiagnostics d = o1heapGetDiagnostics(s.handle);
-  BD_MEM_PLOT("HostHeap Live Bytes", d.allocated);
-  BD_MEM_PLOT("HostHeap Peak Bytes", d.peak_allocated);
-  BD_MEM_PLOT("HostHeap Live Allocs", s.live_count);
-  BD_MEM_PLOT("HostHeap OOM Count", d.oom_count);
+  const auto d = s.allocator->GetStats();
+  REX_PROFILE_PLOT("HostHeap Live Bytes", d.allocated);
+  REX_PROFILE_PLOT("HostHeap Peak Bytes", d.peak_allocated);
+  REX_PROFILE_PLOT("HostHeap Live Allocs", s.live_count);
+  REX_PROFILE_PLOT("HostHeap OOM Count", d.oom_count);
 }
 #else
 void EmitPlotsLocked(const HeapState &) {}
@@ -86,87 +69,78 @@ HostHeap &HostHeap::Get() {
 bool HostHeap::Init() {
   HeapState &s = state();
   std::lock_guard<std::mutex> lock(s.mutex);
-  if (s.ready)
+  if (s.allocator)
     return true;
 
-  auto *memory = REX_KERNEL_MEMORY();
+  rex::kernel::GuestMemory *memory = REX_GUEST_MEMORY();
   if (!memory) {
-    BD_ERROR("HostHeap::Init: no Memory instance");
+    REXBD_ERROR("HostHeap::Init: no title memory");
     return false;
   }
 
-  using namespace rex::memory;
-  // (physical, 64 KB page) -> vA0000000, host_address_offset 0.
-  BaseHeap *heap =
-      memory->LookupHeapByType(/*physical=*/true, /*page_size=*/64 * 1024);
-  if (!heap) {
-    BD_ERROR(
-        "HostHeap::Init: LookupHeapByType(physical, 64K) returned null");
+  // The physical 64K heap is vA0000000 with host_address_offset 0.
+  auto allocator = rex::kernel::GuestAllocator::Create(
+      *memory, kHeapSize, kPageSize64K, /*physical=*/true, kPageSize64K, 0,
+      rex::kernel::GuestPool::kTitle);
+  if (!allocator) {
+    REXBD_ERROR("HostHeap::Init: failed to reserve {} bytes in vA0000000: {}",
+                 kHeapSize, allocator.error().GetDescription());
     return false;
   }
+  s.allocator = std::move(*allocator);
+  g_block_base.store(s.allocator->GetBase(), std::memory_order_relaxed);
+  g_block_size.store(s.allocator->GetSize(), std::memory_order_relaxed);
 
-  u32 guest_va = 0;
-  const bool ok =
-      heap->Alloc(kHeapSize, 64u * 1024u,
-                  kMemoryAllocationReserve | kMemoryAllocationCommit,
-                  kMemoryProtectRead | kMemoryProtectWrite,
-                  /*top_down=*/true, &guest_va);
-  if (!ok || !guest_va) {
-    BD_ERROR("HostHeap::Init: failed to reserve {} bytes in vA0000000",
-             kHeapSize);
-    return false;
-  }
-
-  void *host_base = memory->TranslateVirtual<void *>(guest_va);
-  O1HeapInstance *handle = o1heapInit(host_base, kHeapSize);
-  if (!handle) {
-    BD_ERROR("HostHeap::Init: o1heapInit failed (size {})", kHeapSize);
-    return false;
-  }
-
-  s.handle = handle;
-  s.guest_va = guest_va;
-  s.host_base = host_base;
-  s.ready = true;
-
-#if defined(REXGLUE_ENABLE_PROFILING)
-  if (TracyIsStarted) {
-    TracyPlotConfig("HostHeap Live Bytes", tracy::PlotFormatType::Memory, true,
-                    true, 0);
-    TracyPlotConfig("HostHeap Peak Bytes", tracy::PlotFormatType::Memory, true,
-                    true, 0);
-    TracyPlotConfig("HostHeap Live Allocs", tracy::PlotFormatType::Number, true,
-                    true, 0);
-    TracyPlotConfig("HostHeap OOM Count", tracy::PlotFormatType::Number, true,
-                    true, 0);
-  }
-#endif
+  REX_PROFILE_PLOT_CONFIG("HostHeap Live Bytes", kMemory);
+  REX_PROFILE_PLOT_CONFIG("HostHeap Peak Bytes", kMemory);
+  REX_PROFILE_PLOT_CONFIG("HostHeap Live Allocs", kNumber);
+  REX_PROFILE_PLOT_CONFIG("HostHeap OOM Count", kNumber);
   return true;
 }
 
-void *HostHeap::Alloc(std::size_t size, std::size_t alignment) {
-  BD_CPU_ZONE("HostHeap::Alloc");
+void HostHeap::Shutdown() {
   HeapState &s = state();
   std::lock_guard<std::mutex> lock(s.mutex);
-  if (!s.ready) {
-    BD_ERROR("HostHeap::Alloc before Init");
+  if (!s.allocator)
+    return;
+  if (s.live_count)
+    REXBD_DEBUG("HostHeap::Shutdown: dropping {} live blocks", s.live_count);
+  // The title memory, this block included, is gone by the time this runs.
+  // The allocator object is leaked rather than destroyed.
+  (void)s.allocator.release();
+  s.live_count = 0;
+  s.oom_logged = false;
+}
+
+void *HostHeap::Alloc(std::size_t size, std::size_t alignment) {
+  REX_PROFILE_SCOPE("HostHeap::Alloc");
+  HeapState &s = state();
+  std::lock_guard<std::mutex> lock(s.mutex);
+  if (!s.allocator) {
+    REXBD_ERROR("HostHeap::Alloc before Init or after Shutdown");
     return nullptr;
   }
   if (size == 0)
     size = 1;
-  // o1heap only guarantees O1HEAP_ALIGNMENT (16), so reject larger to avoid
-  // silent under-alignment.
-  if (alignment > O1HEAP_ALIGNMENT) {
-    BD_ERROR("HostHeap::Alloc alignment {} > {} unsupported", alignment,
-             static_cast<std::size_t>(O1HEAP_ALIGNMENT));
+  if (size > kHeapSize) {
+    REXBD_ERROR("HostHeap::Alloc size {} exceeds the heap", size);
+    return nullptr;
+  }
+  // The allocator only guarantees kBlockAlignment (16), so reject larger to
+  // avoid silent under-alignment.
+  constexpr std::size_t kMaxAlignment =
+      rex::kernel::GuestAllocator::kBlockAlignment;
+  if (alignment > kMaxAlignment) {
+    REXBD_ERROR("HostHeap::Alloc alignment {} > {} unsupported", alignment,
+             kMaxAlignment);
     return nullptr;
   }
 
-  void *p = o1heapAllocate(s.handle, size);
+  void *p = s.allocator->Allocate(static_cast<u32>(size));
   if (!p) {
     if (!s.oom_logged) {
-      const O1HeapDiagnostics d = o1heapGetDiagnostics(s.handle);
-      BD_ERROR("HostHeap OOM: req {} allocated {}/{} peak {} (raise "
+      const auto d = s.allocator->GetStats();
+      REXBD_ERROR("HostHeap OOM: req {} allocated {}/{} peak {} (raise "
                "kHeapSize)",
                size, d.allocated, d.capacity, d.peak_allocated);
       s.oom_logged = true;
@@ -176,7 +150,7 @@ void *HostHeap::Alloc(std::size_t size, std::size_t alignment) {
   }
 
   ++s.live_count;
-  BD_MEM_ALLOC(p, size);
+  REX_PROFILE_ALLOC_NAMED(p, size, "HostResourceHeap");
   EmitPlotsLocked(s);
   return p;
 }
@@ -184,13 +158,13 @@ void *HostHeap::Alloc(std::size_t size, std::size_t alignment) {
 void HostHeap::Free(void *host_ptr) {
   if (!host_ptr)
     return;
-  BD_CPU_ZONE("HostHeap::Free");
+  REX_PROFILE_SCOPE("HostHeap::Free");
   HeapState &s = state();
   std::lock_guard<std::mutex> lock(s.mutex);
-  if (!s.ready)
+  if (!s.allocator)
     return;
-  BD_MEM_FREE(host_ptr);
-  o1heapFree(s.handle, host_ptr);
+  REX_PROFILE_FREE_NAMED(host_ptr, "HostResourceHeap");
+  s.allocator->Free(host_ptr);
   if (s.live_count)
     --s.live_count;
   EmitPlotsLocked(s);
@@ -200,30 +174,24 @@ u32 HostHeap::AllocGuest(std::size_t size, std::size_t alignment) {
   void *host = Alloc(size, alignment);
   if (!host)
     return 0;
-  return REX_KERNEL_MEMORY()->HostToGuestVirtual(host);
+  const u32 guest_va = bd::mem::va_of(host);
+  if (!guest_va)
+    Free(host);
+  return guest_va;
+}
+
+bool HostHeap::Contains(u32 guest_va) const {
+  const u32 base = g_block_base.load(std::memory_order_relaxed);
+  return guest_va - base < g_block_size.load(std::memory_order_relaxed);
 }
 
 void HostHeap::FreeGuest(u32 guest_va) {
   if (!guest_va)
     return;
-  void *host = REX_KERNEL_MEMORY()->TranslateVirtual<void *>(guest_va);
+  void *host = bd::mem::at<void>(guest_va);
+  if (!host)
+    return;
   Free(host);
-}
-
-HostHeap::Snapshot HostHeap::GetSnapshot() {
-  HeapState &s = state();
-  std::lock_guard<std::mutex> lock(s.mutex);
-  Snapshot out{};
-  out.ready = s.ready;
-  out.live_count = s.live_count;
-  if (s.ready) {
-    const O1HeapDiagnostics d = o1heapGetDiagnostics(s.handle);
-    out.capacity = d.capacity;
-    out.allocated = d.allocated;
-    out.peak_allocated = d.peak_allocated;
-    out.oom_count = d.oom_count;
-  }
-  return out;
 }
 
 } // namespace bd::gpu

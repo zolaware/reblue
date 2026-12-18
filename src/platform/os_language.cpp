@@ -4,104 +4,84 @@
  */
 #include "platform/os_language.h"
 
-#include <SDL3/SDL_locale.h>
-#include <SDL3/SDL_stdinc.h>
-
+#include <array>
+#include <string>
 #include <string_view>
+#include <utility>
+
+#include <rex/string/text.h>
+#include <rex/xam/language.h>
+
+#include "core/i18n.h"
+#include "core/logging.h"
 
 namespace bd::platform {
 namespace {
 
-// SDL reports no script subtag, so Traditional Chinese goes by region.
-u32 XLangFromLocale(const SDL_Locale &locale) {
-  const std::string_view lang(locale.language ? locale.language : "");
-  if (lang == "zh") {
-    const std::string_view country(locale.country ? locale.country : "");
-    return (country == "TW" || country == "HK" || country == "MO") ? 8 : 10;
-  }
-  if (lang == "pl")
-    return 11;
-  if (lang == "ru")
-    return 12;
-  return XLanguageFromCode(lang);
-}
+using rex::kernel::XLanguage;
+
+// The languages the engine maps, English first as the fallback.
+constexpr auto kEngineLanguages = [] {
+  std::array<XLanguage, I18N::kLocales.size()> out{};
+  size_t n = 0;
+  out[n++] = XLanguage::kEnglish;
+  for (const I18N::LocaleInfo &locale : I18N::kLocales)
+    if (I18N::KernelLanguage(locale.xLanguage) != XLanguage::kEnglish)
+      out[n++] = I18N::KernelLanguage(locale.xLanguage);
+  return out;
+}();
+
+constexpr std::pair<std::string_view, std::string_view> kISOAliases[] = {
+    {"en", "us"}, {"ja", "jp"}, {"ko", "kr"}, {"pt", "po"}};
 
 } // namespace
 
 u32 DetectOsXLanguage() {
-  int count = 0;
-  SDL_Locale **locales = SDL_GetPreferredLocales(&count);
-  if (!locales)
-    return 1;
-  u32 xlang = 0;
-  for (int i = 0; i < count && !xlang; ++i) {
-    if (locales[i])
-      xlang = XLangFromLocale(*locales[i]);
-  }
-  SDL_free(locales);
-  return xlang ? xlang : 1;
+  const XLanguage language = rex::xam::GetLanguageForLocales(
+      rex::platform::GetPreferredLocales(), kEngineLanguages);
+  for (const I18N::LocaleInfo &locale : I18N::kLocales)
+    if (I18N::KernelLanguage(locale.xLanguage) == language)
+      return locale.xLanguage;
+  return static_cast<u32>(XLanguage::kEnglish);
 }
 
 u32 XLanguageFromCode(std::string_view code) {
-  char c[8] = {};
-  const size_t n = code.size() < sizeof(c) - 1 ? code.size() : sizeof(c) - 1;
-  for (size_t i = 0; i < n; ++i)
-    c[i] = (code[i] >= 'A' && code[i] <= 'Z') ? static_cast<char>(code[i] + 32)
-                                              : code[i];
-  // Codes follow BD's Language Set (bd_boot.ini): US JP DE FR ES IT KR TW CN
-  // PO, with common ISO aliases also accepted. Values are XLanguage ids.
-  const std::string_view s(c, n);
-  if (s == "us" || s == "en")
-    return 1;
-  if (s == "jp" || s == "ja")
-    return 2;
-  if (s == "de")
-    return 3;
-  if (s == "fr")
-    return 4;
-  if (s == "es")
-    return 5;
-  if (s == "it")
-    return 6;
-  if (s == "kr" || s == "ko")
-    return 7;
-  if (s == "tw")
-    return 8;
-  if (s == "po" || s == "pt")
-    return 9;
-  if (s == "cn")
-    return 10;
+  std::string s = rex::string::utf8_lower_ascii(code.substr(0, 7));
+  for (const auto &[alias, lower] : kISOAliases)
+    if (s == alias)
+      s = lower;
+  for (const I18N::LocaleInfo &locale : I18N::kLocales)
+    if (locale.lower == s)
+      return locale.xLanguage;
   return 0;
 }
 
-const char *XLanguageName(u32 id) {
-  switch (id) {
-  case 1:
-    return "English";
-  case 2:
-    return "Japanese";
-  case 3:
-    return "German";
-  case 4:
-    return "French";
-  case 5:
-    return "Spanish";
-  case 6:
-    return "Italian";
-  case 7:
-    return "Korean";
-  case 8:
-    return "Chinese (Traditional)";
-  case 9:
-    return "Portuguese";
-  case 10:
-    return "Chinese (Simplified)";
-  case 11:
-    return "Polish";
-  case 12:
-    return "Russian";
-  default:
-    return "Unknown";
+UserLanguage UserLanguage::FromSetting(std::string code) {
+  UserLanguage language;
+  code = rex::string::utf8_lower_ascii(code);
+  language.autodetected = code.empty() || code == "auto";
+  u32 lang = language.autodetected ? DetectOsXLanguage()
+                                   : XLanguageFromCode(code);
+  if (!language.autodetected && lang == 0) {
+    language.unknownCode = code;
+    lang = 1;
   }
+  if (lang < 1 || lang > 10)
+    lang = 1;
+  language.xLanguage = lang;
+  return language;
+}
+
+void UserLanguage::Log(u32 booted) const {
+  if (!unknownCode.empty()) {
+    std::string valid = "auto";
+    for (const I18N::LocaleInfo &locale : I18N::kLocales)
+      valid.append(", ").append(locale.lower);
+    REXBD_WARN("Unknown bd.language '{}', using English. Valid: {}",
+               unknownCode, valid);
+  }
+  REXBD_INFO("UI language: {} (XLanguage {}, {})",
+             rex::xam::GetLanguageName(I18N::KernelLanguage(booted)), booted,
+             autodetected ? "auto-detected" : "config override");
 }
 } // namespace bd::platform

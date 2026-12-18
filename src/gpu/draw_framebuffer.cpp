@@ -8,6 +8,7 @@
  * @license   BSD 3-Clause License
  *            See LICENSE file in the project root for full license text.
  */
+#include "core/cvar_table.h"
 #include "gpu/frame.h"
 
 #include <mutex>
@@ -21,8 +22,9 @@
 
 namespace bd::gpu {
 
-plume::RenderFramebuffer *GetFramebuffer(VideoState &s, GuestTexture *rt,
-                                         GuestTexture *ds) {
+plume::RenderFramebuffer *GetOrCreateFramebuffer(VideoState &s,
+                                                 GuestTexture *rt,
+                                                 GuestTexture *ds) {
   GuestTexture *container = ds ? ds : rt;
   if (!container)
     return nullptr;
@@ -44,8 +46,8 @@ plume::RenderFramebuffer *GetFramebuffer(VideoState &s, GuestTexture *rt,
     desc.depthAttachment = ds->texture;
   auto fb = s.device->createFramebuffer(desc);
   if (!fb) {
-    BD_ERROR("createFramebuffer failed for (rt={} ds={})",
-             static_cast<void *>(rt), static_cast<void *>(ds));
+    REXBD_ERROR_FIRST(8, "createFramebuffer failed for (rt={} ds={})",
+                     static_cast<void *>(rt), static_cast<void *>(ds));
     return nullptr;
   }
   auto *raw = fb.get();
@@ -71,23 +73,41 @@ void ResolveEffectiveTargets(VideoState &s, GuestTexture *&rt,
   }
 }
 
+void BoundTargetScale(VideoState &s, float &kx, float &ky) {
+  GuestTexture *rt = nullptr;
+  GuestTexture *ds = nullptr;
+  ResolveEffectiveTargets(s, rt, ds);
+  const GuestTexture *target = rt ? rt : ds;
+  kx = target && target->width
+           ? static_cast<float>(target->hostWidth) / target->width
+           : 1.0f;
+  ky = target && target->height
+           ? static_cast<float>(target->hostHeight) / target->height
+           : 1.0f;
+}
+
 namespace {
 
-void TransitionResolveSources(VideoState &s, const GuestTexture *rt,
-                              const GuestTexture *ds) {
+void TransitionSources(VideoState &s, const GuestTexture *rt,
+                       const GuestTexture *ds) {
   plume::RenderTextureBarrier sampled[16];
   u32 sampled_count = 0;
   for (GuestTexture *t : s.textures) {
+    // A bound texture BD has not written yet (no upload, resolve or draw) is
+    // still sampled through its bindless slot.
+    if (t && t != rt && t != ds)
+      InitializeTargetLocked(s, t);
     GuestTexture *src = t ? t->sourceSurface : nullptr;
     if (!src || src == t || !src->texture)
       continue;
     if (src == rt || src == ds)
       continue;
+    InitializeTargetLocked(s, src);
     if (src->layout == plume::RenderTextureLayout::SHADER_READ)
       continue;
     sampled[sampled_count++] = plume::RenderTextureBarrier(
         src->texture, plume::RenderTextureLayout::SHADER_READ);
-    src->layout = plume::RenderTextureLayout::SHADER_READ;
+    src->SetLayout(plume::RenderTextureLayout::SHADER_READ);
   }
   if (!sampled_count)
     return;
@@ -95,8 +115,8 @@ void TransitionResolveSources(VideoState &s, const GuestTexture *rt,
                            sampled_count);
 }
 
-void TransitionTargetsToWrite(VideoState &s, GuestTexture *rt, GuestTexture *ds,
-                              bool &discard_rt, bool &discard_ds) {
+void TransitionTargets(VideoState &s, GuestTexture *rt, GuestTexture *ds,
+                       bool &discard_rt, bool &discard_ds) {
   plume::RenderTextureBarrier barriers[2];
   u32 barrier_count = 0;
   discard_rt = false;
@@ -105,13 +125,13 @@ void TransitionTargetsToWrite(VideoState &s, GuestTexture *rt, GuestTexture *ds,
     discard_rt = (rt->layout == plume::RenderTextureLayout::UNKNOWN);
     barriers[barrier_count++] = plume::RenderTextureBarrier(
         rt->texture, plume::RenderTextureLayout::COLOR_WRITE);
-    rt->layout = plume::RenderTextureLayout::COLOR_WRITE;
+    rt->SetLayout(plume::RenderTextureLayout::COLOR_WRITE);
   }
   if (ds && ds->layout != plume::RenderTextureLayout::DEPTH_WRITE) {
     discard_ds = (ds->layout == plume::RenderTextureLayout::UNKNOWN);
     barriers[barrier_count++] = plume::RenderTextureBarrier(
         ds->texture, plume::RenderTextureLayout::DEPTH_WRITE);
-    ds->layout = plume::RenderTextureLayout::DEPTH_WRITE;
+    ds->SetLayout(plume::RenderTextureLayout::DEPTH_WRITE);
   }
   if (!barrier_count)
     return;
@@ -147,28 +167,24 @@ void SeedFreshColorTarget(VideoState &s, GuestTexture *rt, bool full_screen) {
       plume::RenderTextureBarrier b(rt->texture,
                                     plume::RenderTextureLayout::COLOR_WRITE);
       s.command_list->barriers(plume::RenderBarrierStage::GRAPHICS, &b, 1);
-      rt->layout = plume::RenderTextureLayout::COLOR_WRITE;
+      rt->SetLayout(plume::RenderTextureLayout::COLOR_WRITE);
     }
     return;
   }
   if (full_screen) {
     u32 n;
     if (DiagShouldLog(6, rt, &n)) {
-      BD_DEV_WARN("[composite-seed] #{} fullscreen {}x{} composite DISCARDED "
-                  "({})",
-                  n, rt->width, rt->height,
-                  starved ? starved : "seed copy failed");
+      if (::bd::cvars::Get().devmode.Get()) {
+        REXBD_WARN("composite-seed #{} fullscreen {}x{} composite DISCARDED "
+                    "({})",
+                    n, rt->width, rt->height,
+                    starved ? starved : "seed copy failed");
+      }
     }
   }
-  s.command_list->discardTexture(rt->texture);
 }
 
 } // namespace
-
-bool Video::BindDrawFramebuffer() {
-  std::lock_guard lock(state().mutex);
-  return BindDrawFramebufferLocked();
-}
 
 bool Video::BindDrawFramebufferLocked(bool color_clear_follows) {
   auto &s = state();
@@ -186,7 +202,16 @@ bool Video::BindDrawFramebufferLocked(bool color_clear_follows) {
     MaterializeOutboundLocked(s, t);
   }
 
-  TransitionResolveSources(s, rt, ds);
+  // Read before the walk. A change made during the walk forces the next one.
+  const u64 generation = GuestTexture::StateGeneration();
+  if (!s.sources_transitioned || rt != s.sources_rt || ds != s.sources_ds ||
+      generation != s.sources_generation) {
+    TransitionSources(s, rt, ds);
+    s.sources_transitioned = true;
+    s.sources_generation = generation;
+    s.sources_rt = rt;
+    s.sources_ds = ds;
+  }
 
   if (s.draw_framebuffer_bound && rt == s.bound_fb_rt && ds == s.bound_fb_ds) {
     return true;
@@ -196,32 +221,36 @@ bool Video::BindDrawFramebufferLocked(bool color_clear_follows) {
   if (!rt && !ds) {
     u32 n;
     if (DiagShouldLog(5, s.render_target, &n)) {
-      BD_DEV_WARN("[draw-diag] #{} draw dropped: no effective RT/DS "
-                  "(s.render_target={} s.depth_stencil={})",
-                  n, static_cast<void *>(s.render_target),
-                  static_cast<void *>(s.depth_stencil));
+      if (::bd::cvars::Get().devmode.Get()) {
+        REXBD_WARN("draw-diag #{} draw dropped: no effective RT/DS "
+                    "(s.render_target={} s.depth_stencil={})",
+                    n, static_cast<void *>(s.render_target),
+                    static_cast<void *>(s.depth_stencil));
+      }
     }
     return false;
   }
 
   bool discard_rt = false;
   bool discard_ds = false;
-  TransitionTargetsToWrite(s, rt, ds, discard_rt, discard_ds);
+  TransitionTargets(s, rt, ds, discard_rt, discard_ds);
 
   const bool full_screen = FullscreenChainClassLocked(s, rt);
   const bool msaa_rt =
       rt && rt->sampleCount != plume::RenderSampleCount::COUNT_1;
-  if (discard_rt && (msaa_rt || color_clear_follows)) {
+  // Discard before seeding: TransitionTargets already moved the layout
+  // off UNKNOWN, so a shader-resolve seed would draw into an uninitialized
+  // target without discarding it.
+  if (discard_rt)
     s.command_list->discardTexture(rt->texture);
-  } else if (discard_rt) {
+  if (discard_rt && !msaa_rt && !color_clear_follows)
     SeedFreshColorTarget(s, rt, full_screen);
-  }
   if (full_screen)
     s.fullscreen_chain_head = rt;
   if (discard_ds)
     s.command_list->discardTexture(ds->texture);
 
-  plume::RenderFramebuffer *fb = GetFramebuffer(s, rt, ds);
+  plume::RenderFramebuffer *fb = GetOrCreateFramebuffer(s, rt, ds);
   if (!fb)
     return false;
   s.command_list->setFramebuffer(fb);

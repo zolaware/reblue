@@ -14,6 +14,8 @@
 
 namespace bd::gpu {
 
+inline constexpr u32 kOcclusionFullCount = 16384;
+
 class Occlusion {
 public:
   // Begin and End bracket the sun test quad draw.

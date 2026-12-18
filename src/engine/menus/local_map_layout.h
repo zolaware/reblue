@@ -10,9 +10,11 @@
  */
 #pragma once
 
+#include <cstddef>
 #include <string>
 
 #include "engine/d2anime/anime_layout.h"
+#include "engine/d2anime/host_ftr_task.h"
 
 namespace bd::engine {
 
@@ -27,46 +29,25 @@ inline constexpr const char *kPromptOpenFlg = "OpenFlg";
 inline constexpr const char *kPromptAreaFlg = "AreaFlg";
 inline constexpr const char *kPromptFloorFlg = "FloorFlg";
 
-// The button caps, through per-layout element vars (see PromptGlyph): this
-// layout lives a whole field scene, so a rebind or a device switch would
-// never reach a uv. snapshot. local_map.cpp rewrites these on every glyph
-// generation.
-inline constexpr PromptGlyph kPromptGlyphs[] = {
-    {"OpenUv", {"OpenUv.x", "OpenUv.y", "OpenUv.w", "OpenUv.h"}, "Help_RT_Uv"},
-    {"BackUv", {"BackUv.x", "BackUv.y", "BackUv.w", "BackUv.h"}, "Help_LT_Uv"},
-    {"ZoomOutUv",
-     {"ZoomOutUv.x", "ZoomOutUv.y", "ZoomOutUv.w", "ZoomOutUv.h"},
-     "Help_LB_Uv"},
-    {"ZoomInUv",
-     {"ZoomInUv.x", "ZoomInUv.y", "ZoomInUv.w", "ZoomInUv.h"},
-     "Help_RB_Uv"},
-    {"FloorUv",
-     {"FloorUv.x", "FloorUv.y", "FloorUv.w", "FloorUv.h"},
-     "Help_CROSS_Uv"},
-};
-inline constexpr int kPromptGlyphOpen = 0;
-inline constexpr int kPromptGlyphBack = 1;
-inline constexpr int kPromptGlyphZoomOut = 2;
-inline constexpr int kPromptGlyphZoomIn = 3;
-inline constexpr int kPromptGlyphFloor = 4;
+// The footer prompts, in the order LocalMapLayout::footer holds them.
+inline constexpr size_t kPromptOpen = 0;
+inline constexpr size_t kPromptBack = 1;
+inline constexpr size_t kPromptZoomOut = 2;
+inline constexpr size_t kPromptZoomIn = 3;
+inline constexpr size_t kPromptFloor = 4;
 
-// String vars carrying the host's own labels.
-inline constexpr const char *kPromptOpenLabel = "OpenLabel";
-inline constexpr const char *kPromptBackLabel = "BackLabel";
-inline constexpr const char *kPromptZoomLabel = "ZoomLabel";
-inline constexpr const char *kPromptFloorLabel = "FloorLabel";
+// String vars carrying the host's own header lines.
 inline constexpr const char *kPromptTitleLabel = "TitleLabel";
 inline constexpr const char *kPromptCountLabel = "CountLabel";
 
 // The marker legend, right-aligned inside the map window where the stock
 // legend column stood. A square floor texture fits the 520-tall window with
-// 136 to spare on either side, so the panel sits on that band rather than on
-// the map. One row per distinct swatch the map can draw, filled from the top
-// with the ones this map needs. Each row's label is CSV, its swatch a prim
+// 136 to spare on either side, so the panel sits on that band, not on the map.
+// One row per distinct swatch the map can draw, filled from the top with the
+// ones this map needs. Each label is CSV, and each swatch is a prim
 // local_map.cpp draws at these coordinates, since only the marker code knows
-// the marker geometry.
-//
-// The two x values are the stock column's, posx(-160) plus 1065 and 1091.
+// the marker geometry. The two x values are the stock column's, posx(-160)
+// plus 1065 and 1091.
 inline constexpr int kLegendRows = 9;
 inline constexpr int kLegendTop = 248; // top row against the window's top edge
 inline constexpr int kLegendRowH = 30; // the stock 377 -> 407 -> 437 pitch
@@ -88,6 +69,15 @@ inline constexpr const char *kPromptLegendLabel[kLegendRows] = {
     "Legend3Label", "Legend4Label", "Legend5Label",
     "Legend6Label", "Legend7Label", "Legend8Label"};
 
-std::string BuildLocalMapPromptCSV();
+class LocalMapLayout : public AnimeLayout {
+public:
+  static LocalMapLayout &Get();
+  void build(CsvBuilder &b) override;
+
+  HostFtrTask footer;
+
+private:
+  LocalMapLayout();
+};
 
 } // namespace bd::engine

@@ -25,4 +25,6 @@ GuestVertexDeclaration *CreateVertexDeclaration(GuestVertexElement *elements);
 // (== GuestVertexDeclaration::hash). nullptr if not yet created.
 GuestVertexDeclaration *FindVertexDeclarationByHash(u64 hash);
 
+void ResetVertexDeclarations();
+
 } // namespace bd::gpu

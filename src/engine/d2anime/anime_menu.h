@@ -9,8 +9,14 @@
  */
 #pragma once
 
+#include <array>
 #include <cstddef>
 #include <functional>
+#include <string>
+#include <string_view>
+#include <unordered_map>
+#include <variant>
+#include <vector>
 
 #include <rex/types.h>
 
@@ -47,16 +53,27 @@ public:
   AnimeMenu() = default;
   explicit AnimeMenu(u32 address) : Task(address) {}
 
-  // The engine's own answer to which menu is taking input, copied from
+  struct Cell {
+    int row;
+    int col;
+    int index;
+  };
+
+  struct Scrollbar {
+    bool vertical;
+    f32 x, y, w, h;
+    f32 trackStart, trackLen;
+    f32 thumbStart, thumbLen;
+  };
+
+  // The engine's own answer to which menu takes input, copied from
   // AnimeMenu_CheckConfirmInput at 0x8217F128. AnimeMenu_BuildInputBitmask at
   // 0x8217FBE0 leads with the same test and writes an empty bitmask without
-  // it, so a menu that fails here cannot move its cursor however visible.
-  //
-  // Screens raise the active flag on the list they hand the pad to and drop it
-  // on every other menu they leave on screen: Magic at 0x822EE710, Status at
-  // 0x822F46E8. Visible cannot stand in, since both pass 1 to
-  // AnimeMenu__SetVisibleAndPlay for the focused list and the unfocused one
-  // alike, and party strips carry 0 there for their whole life while drawn.
+  // it, so a failing menu cannot move its cursor however visible. Screens
+  // raise the active flag on the list they hand the pad to and clear it on the
+  // other menus on screen (Magic at 0x822EE710, Status at 0x822F46E8). Visible
+  // cannot stand in, since the focused and unfocused lists both get 1 from
+  // AnimeMenu__SetVisibleAndPlay and party strips carry 0 while drawn.
   bool HasFocus() const;
 
   // The CSV menu row's x,y,w,h,pri. PosX/PosY are where the engine actually
@@ -105,6 +122,21 @@ public:
 
   u32 Orientation() const;
 
+  bool RowMajor() const;
+  f32 RowStride() const;
+  f32 ColStride() const;
+  int RowLength() const;
+  int WindowRows() const;
+
+  int SlotOf(int index) const;
+  int IndexOf(int slot) const;
+
+  bool CellAt(f32 x, f32 y, Cell &out) const;
+
+  bool ScrollbarAt(int pages, Scrollbar &out) const;
+
+  int RowEdgeDirection() const;
+
   // Sixteen bits wide, not thirty-two: AnimeMenu_Update loads it with
   // lhz r30, 0xD0(r31) at 0x8217E32C.
   u16 ScrollOffset() const;
@@ -134,15 +166,37 @@ public:
   size_t TemplateCount() const;
   D2AnimeTask TemplateAt(size_t i) const;
 
+  // The tint the next rebuild writes into each row's Color, by the entry's
+  // enabled flag. AnimeMenu_Init reads both off the row template once.
   u32 EnableColor() const;
   u32 DisableColor() const;
+  void SetEnableColor(u32 argb);
+  void SetDisableColor(u32 argb);
 
   // Set to 1 triggers RebuildVisibleItems.
   u32 NeedsRebuild() const;
   void SetNeedsRebuild(u32 v);
 
+  // Runs the rebuild AnimeMenu_Update runs after the cursor move (0x8217E380),
+  // which acts when needsRebuild is set and, as there (0x8217E348), only for
+  // a menu with entries. An item variable set after the parent update reaches
+  // the visible slots this frame.
+  void RebuildVisibleItems();
+
   // Gates the LT/RT/LB/RB page inputs.
   u32 ShoulderPageJump() const;
+
+  // The engine moves this menu's cursor up and down only, and every other
+  // input is the host's. Held here and cleared when the engine destroys the
+  // menu, so an address reused by a later menu starts clear.
+  bool IsVerticalOnly() const;
+  void SetVerticalOnly(bool on);
+
+  // Before the title launches.
+  static void AttachTitle();
+
+  // After the title unloaded. Clears the vertical only menus.
+  static void DetachTitle();
 
   void SetActive(bool active);
 
@@ -182,17 +236,43 @@ public:
   using RowFn = std::function<void(int slot, int index, AnimeData varBag)>;
   void ForEachSlot(const RowFn &fn) const;
 
-  // ForEachSlot restricted to the slots showing a real entry, so a scrolled
-  // long list tints and checks the rows it is actually drawing.
-  void ForEachRow(size_t count, const RowFn &fn) const;
-
-  void SetItemEnabled(int index, bool enabled);
-
-  // A row whose enabled flag drives both its tint and which of the two
-  // checkbox cells draws. Every list that marks rows on or off shares it.
-  void SetToggleRow(int slot, AnimeData varBag, bool enabled, u32 color);
+  // The entry's enabled flag, which picks EnableColor or DisableColor for its
+  // row on the next rebuild (0x8217EDEC, 0x8217EE24).
+  void SetEntryEnabled(int index, bool enabled);
 
   void AddEntryData(int index, bool enabled);
+
+  // Removes every entry and puts the cursor and the scroll window back on the
+  // first row, as Camp_TopMenu_BuildEntries does before it adds its entries.
+  void ResetAndRebuild();
+
+  // Stores a string on an entry under the name of a row template variable.
+  // The engine copies it into whichever slot shows the entry each time the
+  // scroll window moves, and puts the template's own value back when the
+  // entry leaves the slot.
+  void SetItemString(int index, const char *name, std::u16string_view text);
+
+  // SetItemString for a float template variable.
+  void SetItemFloat(int index, const char *name, f32 value);
+
+  // SetItemString for a pos variable, its x, y, w and h, at depth 0.
+  void SetItemPos(int index, const char *name, f32 x, f32 y, f32 w, f32 h);
+
+  // SetItemString for a color variable. A variable named Color takes the
+  // place of the enabled tint on every rebuild, so an entry given one keeps
+  // it until the entries are rebuilt.
+  void SetItemColor(int index, const char *name, u32 argb);
+
+  // Whether the row templates have run their Init.
+  // AnimeMenu_UpdateTemplateVisuals applies no item variable before then
+  // (0x8217EBAC), and RebuildVisibleItems clears needsRebuild either way.
+  bool RowsInitialized() const;
+
+  // Puts the cursor and the scroll window back after ResetAndRebuild, clamped
+  // to the entries, with the cursor inside the window.
+  // AnimeMenu_UpdateScrollOffset (0x8217FEC8) moves the window only when the
+  // cursor is outside it.
+  void SetCursorAndScroll(int cursor, int scroll);
 
   // How many entries the widget has. The cursor's upper bound and the drawn
   // cell count both come off this, so it is what makes a row reachable.
@@ -206,17 +286,10 @@ public:
   // extent and the row count, so the extent grows by one stride to leave the
   // rows already there where they are.
   void GrowGridByOneRow();
-
-  // AddEntryData over a whole list. A CSV widget declares defaultItem=0, which
-  // leaves it with no entries at all, so a screen has to seed them itself or
-  // the engine renders into a null target. Seeding is also what lets a list
-  // longer than its window scroll rather than lose its tail.
-  void SeedEntries(size_t count, bool enabled = true);
 };
 
 // One menu's cursor, remembered across frames. A list screen rebuilds its
-// detail panel and row description only when the cursor moves somewhere new,
-// while the row visuals go in every frame regardless.
+// detail panel and row description only when the cursor moves somewhere new.
 class D2AnimeCursor {
 public:
   // A list whose entry vector the engine may not have built reports a cursor
@@ -235,6 +308,42 @@ public:
 
 private:
   int last_ = -1;
+};
+
+// The host copy of a menu's entries and the item variables on each. A setter
+// reaches the engine only when its value differs from the one held, so a
+// screen can state every row each frame and the engine copies a value only
+// when it changed. Each rebuild applies the item variables of the entries in
+// the scroll window to their slots, and hides the slots past the last entry
+// (0x8217EB80).
+class MenuEntries {
+public:
+  // Gives the menu count entries, all enabled, keeping the cursor and the
+  // scroll window. A menu that holds count entries keeps them.
+  void Resize(AnimeMenu menu, int count);
+  int Count() const { return static_cast<int>(entries_.size()); }
+
+  void SetEnabled(int index, bool enabled);
+  void SetString(int index, const char *name, std::string_view utf8);
+  void SetFloat(int index, const char *name, f32 value);
+  void SetColor(int index, const char *name, u32 argb);
+  void SetPos(int index, const char *name, f32 x, f32 y, f32 w, f32 h);
+
+  // After the menu is destroyed.
+  void Reset();
+
+private:
+  using Value = std::variant<std::u16string, f32, u32, std::array<f32, 4>>;
+  struct Entry {
+    bool enabled = true;
+    std::unordered_map<std::string, Value> vars;
+  };
+
+  // Stores the value and reports whether it differs from the one held.
+  bool Update(int index, const char *name, Value value);
+
+  AnimeMenu menu_;
+  std::vector<Entry> entries_;
 };
 
 } // namespace bd::engine

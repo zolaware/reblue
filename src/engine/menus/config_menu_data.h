@@ -20,10 +20,7 @@ namespace bd::engine {
 
 class ConfigLayout;
 
-// Generates the menu CSVs for a surface. The section count and the restart row
-// filter are baked into them, so this runs before the menu task loads.
-void RegisterVFS(ConfigMenu::Surface surface = ConfigMenu::Surface::Title);
-void UnregisterVFS();
+std::string ConfigLayoutPath();
 void SaveAndReload();
 void FlipMod(int index);
 void ReorderMod(int a, int b);
@@ -32,46 +29,44 @@ bool InstallDLC();
 bool RemoveMod(int index);
 bool DeleteDLC(int index);
 
-size_t ModCount();
-size_t DlcCount();
-const bd::vfs::ModPackage &ModAt(int index);
-bool ModIsEnabled(int index);
-bd::vfs::DLCCatalog &DLC();
-void RefreshDLC();
 void ToggleDLC(int index);
 bool IsDLCEnabled(int index);
 
-// True once DLC has been installed or deleted this session. Latched until the
-// next process launch (DLC mounts at boot, so applying it needs a restart).
+// True once DLC or a mod has been installed, toggled or deleted, or a mod
+// moved, since the title launched. Both apply at the next restart.
 bool DlcChanged();
+bool ModsChanged();
+void ResetContentChanges();
 
 void RefreshLanguages();
 size_t LanguageCount();
+std::string LanguageCode(int index);
 std::string LanguageName(int index);
-std::string LanguageKinds(int index);
+bool LanguageHasText(int index);
+bool LanguageHasVoice(int index);
 std::string LanguageSize(int index);
 bool LanguageRemovable(int index);
 
-enum class LanguageAddResult { Canceled, Missing, NothingNew, Failed, Picked };
-LanguageAddResult AddLanguageSources(std::string &detail);
-void ClearLanguageSources();
-bool RemoveLanguage(int index);
+// The content catalog's packs, read when the menu mounts.
+void RefreshPacks();
+size_t PackCount();
+std::string PackName(int index);
+std::string PackVersion(int index);
+std::string PackSize(int index);
+// The bare version number and size, for the list's columns.
+std::string PackVersionNumber(int index);
+std::string PackBytes(int index);
+// True when content sync found a newer version of an installed pack.
+bool PackUpdateReady(int index);
 
-size_t LanguageOfferCount();
-std::string LanguageOfferName(int index);
-std::string LanguageOfferKinds(int index);
-std::string LanguageOfferMovies();
-bool StartLanguageJob(const std::vector<bool> &accepted, bool movies,
-                      std::string &detail);
-
-enum class LanguageJobOutcome { Running, Done, Canceled, Failed };
-std::string LanguageJobStatus();
-int LanguageJobPercent();
-bool LanguageJobCancelable();
-LanguageJobOutcome PollLanguageJob(std::string &error);
-void RequestLanguageJobCancel();
-void CancelLanguageJob();
-bool LanguagesChanged();
+// The DLC and content pack list holds the DLC rows, then a section title and
+// the packs when there are any.
+size_t ContentRowCount();
+// The section title's slot, or -1 with no packs.
+int ContentBreakSlot();
+// The DLC or the pack a slot holds, or -1.
+int ContentSlotDLC(int slot);
+int ContentSlotPack(int slot);
 
 ConfigLayout &GetLayout();
 

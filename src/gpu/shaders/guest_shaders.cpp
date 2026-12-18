@@ -11,6 +11,7 @@
 #include "gpu/device.h"
 
 #include <algorithm>
+#include <format>
 #include <memory>
 #include <mutex>
 #include <vector>
@@ -53,6 +54,21 @@ ShaderCacheEntry *FindShaderCacheEntry(u64 hash) {
 // and createShader run unlocked so precache workers compile in parallel.
 std::mutex g_shader_link_mutex;
 
+const u8 *DecompressCache(std::once_flag &once, std::unique_ptr<u8[]> &out,
+                          const void *src, size_t src_size, size_t size,
+                          const char *label) {
+  std::call_once(once, [&] {
+    out = std::make_unique<u8[]>(size);
+    const size_t n = ZSTD_decompress(out.get(), size, src, src_size);
+    if (ZSTD_isError(n) || n != size) {
+      REXBD_ERROR("{} shader cache decompression failed ({} of {} bytes)",
+                  label, n, size);
+      out.reset();
+    }
+  });
+  return out.get();
+}
+
 #if defined(REBLUE_D3D12)
 // The linked-in DXIL shader cache ships ZSTD-compressed. Decompress it once on
 // first shader resolve.
@@ -60,18 +76,9 @@ std::once_flag g_dxil_cache_once;
 std::unique_ptr<u8[]> g_dxil_cache;
 
 const u8 *DxilCache() {
-  std::call_once(g_dxil_cache_once, [] {
-    g_dxil_cache = std::make_unique<u8[]>(g_dxilCacheDecompressedSize);
-    const size_t n =
-        ZSTD_decompress(g_dxil_cache.get(), g_dxilCacheDecompressedSize,
-                        g_compressedDxilCache, g_dxilCacheCompressedSize);
-    if (ZSTD_isError(n) || n != g_dxilCacheDecompressedSize) {
-      BD_ERROR("DXIL shader cache decompression failed ({} of {} bytes)", n,
-               g_dxilCacheDecompressedSize);
-      g_dxil_cache.reset();
-    }
-  });
-  return g_dxil_cache.get();
+  return DecompressCache(g_dxil_cache_once, g_dxil_cache, g_compressedDxilCache,
+                         g_dxilCacheCompressedSize,
+                         g_dxilCacheDecompressedSize, "DXIL");
 }
 
 // Build-time pre-linked spec constant variants (reblue_prelink), miniz
@@ -89,11 +96,11 @@ const u8 *LinkedDxilCache() {
                       static_cast<mz_ulong>(g_linkedDxilCacheCompressedSize)) !=
             MZ_OK ||
         out_len != g_linkedDxilCacheDecompressedSize) {
-      BD_ERROR("linked shader cache decompression failed");
+      REXBD_ERROR("linked shader cache decompression failed");
       return;
     }
     g_linked_dxil_cache = std::move(buf);
-    BD_DEBUG("linked shader cache: {} prelinked spec-constant variant(s)",
+    REXBD_DEBUG("linked shader cache: {} prelinked spec-constant variant(s)",
              g_linkedShaderCacheEntryCount);
   });
   return g_linked_dxil_cache.get();
@@ -120,18 +127,9 @@ std::once_flag g_spirv_cache_once;
 std::unique_ptr<u8[]> g_spirv_cache;
 
 const u8 *SpirvCache() {
-  std::call_once(g_spirv_cache_once, [] {
-    g_spirv_cache = std::make_unique<u8[]>(g_spirvCacheDecompressedSize);
-    const size_t n =
-        ZSTD_decompress(g_spirv_cache.get(), g_spirvCacheDecompressedSize,
-                        g_compressedSpirvCache, g_spirvCacheCompressedSize);
-    if (ZSTD_isError(n) || n != g_spirvCacheDecompressedSize) {
-      BD_ERROR("SPIR-V shader cache decompression failed ({} of {} bytes)", n,
-               g_spirvCacheDecompressedSize);
-      g_spirv_cache.reset();
-    }
-  });
-  return g_spirv_cache.get();
+  return DecompressCache(g_spirv_cache_once, g_spirv_cache,
+                         g_compressedSpirvCache, g_spirvCacheCompressedSize,
+                         g_spirvCacheDecompressedSize, "SPIR-V");
 }
 #endif
 
@@ -155,6 +153,16 @@ bool BloomMaskClampBlob(u64 hash, const void *&blob, size_t &size) {
   }
 }
 
+std::unique_ptr<plume::RenderShader>
+NameGuestShader(std::unique_ptr<plume::RenderShader> sh, const GuestShader *gs,
+                u64 hash) {
+  if (sh) {
+    sh->setName(std::format(
+        "{} {:016X}", gs->type == ResourceType::PixelShader ? "ps" : "vs", hash));
+  }
+  return sh;
+}
+
 // Publishes the first shader built for gs, a concurrent builder's copy is
 // dropped before any caller can observe it.
 plume::RenderShader *PublishShader(GuestShader *gs,
@@ -172,7 +180,8 @@ GuestShader *CreateShader(const be_u32 *function, ResourceType type) {
   // the entries it generated.
   const auto *container = reinterpret_cast<const ShaderContainer *>(function);
   const u32 hash_len = container->virtualSize + container->physicalSize;
-  const u64 hash = XXH3_64bits(function, hash_len);
+  const u64 hash = rex::HashXXH3(
+      std::span<const u8>(reinterpret_cast<const u8 *>(function), hash_len));
   ShaderCacheEntry *entry = FindShaderCacheEntry(hash);
   auto *shader = HostResourceHeap::Alloc<GuestShader>(type);
   if (entry) {
@@ -181,12 +190,12 @@ GuestShader *CreateShader(const be_u32 *function, ResourceType type) {
     }
     shader->shaderCacheEntry = entry;
   } else {
-    BD_WARN("Shader cache miss: hash=0x{:016X} len={} type={}", hash, hash_len,
+    REXBD_WARN("Shader cache miss: hash=0x{:016X} len={} type={}", hash, hash_len,
             static_cast<u32>(type));
   }
   // Let boot cache replay enqueue any pending PSO that was waiting on this
   // shader's microcode hash now that its host object exists.
-  OnShaderCreated(hash);
+  DrainReplayPending();
   return shader;
 }
 
@@ -206,8 +215,10 @@ plume::RenderShader *GetOrLinkShader(GuestShader *gs, u32 specConstants) {
   const void *clampBlob = nullptr;
   size_t clampSize = 0;
   if (BloomMaskClampBlob(entry->hash, clampBlob, clampSize)) {
-    return PublishShader(gs, device->createShader(clampBlob, clampSize, "main",
-                                                  kHostShaderFormat));
+    return PublishShader(
+        gs, NameGuestShader(device->createShader(clampBlob, clampSize, "main",
+                                                 kHostShaderFormat),
+                            gs, entry->hash));
   }
 
 #if !defined(REBLUE_D3D12)
@@ -222,13 +233,15 @@ plume::RenderShader *GetOrLinkShader(GuestShader *gs, u32 specConstants) {
   std::vector<u8> spirv(smolv::GetDecodedBufferSize(smol, entry->spirvSize));
   if (spirv.empty() ||
       !smolv::Decode(smol, entry->spirvSize, spirv.data(), spirv.size())) {
-    BD_ERROR("GetOrLinkShader: SPIR-V decode failed (hash=0x{:016X})",
+    REXBD_ERROR("GetOrLinkShader: SPIR-V decode failed (hash=0x{:016X})",
              entry->hash);
     return nullptr;
   }
-  return PublishShader(gs,
-                       device->createShader(spirv.data(), spirv.size(), "main",
-                                            plume::RenderShaderFormat::SPIRV));
+  return PublishShader(
+      gs, NameGuestShader(device->createShader(spirv.data(), spirv.size(),
+                                               "main",
+                                               plume::RenderShaderFormat::SPIRV),
+                          gs, entry->hash));
 #else
   const u8 *cache = DxilCache();
   if (!cache)
@@ -248,8 +261,10 @@ plume::RenderShader *GetOrLinkShader(GuestShader *gs, u32 specConstants) {
   if (entry->specConstantsMask == 0) {
     // The cache DXIL is already a complete vs/ps.
     return PublishShader(
-        gs, device->createShader(cache + entry->dxilOffset, entry->dxilSize,
-                                 "main", plume::RenderShaderFormat::DXIL));
+        gs, NameGuestShader(
+                device->createShader(cache + entry->dxilOffset, entry->dxilSize,
+                                     "main", plume::RenderShaderFormat::DXIL),
+                gs, entry->hash));
   }
 
   // Spec constant shaders ship as DXIL libraries with an unresolved
@@ -264,7 +279,7 @@ plume::RenderShader *GetOrLinkShader(GuestShader *gs, u32 specConstants) {
     sh = device->createShader(linkedCache + pre->dxilOffset, pre->dxilSize,
                               "main", plume::RenderShaderFormat::DXIL);
   } else {
-    BD_WARN("GetOrLinkShader: no prelinked variant, runtime DXC link "
+    REXBD_WARN("GetOrLinkShader: no prelinked variant, runtime DXC link "
             "(hash=0x{:016X} mask=0x{:X})",
             entry->hash, masked);
     std::vector<u8> linked =
@@ -275,6 +290,7 @@ plume::RenderShader *GetOrLinkShader(GuestShader *gs, u32 specConstants) {
     sh = device->createShader(linked.data(), linked.size(), "main",
                               plume::RenderShaderFormat::DXIL);
   }
+  sh = NameGuestShader(std::move(sh), gs, entry->hash);
   std::lock_guard lock(g_shader_link_mutex);
   auto [it, inserted] = gs->linkedShaders.try_emplace(masked, std::move(sh));
   return it->second.get();
@@ -286,6 +302,11 @@ GuestShader *FindGuestShaderByHash(u64 hash) {
   if (!entry || !entry->guestShader)
     return nullptr;
   return entry->guestShader;
+}
+
+void ResetShaderCacheEntries() {
+  for (size_t i = 0; i < g_shaderCacheEntryCount; ++i)
+    g_shaderCacheEntries[i].guestShader = nullptr;
 }
 
 } // namespace bd::gpu

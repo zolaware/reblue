@@ -18,14 +18,21 @@
 
 #include <plume_render_interface.h>
 
+#include <rex/platform/perf.h>
+#include <rex/module.h>
+#include <rex/gpu/graphics_system.h>
+
 #include "gpu/gpu_profiling.h"
 
+#include "core/frame_meter.h"
 #include "core/logging.h"
-#include "engine/engine.h"
 #include "gpu/backend.h"
 #include "gpu/constant_buffers.h"
+#include "gpu/frame_gpu_timer.h"
 #include "gpu/output.h"
+#include "core/cvar_table.h"
 #include "gpu/settings.h"
+#include "platform/platform.h"
 
 namespace bd::gpu {
 
@@ -33,17 +40,21 @@ namespace {
 
 void ApplyVsync(VideoState &s) {
   if (s.swap_chain) {
-    s.swap_chain->setVsyncEnabled(Settings::Get().Vsync());
+    s.swap_chain->setVsyncEnabled(bd::gpu::IsVsyncEnabled());
   }
 }
 
 constexpr i32 kIdleFPS = 30;
 
+bool (*g_moviePlaying)() = nullptr;
+
+bool MoviePlaying() { return g_moviePlaying && g_moviePlaying(); }
+
 void PaceFrame(bool idle = false) {
   using Clock = std::chrono::steady_clock;
   static Clock::time_point next{};
-  i32 fps = bd::engine::Settings::Get().FPSLimit();
-  if (bd::engine::SofdecPlayer::Playing())
+  i32 fps = GetFPSLimit();
+  if (MoviePlaying())
     fps = 30;
   if (idle && (fps <= 0 || fps > kIdleFPS))
     fps = kIdleFPS;
@@ -75,22 +86,41 @@ void AbandonFrame(VideoState &s, std::unique_lock<std::mutex> &lock) {
 
 void RebuildSwapChain(VideoState &s) {
   SubmitOpenListLocked(s);
-  for (u32 i = 0; i < kNumFrames; ++i) {
-    if (s.command_list_submitted[i]) {
-      s.queue->waitForCommandFence(s.fences[i].get());
-      s.command_list_submitted[i] = false;
-    }
-  }
+  WaitSubmittedLists(s);
   s.framebuffers.clear();
   if (!s.swap_chain->resize() || !BuildFramebuffers(s) ||
       !BuildPresentSemaphores(s)) {
     if (s.swap_chain->getWidth() && s.swap_chain->getHeight())
-      BD_ERROR("Swap chain resize failed");
+      REXBD_ERROR("Swap chain resize failed");
     return;
   }
-  if (static_cast<AspectMode>(Settings::Get().AspectRatio()) ==
+  if (static_cast<AspectMode>(bd::cvars::Get().aspect_ratio.Get()) ==
       AspectMode::Auto)
     Output::Recompute();
+}
+
+bool SubmitAndPresentLocked(VideoState &s, u32 texture_index) {
+  const u32 cur = s.frame.load(std::memory_order_relaxed);
+  EndOpenEventsLocked(s);
+  s.command_lists[cur]->end();
+  s.command_list_open = false;
+
+  const plume::RenderCommandList *lists[] = {s.command_lists[cur].get()};
+  plume::RenderCommandSemaphore *waits[] = {s.acquire_semaphores[cur].get()};
+  plume::RenderCommandSemaphore *signals[] = {
+      s.render_semaphores[texture_index].get()};
+  {
+    REX_PROFILE_SCOPE("Submit");
+    s.queue->executeCommandLists(lists, 1, waits, 1, signals, 1,
+                                 s.fences[cur].get());
+  }
+  s.command_list_submitted[cur] = true;
+  s.open_events.clear();
+  s.events_enabled.store(bd::cvars::Get().devmode.Get(),
+                         std::memory_order_relaxed);
+  ApplyVsync(s);
+  REX_PROFILE_SCOPE("PresentSwap");
+  return s.swap_chain->present(texture_index, signals, 1);
 }
 
 GuestTexture *SelectPresentSource(VideoState &s, GuestTexture *frontBuffer) {
@@ -114,6 +144,7 @@ void RecordPresentPass(VideoState &s, GuestTexture *rt,
                        plume::RenderTexture *back,
                        plume::RenderFramebuffer *back_fb) {
   BD_GPU_ZONE("RecordPresentPass");
+  EventScopeLocked present_scope(s, "Present");
   if (rt->layout != plume::RenderTextureLayout::SHADER_READ) {
     const bool needs_discard =
         (rt->layout == plume::RenderTextureLayout::UNKNOWN);
@@ -128,7 +159,7 @@ void RecordPresentPass(VideoState &s, GuestTexture *rt,
         plume::RenderBarrierStage::GRAPHICS,
         plume::RenderTextureBarrier(rt->texture,
                                     plume::RenderTextureLayout::SHADER_READ));
-    rt->layout = plume::RenderTextureLayout::SHADER_READ;
+    rt->SetLayout(plume::RenderTextureLayout::SHADER_READ);
   }
 
   const u32 swap_w = s.swap_chain->getWidth();
@@ -141,7 +172,7 @@ void RecordPresentPass(VideoState &s, GuestTexture *rt,
   s.command_list->setFramebuffer(back_fb);
 
   const double present_aspect =
-      (bd::engine::SofdecPlayer::Playing() && !Output::StretchToFill())
+      (MoviePlaying() && !Output::StretchToFill())
           ? kDesignCanvasAspect
           : Output::RenderAspect();
   u32 fit_w = swap_w, fit_h = swap_h;
@@ -160,13 +191,9 @@ void RecordPresentPass(VideoState &s, GuestTexture *rt,
   constexpr float kPresentGamma = 1.0f;
   constexpr float kPresentDisplayCorrection = 1.0f;
   s.command_list->setPipeline(s.gamma_correction_pipeline.get());
-  struct PresentPushConstants {
-    u32 descriptor_index;
-    u32 descriptor_index_2;
-    float gamma;
-    float display_correction;
-  } pc{gamma_src_desc, 0, s.guest_gamma * kPresentGamma,
-       kPresentDisplayCorrection};
+  const CopyPushConstants pc{gamma_src_desc, 0,
+                             s.guest_gamma * kPresentGamma,
+                             kPresentDisplayCorrection};
   s.command_list->setGraphicsPushConstants(kCopyPushConstantRangeIndex, &pc,
                                            kCopyPushConstantByteOffset,
                                            sizeof(pc));
@@ -177,8 +204,9 @@ void RecordPresentPass(VideoState &s, GuestTexture *rt,
   s.command_list->setScissors(plume::RenderRect(0, 0, static_cast<i32>(swap_w),
                                                 static_cast<i32>(swap_h)));
 
-  if (g_overlay_draw_hook) {
-    g_overlay_draw_hook(s.command_list, back_fb, swap_w, swap_h);
+  if (s.overlay_draw_hook) {
+    EventScopeLocked overlay_scope(s, "ImGui overlay");
+    s.overlay_draw_hook(s.command_list, back_fb, swap_w, swap_h);
   }
 
   s.command_list->setFramebuffer(nullptr);
@@ -188,6 +216,8 @@ void RecordPresentPass(VideoState &s, GuestTexture *rt,
 }
 
 } // namespace
+
+void Video::SetMoviePlayingTest(bool (*test)()) { g_moviePlaying = test; }
 
 void Video::Clear(u32 flags, u32 color_argb, float depth, u32 stencil) {
   auto &s = state();
@@ -244,9 +274,26 @@ void Video::Present(GuestTexture *frontBuffer) {
     return;
   }
 
+  GuestTexture *rt = SelectPresentSource(s, frontBuffer);
+
+  const bool have_rt_blit =
+      rt && rt->texture && rt->descriptorIndex != kInvalidDescriptorIndex &&
+      rt->sampleCount == plume::RenderSampleCount::COUNT_1;
+  if (!have_rt_blit) {
+    REXBD_ERROR_FIRST(5, "Present skipped: no drawable RT");
+    AbandonFrame(s, lock);
+    return;
+  }
+
+  BeginCommandList(s);
+  if (!s.command_list_open) {
+    AbandonFrame(s, lock);
+    return;
+  }
+
   u32 texture_index = 0;
   {
-    BD_CPU_ZONE("AcquireTexture");
+    REX_PROFILE_SCOPE("AcquireTexture");
     if (!s.swap_chain->acquireTexture(
             s.acquire_semaphores[s.frame.load(std::memory_order_relaxed)].get(),
             &texture_index)) {
@@ -266,61 +313,33 @@ void Video::Present(GuestTexture *frontBuffer) {
   plume::RenderTexture *back = s.swap_chain->getTexture(texture_index);
   plume::RenderFramebuffer *back_fb = s.framebuffers[texture_index].get();
 
-  GuestTexture *rt = SelectPresentSource(s, frontBuffer);
-
-  const bool have_rt_blit =
-      rt && rt->texture && rt->descriptorIndex != kInvalidDescriptorIndex &&
-      rt->sampleCount == plume::RenderSampleCount::COUNT_1;
-  if (!have_rt_blit) {
-    static std::atomic<u32> s_log{0};
-    const u32 n = s_log.fetch_add(1, std::memory_order_relaxed);
-    if (n < 5) {
-      BD_ERROR("Present #{} skipped: no drawable RT", n);
-    }
-    AbandonFrame(s, lock);
-    return;
-  }
-
   BeginCommandList(s);
   RecordPresentPass(s, rt, back, back_fb);
 
   const u32 cur = s.frame.load(std::memory_order_relaxed);
-  s.command_lists[cur]->end();
-  s.command_list_open = false;
-
-  const plume::RenderCommandList *lists[] = {s.command_lists[cur].get()};
-  plume::RenderCommandSemaphore *waits[] = {s.acquire_semaphores[cur].get()};
-  plume::RenderCommandSemaphore *signals[] = {
-      s.render_semaphores[texture_index].get()};
-  {
-    BD_CPU_ZONE("Submit");
-    s.queue->executeCommandLists(lists, 1, waits, 1, signals, 1,
-                                 s.fences[cur].get());
-  }
-  s.command_list_submitted[cur] = true;
-  ApplyVsync(s);
-  {
-    BD_CPU_ZONE("PresentSwap");
-    if (!s.swap_chain->present(texture_index, signals, 1)) {
-      if (!CheckDeviceRemoved("swapchain present"))
-        s.resize_requested.store(true, std::memory_order_release);
-    }
+  GpuTimerEnd(s.command_list, cur);
+  if (!SubmitAndPresentLocked(s, texture_index)) {
+    if (!CheckDeviceRemoved("swapchain present"))
+      s.resize_requested.store(true, std::memory_order_release);
   }
   {
-    BD_CPU_ZONE("WaitFence");
+    REX_PROFILE_SCOPE("WaitFence");
     AdvanceAndWaitReused(s);
   }
   const u32 reclaimed = s.frame.load(std::memory_order_relaxed);
   s.frame_present_committed = true;
-  BD_FRAME_MARK();
+  REX_PROFILE_FRAME();
+  FrameMeter::Get().Present();
+  REX_GRAPHICS()->ReportFrame();
   Video::SyncBackBufferSizeLocked();
   lock.unlock();
   {
-    BD_CPU_ZONE("DrainSlot");
+    REX_PROFILE_SCOPE("DrainSlot");
     DrainSlot(s, reclaimed);
   }
+  Video::ApplyHostScaleChange();
   {
-    BD_CPU_ZONE("PaceFrame");
+    REX_PROFILE_SCOPE("PaceFrame");
     PaceFrame();
   }
 }
@@ -348,20 +367,13 @@ void Video::PresentOverlayFrame() {
   const bool resize_requested =
       s.resize_requested.exchange(false, std::memory_order_acq_rel);
   if (s.swap_chain->needsResize() || resize_requested) {
-    for (u32 i = 0; i < kNumFrames; ++i) {
-      if (s.command_list_submitted[i]) {
-        s.queue->waitForCommandFence(s.fences[i].get());
-        s.command_list_submitted[i] = false;
-      }
-    }
-    s.framebuffers.clear();
-    if (!s.swap_chain->resize() || !BuildFramebuffers(s) ||
-        !BuildPresentSemaphores(s)) {
-      if (s.swap_chain->getWidth() && s.swap_chain->getHeight())
-        BD_ERROR("Swap chain resize failed");
-    }
+    RebuildSwapChain(s);
   }
   if (s.framebuffers.empty())
+    return;
+
+  BeginCommandList(s);
+  if (!s.command_list_open)
     return;
 
   const u32 cur = s.frame.load(std::memory_order_relaxed);
@@ -376,10 +388,6 @@ void Video::PresentOverlayFrame() {
   const u32 swap_w = s.swap_chain->getWidth();
   const u32 swap_h = s.swap_chain->getHeight();
 
-  BeginCommandList(s);
-  if (!s.command_list_open)
-    return;
-
   s.command_list->barriers(plume::RenderBarrierStage::GRAPHICS,
                            plume::RenderTextureBarrier(
                                back, plume::RenderTextureLayout::COLOR_WRITE));
@@ -389,27 +397,17 @@ void Video::PresentOverlayFrame() {
       0.0f, 0.0f, static_cast<float>(swap_w), static_cast<float>(swap_h)));
   s.command_list->setScissors(plume::RenderRect(0, 0, static_cast<i32>(swap_w),
                                                 static_cast<i32>(swap_h)));
-  if (g_overlay_draw_hook) {
-    g_overlay_draw_hook(s.command_list, back_fb, swap_w, swap_h);
+  if (s.overlay_draw_hook) {
+    EventScopeLocked overlay_scope(s, "ImGui overlay");
+    s.overlay_draw_hook(s.command_list, back_fb, swap_w, swap_h);
   }
   s.command_list->setFramebuffer(nullptr);
   s.command_list->barriers(
       plume::RenderBarrierStage::GRAPHICS,
       plume::RenderTextureBarrier(back, plume::RenderTextureLayout::PRESENT));
 
-  s.command_lists[cur]->end();
-  s.command_list_open = false;
-  const plume::RenderCommandList *lists[] = {s.command_lists[cur].get()};
-  plume::RenderCommandSemaphore *waits[] = {s.acquire_semaphores[cur].get()};
-  plume::RenderCommandSemaphore *signals[] = {
-      s.render_semaphores[texture_index].get()};
-  s.queue->executeCommandLists(lists, 1, waits, 1, signals, 1,
-                               s.fences[cur].get());
-  s.command_list_submitted[cur] = true;
-  ApplyVsync(s);
-  if (!s.swap_chain->present(texture_index, signals, 1)) {
+  if (!SubmitAndPresentLocked(s, texture_index))
     CheckDeviceRemoved("swapchain present (overlay)");
-  }
   AdvanceAndWaitReused(s);
   const u32 reclaimed = s.frame.load(std::memory_order_relaxed);
   lock.unlock();

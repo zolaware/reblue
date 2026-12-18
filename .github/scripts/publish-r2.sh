@@ -18,9 +18,10 @@
 #     and the R2_* variables r2-put.sh reads.
 set -euo pipefail
 
+# A stable release goes to both channels.
 case "${PRERELEASE}" in
-  true)  channel_file=nightly.toml ;;
-  false) channel_file=stable.toml ;;
+  true)  channel_files=(nightly.toml) ;;
+  false) channel_files=(stable.toml nightly.toml) ;;
   *)
     echo "::error::PRERELEASE must be 'true' or 'false', got '${PRERELEASE}'"
     exit 1
@@ -39,6 +40,7 @@ fi
 
 here="$(dirname "$0")"
 "${here}/r2-put.sh" artifacts/ "app/v${VERSION}/"
-"${here}/r2-put.sh" "${manifest}" "manifest/${channel_file}" "${nocache}"
-
-echo "Published v${VERSION} to app/v${VERSION}/ and manifest/${channel_file}"
+for channel_file in "${channel_files[@]}"; do
+  "${here}/r2-put.sh" "${manifest}" "manifest/${channel_file}" "${nocache}"
+  echo "Published v${VERSION} to app/v${VERSION}/ and manifest/${channel_file}"
+done

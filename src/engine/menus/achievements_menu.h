@@ -17,8 +17,9 @@
 
 namespace bd::engine {
 
-class AchievementsMenu {
+class AchievementsMenu final : public HostMainTask {
 public:
+  // INTRO stays first. HostMainTask::Reset returns to state zero.
   enum class State {
     INTRO,   // S_dia_top_ach.csv playing, the list loaded but hidden
     INIT,    // waiting for task ready + menu discovery
@@ -56,40 +57,43 @@ public:
   void Update();
 
   bool IsActive() const { return active_; }
-  bool IsClosing() const { return state_ == State::CLOSING; }
-  u32 TaskAddr() const { return task_.Address(); }
+  bool IsClosing() const { return Current() == State::CLOSING; }
+
+  static constexpr const char *kDiaryDir = "d2anime\\camp\\dia\\";
+
+  // Serves the generated CSVs from the stock d2anime\camp\dia\ directory, so
+  // their relative references resolve like the disc's own siblings'. Never torn
+  // down: the Encyclopedia row and its Items pane twin are drawn from the same
+  // mount and outlive the viewer. Safe to call twice, and it has to be:
+  // re-adding a mount invalidates the VFS directory index, which costs a full
+  // walk to rebuild.
+  static void RegisterVFS();
 
 private:
+  static inline bool registered_ = false;
+
+  State Current() const { return static_cast<State>(CurrentState()); }
+  // The transition screen, empty when it did not load.
+  D2AnimeTask Intro() const;
+
+  void Step() override;
+  void ResetViewer();
   void Transition(State next);
   void StartOutro();
   bool IntroFinished();
   bool OutroFinished();
   bool DiscoverMenu();
-  void PopulateNames();
-  void RefreshVisuals();
   void UpdateRowDesc(int cursor);
   void HandleList();
 
-  State state_ = State::INTRO;
   bool active_ = false;
-  D2AnimeCursor cursor_;
   int intro_frames_ = 0;
   float intro_speed_ = 1.0f;
   // 0 while the strip is still walking, 1 once the list is fully up. Every
   // alpha on the right-hand pane is scaled by it.
   float fade_ = 0.0f;
-
-  D2AnimeTask intro_;
-  D2AnimeTask task_;
-  AnimeMenu list_menu_;
+  // Whether this visit has built the list's entries.
+  bool filled_ = false;
 };
-
-// Serves the generated CSVs from the stock d2anime\camp\dia\ directory, so
-// their relative references resolve like the disc's own siblings'. Never torn
-// down: the Encyclopedia row and its Items pane twin are drawn from the same
-// mount and outlive the viewer. Safe to call twice, and it has to be: re-adding
-// a mount invalidates the VFS directory index, which costs a full walk to
-// rebuild.
-void RegisterAchievementsVFS();
 
 } // namespace bd::engine

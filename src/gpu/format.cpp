@@ -7,21 +7,16 @@
  */
 #include "gpu/format.h"
 
-#include <atomic>
-
 #include "core/logging.h"
 #include "gpu/device.h"
 
 namespace bd::gpu {
 namespace {
-namespace xe = rex::graphics::xenos;
+namespace xe = rex::xenos;
 
 void WarnUnmapped(const char *what, u32 value) {
-  static std::atomic<u32> logged{0};
-  if (logged.fetch_add(1, std::memory_order_relaxed) < 8) {
-    BD_WARN("{}: no plume mapping for value {}, using the neutral default",
-            what, value);
-  }
+  REXBD_WARN_FIRST(8, "{}: no plume mapping for value {}, using the neutral default",
+                   what, value);
 }
 
 } // namespace
@@ -172,7 +167,9 @@ bool BCFormatFromGuestByte(u32 guest_format, plume::RenderFormat &out) {
 plume::RenderFormat ConvertGuestFormat(u32 guest_format) {
   switch (static_cast<D3DFormat>(guest_format)) {
   case D3DFormat::kA16B16G16R16F:
-  case D3DFormat::kA16B16G16R16FAlt:
+    return plume::RenderFormat::R16G16B16A16_FLOAT;
+  case D3DFormat::kA2B10G10R10FEDRAM:
+    // 7e3 float EDRAM data needs a float target.
     return plume::RenderFormat::R16G16B16A16_FLOAT;
   case D3DFormat::kA8B8G8R8:
   case D3DFormat::kA8R8G8B8:
@@ -206,7 +203,7 @@ plume::RenderFormat ConvertGuestFormat(u32 guest_format) {
   default:
     // Never invent a format: callers make RT capability decisions off the
     // result. UNKNOWN forces a clean failure at the actual problem site.
-    BD_ERROR(
+    REXBD_ERROR(
         "ConvertGuestFormat: unknown guest format 0x{:08X}, returning UNKNOWN",
         guest_format);
     return plume::RenderFormat::UNKNOWN;

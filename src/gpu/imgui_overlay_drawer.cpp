@@ -7,16 +7,24 @@
  */
 #include "gpu/imgui_overlay_drawer.h"
 
+#include <cmath>
 #include <cstring>
+#include <span>
 #include <vector>
+
+#include <imgui.h>
+
+#include <rex/math.h>
 
 #include <plume_render_interface.h>
 #include <plume_render_interface_builders.h>
 
 #include "core/logging.h"
 #include "gpu/backend.h"
+#include "gpu/bindless_allocator.h"
 #include "gpu/constant_buffers.h"
 #include "gpu/device.h"
+#include "gpu/texture_upload.h"
 
 #if defined(REBLUE_D3D12)
 #include "src/gpu/shaders/hlsl/imgui_ps.hlsl.dxil.h"
@@ -29,32 +37,37 @@
 namespace bd::gpu {
 
 namespace {
-// Boundless D3D12 ranges become UINT_MAX in the root sig, so only consistency
-// with reblue's shared heaps matters, not the exact value.
-constexpr u32 kSharedTextureSlots = 65536;
-constexpr u32 kSharedSamplerSlots = 1024;
-
 const plume::RenderInputSlot
-    kImGuiInputSlot(0, sizeof(rex::ui::ImmediateVertex),
+    kImGuiInputSlot(0, sizeof(ImDrawVert),
                     plume::RenderInputSlotClassification::PER_VERTEX_DATA);
 } // namespace
 
 PlumeImmediateTexture::PlumeImmediateTexture(
-    u32 w, u32 h, u32 tex_slot, u32 sampler_slot,
-    std::unique_ptr<plume::RenderTexture> texture,
+    u32 tex_slot, std::unique_ptr<plume::RenderTexture> texture,
     std::unique_ptr<plume::RenderTextureView> view)
-    : rex::ui::ImmediateTexture(w, h), tex_slot_(tex_slot),
-      sampler_slot_(sampler_slot), texture_(std::move(texture)),
+    : tex_slot_(tex_slot), texture_(std::move(texture)),
       view_(std::move(view)) {}
 
 PlumeImmediateTexture::~PlumeImmediateTexture() {
-  // Runs on the UI thread while Present is parked (same contract as the
-  // allocation in UploadRGBA8Texture), and sampler_slot_ is the shared cache's.
-  // The slot's null rewrite is fence-deferred, so the image/view must stay
-  // alive until the same boundary: park them, don't free.
-  Video::FreeBindlessTextureSlot(tex_slot_);
+  // Outside the overlay pass nothing is parked holding the video state lock, so
+  // the locking park is safe. The slot's null rewrite is fence-deferred, so the
+  // image and view must stay alive until the same boundary: park them, don't
+  // free.
+  if (tex_slot_ == kInvalidDescriptorIndex)
+    return;
+  Video::FreeBindlessSlot(tex_slot_);
   Video::ParkTextureUntilFence(std::move(texture_));
   Video::ParkTextureUntilFence(std::move(view_));
+}
+
+void PlumeImmediateTexture::Retire() {
+  // The parked Present holds the video state lock for the UI thread, so the
+  // locking park would deadlock against it.
+  const u32 slot = tex_slot_;
+  tex_slot_ = kInvalidDescriptorIndex;
+  Video::FreeBindlessSlotLocked(slot);
+  Video::ParkTextureUntilFenceLocked(std::move(texture_));
+  Video::ParkTextureUntilFenceLocked(std::move(view_));
 }
 
 ImGuiOverlayDrawer::ImGuiOverlayDrawer() = default;
@@ -69,31 +82,23 @@ bool ImGuiOverlayDrawer::UploadRGBA8Texture(
   if (!device || !cmd)
     return false;
 
-  plume::RenderTextureDesc desc;
-  desc.dimension = plume::RenderTextureDimension::TEXTURE_2D;
-  desc.width = w;
-  desc.height = h;
-  desc.depth = 1;
-  desc.mipLevels = 1;
-  desc.arraySize = 1;
-  desc.format = plume::RenderFormat::R8G8B8A8_UNORM;
-  desc.flags = plume::RenderTextureFlag::NONE;
-  desc.multisampling.sampleCount = plume::RenderSampleCount::COUNT_1;
+  const plume::RenderTextureDesc desc = plume::RenderTextureDesc::Texture2D(
+      w, h, 1, plume::RenderFormat::R8G8B8A8_UNORM);
   std::unique_ptr<plume::RenderTexture> tex =
       CreateHostTexture(device, desc, "imgui-overlay");
   if (!tex) {
-    BD_WARN("ImGui overlay: createTexture failed ({}x{})", w, h);
+    REXBD_WARN("ImGui overlay: createTexture failed ({}x{})", w, h);
     return false;
   }
 
-  plume::RenderTextureViewDesc view_desc;
-  view_desc.format = plume::RenderFormat::R8G8B8A8_UNORM;
-  view_desc.dimension = plume::RenderTextureViewDimension::TEXTURE_2D;
+  plume::RenderTextureViewDesc view_desc =
+      plume::RenderTextureViewDesc::Texture2D(
+          plume::RenderFormat::R8G8B8A8_UNORM);
   view_desc.mipLevels = 1;
   std::unique_ptr<plume::RenderTextureView> view =
       tex->createTextureView(view_desc);
   if (!view) {
-    BD_WARN("ImGui overlay: createTextureView failed ({}x{})", w, h);
+    REXBD_WARN("ImGui overlay: createTextureView failed ({}x{})", w, h);
     return false;
   }
 
@@ -101,8 +106,7 @@ bool ImGuiOverlayDrawer::UploadRGBA8Texture(
   // D3D12 placed footprint row pitch must be 256-aligned, so pad short rows up.
   constexpr u32 kRowPitchAlign = 256; // D3D12_TEXTURE_DATA_PITCH_ALIGNMENT
   const u32 bytes_per_row = w * 4;
-  const u32 row_pitch =
-      (bytes_per_row + (kRowPitchAlign - 1)) & ~(kRowPitchAlign - 1);
+  const u32 row_pitch = rex::RoundUpPow2(bytes_per_row, kRowPitchAlign);
   ConstantAllocation up;
   if (row_pitch == bytes_per_row) {
     up = UploadHostBytes(rgba, row_pitch * h, 0x200);
@@ -115,32 +119,24 @@ bool ImGuiOverlayDrawer::UploadRGBA8Texture(
     up = UploadHostBytes(padded.data(), row_pitch * h, 0x200);
   }
   if (!up.memory) {
-    BD_WARN("ImGui overlay: pixel upload allocation failed ({}x{})", w, h);
+    REXBD_WARN("ImGui overlay: pixel upload allocation failed ({}x{})", w, h);
     return false;
   }
 
-  const u32 slot = Video::AllocateBindlessTextureSlot();
-  if (slot == UINT32_MAX) {
-    BD_ERROR("ImGui overlay: bindless texture slot pool exhausted");
+  const u32 slot = Video::AllocateBindlessSlot();
+  if (slot == kInvalidDescriptorIndex) {
+    REXBD_ERROR("ImGui overlay: bindless texture slot pool exhausted");
     return false;
   }
   bd::gpu::state().texture_descriptor_set->setTexture(
       slot, tex.get(), plume::RenderTextureLayout::SHADER_READ, view.get());
 
-  plume::RenderTextureBarrier pre(tex.get(),
-                                  plume::RenderTextureLayout::COPY_DEST);
-  cmd->barriers(plume::RenderBarrierStage::COPY, &pre, 1);
-
-  // PlacedFootprint row width is in TEXELS, and row_pitch/4 = the byte pitch.
-  cmd->copyTextureRegion(
+  const BufferToTextureCopy copy{
       plume::RenderTextureCopyLocation::Subresource(tex.get(), 0),
       plume::RenderTextureCopyLocation::PlacedFootprint(
           up.ref.ref, plume::RenderFormat::R8G8B8A8_UNORM, w, h, 1,
-          row_pitch / 4, up.ref.offset));
-
-  plume::RenderTextureBarrier post(tex.get(),
-                                   plume::RenderTextureLayout::SHADER_READ);
-  cmd->barriers(plume::RenderBarrierStage::GRAPHICS, &post, 1);
+          row_pitch / 4, up.ref.offset)};
+  CopyBufferToTextureLocked(cmd, tex.get(), std::span(&copy, 1));
 
   out_tex = std::move(tex);
   out_view = std::move(view);
@@ -160,22 +156,24 @@ bool ImGuiOverlayDrawer::TryInitDeviceResources() {
   ps_ = device->createShader(REBLUE_SHADER_BLOB(imgui_ps), "main",
                              kHostShaderFormat);
   if (!vs_ || !ps_) {
-    BD_ERROR("ImGui overlay: createShader failed");
+    REXBD_ERROR("ImGui overlay: createShader failed");
     return false;
   }
+  vs_->setName("imgui_vs");
+  ps_->setName("imgui_ps");
 
   // Own layout (reblue's shared layout lacks the VERTEX ortho push constant
   // b0,space2). Never .create() the set builders: that exhausts plume's single
   // global heap.
   plume::RenderDescriptorSetBuilder tex_b;
   tex_b.begin();
-  tex_b.addTexture(0, kSharedTextureSlots);
-  tex_b.end(true, kSharedTextureSlots);
+  tex_b.addTexture(0, kBindlessTextureCount);
+  tex_b.end(true, kBindlessTextureCount);
 
   plume::RenderDescriptorSetBuilder samp_b;
   samp_b.begin();
-  samp_b.addSampler(0, kSharedSamplerSlots);
-  samp_b.end(true, kSharedSamplerSlots);
+  samp_b.addSampler(0, kBindlessSamplerCount);
+  samp_b.end(true, kBindlessSamplerCount);
 
   plume::RenderPipelineLayoutBuilder lb;
   lb.begin(false, true);
@@ -204,7 +202,7 @@ bool ImGuiOverlayDrawer::TryInitDeviceResources() {
   lb.end();
   layout_ = lb.create(device);
   if (!layout_) {
-    BD_ERROR("ImGui overlay: pipeline layout create failed");
+    REXBD_ERROR("ImGui overlay: pipeline layout create failed");
     return false;
   }
 
@@ -235,7 +233,7 @@ bool ImGuiOverlayDrawer::TryInitDeviceResources() {
   pd.inputElementsCount = 3;
   pipeline_ = CreateHostGraphicsPipeline(device, pd, "imgui-overlay");
   if (!pipeline_) {
-    BD_ERROR("ImGui overlay: pipeline create failed");
+    REXBD_ERROR("ImGui overlay: pipeline create failed");
     return false;
   }
 
@@ -243,7 +241,7 @@ bool ImGuiOverlayDrawer::TryInitDeviceResources() {
   static const u8 kWhite[4] = {0xFF, 0xFF, 0xFF, 0xFF};
   if (!UploadRGBA8Texture(1, 1, kWhite, white_texture_, white_view_,
                           white_slot_)) {
-    BD_ERROR("ImGui overlay: white texture upload failed");
+    REXBD_ERROR("ImGui overlay: white texture upload failed");
     return false;
   }
 
@@ -251,55 +249,85 @@ bool ImGuiOverlayDrawer::TryInitDeviceResources() {
   return true;
 }
 
-std::unique_ptr<rex::ui::ImmediateTexture>
-ImGuiOverlayDrawer::CreateTexture(u32 width, u32 height,
-                                  rex::ui::ImmediateTextureFilter filter,
-                                  bool is_repeated, const u8 *data) {
-  // SDK contract: return nullptr until the device exists. ImGuiDrawer retries
-  // the font atlas upload next Draw.
-  if (!TryInitDeviceResources())
-    return nullptr;
-  if (!data || width == 0 || height == 0)
-    return nullptr;
+void ImGuiOverlayDrawer::SetTarget(plume::RenderCommandList *cmd,
+                                   plume::RenderFramebuffer *fb, u32 width,
+                                   u32 height) {
+  cmd_ = cmd;
+  fb_ = fb;
+  rt_w_ = width;
+  rt_h_ = height;
+}
+
+void ImGuiOverlayDrawer::RetireTexture(ImTextureData &texture) {
+  auto *old = static_cast<PlumeImmediateTexture *>(texture.BackendUserData);
+  if (!old)
+    return;
+  old->Retire();
+  delete old;
+}
+
+// An atlas update replaces the whole image. The font atlas changes rarely, so a
+// partial upload is not worth the copy region bookkeeping.
+void ImGuiOverlayDrawer::UpdateTexture(ImTextureData &texture) {
+  if (texture.Status == ImTextureStatus_WantDestroy) {
+    RetireTexture(texture);
+    texture.BackendUserData = nullptr;
+    texture.SetTexID(ImTextureID_Invalid);
+    texture.SetStatus(ImTextureStatus_Destroyed);
+    return;
+  }
+  if (texture.Status != ImTextureStatus_WantCreate &&
+      texture.Status != ImTextureStatus_WantUpdates)
+    return;
+
+  const u32 w = static_cast<u32>(texture.Width);
+  const u32 h = static_cast<u32>(texture.Height);
+  std::vector<u8> rgba(static_cast<size_t>(w) * h * 4);
+  const u8 *src = static_cast<const u8 *>(texture.GetPixels());
+  if (texture.Format == ImTextureFormat_Alpha8) {
+    for (size_t i = 0; i < size_t(w) * h; ++i) {
+      rgba[i * 4 + 0] = 0xFF;
+      rgba[i * 4 + 1] = 0xFF;
+      rgba[i * 4 + 2] = 0xFF;
+      rgba[i * 4 + 3] = src[i];
+    }
+  } else {
+    std::memcpy(rgba.data(), src, rgba.size());
+  }
 
   std::unique_ptr<plume::RenderTexture> tex;
   std::unique_ptr<plume::RenderTextureView> view;
   u32 slot = 0;
-  if (!UploadRGBA8Texture(width, height, data, tex, view, slot)) {
-    BD_WARN("ImGui overlay: CreateTexture upload failed ({}x{})", width,
-            height);
-    return nullptr;
+  if (!UploadRGBA8Texture(w, h, rgba.data(), tex, view, slot)) {
+    REXBD_WARN("ImGui overlay: texture upload failed ({}x{})", w, h);
+    return;
   }
-
-  // Shared sampler slot 0 (linear-clamp) is what the font atlas wants.
-  (void)filter;
-  (void)is_repeated;
-  return std::make_unique<PlumeImmediateTexture>(
-      width, height, slot,
-      /*sampler_slot=*/0u, std::move(tex), std::move(view));
+  RetireTexture(texture);
+  texture.BackendUserData =
+      new PlumeImmediateTexture(slot, std::move(tex), std::move(view));
+  texture.SetTexID(static_cast<ImTextureID>(slot));
+  texture.SetStatus(ImTextureStatus_OK);
 }
 
-void ImGuiOverlayDrawer::Begin(rex::ui::UIDrawContext &ctx, float coord_w,
-                               float coord_h) {
-  rex::ui::ImmediateDrawer::Begin(ctx, coord_w, coord_h);
-  batch_open_ = false;
-  if (!TryInitDeviceResources()) {
-    cmd_ = nullptr;
+void ImGuiOverlayDrawer::RenderOverlays(ImDrawData &draw_data) {
+  // The device does not exist yet, or the frame has no open command list.
+  // Textures stay queued in ImGui and go up on a later frame.
+  if (!cmd_ || !TryInitDeviceResources())
     return;
+
+  if (draw_data.Textures) {
+    for (ImTextureData *texture : *draw_data.Textures)
+      UpdateTexture(*texture);
   }
 
-  auto &rctx = static_cast<ReblueUIDrawContext &>(ctx);
-  cmd_ = rctx.command_list();
-  if (!cmd_)
+  const float disp_w = draw_data.DisplaySize.x;
+  const float disp_h = draw_data.DisplaySize.y;
+  if (!(disp_w > 0.0f) || !(disp_h > 0.0f) || !rt_w_ || !rt_h_)
     return;
 
-  const float cw = coordinate_space_width();
-  const float ch = coordinate_space_height();
-
-  cmd_->setFramebuffer(rctx.framebuffer());
-  plume::RenderViewport vp(
-      0.0f, 0.0f, static_cast<float>(ctx.render_target_width()),
-      static_cast<float>(ctx.render_target_height()), 0.0f, 1.0f);
+  cmd_->setFramebuffer(fb_);
+  plume::RenderViewport vp(0.0f, 0.0f, static_cast<float>(rt_w_),
+                           static_cast<float>(rt_h_), 0.0f, 1.0f);
   cmd_->setViewports(&vp, 1);
   // Bind our layout before the sets: BeginCommandList leaves reblue's main
   // layout active and sets bind against whatever layout is current.
@@ -315,67 +343,63 @@ void ImGuiOverlayDrawer::Begin(rex::ui::UIDrawContext &ctx, float coord_w,
     float scale[2];
     float translate[2];
   } ortho;
-  ortho.scale[0] = 2.0f / cw;
-  ortho.scale[1] = -2.0f / ch;
-  ortho.translate[0] = -1.0f;
-  ortho.translate[1] = 1.0f;
+  ortho.scale[0] = 2.0f / disp_w;
+  ortho.scale[1] = -2.0f / disp_h;
+  ortho.translate[0] = -1.0f - draw_data.DisplayPos.x * ortho.scale[0];
+  ortho.translate[1] = 1.0f - draw_data.DisplayPos.y * ortho.scale[1];
   cmd_->setGraphicsPushConstants(0, &ortho, 0, sizeof(ortho));
-}
 
-void ImGuiOverlayDrawer::BeginDrawBatch(const rex::ui::ImmediateDrawBatch &b) {
-  batch_open_ = false;
-  if (!cmd_ || b.vertex_count <= 0)
-    return;
+  const float scale_x = static_cast<float>(rt_w_) / disp_w;
+  const float scale_y = static_cast<float>(rt_h_) / disp_h;
 
-  const u32 vbytes =
-      u32(sizeof(rex::ui::ImmediateVertex)) * u32(b.vertex_count);
-  ConstantAllocation va = UploadHostBytes(b.vertices, vbytes, 16);
-  if (!va.memory)
-    return;
-  const plume::RenderVertexBufferView vbv(va.ref, va.size);
-  cmd_->setVertexBuffers(0, &vbv, 1, &kImGuiInputSlot);
-
-  if (b.indices && b.index_count > 0) {
-    const u32 ibytes = u32(sizeof(u16)) * u32(b.index_count);
-    ConstantAllocation ia = UploadHostBytes(b.indices, ibytes, 4);
-    if (!ia.memory)
-      return;
-    const plume::RenderIndexBufferView ibv(ia.ref, ia.size,
-                                           plume::RenderFormat::R16_UINT);
+  for (const ImDrawList *list : draw_data.CmdLists) {
+    const u32 vbytes = u32(sizeof(ImDrawVert)) * u32(list->VtxBuffer.Size);
+    const u32 ibytes = u32(sizeof(ImDrawIdx)) * u32(list->IdxBuffer.Size);
+    if (!vbytes || !ibytes)
+      continue;
+    ConstantAllocation va = UploadHostBytes(list->VtxBuffer.Data, vbytes, 16);
+    ConstantAllocation ia = UploadHostBytes(list->IdxBuffer.Data, ibytes, 4);
+    if (!va.memory || !ia.memory)
+      continue;
+    const plume::RenderVertexBufferView vbv(va.ref, va.size);
+    cmd_->setVertexBuffers(0, &vbv, 1, &kImGuiInputSlot);
+    const plume::RenderIndexBufferView ibv(
+        ia.ref, ia.size,
+        sizeof(ImDrawIdx) == 2 ? plume::RenderFormat::R16_UINT
+                               : plume::RenderFormat::R32_UINT);
     cmd_->setIndexBuffer(&ibv);
+
+    for (const ImDrawCmd &pcmd : list->CmdBuffer) {
+      if (pcmd.UserCallback || pcmd.ElemCount == 0)
+        continue;
+      const float x0 = rex::clamp_float(
+          (pcmd.ClipRect.x - draw_data.DisplayPos.x) * scale_x, 0.0f,
+          static_cast<float>(rt_w_));
+      const float y0 = rex::clamp_float(
+          (pcmd.ClipRect.y - draw_data.DisplayPos.y) * scale_y, 0.0f,
+          static_cast<float>(rt_h_));
+      const float x1 = rex::clamp_float(
+          (pcmd.ClipRect.z - draw_data.DisplayPos.x) * scale_x, x0,
+          static_cast<float>(rt_w_));
+      const float y1 = rex::clamp_float(
+          (pcmd.ClipRect.w - draw_data.DisplayPos.y) * scale_y, y0,
+          static_cast<float>(rt_h_));
+      if (x1 <= x0 || y1 <= y0)
+        continue;
+      plume::RenderRect rc(i32(x0), i32(y0), i32(std::ceil(x1)),
+                           i32(std::ceil(y1)));
+      cmd_->setScissors(&rc, 1);
+
+      u32 slots[2] = {white_slot_, 0};
+      if (const ImTextureID id = pcmd.GetTexID())
+        slots[0] = static_cast<u32>(id);
+      cmd_->setGraphicsPushConstants(1, slots, 0, sizeof(slots));
+
+      cmd_->drawIndexedInstanced(pcmd.ElemCount, 1, pcmd.IdxOffset,
+                                 static_cast<i32>(pcmd.VtxOffset), 0);
+    }
   }
-  batch_open_ = true;
-}
-
-void ImGuiOverlayDrawer::Draw(const rex::ui::ImmediateDraw &draw) {
-  if (!cmd_ || !batch_open_ || draw.count <= 0)
-    return;
-
-  u32 l, t, w, h;
-  if (!ScissorToRenderTarget(draw, l, t, w, h))
-    return; // empty -> skip
-  plume::RenderRect rc(i32(l), i32(t), i32(l + w), i32(t + h));
-  cmd_->setScissors(&rc, 1);
-
-  u32 tex_slot = white_slot_;
-  u32 samp_slot = 0;
-  if (draw.texture) {
-    auto *tex = static_cast<PlumeImmediateTexture *>(draw.texture);
-    tex_slot = tex->tex_slot();
-    samp_slot = tex->sampler_slot();
-  }
-  u32 slots[2] = {tex_slot, samp_slot};
-  cmd_->setGraphicsPushConstants(1, slots, 0, sizeof(slots)); // PIXEL range 1
-
-  cmd_->drawIndexedInstanced(u32(draw.count), 1, u32(draw.index_offset),
-                             draw.base_vertex, 0);
-}
-
-void ImGuiOverlayDrawer::EndDrawBatch() { batch_open_ = false; }
-
-void ImGuiOverlayDrawer::End() {
   cmd_ = nullptr;
-  rex::ui::ImmediateDrawer::End();
 }
 
 } // namespace bd::gpu

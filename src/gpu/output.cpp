@@ -13,13 +13,19 @@
 #include <algorithm>
 #include <atomic>
 #include <cmath>
+#include <string>
+#include <vector>
 
-#include <rex/graphics/video_mode_util.h>
-#include <rex/ui/window.h>
+#include <rex/utility.h>
+#include <rex/module.h>
+#include <rex/ui/ui_system.h>
 
+#include "core/cvar_table.h"
 #include "core/logging.h"
 #include "gpu/device.h"
+#include "gpu/pipeline/pso_predictor.h"
 #include "gpu/settings.h"
+#include "platform/platform.h"
 
 namespace bd::gpu {
 
@@ -27,12 +33,50 @@ namespace {
 
 std::atomic<u64> g_render_size{0};
 std::atomic<u32> g_generation{0};
+std::vector<rex::ScopeGuard> g_watches;
+bool g_watching = false;
 
-bool ConfiguredResolution(u32 &w, u32 &h) {
+void Watch() {
+  auto &c = bd::cvars::Get();
+  g_watches.push_back(
+      c.aspect_ratio.OnChange([](const i32 &) { Output::Recompute(); }));
+  g_watches.push_back(c.msaa.OnChange([](const i32 &now) {
+    if (now != 0)
+      ReemitPredictions();
+  }));
+  g_watches.push_back(
+      REX_UI()->GetSettings().resolution.OnChange(
+          [](const std::string &) { Output::Recompute(); }));
+}
+
+struct AspectShape {
+  f64 ratio;
+  const char *window;
+};
+
+AspectShape ConfiguredShape() {
+  switch (static_cast<AspectMode>(bd::cvars::Get().aspect_ratio.Get())) {
+  case AspectMode::Standard:
+    return {4.0 / 3.0, "4:3"};
+  case AspectMode::Wide:
+    return {16.0 / 10.0, "16:10"};
+  case AspectMode::Ultrawide:
+    return {64.0 / 27.0, "21:9"};
+  case AspectMode::SuperUltrawide:
+    return {32.0 / 9.0, "32:9"};
+  case AspectMode::Auto:
+  case AspectMode::Stretch:
+    return {0.0, "stretch"};
+  case AspectMode::Original:
+    break;
+  }
+  return {16.0 / 9.0, "16:9"};
+}
+
+bool ClampedResolution(u32 &w, u32 &h) {
   i32 cfg_w = 0;
   i32 cfg_h = 0;
-  if (!rex::graphics::video_mode_util::TryGetResolutionPresetFromCVar(cfg_w,
-                                                                      cfg_h))
+  if (!Output::ConfiguredResolution(cfg_w, cfg_h))
     return false;
   w = std::clamp<u32>(static_cast<u32>(cfg_w), 320u, 16384u);
   h = std::clamp<u32>(static_cast<u32>(cfg_h), 240u, 16384u);
@@ -49,18 +93,40 @@ u64 FitInside(u32 sw, u32 sh) {
   return (fit_w && fit_h) ? ((u64(fit_w) << 32) | fit_h) : 0;
 }
 
+bool SetByPlayer(const rex::SettingBase &setting) {
+  return setting.GetLayer() > rex::SettingLayer::kTitle;
+}
+
 } // namespace
 
-void Output::Init(rex::ui::Window *window) {
+bool Output::ConfiguredResolution(i32 &w, i32 &h) {
+  rex::ui::IUISystem *ui = REX_UI();
+  rex::ui::UISettings &settings = ui->GetSettings();
+  if (settings.resolution.Get().empty() &&
+      !SetByPlayer(settings.video_mode_width) &&
+      !SetByPlayer(settings.video_mode_height))
+    return false;
+  const rex::VideoMode mode = ui->GetVideoMode();
+  w = static_cast<i32>(mode.width);
+  h = static_cast<i32>(mode.height);
+  return w > 0 && h > 0;
+}
+
+void Output::Init(u32 window_w, u32 window_h) {
+  if (!g_watching) {
+    g_watching = true;
+    Watch();
+  }
   u32 sw = 0;
   u32 sh = 0;
-  if (!ConfiguredResolution(sw, sh) &&
-      (!window->IsFullscreen() || !window->GetDisplayPixelSize(sw, sh))) {
-    sw = window->GetActualPhysicalWidth();
-    sh = window->GetActualPhysicalHeight();
+  if (!ClampedResolution(sw, sh)) {
+    sw = window_w;
+    sh = window_h;
   }
   g_render_size.store(FitInside(sw, sh), std::memory_order_relaxed);
 }
+
+void Output::Shutdown() { g_watches.clear(); }
 
 bool Output::Recompute() {
   const u64 current = g_render_size.load(std::memory_order_relaxed);
@@ -69,7 +135,7 @@ bool Output::Recompute() {
 
   u32 sw = 0;
   u32 sh = 0;
-  if (!ConfiguredResolution(sw, sh)) {
+  if (!ClampedResolution(sw, sh)) {
     sw = Video::OutputWidth();
     sh = Video::OutputHeight();
   }
@@ -78,7 +144,7 @@ bool Output::Recompute() {
     return false;
   g_render_size.store(next, std::memory_order_relaxed);
   g_generation.fetch_add(1, std::memory_order_release);
-  BD_INFO("[output-res] render rect -> {}x{}", u32(next >> 32), u32(next));
+  REXBD_INFO("output-res render rect -> {}x{}", u32(next >> 32), u32(next));
   return true;
 }
 
@@ -95,35 +161,26 @@ bool Output::RenderSize(u32 &w, u32 &h) {
   return true;
 }
 
-double Output::RenderDensity() {
+void Output::HostScale(float &kx, float &ky) {
   u32 w = 0;
   u32 h = 0;
-  if (!RenderSize(w, h))
-    return 1.0;
-  return std::max(1.0, h / static_cast<double>(kDesignCanvasHeight));
+  if (!RenderSize(w, h)) {
+    kx = 1.0f;
+    ky = 1.0f;
+    return;
+  }
+  kx = static_cast<float>(w) / kDesignCanvasWidth;
+  ky = static_cast<float>(h) / kDesignCanvasHeight;
 }
 
-double Output::ConfiguredAspect() {
-  switch (static_cast<AspectMode>(Settings::Get().AspectRatio())) {
-  case AspectMode::Standard:
-    return 4.0 / 3.0;
-  case AspectMode::Wide:
-    return 16.0 / 10.0;
-  case AspectMode::Ultrawide:
-    return 64.0 / 27.0;
-  case AspectMode::SuperUltrawide:
-    return 32.0 / 9.0;
-  case AspectMode::Auto:
-  case AspectMode::Stretch:
-    return 0.0;
-  case AspectMode::Original:
-    break;
-  }
-  return 16.0 / 9.0;
+double Output::ConfiguredAspect() { return ConfiguredShape().ratio; }
+
+const char *Output::ConfiguredWindowAspect() {
+  return ConfiguredShape().window;
 }
 
 bool Output::StretchToFill() {
-  return static_cast<AspectMode>(Settings::Get().AspectRatio()) ==
+  return static_cast<AspectMode>(bd::cvars::Get().aspect_ratio.Get()) ==
          AspectMode::Stretch;
 }
 

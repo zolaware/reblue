@@ -9,13 +9,19 @@
  */
 #include "vfs/mod_catalog.h"
 #include "core/logging.h"
+#include "core/toml_file.h"
 #include "vfs/mounts.h"
 
 #include <algorithm>
 #include <format>
-#include <fstream>
+#include <ranges>
+#include <sstream>
+#include <string_view>
 
 #include <toml++/toml.h>
+
+#include <rex/platform/file.h>
+#include <rex/string/text.h>
 
 namespace bd::vfs {
 
@@ -23,22 +29,23 @@ namespace {
 
 constexpr const char *kPreviewMount = "ui:mod-previews";
 
+const ModPackage kEmptyPackage{};
+
 // mod_order.txt: one mod folder name per line, whitespace-trimmed, blank
 // lines and '#' comment lines skipped.
 std::vector<std::string>
 ParseOrderFile(const std::filesystem::path &order_file) {
   std::vector<std::string> names;
-  std::ifstream ifs(order_file);
-  std::string line;
-  while (std::getline(ifs, line)) {
-    auto start = line.find_first_not_of(" \t\r\n");
-    if (start == std::string::npos)
+  const auto bytes = rex::platform::ReadHostFile(order_file);
+  if (!bytes)
+    return names;
+  const std::string_view text(reinterpret_cast<const char *>(bytes->data()),
+                              bytes->size());
+  for (const std::string_view line : rex::string::utf8_split(text, "\n")) {
+    const auto name = rex::string::Trim(line);
+    if (name.empty() || name.front() == '#')
       continue;
-    auto end = line.find_last_not_of(" \t\r\n");
-    auto name = line.substr(start, end - start + 1);
-    if (name.empty() || name[0] == '#')
-      continue;
-    names.push_back(std::move(name));
+    names.emplace_back(name);
   }
   return names;
 }
@@ -65,11 +72,11 @@ void MergeDbRows(const toml::table &tbl, const std::filesystem::path &toml_path,
         if (const auto row = element.value<std::string>())
           table.push_back(*row);
         else
-          BD_WARN("[mods] {} [db] '{}' holds a row that is not a string",
+          REXBD_WARN("mods {} [db] '{}' holds a row that is not a string",
                   toml_path.string(), name.str());
       }
     } else {
-      BD_WARN("[mods] {} [db] '{}' is neither a row nor an array of rows",
+      REXBD_WARN("mods {} [db] '{}' is neither a row nor an array of rows",
               toml_path.string(), name.str());
     }
   }
@@ -87,11 +94,8 @@ ModPackage MergeEntityDbRows(const std::filesystem::path &mod_dir,
     const fs::path toml_path = entry.path() / "entity.toml";
     if (!entry.is_directory() || !fs::exists(toml_path, ec))
       continue;
-    try {
-      MergeDbRows(toml::parse_file(toml_path.string()), toml_path, pkg.db);
-    } catch (const toml::parse_error &e) {
-      BD_WARN("[mods] failed to parse {}: {}", toml_path.string(), e.what());
-    }
+    if (const auto tbl = LoadTOML(toml_path))
+      MergeDbRows(*tbl, toml_path, pkg.db);
   }
   return pkg;
 }
@@ -104,8 +108,8 @@ std::filesystem::path ModCatalog::OrderFilePath() const {
   return mods_root_ / "mod_order.txt";
 }
 
-ModPackage ModCatalog::ParseTOML(const std::filesystem::path &mod_dir,
-                                 const std::string &folder_name) {
+ModPackage ModCatalog::LoadPackage(const std::filesystem::path &mod_dir,
+                                   const std::string &folder_name) {
   namespace fs = std::filesystem;
 
   ModPackage pkg;
@@ -119,11 +123,12 @@ ModPackage ModCatalog::ParseTOML(const std::filesystem::path &mod_dir,
   if (!fs::exists(toml_path))
     return MergeEntityDbRows(mod_dir, std::move(pkg));
 
-  try {
-    auto tbl = toml::parse_file(toml_path.string());
-    MergeDbRows(tbl, toml_path, pkg.db);
-    auto mod = tbl["mod"];
+  if (const auto tbl = LoadTOML(toml_path)) {
+    MergeDbRows(*tbl, toml_path, pkg.db);
+    auto mod = (*tbl)["mod"];
 
+    if (auto v = mod["id"].value<std::string>())
+      pkg.id = *v;
     if (auto v = mod["name"].value<std::string>())
       pkg.name = *v;
     if (auto v = mod["author"].value<std::string>())
@@ -141,8 +146,6 @@ ModPackage ModCatalog::ParseTOML(const std::filesystem::path &mod_dir,
       if (std::filesystem::exists(img))
         pkg.image = img;
     }
-  } catch (const toml::parse_error &e) {
-    BD_WARN("[mods] failed to parse {}: {}", toml_path.string(), e.what());
   }
 
   return MergeEntityDbRows(mod_dir, std::move(pkg));
@@ -166,7 +169,7 @@ void ModCatalog::Discover() {
   packages_.clear();
 
   for (const auto &name : enabled_names) {
-    auto pkg = ParseTOML(mods_root_ / name, name);
+    auto pkg = LoadPackage(mods_root_ / name, name);
     pkg.enabled = true;
     packages_.push_back(std::move(pkg));
   }
@@ -182,7 +185,7 @@ void ModCatalog::Discover() {
       if (std::find(enabled_names.begin(), enabled_names.end(), name) !=
           enabled_names.end())
         continue;
-      auto pkg = ParseTOML(mods_root_ / name, name);
+      auto pkg = LoadPackage(mods_root_ / name, name);
       pkg.enabled = false;
       packages_.push_back(std::move(pkg));
     }
@@ -206,40 +209,41 @@ void ModCatalog::Reload() {
   namespace fs = std::filesystem;
 
   if (!fs::is_directory(mods_root_)) {
-    BD_INFO("[mods] no mods/ directory at {}", mods_root_.string());
+    REXBD_INFO("mods no mods/ directory at {}", mods_root_.string());
     UnmountMods();
     packages_.clear();
+    ++revision_;
     return;
   }
 
   Discover();
-  BD_INFO("[mods] reloaded {} mod(s), {} override(s)", CountEnabled(packages_),
+  REXBD_INFO("mods reloaded {} mod(s), {} override(s)", CountEnabled(packages_),
           MountMods());
+  ++revision_;
 }
 
 void ModCatalog::Flush() {
   auto order_path = OrderFilePath();
-  std::error_code ec;
-  std::filesystem::create_directories(order_path.parent_path(), ec);
-  std::ofstream ofs(order_path, std::ios::trunc);
-  if (!ofs) {
-    BD_ERROR("[mods] failed to write {}", order_path.string());
-    return;
-  }
+  std::ostringstream text;
   size_t count = 0;
   for (const auto &pkg : packages_) {
     if (!pkg.enabled)
       continue;
-    ofs << pkg.folder << "\n";
+    text << pkg.folder << "\n";
     ++count;
   }
-  BD_INFO("[mods] saved mod_order.txt ({} entries)", count);
+  if (auto written = rex::platform::WriteHostFile(order_path, text.str());
+      !written) {
+    REXBD_ERROR("mods failed to write {}: {}", order_path.string(),
+                written.error().message);
+    return;
+  }
+  REXBD_DEBUG("mods saved mod_order.txt ({} entries)", count);
 }
 
 const ModPackage &ModCatalog::At(size_t i) const {
-  static const ModPackage s_empty{};
   if (i >= packages_.size())
-    return s_empty;
+    return kEmptyPackage;
   return packages_[i];
 }
 
@@ -260,7 +264,7 @@ void ModCatalog::SetEnabled(size_t i, bool on) {
   if (i >= packages_.size())
     return;
   packages_[i].enabled = on;
-  BD_INFO("[mods] {} mod '{}'", on ? "enabled" : "disabled",
+  REXBD_INFO("mods {} mod '{}'", on ? "enabled" : "disabled",
           packages_[i].folder);
 }
 
@@ -270,7 +274,7 @@ void ModCatalog::Enable(std::string_view folder) {
                    [&](const ModPackage &pkg) { return pkg.folder == folder; });
   if (it == packages_.end()) {
     auto folder_str = std::string(folder);
-    auto pkg = ParseTOML(mods_root_ / folder_str, folder_str);
+    auto pkg = LoadPackage(mods_root_ / folder_str, folder_str);
     pkg.enabled = true;
     packages_.push_back(std::move(pkg));
   } else {
@@ -288,43 +292,49 @@ void ModCatalog::Swap(size_t a, size_t b) {
 
 bool ModCatalog::Remove(size_t i) {
   if (i >= packages_.size()) {
-    BD_ERROR("[mods] Remove: index {} out of range", i);
+    REXBD_ERROR("mods Remove: index {} out of range", i);
     return false;
   }
 
   auto mod_dir = mods_root_ / packages_[i].folder;
 
+  const std::string name = "mod:" + packages_[i].folder;
+  const std::string patch_name = name + ":db";
+  files_->Remove(name);
+  files_->Remove(patch_name);
+  std::erase_if(mount_names_, [&](const std::string &mounted) {
+    return mounted == name || mounted == patch_name;
+  });
+
   std::error_code ec;
   std::filesystem::remove_all(mod_dir, ec);
   if (ec) {
-    BD_ERROR("[mods] failed to delete mod folder '{}': {}", mod_dir.string(),
+    REXBD_ERROR("mods failed to delete mod folder '{}': {}", mod_dir.string(),
              ec.message());
-  } else {
-    BD_INFO("[mods] deleted mod folder '{}'", mod_dir.string());
+    MountMods();
+    return false;
   }
+  REXBD_INFO("mods deleted mod folder '{}'", mod_dir.string());
 
   packages_.erase(packages_.begin() + static_cast<ptrdiff_t>(i));
+  ++revision_;
 
   Flush();
   return true;
 }
 
-// Mounts and mod_order.txt both walk packages_ in its current order and act
-// on whichever entries are enabled, rather than assuming enabled entries
-// form an unbroken prefix. Discover() always produces that prefix, but
-// nothing here needs it to stay one to remain correct. A later enabled
-// mod's files still win, in packages_ order, either way.
+// The first enabled mod in the list mounts last, so its files and db rows win.
 size_t ModCatalog::MountMods() {
   UnmountMods();
 
   size_t files = 0;
-  for (const auto &pkg : packages_) {
+  for (const auto &pkg : std::views::reverse(packages_)) {
     if (!pkg.enabled)
       continue;
 
     auto mod_dir = mods_root_ / pkg.folder;
     if (!std::filesystem::is_directory(mod_dir)) {
-      BD_WARN("[mods] mod folder not found: {}", pkg.folder);
+      REXBD_WARN("mods mod folder not found: {}", pkg.folder);
       continue;
     }
 
@@ -337,7 +347,7 @@ size_t ModCatalog::MountMods() {
     mount_names_.push_back(std::move(name));
 
     // Registered after the mod's own files so it sits above them: rows a mod
-    // declares extend a table it also ships whole.
+    // defines extend a table it also ships whole.
     if (pkg.db.empty())
       continue;
     files_->AddPatch(patch_name, kPriorityMod, pkg.db);
@@ -352,14 +362,18 @@ void ModCatalog::UnmountMods() {
   mount_names_.clear();
 }
 
+std::string ModCatalog::PreviewRef(size_t index) const {
+  return std::format("res\\preview_{}_{}", preview_generation_, index);
+}
+
 void ModCatalog::MountPreviews() {
+  ++preview_generation_;
   auto mount = std::make_shared<LooseMount>();
   for (size_t i = 0; i < packages_.size(); ++i) {
     const auto &pkg = packages_[i];
     if (pkg.image.empty())
       continue;
-    mount->Set(Key::FromRelative("d2anime\\modmgr\\res\\preview_" +
-                                 std::to_string(i) + ".dds"),
+    mount->Set(Key::FromRelative("d2anime\\modmgr\\" + PreviewRef(i) + ".dds"),
                pkg.image);
   }
   files_->Add(kPreviewMount, kPriorityGenerated, std::move(mount));

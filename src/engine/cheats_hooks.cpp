@@ -4,13 +4,13 @@
  *
  * @license BSD 3-Clause License
  */
-#include <rex/hook.h>
-#include <rex/ppc.h>
+#include <rex/ppc/context.h>
+#include <rex/ppc/hook.h>
 #include <rex/types.h>
 
 #include "engine/cheats.h"
 
-REX_EXTERN(__imp__Player_CalcBattleParams);
+REX_EXTERN(__imp__Player__CalcBattleParams);
 
 // r4 is the destination CharaBattleParams_t, not the chara: the body holds it
 // in r23 and every one of its nine stores targets that register, while r3 (the
@@ -23,8 +23,8 @@ REX_EXTERN(__imp__Player_CalcBattleParams);
 // Read before the call: a guest function is free to clobber its argument
 // registers, and this one does. Scaling after it returns cannot compound,
 // because the call rebuilds every field of the destination first.
-REX_HOOK_RAW(Player_CalcBattleParams) {
+REX_HOOK_RAW(Player__CalcBattleParams) {
   const u32 params = ctx.r4.u32;
-  __imp__Player_CalcBattleParams(ctx, base);
+  __imp__Player__CalcBattleParams(ctx, base);
   bd::engine::Cheats::Get().ScaleBattleParams(params);
 }

@@ -9,23 +9,29 @@
  *            See LICENSE file in the project root for full license text.
  */
 #include <algorithm>
-#include <atomic>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <mutex>
 #include <optional>
+#include <string_view>
+#include <vector>
 
-#include <rex/graphics/xenos.h>
-#include <rex/hook.h>
-#include <rex/runtime.h>
+#include <rex/memory.h>
+#include <rex/logging/log_category.h>
+#include <rex/xenos/state.h>
+#include <rex/platform/perf.h>
+#include <rex/ppc/hook.h>
+#include <rex/kernel/title_runtime.h>
 #include <rex/types.h>
+#include <rex/utility.h>
+#include <rex/ui/style.h>
 
 #include <plume_render_interface.h>
 
+#include "core/cvar_table.h"
 #include "core/logging.h"
-#include "core/memory_helpers.h"
-#include "core/profiling.h"
+#include "core/mem.h"
 #include "gpu/constant_buffers.h"
 #include "gpu/d3d.h"
 #include "gpu/device.h"
@@ -36,11 +42,10 @@
 
 namespace {
 
-namespace xe = rex::graphics::xenos;
+namespace xe = rex::xenos;
 
 struct DrawArgs {
   bool indexed = false;
-  bool is_up = false;
   u32 vertexOrIndexCount = 0;
   i32 baseVertexIndex = 0;
   u32 startIndex = 0;
@@ -67,12 +72,9 @@ plume::RenderPrimitiveTopology MapPrimitiveType(u32 prim) {
     // Unmapped X360 primitive type (e.g. kRectangleList). Drawing as a
     // triangle list is almost certainly wrong, so warn rather than fail
     // silently.
-    static std::atomic<u32> s_warn{0};
-    if (s_warn.fetch_add(1, std::memory_order_relaxed) < 4) {
-      BD_WARN("MapPrimitiveType: unmapped X360 primitive type {} drawn as "
-              "TRIANGLE_LIST - rect/unknown topology not implemented",
-              prim);
-    }
+    REXBD_WARN_FIRST(4, "MapPrimitiveType: unmapped X360 primitive type {} drawn as "
+                        "TRIANGLE_LIST - rect/unknown topology not implemented",
+                     prim);
     return plume::RenderPrimitiveTopology::TRIANGLE_LIST;
   }
   }
@@ -84,17 +86,15 @@ void DispatchDraw(u32 device_guest, u32 primitive_type, const char *name,
   // Per-draw pass/shader attribution, only formatted while a profiler is
   // connected (TRACY_ON_DEMAND).
   char zone_name[64] = "Draw";
-  if (BD_PROFILER_CONNECTED()) {
-    const auto *ps = bd::gpu::state().pixel_shader;
-    const u64 ps_hash =
-        (ps && ps->shaderCacheEntry) ? ps->shaderCacheEntry->hash : 0;
+  if (REX_PROFILE_IS_CONNECTED()) {
+    const u64 ps_hash = bd::gpu::ShaderHash(bd::gpu::state().pixel_shader);
     std::snprintf(zone_name, sizeof(zone_name), "Draw pass=%u ps=%016llX",
                   bd::gpu::CurrentRenderPassId(),
                   static_cast<unsigned long long>(ps_hash));
   }
   // CPU zone only: per-draw GPU timestamps serialize the GPU and poison every
   // GPU number in the capture. Coarse GPU cost comes from the per-frame zones.
-  BD_CPU_ZONE_DYN(zone_name);
+  REX_PROFILE_SCOPE_DYNAMIC(std::string_view(zone_name));
 #endif
   // One lock across the whole recording sequence: loader threads record texture
   // uploads and Present records under the same mutex, and the per-frame command
@@ -107,6 +107,10 @@ void DispatchDraw(u32 device_guest, u32 primitive_type, const char *name,
   bd::gpu::Video::SetDirtyValue<plume::RenderPrimitiveTopology>(
       s.dirtyStates.pipelineState, s.pipelineState.primitiveTopology,
       MapPrimitiveType(primitive_type));
+
+  rex::ScopeGuard prefiltered;
+  if (bd::gpu::Video::PrefilterBlurSourceLocked(device_guest))
+    prefiltered = rex::ScopeGuard([&s] { s.prefiltered_slot0 = nullptr; });
 
   if (!bd::gpu::Video::BindDrawFramebufferLocked()) {
     return;
@@ -139,14 +143,10 @@ void DispatchDraw(u32 device_guest, u32 primitive_type, const char *name,
     // and D3D12 fires EXECUTION WARNING #211, every index reads as 0,
     // geometry collapses, scene goes black.
     if (s.index_view.buffer.ref == nullptr) {
-      static std::atomic<u32> s_no_ib{0};
-      const u32 k = s_no_ib.fetch_add(1, std::memory_order_relaxed);
-      if (k < 16) {
-        BD_WARN("[draw] indexed draw with no IB bound: #{} {} count={} "
-                "startI={} baseV={}",
-                k, name, args.vertexOrIndexCount, args.startIndex,
-                args.baseVertexIndex);
-      }
+      REXBD_WARN_FIRST(16, "draw indexed draw with no IB bound: {} count={} "
+                           "startI={} baseV={}",
+                       name, args.vertexOrIndexCount, args.startIndex,
+                       args.baseVertexIndex);
     }
     cmd_list->drawIndexedInstanced(args.vertexOrIndexCount, 1, args.startIndex,
                                    args.baseVertexIndex, 0);
@@ -158,7 +158,32 @@ void DispatchDraw(u32 device_guest, u32 primitive_type, const char *name,
 // bdBuildQuadVertices assembles every glyph into this one buffer, and unlike
 // bdPrim it divides each position by the 2D basis on the way in, so text
 // arrives in the unit square while sprites arrive in canvas pixels.
-constexpr u32 kTextQuadBatchEA = 0x82DBECF0;
+namespace addr {
+constexpr u32 kTextQuadBatch = 0x82DBECF0;
+} // namespace addr
+
+// Set while bdRenderDebugText or bdMindowsDraw runs. Their glyph and rect
+// builders also divide by the 2D basis, so those draws arrive in the unit
+// square too.
+bool g_debugOverlayDraw = false;
+
+class DebugOverlayDraw : public rex::NonCopyable {
+public:
+  DebugOverlayDraw()
+      : drain_(bd::gpu::Video::DesignCanvasDrain()),
+        overlay_(g_debugOverlayDraw) {
+    bd::gpu::Video::SetDesignCanvasDrain(true);
+    g_debugOverlayDraw = true;
+  }
+  ~DebugOverlayDraw() {
+    g_debugOverlayDraw = overlay_;
+    bd::gpu::Video::SetDesignCanvasDrain(drain_);
+  }
+
+private:
+  bool drain_;
+  bool overlay_;
+};
 
 // Which edges of a quad's UV rect the inset is allowed to move.
 enum class UVEdges {
@@ -176,17 +201,22 @@ bool UploadAndBindUpVertices(u32 primitiveType, u32 pVertexData,
   if (!pVertexData || !vertexCount || !vertexStride)
     return false;
   const u32 totalSize = vertexCount * vertexStride;
-  auto alloc = bd::gpu::UploadGuestBytesByteSwap32(pVertexData, totalSize,
-                                                   /*alignment=*/4);
+  // The fit and the inset read the vertices back, so they run on a host copy
+  // rather than on the write-combined upload.
+  thread_local std::vector<u8> t_verts;
+  t_verts.resize(totalSize);
+  bd::gpu::ByteSwap32ToHost(t_verts.data(), pVertexData, totalSize);
+  const bool text_batch = pVertexData == addr::kTextQuadBatch;
+  FitDesignCanvasVertices(t_verts.data(), primitiveType, vertexCount,
+                          vertexStride, text_batch || g_debugOverlayDraw);
+  if (text_batch)
+    InsetQuadUVs(t_verts.data(), vertexCount, vertexStride, UVEdges::All);
+  else if (IsScreenSpriteQuad(primitiveType, vertexCount, vertexStride))
+    InsetQuadUVs(t_verts.data(), vertexCount, vertexStride, UVEdges::CellSeam);
+  auto alloc = bd::gpu::UploadHostBytes(t_verts.data(), totalSize,
+                                        /*alignment=*/4);
   if (!alloc.memory)
     return false;
-  const bool text_batch = pVertexData == kTextQuadBatchEA;
-  FitDesignCanvasVertices(alloc.memory, primitiveType, vertexCount,
-                          vertexStride, text_batch);
-  if (text_batch)
-    InsetQuadUVs(alloc.memory, vertexCount, vertexStride, UVEdges::All);
-  else if (IsScreenSpriteQuad(primitiveType, vertexCount, vertexStride))
-    InsetQuadUVs(alloc.memory, vertexCount, vertexStride, UVEdges::CellSeam);
   bd::gpu::Video::SetVertexStream(0, alloc.ref, alloc.size, vertexStride);
   return true;
 }
@@ -211,15 +241,26 @@ struct ScreenSpriteVertex {
   be_f32 v;
   be_u32 color;
 };
-static_assert(sizeof(ScreenSpriteVertex) == 0x14);
+REX_STATIC_ASSERT_SIZE(ScreenSpriteVertex, 0x14);
+
+// The layout bdPrimBegin sizes for its two texture flag, as
+// MiniMapTask__DrawLayerPrim writes it.
+struct ScreenDualTexVertex {
+  be_f32 x;
+  be_f32 y;
+  be_f32 u0;
+  be_f32 v0;
+  be_f32 u1;
+  be_f32 v1;
+  be_u32 color;
+};
+REX_STATIC_ASSERT_SIZE(ScreenDualTexVertex, 0x1C);
 
 // Stride tells the prim system's three vertex layouts apart. The two 2D ones
 // lead with a canvas position, the 3D one with a world position.
-constexpr u32 kPrimVertex2DDualTexStride = 0x1C;
-
 bool Is2DPrimStride(u32 stride) {
   return stride == sizeof(ScreenSpriteVertex) ||
-         stride == kPrimVertex2DDualTexStride;
+         stride == sizeof(ScreenDualTexVertex);
 }
 
 // bdPrimPushVertex2D writes x,y,u,v,color and always submits a strip, while
@@ -251,8 +292,8 @@ std::optional<float> InsetSampledSpan(float pos_lo, float pos_hi, float uv_lo,
   return uv_lo + (art_uv - uv_lo) * span / reach;
 }
 
-void InsetOverscanScreenSprite(u32 pVertexData, u32 primitiveType,
-                               u32 vertexCount, u32 vertexStride) {
+void InsetOverscanSprite(u32 pVertexData, u32 primitiveType,
+                         u32 vertexCount, u32 vertexStride) {
   if (!IsScreenSpriteQuad(primitiveType, vertexCount, vertexStride))
     return;
 
@@ -285,7 +326,7 @@ void InsetOverscanScreenSprite(u32 pVertexData, u32 primitiveType,
   }
 }
 
-// Guest UV rects land on exact texel boundaries, so a fraction of a texel of
+// Guest UV rects sit on exact texel boundaries, so a fraction of a texel of
 // slack is float noise rather than an authored position.
 constexpr float kTexelBoundaryTolerance = 0.01f;
 
@@ -300,18 +341,13 @@ bool OnCellSeam(float uv, float extent) {
 }
 
 // At any scale but 1:1 a bilinear tap at a quad edge reaches past it, so an
-// edge sitting on a cell seam returns the neighbor cell: the next glyph's ink,
-// the orange copy of a gauge behind the gray one, the far half of a nine slice.
-// Pull the edge half a source texel inward, which keeps every tap inside its
-// own cell at any scale and still puts the 1:1 case on texel centers.
-//
-// UVEdges::All moves both edges whether or not they measure onto a boundary,
-// for the glyph batch, whose cells are known to abut. CellSeam moves only the
-// edges that do. That is what leaves a quad spanning a whole texture, the frame
-// composite above all, sampling its own texel grid untouched.
-//
-// Applied to the uploaded copy, after the byte swap, so guest memory is
-// untouched.
+// edge on a cell seam returns the neighbor cell (the next glyph's ink, the far
+// half of a nine slice). The edge moves half a source texel inward, which keeps
+// every tap inside its cell at any scale and puts the 1:1 case on texel
+// centers. UVEdges::All moves both edges, for the glyph batch whose cells abut.
+// CellSeam moves only edges that measure onto a boundary, which leaves a quad
+// spanning a whole texture, the frame composite above all, on its own texel
+// grid. Applied to the uploaded copy after the byte swap.
 void InsetQuadUVs(u8 *verts, u32 vertexCount, u32 vertexStride, UVEdges edges) {
   if (vertexStride != sizeof(ScreenSpriteVertex))
     return;
@@ -435,13 +471,11 @@ void FitDesignCanvasVertices(u8 *verts, u32 primitiveType, u32 vertexCount,
 u32 D3DDevice_DrawVerticesUP_hook(u32 device_guest, u32 primitiveType,
                                   u32 vertexCount, u32 pVertexData,
                                   u32 vertexStride) {
-  InsetOverscanScreenSprite(pVertexData, primitiveType, vertexCount,
-                            vertexStride);
-  const bool ok =
-      UploadAndBindUpVertices(primitiveType, pVertexData, vertexCount,
-                              vertexStride);
+  InsetOverscanSprite(pVertexData, primitiveType, vertexCount,
+                      vertexStride);
+  UploadAndBindUpVertices(primitiveType, pVertexData, vertexCount,
+                          vertexStride);
   DrawArgs args{};
-  args.is_up = ok;
   args.vertexOrIndexCount = vertexCount;
   args.startVertex = 0;
   DispatchDraw(device_guest, primitiveType, "DrawVerticesUP", args);
@@ -475,16 +509,15 @@ u32 D3DDevice_BeginVertices_hook(u32 device_guest, u32 primitiveType,
   if (size == 0 || size > 0xFFFFFFFFull)
     return 0;
 
-  auto *memory = REX_KERNEL_MEMORY();
   if (g_begin_vertices_scratch.capacity < size) {
     // Safe to free the old block here: EndVertices copies the bytes out
     // synchronously, so nothing references the previous scratch by now.
     const u32 new_capacity = static_cast<u32>(size);
-    const u32 va = memory->SystemHeapAlloc(new_capacity, 0x20);
+    const u32 va = bd::mem::SystemAlloc(new_capacity, 0x20);
     if (!va)
       return 0;
     if (g_begin_vertices_scratch.va)
-      memory->SystemHeapFree(g_begin_vertices_scratch.va);
+      bd::mem::SystemFree(g_begin_vertices_scratch.va);
     g_begin_vertices_scratch.va = va;
     g_begin_vertices_scratch.capacity = new_capacity;
   }
@@ -503,10 +536,9 @@ u32 D3DDevice_EndVertices_hook(u32 /*device_guest*/) {
   if (!p.data_va || !p.vertex_count)
     return 0;
 
-  const bool ok = UploadAndBindUpVertices(p.primitive_type, p.data_va,
-                                         p.vertex_count, p.stride);
+  UploadAndBindUpVertices(p.primitive_type, p.data_va, p.vertex_count,
+                          p.stride);
   DrawArgs args{};
-  args.is_up = ok;
   args.vertexOrIndexCount = p.vertex_count;
   args.startVertex = 0;
   DispatchDraw(p.device, p.primitive_type, "BeginVertices", args);
@@ -527,39 +559,40 @@ u32 D3DDevice_DrawIndexedVertices_hook(u32 device_guest, u32 primitiveType,
   return 0;
 }
 
+void ResolveIntoTexture(const char *hook, u32 flags, u32 dest_va, u32 level,
+                        u32 face) {
+  auto *dst =
+      bd::gpu::HostResourceHeap::FromGuest<bd::gpu::GuestTexture>(dest_va);
+  if (!dst) {
+    REXBD_WARN_FIRST(8, "{}: destination guest VA 0x{:08X} not a host texture",
+                     hook, dest_va);
+    return;
+  }
+  if (level == 0)
+    bd::gpu::Video::PromoteForGPUWrite(dst);
+  bd::gpu::Video::TrackResolveSource(flags, dst, level, face);
+  bd::gpu::Video::ResolveRtToTexture(dst);
+}
+
 u32 D3DDevice_Resolve_hook(u32 /*device_guest*/, u32 Flags, u32 /*pSourceRect*/,
                            u32 pDestTexture, u32 /*pDestPoint*/, u32 DestLevel,
                            u32 DestSliceOrFace, u32 /*pClearColor*/,
                            u32 /*ClearZHi*/, u32 /*ClearZLo*/,
                            u32 /*ClearStencil*/, u32 /*pParameters*/) {
-  auto *dst =
-      bd::gpu::HostResourceHeap::FromGuest<bd::gpu::GuestTexture>(pDestTexture);
-  if (!dst) {
-    static std::atomic<u32> s_miss{0};
-    const u32 n = s_miss.fetch_add(1, std::memory_order_relaxed);
-    if (n < 8) {
-      BD_WARN("D3DDevice_Resolve: destination guest VA 0x{:08X} not a "
-              "host texture",
-              pDestTexture);
-    }
-    return 0;
-  }
-  bd::gpu::Video::TrackResolveSource(Flags, dst, DestLevel, DestSliceOrFace);
-  bd::gpu::Video::ResolveRtToTexture(dst);
+  ResolveIntoTexture("D3DDevice_Resolve", Flags, pDestTexture, DestLevel,
+                     DestSliceOrFace);
   return 0;
 }
 
 u32 D3DDevice_BeginTiling_hook(u32 /*device_guest*/, u32 /*Flags*/,
                                u32 /*Count*/, u32 /*pTileRects*/,
-                               mapped_f32 pClearColor, f64 ClearZ,
-                               u32 /*z_gpr_slot*/, u32 ClearStencil) {
+                               MappedF32 pClearColor, f64 ClearZ,
+                               u32 ClearStencil) {
   u32 color_argb = 0;
   if (const be_f32 *color_vec = pClearColor) {
-    const auto pack = [](float v) -> u32 {
-      return static_cast<u32>(std::clamp(v, 0.0f, 1.0f) * 255.0f + 0.5f);
-    };
-    color_argb = (pack(color_vec[3]) << 24) | (pack(color_vec[0]) << 16) |
-                 (pack(color_vec[1]) << 8) | (pack(color_vec[2]) << 0);
+    color_argb = rex::ui::Color::FromRGBA(color_vec[0], color_vec[1],
+                                          color_vec[2], color_vec[3])
+                     .ToARGB8();
   }
   bd::gpu::Video::Clear(bd::gpu::kClearAll, color_argb, float(ClearZ),
                         ClearStencil);
@@ -573,20 +606,7 @@ u32 D3DDevice_EndTiling_hook(u32 /*device_guest*/, u32 ResolveFlags,
   if (!pDestTexture) {
     return 0;
   }
-  auto *dst =
-      bd::gpu::HostResourceHeap::FromGuest<bd::gpu::GuestTexture>(pDestTexture);
-  if (!dst) {
-    static std::atomic<u32> s_miss{0};
-    const u32 n = s_miss.fetch_add(1, std::memory_order_relaxed);
-    if (n < 8) {
-      BD_WARN("D3DDevice_EndTiling: destination guest VA 0x{:08X} not a "
-              "host texture",
-              pDestTexture);
-    }
-    return 0;
-  }
-  bd::gpu::Video::TrackResolveSource(ResolveFlags, dst);
-  bd::gpu::Video::ResolveRtToTexture(dst);
+  ResolveIntoTexture("D3DDevice_EndTiling", ResolveFlags, pDestTexture, 0, 0);
   return 0;
 }
 
@@ -600,6 +620,24 @@ u32 D3DDevice_DrawVertices_hook(u32 device_guest, u32 primitiveType,
 }
 
 } // namespace
+
+void bd::gpu::ResetBeginVertices() {
+  g_begin_vertices_scratch = {};
+  g_begin_vertices_pending = {};
+}
+
+// The debug text and the Mindows chrome draw from bdRenderFrame rather than
+// through bdRenderSubmitList, so they get the same aspect fit marked here.
+REX_DETOUR(bdRenderDebugText, void, (u32 state)) {
+  DebugOverlayDraw mark;
+  original(state);
+}
+
+// Recurses into child windows, so the mark restores rather than clears.
+REX_DETOUR(bdMindowsDraw, void, (u32 window)) {
+  DebugOverlayDraw mark;
+  original(window);
+}
 
 REX_HOOK(D3DDevice_DrawVertices, D3DDevice_DrawVertices_hook);
 REX_HOOK(D3DDevice_DrawVerticesUP, D3DDevice_DrawVerticesUP_hook);

@@ -11,7 +11,6 @@
 
 #include <mutex>
 #include <rex/types.h>
-#include <unordered_set>
 #include <vector>
 
 namespace bd::gpu {
@@ -20,8 +19,7 @@ enum class ResourceType : u32; // defined with the guest resource types
 
 // Guest resources are torn down only after the frame fence signals: a resource
 // still referenced by the open command list must outlive that list's GPU
-// execution, or the driver AVs inside the next OMSetRenderTargets. Dedup guards
-// the double-name case (Release refcount 1->0 plus an explicit Destroy).
+// execution, or the driver AVs inside the next OMSetRenderTargets.
 // Self-synchronized: Queue on the guest thread, Take from Present.
 class DeferredDestroyQueue {
 public:
@@ -34,8 +32,6 @@ public:
     if (!guest_va)
       return;
     std::lock_guard lock(mutex_);
-    if (!queued_.insert(guest_va).second)
-      return; // already pending
     pending_.push_back({guest_va, type});
   }
 
@@ -44,14 +40,12 @@ public:
     std::lock_guard lock(mutex_);
     std::vector<Entry> out;
     out.swap(pending_);
-    queued_.clear();
     return out;
   }
 
 private:
   std::mutex mutex_;
   std::vector<Entry> pending_;
-  std::unordered_set<u32> queued_;
 };
 
 } // namespace bd::gpu

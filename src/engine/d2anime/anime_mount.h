@@ -15,9 +15,7 @@
 
 #include <rex/types.h>
 
-namespace bd::vfs {
-class GeneratedMount;
-}
+#include "vfs/vfs.h"
 
 namespace bd::engine {
 

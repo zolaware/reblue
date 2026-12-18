@@ -7,10 +7,10 @@
  * @license   BSD 3-Clause License
  *            See LICENSE file in the project root for full license text.
  *
- * Reserves one block in the guest physical window (vA0000000, offset 0) and
- * runs a single o1heap over it. Many small host shadow structs fragmented the
- * non-coalescing system heap ("BaseHeap::Alloc failed to find contiguous
- * range"), o1heap coalesces on free. Offset-0 pointers round-trip to valid
+ * Reserves one block in the guest physical window (vA0000000, offset 0) through
+ * rex::kernel::GuestAllocator, which runs a single TLSF allocator over it. Many
+ * small host shadow structs fragmented the non-coalescing system heap
+ * ("BaseHeap::Alloc failed to find contiguous range"), TLSF coalesces on free. Offset-0 pointers round-trip to valid
  * guest VAs and stay FromGuest-resolvable.
  */
 #pragma once
@@ -24,13 +24,17 @@ class HostHeap {
 public:
   static HostHeap &Get();
 
-  // Reserve the physical block + o1heapInit. Call once while the
-  // renderer starts, before the first HostResourceHeap::Alloc. False on
-  // failure (fatal).
+  // Reserve the physical block. Call once while the renderer starts, before
+  // the first HostResourceHeap::Alloc. False on failure (fatal).
   bool Init();
 
-  // O(1) alloc returning a 16-byte-aligned host pointer, or nullptr on
-  // exhaustion (logged once). alignment must be <= O1HEAP_ALIGNMENT (16).
+  // Stops allocating from the block. Call once the title has unloaded and the
+  // renderer is drained, before the next launch or at app shutdown. Later
+  // Free and FreeGuest calls are ignored until the next Init.
+  void Shutdown();
+
+  // Constant time alloc returning a 16-byte-aligned host pointer, or nullptr on
+  // exhaustion (logged once). alignment must be <= GuestAllocator::kBlockAlignment (16).
   void *Alloc(std::size_t size, std::size_t alignment);
   void Free(void *host_ptr);
 
@@ -39,15 +43,9 @@ public:
   u32 AllocGuest(std::size_t size, std::size_t alignment);
   void FreeGuest(u32 guest_va);
 
-  struct Snapshot {
-    std::size_t capacity;
-    std::size_t allocated;
-    std::size_t peak_allocated;
-    u64 oom_count;
-    u64 live_count;
-    bool ready;
-  };
-  Snapshot GetSnapshot();
+  // Whether a VA lies in the block the last Init reserved. Every VA Alloc
+  // returns does.
+  bool Contains(u32 guest_va) const;
 };
 
 } // namespace bd::gpu

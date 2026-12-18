@@ -13,31 +13,30 @@
  */
 #include <cstring>
 
-#include <rex/hook.h>
-#include <rex/ppc.h>
-#include <rex/runtime.h>
-#include <rex/system/kernel_state.h>
+#include <rex/ppc/hook.h>
+#include <rex/memory.h>
+#include <rex/memory/mapped_ptr.h>
+#include <rex/kernel/title_runtime.h>
 #include <rex/types.h>
 
-#include "core/hooks.h"
 #include "core/logging.h"
-#include "core/memory_helpers.h"
-#include "engine/engine.h"
+#include "core/mem.h"
 #include "gpu/d3d.h"
 #include "gpu/device.h"
 #include "gpu/host_resource_heap.h"
 #include "gpu/occlusion.h"
+#include "gpu/output.h"
 
 namespace {
 
-// The Xenon ABI reserves a GPR slot for every float arg (Z is in f1 but still
-// consumes r8, and call sites never write r8), while SDK marshaling numbers
-// integer args without skipping it. The placeholder absorbs r8 so Stencil reads
-// r9. Without it Stencil reads r8 garbage and the door blackout volume (gated
-// on stencil NOTEQUAL 0 over a 0-cleared buffer) floods through walls.
+bool (*g_sparseFrame)() = nullptr;
+
+// Z is in f1 and still takes the r8 slot, so Stencil is r9. The SDK counts
+// that slot itself. A Stencil read one register off floods the door blackout
+// volume (stencil NOTEQUAL 0 over a 0-cleared buffer) through walls.
 u32 D3DDevice_Clear_hook(u32 /*device*/, u32 /*count*/, u32 /*rects*/,
-                         u32 flags, u32 color, f64 z, u32 /*z_gpr_slot*/,
-                         u32 stencil, u32 /*edram_clear*/) {
+                         u32 flags, u32 color, f64 z, u32 stencil,
+                         u32 /*edram_clear*/) {
   bd::gpu::Video::Clear(flags, color, float(z), stencil);
   return 0;
 }
@@ -46,7 +45,7 @@ u32 D3DDevice_Clear_hook(u32 /*device*/, u32 /*count*/, u32 /*rects*/,
 // uploads it via SetGammaRamp. The defaults give x^0.5, which is how BD
 // gamma-encodes its linear front buffer. The host has no scanout LUT, so the
 // exponent is captured and applied in the present gamma pass instead.
-void bdBuildGammaRampLUT_hook(mapped_f32 sub, mapped_f32 mul) {
+void bdBuildGammaRampLUT_hook(MappedF32 sub, MappedF32 mul) {
   if (!sub || !mul)
     return;
   const be_f32 *s = sub;
@@ -66,7 +65,7 @@ u32 D3DDevice_Swap_hook(u32 /*device*/, u32 front_buffer_va,
   auto *front_buffer =
       bd::gpu::HostResourceHeap::FromGuest<bd::gpu::GuestTexture>(
           front_buffer_va);
-  if (bd::engine::SparseFrame())
+  if (g_sparseFrame && g_sparseFrame())
     bd::gpu::Video::SkipPresent();
   else
     bd::gpu::Video::Present(front_buffer);
@@ -85,7 +84,7 @@ u32 D3DQuery_Issue_hook(u32 /*pThis*/, u32 dwIssueFlags) {
   return 0;
 }
 
-u32 D3DQuery_GetData_hook(u32 /*pThis*/, rex::MappedPtr<u8> pData, u32 size,
+u32 D3DQuery_GetData_hook(u32 /*pThis*/, rex::memory::MappedPtr<u8> pData, u32 size,
                           u32 /*flags*/) {
   // Sun OCCLUSION query: the consumer (mcl__helper_3DE8) builds a 64-bit count
   // from dword[0] (low) + dword[3] (high), /16384.0 (128x128 test quad) -> 0..1
@@ -108,25 +107,20 @@ u32 D3DQuery_GetData_hook(u32 /*pThis*/, rex::MappedPtr<u8> pData, u32 size,
 // BD's real D3DDevice allocation size (D3D_AllocAlignedZeroed at
 // Direct3D_CreateDevice 0x8246B710), which is also sizeof(D3DDevice).
 constexpr u32 kGuestDeviceSize = bd::gpu::kD3DDeviceAllocSize;
-constexpr u32 kRenderStateTableGuestAddr = 0x82751D68;
-constexpr u32 kRenderStateTableEntries = 0x61;
-constexpr u32 kRenderStateDispatchOffset = 56;
-constexpr u32 kRenderStateDefaultOffset = 524;
-constexpr u32 kSamplerStateTableGuestAddr = 0x827521F8;
-constexpr u32 kSamplerStateTableEntries = 0x14;
-constexpr u32 kSamplerStateDispatchOffset = 444;
-constexpr u32 kSamplerStateDefaultOffset = 912;
+namespace addr {
+constexpr u32 kRenderStateTable = 0x82751D68;
+constexpr u32 kSamplerStateTable = 0x827521F8;
+} // namespace addr
 
-void CopyDispatchTable(u32 device_guest, u32 table_addr, u32 entries,
-                       u32 dispatch_offset, u32 default_offset) {
+template <size_t N>
+void CopyDispatchTable(u32 table_addr, be_u32 (&getCall)[N],
+                       be_u32 (&setCall)[N]) {
   const auto *table = bd::mem::at<const be_u32>(table_addr);
-  auto *dispatch = bd::mem::at<be_u32>(device_guest + dispatch_offset);
-  auto *defaults = bd::mem::at<be_u32>(device_guest + default_offset);
-  if (!table || !dispatch || !defaults)
+  if (!table)
     return;
-  for (u32 i = 0; i < entries; ++i) {
-    defaults[i] = table[i * 3 + 0];
-    dispatch[i] = table[i * 3 + 1];
+  for (size_t i = 0; i < N; ++i) {
+    getCall[i] = table[i * 3 + 0];
+    setCall[i] = table[i * 3 + 1];
   }
 }
 
@@ -145,23 +139,24 @@ void SeedDeviceRenderState(u32 device_guest) {
 
 u32 Direct3D_CreateDevice_hook(u32 /*adapter*/, u32 /*deviceType*/,
                                u32 /*focusWindow*/, u32 /*behaviorFlags*/,
-                               u32 /*presentParams*/, mapped_u32 outDevice) {
-  auto *memory = REX_KERNEL_MEMORY();
-  const u32 device_guest = memory->SystemHeapAlloc(kGuestDeviceSize, 0x100);
-  memory->Zero(device_guest, kGuestDeviceSize);
-  CopyDispatchTable(device_guest, kRenderStateTableGuestAddr,
-                    kRenderStateTableEntries, kRenderStateDispatchOffset,
-                    kRenderStateDefaultOffset);
-  CopyDispatchTable(device_guest, kSamplerStateTableGuestAddr,
-                    kSamplerStateTableEntries, kSamplerStateDispatchOffset,
-                    kSamplerStateDefaultOffset);
+                               u32 /*presentParams*/, MappedU32 outDevice) {
+  const u32 device_guest = bd::mem::SystemAlloc(kGuestDeviceSize, 0x100);
+  bd::mem::Zero(device_guest, kGuestDeviceSize);
+  auto *device = bd::mem::at<bd::gpu::D3DDevice>(device_guest);
+  if (device) {
+    CopyDispatchTable(addr::kRenderStateTable, device->m_GetRenderStateCall,
+                      device->m_SetRenderStateCall);
+    CopyDispatchTable(addr::kSamplerStateTable,
+                      device->m_GetSamplerStateCall,
+                      device->m_SetSamplerStateCall);
+  }
 
   SeedDeviceRenderState(device_guest);
 
   // D3DDevice viewport is at offset 0x3058, and the rest is zeroed above.
-  if (auto *device = bd::mem::at<bd::gpu::D3DDevice>(device_guest)) {
-    device->viewport.Width = 1280;
-    device->viewport.Height = 720;
+  if (device) {
+    device->viewport.Width = static_cast<u32>(bd::gpu::kDesignCanvasWidth);
+    device->viewport.Height = static_cast<u32>(bd::gpu::kDesignCanvasHeight);
     device->viewport.MaxZ = 1.0f;
   }
 
@@ -179,8 +174,8 @@ constexpr u32 kPresentParamsConfigDword = 17;
 // D3D::InitializePresentationParameters writes into the device struct so
 // downstream code sees a populated device, but skip
 // the PM4 path + surface allocations (Plume owns the swapchain).
-u32 D3DDevice_SetResolution_hook(rex::MappedPtr<bd::gpu::D3DDevice> device,
-                                 mapped_u32 params) {
+u32 D3DDevice_SetResolution_hook(rex::memory::MappedPtr<bd::gpu::D3DDevice> device,
+                                 MappedU32 params) {
   if (!device || !params)
     return 0;
 
@@ -193,14 +188,24 @@ u32 D3DDevice_SetResolution_hook(rex::MappedPtr<bd::gpu::D3DDevice> device,
   device->resolutionWidthDup = width;
   device->resolutionConfig = cfg;
 
-  std::memcpy(device->presentParams, params.host_address(),
+  std::memcpy(device->presentParams, params.GetHostPtr(),
               sizeof(device->presentParams));
   device->resolutionApplied |= 0x10;
 
   return 0;
 }
 
+u32 D3DDevice_ReleaseThreadOwnership_hook() { return 0; }
+
+void D3DDevice_SetShaderGPRAllocation_hook() {}
+
 } // namespace
+
+namespace bd::gpu {
+
+void Video::SetSparseFrameTest(bool (*test)()) { g_sparseFrame = test; }
+
+} // namespace bd::gpu
 
 REX_HOOK(Direct3D_CreateDevice, Direct3D_CreateDevice_hook);
 REX_HOOK(D3DDevice_Reset, D3DDevice_SetResolution_hook);
@@ -210,7 +215,8 @@ REX_HOOK(bdBuildGammaRampLUT, bdBuildGammaRampLUT_hook);
 REX_HOOK(D3DQuery_Issue, D3DQuery_Issue_hook);
 REX_HOOK(D3DQuery_GetData, D3DQuery_GetData_hook);
 
-BD_NOOP_RETURN(D3DDevice_ReleaseThreadOwnership, 0);
+REX_HOOK(D3DDevice_ReleaseThreadOwnership,
+         D3DDevice_ReleaseThreadOwnership_hook);
 
 REX_STUB(D3DDevice_SetGammaRamp_1);
 REX_STUB(D3DDevice_SetGammaRamp_0);
@@ -222,7 +228,8 @@ REX_STUB_RETURN(D3DDevice_RingBufferFlush, 0);
 REX_STUB_RETURN(D3DDevice_RingBufferSubmitBatch, 0);
 REX_STUB_RETURN(D3DDevice_RingBufferWaitForSpace, 0);
 REX_STUB_RETURN(D3DDevice_RingBufferPollReady, 1);
-BD_NOOP(D3DDevice_SetShaderGPRAllocation);
+REX_HOOK(D3DDevice_SetShaderGPRAllocation,
+         D3DDevice_SetShaderGPRAllocation_hook);
 REX_STUB(D3DDevice_BlockUntilIdle);
 REX_STUB(D3D__ResetAllState);
 REX_STUB(D3D__SetSurfaceInfo);

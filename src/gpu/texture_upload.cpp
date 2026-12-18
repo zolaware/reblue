@@ -11,11 +11,12 @@
 
 #include <memory>
 #include <mutex>
+#include <span>
 #include <vector>
 
 #include <plume_render_interface.h>
 
-#include "core/profiling.h"
+#include <rex/platform/perf.h>
 
 #include "core/logging.h"
 #include "gpu/constant_buffers.h"
@@ -70,32 +71,24 @@ GuestTexture *BuildBCMirrorCore(const BCMirrorDesc &d,
     return nullptr;
 
   auto *t = new GuestTexture(d.resource_type);
-  t->width = d.width;
-  t->height = d.height;
+  t->SetSize(d.width, d.height);
   t->depth = d.depth;
   t->mipLevels = d.mip_levels;
   t->format = d.format;
-  t->viewDimension = d.view_dim;
+  t->SetViewDimension(d.view_dim);
 
-  plume::RenderTextureDesc desc;
-  desc.dimension = d.tex_dim;
-  desc.width = d.width;
-  desc.height = d.height;
-  desc.depth = (d.depth > 0) ? d.depth : 1;
-  desc.mipLevels = d.mip_levels;
-  desc.arraySize = d.array_size;
-  desc.format = d.format;
-  desc.flags = d.flags;
-  desc.multisampling.sampleCount = plume::RenderSampleCount::COUNT_1;
+  const plume::RenderTextureDesc desc = plume::RenderTextureDesc::Texture(
+      d.tex_dim, t->hostWidth, t->hostHeight, (d.depth > 0) ? d.depth : 1,
+      d.mip_levels, d.array_size, d.format, d.flags);
   t->textureHolder = CreateHostTexture(s.device.get(), desc, "bc-mirror");
-  t->texture = t->textureHolder.get();
+  t->SetTexture(t->textureHolder.get());
   if (!t->texture) {
     delete t;
     return nullptr;
   }
 
-  plume::RenderTextureViewDesc view_desc;
-  view_desc.format = d.format;
+  plume::RenderTextureViewDesc view_desc =
+      plume::RenderTextureViewDesc::Texture2D(d.format);
   view_desc.dimension = d.view_dim;
   view_desc.mipLevels = d.mip_levels;
   t->textureView = t->texture->createTextureView(view_desc);
@@ -105,7 +98,7 @@ GuestTexture *BuildBCMirrorCore(const BCMirrorDesc &d,
     allocs[i] = UploadHostBytes(uploads[i].data,
                                 static_cast<u32>(uploads[i].size), 0x200);
     if (!allocs[i].memory) {
-      BD_ERROR("{}: upload of subresource {} ({} bytes) failed", d.caller_name,
+      REXBD_ERROR("{}: upload of subresource {} ({} bytes) failed", d.caller_name,
                i, uploads[i].size);
       delete t;
       return nullptr;
@@ -114,61 +107,72 @@ GuestTexture *BuildBCMirrorCore(const BCMirrorDesc &d,
 
   const u32 slot = AllocateSlot(s);
   if (slot == kInvalidDescriptorIndex) {
-    BD_ERROR("{}: bindless heap full", d.caller_name);
+    REXBD_ERROR("{}: bindless heap full", d.caller_name);
     delete t;
     return nullptr;
   }
   s.texture_descriptor_set->setTexture(slot, t->texture,
                                        plume::RenderTextureLayout::SHADER_READ,
                                        t->textureView.get());
-  t->descriptorIndex = slot;
+  t->SetDescriptorIndex(slot);
 
-  plume::RenderTextureBarrier pre(t->texture,
-                                  plume::RenderTextureLayout::COPY_DEST);
-  s.command_list->barriers(plume::RenderBarrierStage::COPY, &pre, 1);
-  t->layout = plume::RenderTextureLayout::COPY_DEST;
-
+  std::vector<BufferToTextureCopy> copies(upload_count);
   for (u32 i = 0; i < upload_count; ++i) {
-    s.command_list->copyTextureRegion(
-        plume::RenderTextureCopyLocation::Subresource(
-            t->texture, uploads[i].subresource, uploads[i].array_index),
-        plume::RenderTextureCopyLocation::PlacedFootprint(
-            allocs[i].ref.ref, d.format, uploads[i].width, uploads[i].height,
-            uploads[i].fp_depth, uploads[i].row_width_texels,
-            allocs[i].ref.offset));
+    copies[i].dst = plume::RenderTextureCopyLocation::Subresource(
+        t->texture, uploads[i].subresource, uploads[i].array_index);
+    copies[i].src = plume::RenderTextureCopyLocation::PlacedFootprint(
+        allocs[i].ref.ref, d.format, uploads[i].width, uploads[i].height,
+        uploads[i].fp_depth, uploads[i].row_width_texels, allocs[i].ref.offset);
   }
-
-  plume::RenderTextureBarrier post(t->texture,
-                                   plume::RenderTextureLayout::SHADER_READ);
-  s.command_list->barriers(plume::RenderBarrierStage::GRAPHICS, &post, 1);
-  t->layout = plume::RenderTextureLayout::SHADER_READ;
+  CopyBufferToTextureLocked(s.command_list, t->texture, copies);
+  t->SetLayout(plume::RenderTextureLayout::SHADER_READ);
   return t;
+}
+
+bool MakeBCMirrorDesc(const char *caller, u32 format, u32 width, u32 height,
+                      BCMirrorDesc &out) {
+  plume::RenderFormat fmt;
+  if (!BCFormatFromGuestByte(format, fmt)) {
+    REXBD_WARN("{}: unsupported BC format 0x{:X}", caller, format);
+    return false;
+  }
+  out = BCMirrorDesc{};
+  out.resource_type = ResourceType::Texture;
+  out.tex_dim = plume::RenderTextureDimension::TEXTURE_2D;
+  out.view_dim = plume::RenderTextureViewDimension::TEXTURE_2D;
+  out.format = fmt;
+  out.width = width;
+  out.height = height;
+  out.depth = 0;
+  out.mip_levels = 1;
+  out.array_size = 1;
+  out.flags = plume::RenderTextureFlag::NONE;
+  out.caller_name = caller;
+  return true;
 }
 
 } // namespace
 
+void CopyBufferToTextureLocked(plume::RenderCommandList *cmd,
+                               plume::RenderTexture *texture,
+                               std::span<const BufferToTextureCopy> copies) {
+  plume::RenderTextureBarrier pre(texture,
+                                  plume::RenderTextureLayout::COPY_DEST);
+  cmd->barriers(plume::RenderBarrierStage::COPY, &pre, 1);
+  for (const BufferToTextureCopy &c : copies)
+    cmd->copyTextureRegion(c.dst, c.src);
+  plume::RenderTextureBarrier post(texture,
+                                   plume::RenderTextureLayout::SHADER_READ);
+  cmd->barriers(plume::RenderBarrierStage::GRAPHICS, &post, 1);
+}
+
 GuestTexture *BuildBCMirrorTexture(u32 width, u32 height, u32 format,
                                           const void *block_data,
                                           size_t block_data_size,
-                                          u32 staging_row_bytes,
                                           u32 row_width_texels) {
-  plume::RenderFormat fmt;
-  if (!BCFormatFromGuestByte(format, fmt)) {
-    BD_WARN("BuildBCMirrorTexture: unsupported BC format 0x{:X}", format);
+  BCMirrorDesc d;
+  if (!MakeBCMirrorDesc("BuildBCMirrorTexture", format, width, height, d))
     return nullptr;
-  }
-  BCMirrorDesc d{};
-  d.resource_type = ResourceType::Texture;
-  d.tex_dim = plume::RenderTextureDimension::TEXTURE_2D;
-  d.view_dim = plume::RenderTextureViewDimension::TEXTURE_2D;
-  d.format = fmt;
-  d.width = width;
-  d.height = height;
-  d.depth = 0;
-  d.mip_levels = 1;
-  d.array_size = 1;
-  d.flags = plume::RenderTextureFlag::NONE;
-  d.caller_name = "BuildBCMirrorTexture";
   BCSubresourceUpload up{};
   up.data = block_data;
   up.size = block_data_size;
@@ -178,7 +182,6 @@ GuestTexture *BuildBCMirrorTexture(u32 width, u32 height, u32 format,
   up.row_width_texels = row_width_texels;
   up.subresource = 0;
   up.array_index = 0;
-  (void)staging_row_bytes;
   return BuildBCMirrorCore(d, &up, 1);
 }
 
@@ -188,23 +191,10 @@ GuestTexture *BuildBCMirrorTexture2DMips(u32 width, u32 height,
                                                 u32 level_count) {
   if (!levels || level_count == 0)
     return nullptr;
-  plume::RenderFormat fmt;
-  if (!BCFormatFromGuestByte(format, fmt)) {
-    BD_WARN("BuildBCMirrorTexture2DMips: unsupported format 0x{:X}", format);
+  BCMirrorDesc d;
+  if (!MakeBCMirrorDesc("BuildBCMirrorTexture2DMips", format, width, height, d))
     return nullptr;
-  }
-  BCMirrorDesc d{};
-  d.resource_type = ResourceType::Texture;
-  d.tex_dim = plume::RenderTextureDimension::TEXTURE_2D;
-  d.view_dim = plume::RenderTextureViewDimension::TEXTURE_2D;
-  d.format = fmt;
-  d.width = width;
-  d.height = height;
-  d.depth = 0;
   d.mip_levels = level_count;
-  d.array_size = 1;
-  d.flags = plume::RenderTextureFlag::NONE;
-  d.caller_name = "BuildBCMirrorTexture2DMips";
   std::vector<BCSubresourceUpload> ups(level_count);
   for (u32 i = 0; i < level_count; ++i) {
     ups[i].data = levels[i].data;
@@ -222,25 +212,13 @@ GuestTexture *BuildBCMirrorTexture2DMips(u32 width, u32 height,
 GuestTexture *BuildBCMirrorTextureCube(u32 width, u32 height, u32 format,
                                               const u8 *faces[6],
                                               size_t face_byte_size,
-                                              u32 staging_row_bytes,
                                               u32 row_width_texels) {
-  plume::RenderFormat fmt;
-  if (!BCFormatFromGuestByte(format, fmt)) {
-    BD_WARN("BuildBCMirrorTextureCube: unsupported BC format 0x{:X}", format);
+  BCMirrorDesc d;
+  if (!MakeBCMirrorDesc("BuildBCMirrorTextureCube", format, width, height, d))
     return nullptr;
-  }
-  BCMirrorDesc d{};
-  d.resource_type = ResourceType::Texture;
-  d.tex_dim = plume::RenderTextureDimension::TEXTURE_2D;
   d.view_dim = plume::RenderTextureViewDimension::TEXTURE_CUBE;
-  d.format = fmt;
-  d.width = width;
-  d.height = height;
-  d.depth = 0;
-  d.mip_levels = 1;
   d.array_size = 6;
   d.flags = plume::RenderTextureFlag::CUBE;
-  d.caller_name = "BuildBCMirrorTextureCube";
   BCSubresourceUpload ups[6];
   for (int face = 0; face < 6; ++face) {
     ups[face].data = faces[face];
@@ -252,30 +230,19 @@ GuestTexture *BuildBCMirrorTextureCube(u32 width, u32 height, u32 format,
     ups[face].subresource = 0;
     ups[face].array_index = static_cast<u32>(face);
   }
-  (void)staging_row_bytes;
   return BuildBCMirrorCore(d, ups, 6);
 }
 
 GuestTexture *BuildBCMirrorTextureVolume(
     u32 width, u32 height, u32 depth, u32 format, const void *slice_data,
-    size_t slice_data_size, u32 staging_row_bytes, u32 row_width_texels) {
-  plume::RenderFormat fmt;
-  if (!BCFormatFromGuestByte(format, fmt)) {
-    BD_WARN("BuildBCMirrorTextureVolume: unsupported BC format 0x{:X}", format);
+    size_t slice_data_size, u32 row_width_texels) {
+  BCMirrorDesc d;
+  if (!MakeBCMirrorDesc("BuildBCMirrorTextureVolume", format, width, height, d))
     return nullptr;
-  }
-  BCMirrorDesc d{};
   d.resource_type = ResourceType::VolumeTexture;
   d.tex_dim = plume::RenderTextureDimension::TEXTURE_3D;
   d.view_dim = plume::RenderTextureViewDimension::TEXTURE_3D;
-  d.format = fmt;
-  d.width = width;
-  d.height = height;
   d.depth = depth;
-  d.mip_levels = 1;
-  d.array_size = 1;
-  d.flags = plume::RenderTextureFlag::NONE;
-  d.caller_name = "BuildBCMirrorTextureVolume";
   BCSubresourceUpload up{};
   up.data = slice_data;
   up.size = slice_data_size;
@@ -285,13 +252,16 @@ GuestTexture *BuildBCMirrorTextureVolume(
   up.row_width_texels = row_width_texels;
   up.subresource = 0;
   up.array_index = 0;
-  (void)staging_row_bytes;
   return BuildBCMirrorCore(d, &up, 1);
 }
 
 void UploadTextureFromMapped(GuestTexture *tex) {
-  BD_CPU_ZONE("UploadTextureFromMapped");
+  REX_PROFILE_SCOPE("UploadTextureFromMapped");
   if (!tex || !tex->texture || !tex->mappedMemory)
+    return;
+  tex->cpuWritten = true;
+  Video::DemoteForCPUWrite(tex);
+  if (!tex->texture)
     return;
   auto &s = state();
   std::lock_guard lock(s.mutex);
@@ -318,22 +288,20 @@ void UploadTextureFromMapped(GuestTexture *tex) {
   if (!up.memory)
     return;
 
-  plume::RenderTextureBarrier pre(tex->texture,
-                                  plume::RenderTextureLayout::COPY_DEST);
-  s.command_list->barriers(plume::RenderBarrierStage::COPY, &pre, 1);
-  tex->layout = plume::RenderTextureLayout::COPY_DEST;
+  // The copy below fills mip 0 slice 0 only.
+  if (tex->mipLevels > 1 ||
+      tex->viewDimension != plume::RenderTextureViewDimension::TEXTURE_2D)
+    InitializeTargetLocked(s, tex);
 
   // rowWidth is in texels: pitch (bytes) / per-texel size.
-  s.command_list->copyTextureRegion(
+  const BufferToTextureCopy copy{
       plume::RenderTextureCopyLocation::Subresource(tex->texture, 0),
       plume::RenderTextureCopyLocation::PlacedFootprint(
-          up.ref.ref, tex->format, tex->width, tex->height, 1, pitch / texel,
-          up.ref.offset));
-
-  plume::RenderTextureBarrier post(tex->texture,
-                                   plume::RenderTextureLayout::SHADER_READ);
-  s.command_list->barriers(plume::RenderBarrierStage::GRAPHICS, &post, 1);
-  tex->layout = plume::RenderTextureLayout::SHADER_READ;
+          up.ref.ref, tex->format, tex->hostWidth, tex->hostHeight, 1,
+          pitch / texel, up.ref.offset)};
+  CopyBufferToTextureLocked(s.command_list, tex->texture,
+                            std::span(&copy, 1));
+  tex->SetLayout(plume::RenderTextureLayout::SHADER_READ);
 }
 
 } // namespace bd::gpu

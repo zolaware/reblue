@@ -7,20 +7,25 @@
  */
 #pragma once
 
-#include "platform/content_sync.h"
-#include "platform/crash_handler.h"
-#include "platform/desktop_shortcut.h"
-#include "platform/fatal_dialog.h"
-#include "platform/file_dialog.h"
+#include <string_view>
+
 #include "platform/host_devices.h"
-#include "platform/host_resources.h"
-#include "platform/http.h"
+#include "platform/hid.h"
+#include "platform/host_font.h"
 #include "platform/key_capture.h"
-#include "platform/keyboard_bridge.h"
-#include "platform/keyboard_input.h"
-#include "platform/manifest.h"
-#include "platform/mouse_input.h"
 #include "platform/native_window.h"
 #include "platform/os_language.h"
 #include "platform/reboot.h"
-#include "platform/updates.h"
+#include "platform/update/http.h"
+#include "platform/update/manifest.h"
+#include "platform/update/package.h"
+#include "platform/update/updates.h"
+
+namespace bd::platform {
+
+class HostUI {
+public:
+  static void ShowFatal(std::string_view title, std::string_view body);
+};
+
+} // namespace bd::platform

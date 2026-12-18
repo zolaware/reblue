@@ -14,28 +14,18 @@
 
 namespace bd {
 
-// True when running from a read-only/self-contained application package rather
-// than a loose developer build.
-bool IsPackagedApplication();
-
-// The exe dir for loose builds. AppImage and macOS app bundle runs use a
-// writable per-user location instead of modifying their package contents.
+// The app.root the user set, else the root SetAppRoot gave, else the SDK's
+// app root for reblue, else the executable folder.
 std::filesystem::path AppRootFolder();
 
-// Overrides the above once an install root is known, so cache and logs sit
-// with the game data instead of beside the executable.
+// Replaces the SDK app root for the rest of the session once the install root
+// is known.
 void SetAppRoot(const std::filesystem::path &root);
 
-// The cache directory for an install rooted at 'root'. Honors the cache path
-// override, so it is the same answer the game reaches at boot.
-std::filesystem::path CacheRootFor(const std::filesystem::path &root);
+inline constexpr const char *kConfigFileName = "reblue.toml";
 
 // XDG_CONFIG_HOME or ~/.config with reblue's folder appended. Empty when
 // neither is set, and on Windows, which anchors this data in HKCU.
 std::filesystem::path UserConfigFolder();
-
-// True when a file can be created in dir. A read-only mount and a package
-// both answer false.
-bool DirectoryWritable(const std::filesystem::path &dir);
 
 } // namespace bd

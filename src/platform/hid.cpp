@@ -1,0 +1,43 @@
+/**
+ * @file    platform/hid.cpp
+ * @copyright Copyright (c) 2026 Tom Clay <tomc@tctechstuff.com>
+ *            All rights reserved.
+ * @license   BSD 3-Clause License
+ *            See LICENSE file in the project root for full license text.
+ */
+#include "platform/hid.h"
+
+#include <atomic>
+
+#include <rex/hid/input_system.h>
+#include <rex/input_keys.h>
+#include <rex/module.h>
+
+namespace bd::platform {
+namespace {
+
+std::atomic<bool> g_game_cursor{false};
+std::atomic<bool> g_look{false};
+
+void ApplyPointerMode() {
+  rex::PointerMode mode = rex::PointerMode::kFree;
+  if (g_look.load(std::memory_order_relaxed))
+    mode = rex::PointerMode::kLocked;
+  else if (g_game_cursor.load(std::memory_order_relaxed))
+    mode = rex::PointerMode::kHidden;
+  REX_INPUT()->SetPointerMode(mode);
+}
+
+} // namespace
+
+void SetGameCursorActive(bool active) {
+  if (g_game_cursor.exchange(active, std::memory_order_relaxed) != active)
+    ApplyPointerMode();
+}
+
+void SetLookActive(bool active) {
+  if (g_look.exchange(active, std::memory_order_relaxed) != active)
+    ApplyPointerMode();
+}
+
+} // namespace bd::platform

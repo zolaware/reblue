@@ -12,10 +12,6 @@
 
 #include <rex/types.h>
 
-namespace rex::ui {
-class Window;
-}
-
 namespace bd::gpu {
 
 // Every HUD coordinate, debug text glyph position and 2D quad in the game is
@@ -32,17 +28,31 @@ constexpr double kDesignCanvasAspectEpsilon = 0.01;
 
 class Output {
 public:
-  static void Init(rex::ui::Window *window);
+  // Also registers the gpu setting watches, once however often it runs.
+  static void Init(u32 window_w, u32 window_h);
+
+  // Drops the setting watches, ahead of the SDK systems that own the settings.
+  static void Shutdown();
 
   static bool Recompute();
+
+  // The render resolution the player picked: ui.resolution when it names a
+  // size, else the video mode size when the player set one.
+  static bool ConfiguredResolution(i32 &w, i32 &h);
   static u32 Generation();
 
   static bool RenderSize(u32 &w, u32 &h);
 
-  static double RenderDensity();
+  // Per-axis ratio of the render rect to the design canvas, the scale a host
+  // target is allocated at. Both 1 until the render rect is known.
+  static void HostScale(float &kx, float &ky);
 
   // The ratio bd_aspect_ratio asks for, or 0 to take whatever the window is.
   static double ConfiguredAspect();
+
+  // The window shape bd_aspect_ratio asks for, kStretch for Auto and Stretch.
+  // The ui.aspect_ratio value that shapes the window to the chosen output.
+  static const char *ConfiguredWindowAspect();
 
   static bool StretchToFill();
 

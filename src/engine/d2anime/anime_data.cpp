@@ -8,14 +8,20 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <string>
 #include <vector>
 
-#include <rex/hook.h>
+#include <rex/ppc/context.h>
+#include <rex/ppc/hook.h>
+#include <rex/ppc/midasm.h>
+#include <rex/memory/endian.h>
 #include <rex/ppc/stack.h>
+#include <rex/kernel/types/memory.h>
 #include <rex/types.h>
+#include <rex/string/text.h>
 
-#include "core/encoding.h"
-#include "core/memory_helpers.h"
+#include "core/mem.h"
+#include "engine/d2anime/anime_var.h"
 
 REX_IMPORT(__imp__AnimeVarBag_SetStringVar, VarBag_SetString,
            void(u32, u32, u32));
@@ -32,6 +38,7 @@ REX_IMPORT(__imp__WString__Assign, WString_Assign, u32(u32, u32, u32));
 REX_IMPORT(__imp__AnimeVarTrack_Apply, AnimeVarTrack_Apply, void(u32, f64));
 REX_IMPORT(__imp__AnimeData_SyncDerivedVars, AnimeData_SyncDerivedVars,
            void(u32));
+REX_IMPORT(__imp__bdTextCalcWidth, TextCalcWidth, f64(f64, u32, u32, u32));
 
 namespace bd::engine {
 
@@ -40,70 +47,85 @@ namespace {
 constexpr u32 kMaxChainEntries = 4096;
 constexpr u32 kAnimeVarTrackCap = 512;
 
-// AnimeVar_t::type, the two the engine's own setters check before writing.
-enum class AnimeVarType : u32 {
-  Float = 2,
-  String = 3,
-};
+// The last two arguments of bdTextCalcWidth. A negative font index selects the
+// active font.
+constexpr u32 kProportional = 1;
+constexpr u32 kActiveFont = 0xFFFFFFFFu;
+constexpr std::u16string_view kEllipsis = u"...";
 
-// One entry of an AnimeVarBag, as AnimeVarBag_SetStringVar and
-// AnimeVarBag_GetFloatVar read it.
-struct AnimeVar_t {
-  /* 0x00 */ u8 _pad000[0x04];
-  /* 0x04 */ be_u32 type;
-  /* 0x08 */ u8 _pad008[0x1C];
-  // The scalar for a float var. A string var stores its std::wstring in the
-  // same slot, so a wide assignment takes the address of this field rather
-  // than its value.
-  /* 0x24 */ be_f32 value;
-
-  bool Is(AnimeVarType t) const {
-    return static_cast<u32>(type) == static_cast<u32>(t);
+size_t FittingPrefix(std::u16string_view word, int fontWidth, f32 maxWidth) {
+  size_t fits = 1;
+  size_t tooLong = word.size() + 1;
+  while (tooLong - fits > 1) {
+    const size_t middle = (fits + tooLong) / 2;
+    if (AnimeData::TextWidth(word.substr(0, middle), fontWidth) <= maxWidth)
+      fits = middle;
+    else
+      tooLong = middle;
   }
-};
-static_assert(offsetof(AnimeVar_t, type) == 0x04);
-static_assert(offsetof(AnimeVar_t, value) == 0x24);
+  return fits;
+}
 
-struct AnimeData_t;
+void WrapParagraph(std::u16string_view paragraph, int fontWidth, f32 maxWidth,
+                   std::vector<std::u16string> &lines) {
+  std::u16string line;
+  size_t start = 0;
+  while (start <= paragraph.size()) {
+    size_t end = paragraph.find(u' ', start);
+    if (end == std::u16string_view::npos)
+      end = paragraph.size();
+    std::u16string_view word = paragraph.substr(start, end - start);
+    start = end + 1;
 
-struct AnimeElement_t {
-  /* 0x00 */ u8 _pad00[0xC4];
-  /* 0xC4 */ mem::GuestPtr<AnimeData_t> childAnime;
-  /* 0xC8 */ be_f32 timer;
-};
-static_assert(offsetof(AnimeElement_t, childAnime) == 0xC4);
-static_assert(offsetof(AnimeElement_t, timer) == 0xC8);
+    std::u16string joined = line;
+    if (!joined.empty())
+      joined += u' ';
+    joined += word;
+    if (AnimeData::TextWidth(joined, fontWidth) <= maxWidth) {
+      line = std::move(joined);
+      continue;
+    }
+    if (!line.empty())
+      lines.push_back(std::move(line));
+    while (AnimeData::TextWidth(word, fontWidth) > maxWidth) {
+      const size_t cut = FittingPrefix(word, fontWidth, maxWidth);
+      lines.emplace_back(word.substr(0, cut));
+      word.remove_prefix(cut);
+    }
+    line = std::u16string(word);
+  }
+  lines.push_back(std::move(line));
+}
 
-struct AnimeChainNode_t {
-  /* 0x00 */ u8 _pad00[0x50];
-  /* 0x50 */ mem::GuestVec<mem::GuestPtr<AnimeElement_t>> elements;
-};
-static_assert(offsetof(AnimeChainNode_t, elements) == 0x50);
-
-struct AnimeData_t {
-  /* 0x000 */ u8 _pad000[0xC0];
-  /* 0x0C0 */ mem::GuestVec<u32> varTracks;
-  /* 0x0CC */ u8 _pad0CC[0x138 - 0xCC];
-  /* 0x138 */ be_f32 length;
-  /* 0x13C */ be_u32 state;
-  /* 0x140 */ u8 _pad140[0x150 - 0x140];
-  /* 0x150 */ be_f32 frame;
-  /* 0x154 */ be_f32 speed;
-  /* 0x158 */ u8 _pad158[0x160 - 0x158];
-  /* 0x160 */ be_u32 childEnabled;
-  /* 0x164 */ u8 _pad164[0x178 - 0x164];
-  /* 0x178 */ mem::GuestVec<mem::GuestPtr<AnimeChainNode_t>> activeChain;
-};
-static_assert(offsetof(AnimeData_t, varTracks) == 0x0C0);
-static_assert(offsetof(AnimeData_t, length) == 0x138);
-static_assert(offsetof(AnimeData_t, state) == 0x13C);
-static_assert(offsetof(AnimeData_t, frame) == 0x150);
-static_assert(offsetof(AnimeData_t, speed) == 0x154);
-static_assert(offsetof(AnimeData_t, childEnabled) == 0x160);
-static_assert(offsetof(AnimeData_t, activeChain) == 0x178);
-static_assert(sizeof(AnimeData_t) == 0x184);
+std::u16string FitWithEllipsis(std::u16string_view text, int fontWidth,
+                               f32 maxWidth) {
+  const auto shortened = [&](size_t length) {
+    std::u16string cut(text.substr(0, length));
+    while (!cut.empty() && cut.back() == u' ')
+      cut.pop_back();
+    cut += kEllipsis;
+    return cut;
+  };
+  size_t fits = 0;
+  size_t tooLong = text.size();
+  while (tooLong - fits > 1) {
+    const size_t middle = (fits + tooLong) / 2;
+    if (AnimeData::TextWidth(shortened(middle), fontWidth) <= maxWidth)
+      fits = middle;
+    else
+      tooLong = middle;
+  }
+  return shortened(fits);
+}
 
 } // namespace
+
+f32 AnimeData::TextWidth(std::u16string_view text, f64 fontWidth) {
+  rex::ppc::StackFrame frame;
+  const u32 addr = frame.PushWideString(text).GetGuestAddress();
+  return static_cast<f32>(
+      TextCalcWidth(fontWidth, addr, kProportional, kActiveFont));
+}
 
 f32 AnimeData::Length() const {
   const auto *self = Self<AnimeData_t>();
@@ -142,15 +164,17 @@ void AnimeData::SyncActiveChain() {
     return;
   const f32 clock = self->frame;
   for (u32 i = 0; i < self->activeChain.size(); ++i) {
-    auto *node = self->activeChain[i].get();
+    const auto *nodeSlot = self->activeChain.TryAt(i);
+    auto *node = nodeSlot ? nodeSlot->TryGetHost() : nullptr;
     if (!node || node->elements.size() > kMaxChainEntries)
       continue;
     for (u32 j = 0; j < node->elements.size(); ++j) {
-      auto *element = node->elements[j].get();
+      const auto *elementSlot = node->elements.TryAt(j);
+      auto *element = elementSlot ? elementSlot->TryGetHost() : nullptr;
       if (!element)
         continue;
       element->timer = clock;
-      if (auto *child = element->childAnime.get())
+      if (auto *child = element->childAnime.TryGetHost())
         child->childEnabled = 1;
     }
   }
@@ -161,9 +185,10 @@ void AnimeData::ApplyVarTracks(f32 frame) {
   if (!self)
     return;
   const auto &tracks = self->varTracks;
-  const u32 count = std::min<u32>(tracks.size(), kAnimeVarTrackCap);
+  const u32 count =
+      std::min<u32>(static_cast<u32>(tracks.size()), kAnimeVarTrackCap);
   for (u32 i = 0; i < count; ++i) {
-    if (const u32 track = mem::try_load<u32>(tracks.address(i)))
+    if (const u32 track = mem::try_load<u32>(tracks.GetAddress(i)))
       AnimeVarTrack_Apply(track, f64(frame));
   }
   if (count)
@@ -174,9 +199,9 @@ void AnimeData::SetString(const char *name, const char *value) {
   const u32 bag = Address();
   if (!bag)
     return;
-  rex::ppc::stack_guard guard;
-  u32 nameAddr = rex::ppc::stack_push_string(name);
-  u32 valueAddr = rex::ppc::stack_push_string(value);
+  rex::ppc::StackFrame frame;
+  u32 nameAddr = frame.PushString(name).GetGuestAddress();
+  u32 valueAddr = frame.PushString(value).GetGuestAddress();
   VarBag_SetString(bag, nameAddr, valueAddr);
 }
 
@@ -184,33 +209,62 @@ void AnimeData::SetTextU16(const char *name, std::u16string_view text) {
   const u32 bag = Address();
   if (!bag)
     return;
-  rex::ppc::stack_guard guard;
-  u32 nameAddr = rex::ppc::stack_push_string(name);
+  rex::ppc::StackFrame frame;
+  u32 nameAddr = frame.PushString(name).GetGuestAddress();
   u32 entry = VarBag_FindVar(bag, nameAddr);
   auto *var = mem::at<AnimeVar_t>(entry);
   if (!var || !var->Is(AnimeVarType::String))
     return;
 
-  std::vector<u16> be(text.size() + 1, 0);
-  for (size_t i = 0; i < text.size(); ++i)
-    be[i] = __builtin_bswap16(static_cast<u16>(text[i]));
-
-  u32 buf = rex::ppc::stack_push(be.data(), static_cast<u32>(be.size() * 2));
+  u32 buf = frame.PushWideString(text).GetGuestAddress();
   WString_Assign(entry + offsetof(AnimeVar_t, value), buf,
                  static_cast<u32>(text.size()));
   Var_PropagateString(entry);
 }
 
 void AnimeData::SetText(const char *name, std::string_view utf8) {
-  SetTextU16(name, bd::Utf8ToU16(utf8));
+  SetTextU16(name, rex::string::ToUTF16(utf8));
+}
+
+std::vector<std::string> AnimeData::WrapText(std::string_view utf8,
+                                             int fontWidth, f32 maxWidth,
+                                             size_t maxLines) {
+  const std::u16string text = rex::string::ToUTF16(utf8);
+  std::vector<std::u16string> lines;
+  size_t start = 0;
+  while (start <= text.size()) {
+    size_t end = text.find(u'\n', start);
+    if (end == std::u16string::npos)
+      end = text.size();
+    WrapParagraph(std::u16string_view(text).substr(start, end - start),
+                  fontWidth, maxWidth, lines);
+    start = end + 1;
+  }
+
+  if (maxLines > 0 && lines.size() > maxLines) {
+    std::u16string rest;
+    for (size_t i = maxLines - 1; i < lines.size(); ++i) {
+      if (!rest.empty())
+        rest += u' ';
+      rest += lines[i];
+    }
+    lines.resize(maxLines);
+    lines.back() = FitWithEllipsis(rest, fontWidth, maxWidth);
+  }
+
+  std::vector<std::string> out;
+  out.reserve(lines.size());
+  for (const std::u16string &line : lines)
+    out.push_back(rex::string::ToUTF8(line));
+  return out;
 }
 
 void AnimeData::SetColor(const char *name, u32 rgba) {
   const u32 bag = Address();
   if (!bag)
     return;
-  rex::ppc::stack_guard guard;
-  u32 nameAddr = rex::ppc::stack_push_string(name);
+  rex::ppc::StackFrame frame;
+  u32 nameAddr = frame.PushString(name).GetGuestAddress();
   VarBag_SetColor(bag, nameAddr, rgba);
 }
 
@@ -218,8 +272,8 @@ void AnimeData::SetFloat(const char *name, double value) {
   const u32 bag = Address();
   if (!bag)
     return;
-  rex::ppc::stack_guard guard;
-  u32 nameAddr = rex::ppc::stack_push_string(name);
+  rex::ppc::StackFrame frame;
+  u32 nameAddr = frame.PushString(name).GetGuestAddress();
   VarBag_SetFloat(bag, nameAddr, value);
 }
 
@@ -227,8 +281,8 @@ std::optional<f32> AnimeData::Float(const char *name) const {
   const u32 bag = Address();
   if (!bag)
     return std::nullopt;
-  rex::ppc::stack_guard guard;
-  u32 nameAddr = rex::ppc::stack_push_string(name);
+  rex::ppc::StackFrame frame;
+  u32 nameAddr = frame.PushString(name).GetGuestAddress();
   const auto *var = mem::at<AnimeVar_t>(VarBag_FindVar(bag, nameAddr));
   if (!var || !var->Is(AnimeVarType::Float))
     return std::nullopt;
@@ -236,3 +290,16 @@ std::optional<f32> AnimeData::Float(const char *name) const {
 }
 
 } // namespace bd::engine
+
+REX_MIDASM_HOOK(bdAnimeChainEnableActiveHook, (u32 anime)) {
+  bd::engine::AnimeData(anime).SyncActiveChain();
+}
+REX_MIDASM_AT(bdAnimeChainEnableActiveHook, kbdAnimeChainEnableActiveHook,
+              before, r28);
+
+REX_MIDASM_HOOK(bdAnimeChildClockFloorHook, (PPCRegister &time)) {
+  if (time.f64 < bd::engine::AnimeData::kFirstFrame)
+    time.f64 = bd::engine::AnimeData::kFirstFrame;
+}
+REX_MIDASM_AT(bdAnimeChildClockFloorHook, kbdAnimeChildClockFloorHook, before,
+              f1);

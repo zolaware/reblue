@@ -16,42 +16,38 @@
 #include <utility>
 #include <vector>
 
-#include <rex/hook.h>
+#include <rex/ppc/hook.h>
+#include <rex/math.h>
 #include <rex/ppc/stack.h>
 #include <rex/types.h>
 
+#include "core/cvar_table.h"
 #include "core/i18n.h"
-#include "core/memory_helpers.h"
+#include "core/mem.h"
+#include "engine/chara/field_player_entity.h"
 #include "engine/d2anime/anime_mouse.h"
 #include "engine/d2anime/d2anime.h"
-#include "engine/game.h"
-#include "engine/gimmicks.h"
-#include "engine/glyph_set.h"
-#include "engine/guest_texlist.h"
-#include "engine/menus/local_map.h"
+#include "engine/game/game.h"
+#include "engine/gmk/gimmicks.h"
+#include "engine/graphics/guest_texlist.h"
+#include "engine/input/glyph_set.h"
+#include "engine/map/mini_map_task.h"
 #include "engine/menus/local_map_layout.h"
 #include "engine/menus/map_markers.h"
 #include "engine/menus/mechatt_map_main_task.h"
-#include "engine/mini_map_task.h"
-#include "engine/script.h"
-#include "engine/settings.h"
-#include "engine/sfx.h"
+#include "engine/script/script.h"
+#include "engine/script/script_man_task.h"
+#include "engine/settings/settings.h"
+#include "engine/sound/sfx.h"
 #include "engine/task.h"
+#include "engine/text/game_text.h"
 #include "gpu/gpu.h"
 
 REX_IMPORT(__imp__AnimeVarBag_FindChildByName, VarBagFindChild, u32(u32, u32));
 
-REX_EXTERN(__imp__MechattMap__MainTask__Update);
-REX_EXTERN(__imp__MechattMap__MainTask__Draw);
-REX_EXTERN(__imp__WorldMapScreen_ApplyReduceLayout);
-
 namespace bd::engine {
 
 namespace {
-
-// The two states that read the pad. Every other one is a transition.
-constexpr u32 kStateReduced = 1;
-constexpr u32 kStateEnlarged = 4;
 
 constexpr int kLayoutCount = 2;
 
@@ -82,7 +78,7 @@ constexpr const char *kPromptMount = "ui:world-map-prompts";
 // The art is fitted, not the texture: a rounded-up MapScale can leave the floor
 // plan covering a twentieth of it, which magnifies to mush.
 constexpr float kMaxMapMagnify = 3.0f;
-// Rim markers can land a texel or two outside the scanned art.
+// Rim markers can fall a texel or two outside the scanned art.
 constexpr float kContentMargin = 0.02f;
 
 constexpr float kZoomSteps[] = {1.0f, 1.5f, 2.25f, 3.5f};
@@ -133,7 +129,7 @@ std::vector<LegendRow> BuildLegend(const std::vector<Marker> &markers) {
           return MarkerVisible(mk) && SameSwatch(mk.kind, entry.kind);
         });
     if (present)
-      rows.push_back({entry.kind, i18n::Text(entry.key)});
+      rows.push_back({entry.kind, I18N::Get().Text(entry.key)});
   }
   return rows;
 }
@@ -148,7 +144,7 @@ std::string CountLine(std::string_view stem) {
   if (points.total == 0 && chests.total == 0 && barriers.total == 0)
     return {};
   if (points.IsComplete() && chests.IsComplete() && barriers.IsComplete())
-    return i18n::Text("map.cleared");
+    return I18N::Get().Text("map.cleared");
 
   std::string out;
   const auto add = [&out](const char *key, const Tally &t) {
@@ -156,7 +152,7 @@ std::string CountLine(std::string_view stem) {
       return;
     if (!out.empty())
       out += "   ";
-    out += i18n::Fmt(key, t.Found(), t.total);
+    out += I18N::Get().Fmt(key, t.Found(), t.total);
   };
   add("map.gimmicks", points);
   add("map.chests", chests);
@@ -177,6 +173,14 @@ public:
   // True when the area map consumed this frame's input.
   bool Update(const MechattMapMainTask &screen);
   void Draw(const MechattMapMainTask &screen);
+
+  // The prompt mount is a host one and outlives the title.
+  void Reset() {
+    const bool mounted = mounted_;
+    *this = AreaMap();
+    mounted_ = mounted;
+    LocalMapLayout::Get().footer.Reset();
+  }
 
 private:
   struct HiddenAnime {
@@ -203,6 +207,7 @@ private:
   std::string title_;
   std::string counts_;
   std::vector<Marker> markers_;
+  std::vector<Exit> exits_;
   std::vector<LegendRow> legend_;
   int zoom_ = 0;
   int floor_ = -1; // -1 follows the floor the engine itself picked
@@ -220,7 +225,6 @@ private:
 
   D2AnimeTask prompts_;
   bool mounted_ = false;
-  u32 glyphGen_ = 0;
 };
 
 void AreaMap::CollectFloors() {
@@ -248,7 +252,7 @@ void AreaMap::CollectFloors() {
       floors_.push_back(db);
 }
 
-// One scan per floor per opening, so a floor measured before its texels landed
+// One scan per floor per opening, so a floor measured before its texels loaded
 // is measured again the next time.
 gpu::TextureContent AreaMap::FloorContent(const MiniMapDB &db, u32 texture) {
   for (const auto &entry : content_)
@@ -298,16 +302,16 @@ bool AreaMap::StepFloor(int delta) {
   const int count = static_cast<int>(floors_.size());
   floor_ = (SelectedIndex() + delta + count) % count;
   panU_ = panV_ = 0.5f;
-  sfx::Play(sfx::kToggle);
+  SoundEffect::Play(SoundEffect::kToggle);
   return true;
 }
 
 void AreaMap::ApplyScreenVars(bool areaMap) {
   // The stock header names the world map, and the stock footer's zoom prompt
   // belongs to the world map's own LB/RB. Both are children of a layout.
-  rex::ppc::stack_guard guard;
-  const u32 headerName = rex::ppc::stack_push_string("wrmap_hdr");
-  const u32 footerName = rex::ppc::stack_push_string("wrmap_ftr");
+  rex::ppc::StackFrame frame;
+  const u32 headerName = frame.PushString("wrmap_hdr").GetGuestAddress();
+  const u32 footerName = frame.PushString("wrmap_ftr").GetGuestAddress();
 
   const D2AnimeTask layouts[kLayoutCount] = {screen_.Fade(), screen_.Layout()};
   for (int i = 0; i < kLayoutCount; ++i) {
@@ -389,13 +393,16 @@ void AreaMap::Enter() {
   const std::string stem = script.Name();
   title_ = script.DisplayName();
   if (title_.empty())
-    title_ = i18n::Text("map.area");
+    title_ = I18N::Get().Text("map.area");
   counts_ = CountLine(stem);
   markers_ = Gimmicks::Get().Markers(stem);
-  legend_ = Settings::Get().MapGimmickMarkers() ? BuildLegend(markers_)
+  exits_ = bd::cvars::Get().map_exit_markers.Get()
+               ? Gimmicks::Get().Exits(stem)
+               : std::vector<Exit>();
+  legend_ = bd::cvars::Get().map_gimmick_markers.Get() ? BuildLegend(markers_)
                                                 : std::vector<LegendRow>();
 
-  sfx::Play(sfx::kOpen);
+  SoundEffect::Play(SoundEffect::kOpen);
   ApplyScreenVars(true);
   HideVanillaAnime();
 }
@@ -409,12 +416,11 @@ void AreaMap::Leave() {
 }
 
 void AreaMap::LoadPrompts(const MechattMapMainTask &screen) {
-  // Before the CSV is generated: the prompt labels come from the catalog.
-  i18n::SyncLocale();
+  GameText::Get().SyncLocale();
 
   if (!mounted_) {
     LayoutMount mount;
-    mount.Add(kLocalMapPromptCSV, BuildLocalMapPromptCSV);
+    mount.Add(kLocalMapPromptCSV, &LocalMapLayout::Get());
     mount.Publish(kPromptMount);
     mounted_ = true;
   }
@@ -426,21 +432,9 @@ void AreaMap::SyncPrompts(bool available) {
   if (!prompts_)
     return;
 
-  // The caps live in this layout's own vars, so a rebind or a device switch
-  // reaches here rather than in the uv. bag the parse snapshotted.
-  if (prompts_.IsReady()) {
-    const u32 gen = Glyphs::Get().Generation();
-    if (gen != glyphGen_) {
-      glyphGen_ = gen;
-      for (const PromptGlyph &g : kPromptGlyphs) {
-        const UVRect r = Glyphs::Get().CellUV(g.helpName);
-        prompts_.SetFloat(g.uv.u0, r.u0);
-        prompts_.SetFloat(g.uv.v0, r.v0);
-        prompts_.SetFloat(g.uv.u1, r.u1);
-        prompts_.SetFloat(g.uv.v1, r.v1);
-      }
-    }
-  }
+  HostFtrTask &footer = LocalMapLayout::Get().footer;
+  if (prompts_.IsReady())
+    footer.Update(prompts_);
 
   prompts_.SetFloat(kPromptOpenFlg, !active_ && available ? 1.0 : -1.0);
   prompts_.SetFloat(kPromptAreaFlg, active_ ? 1.0 : -1.0);
@@ -452,12 +446,13 @@ void AreaMap::SyncPrompts(bool available) {
       prompts_.SetText(kPromptLegendLabel[row], legend_[row].label);
   }
 
+  const AnimeData bag = prompts_.AnimeData();
+  footer.SetLabel(bag, kPromptOpen, I18N::Get().Text("map.area"));
+  footer.SetLabel(bag, kPromptBack, I18N::Get().Text("map.world"));
+  footer.SetLabel(bag, kPromptZoomIn, I18N::Get().Text("map.zoom"));
+
   if (!active_)
     return;
-
-  prompts_.SetText(kPromptOpenLabel, i18n::Text("map.area"));
-  prompts_.SetText(kPromptBackLabel, i18n::Text("map.world"));
-  prompts_.SetText(kPromptZoomLabel, i18n::Text("map.zoom"));
 
   prompts_.SetText(kPromptTitleLabel, title_);
   prompts_.SetText(kPromptCountLabel, counts_);
@@ -469,8 +464,9 @@ void AreaMap::SyncPrompts(bool available) {
   if (!steppable)
     return;
 
-  prompts_.SetText(kPromptFloorLabel,
-                   i18n::Fmt("map.floor", SelectedIndex() + 1, floors_.size()));
+  footer.SetLabel(
+      bag, kPromptFloor,
+      I18N::Get().Fmt("map.floor", SelectedIndex() + 1, floors_.size()));
 }
 
 void AreaMap::Pan() {
@@ -482,8 +478,8 @@ void AreaMap::Pan() {
   // The stick reads positive upward and the texture's v grows downward.
   if (std::fabs(y) > kStickDeadZone)
     panV_ -= y * scale;
-  panU_ = std::clamp(panU_, 0.0f, 1.0f);
-  panV_ = std::clamp(panV_, 0.0f, 1.0f);
+  panU_ = rex::saturate(panU_);
+  panV_ = rex::saturate(panV_);
 }
 
 bool AreaMap::Update(const MechattMapMainTask &screen) {
@@ -495,31 +491,33 @@ bool AreaMap::Update(const MechattMapMainTask &screen) {
     content_.clear();
     hidden_.clear();
     markers_.clear();
+    exits_.clear();
     legend_.clear();
     prompts_ = D2AnimeTask();
-    glyphGen_ = 0;
+    LocalMapLayout::Get().footer.Reset();
     // Ahead of the state gate, so the CSV and its textures get the whole open
     // transition to settle. Loading on the first interactive frame instead
     // costs the prompt its first moments on screen.
     LoadPrompts(screen);
   }
 
-  const u32 state = screen.State();
-  const bool live = state == kStateReduced || state == kStateEnlarged;
+  const MechattMapState state = screen.State();
+  const bool live =
+      state == MechattMapState::Reduce || state == MechattMapState::Enlarge;
   if (!live) {
     // The screen has left the two states that read the pad, so whatever veil
     // the area view put on it has to come off with it.
-    if (active_)
+    if (active_ && state != MechattMapState::Closing)
       Leave();
     SyncPrompts(false);
     return false;
   }
 
   CollectFloors();
+  const bool available = !floors_.empty();
 
   if (!active_) {
-    const bool available = !floors_.empty();
-    if (available && CheckButton(Button::RT)) {
+    if (available && CheckAction(Action::AreaMap)) {
       Enter();
       SyncPrompts(available);
       return true;
@@ -528,36 +526,30 @@ bool AreaMap::Update(const MechattMapMainTask &screen) {
     return false;
   }
 
-  if (floors_.empty() || CheckButton(Button::LT)) {
-    const bool available = !floors_.empty();
+  if (!available || CheckAction(Action::AreaMap)) {
     Leave();
     if (available)
-      sfx::Play(sfx::kCancel);
+      SoundEffect::Play(SoundEffect::kCancel);
     SyncPrompts(available);
     return true;
   }
 
-  // The footer keeps the screen's own cancel prompt, so cancel has to keep
-  // closing the screen. Standing down first hands the frame back intact.
   if (CheckAction(Action::Cancel)) {
-    Leave();
+    SyncPrompts(available);
     return false;
   }
 
-  // The wheel is the mouse's own zoom, and the only one a default keyboard
-  // layout has: the shoulder buttons carry it on a pad, and RB ships unbound.
-  int zoomStep = 0;
-  if (CheckButton(Button::RB))
+  // The wheel is the mouse's own zoom.
+  int zoomStep = MenuMouse::Get().TakeWheelDetents();
+  if (CheckAction(Action::ZoomIn))
     zoomStep = 1;
-  else if (CheckButton(Button::LB))
+  else if (CheckAction(Action::ZoomOut))
     zoomStep = -1;
-  else
-    zoomStep = MenuMouse::Get().TakeWheelDetents();
 
   const int zoomed = std::clamp(zoom_ + zoomStep, 0, kZoomCount - 1);
   if (zoomed != zoom_) {
     zoom_ = zoomed;
-    sfx::Play(sfx::kToggle);
+    SoundEffect::Play(SoundEffect::kToggle);
   }
 
   if (CheckButton(Button::Up))
@@ -578,14 +570,13 @@ void AreaMap::Draw(const MechattMapMainTask &screen) {
     return;
 
   PrimSelectTexture(0, db.TexHolderAddress());
-  const u32 floorTex = mem::load<u32>(PrimState() + kPrim_Texture);
+  const auto *prim = mem::at<VisualPrim_t>(PrimState());
+  const u32 floorTex = prim ? u32(prim->texture) : 0;
   const gpu::TextureContent content = FloorContent(db, floorTex);
 
-  const f32 rot = db.TexRot() * kDegToRad;
-  const float cosA = std::cos(rot);
-  const float sinA = std::sin(rot);
-  const float absCos = std::fabs(cosA);
-  const float absSin = std::fabs(sinA);
+  const MapRotation rotation = MapRotation::FromDegrees(db.TexRot());
+  const float absCos = std::fabs(rotation.cosA);
+  const float absSin = std::fabs(rotation.sinA);
 
   const f32 artW = db.TexW() * content.Width();
   const f32 artH = db.TexH() * content.Height();
@@ -617,49 +608,57 @@ void AreaMap::Draw(const MechattMapMainTask &screen) {
   // Screen space from the map's own, matching XMMatrixRotationY on the row
   // vector bdMatrixRotateAxis hands the compass.
   const auto place = [&](float x, float y, float *outX, float *outY) {
-    *outX = centerX + x * cosA + y * sinA;
-    *outY = centerY - x * sinA + y * cosA;
+    float turnedX = 0.0f;
+    float turnedY = 0.0f;
+    rotation.Turn(x, y, turnedX, turnedY);
+    *outX = centerX + turnedX;
+    *outY = centerY + turnedY;
   };
   // The body draws at half alpha and ramps to nothing at the left and right
   // edges. The engine 2D path has no gradient of its own, so the ramp is three
   // quads whose vertex colors meet.
-  constexpr u32 kMapBodyColor = 0x80FFFFFFu;
-  constexpr u32 kMapEdgeColor = 0x00FFFFFFu;
+  constexpr rex::ui::Color kMapBodyColor = rex::ui::Color::FromARGB8(0x80FFFFFFu);
+  constexpr rex::ui::Color kMapEdgeColor = rex::ui::Color::FromARGB8(0x00FFFFFFu);
   constexpr float kFadeRatio = 0.05f;
 
   const auto corner = [&](float x, float y, float u, float v, u32 color) {
     float sx = 0.0f;
     float sy = 0.0f;
     place(x, y, &sx, &sy);
-    PrimPushVertex2D(sx, sy, u, v, 0, 0, 0, 0, color);
+    PrimPushVertex2D(sx, sy, u, v, color);
   };
 
   // World to texture by the map's offset and scale, then into the zoom and pan
-  // window. False when it falls outside.
+  // window, still unturned. toScreen is false when it falls outside.
   const float offsetX = db.OffsetX();
   const float offsetZ = db.OffsetZ();
   const float invScaleX = 1.0f / db.ScaleX();
   const float invScaleZ = 1.0f / db.ScaleZ();
   const float spanX = halfW * 2.0f / (u1 - u0);
   const float spanY = halfH * 2.0f / (v1 - v0);
+  const auto toWindow = [&](float worldX, float worldZ) {
+    return MapPoint{((offsetX + worldX) * invScaleX - windowU) * spanX,
+                    ((offsetZ + worldZ) * invScaleZ - windowV) * spanY};
+  };
   const auto toScreen = [&](float worldX, float worldZ, float *outX,
                             float *outY) {
     const float mapU = (offsetX + worldX) * invScaleX;
     const float mapV = (offsetZ + worldZ) * invScaleZ;
     if (mapU < u0 || mapU > u1 || mapV < v0 || mapV > v1)
       return false;
-    place((mapU - windowU) * spanX, (mapV - windowV) * spanY, outX, outY);
+    const MapPoint window = toWindow(worldX, worldZ);
+    place(window.x, window.y, outX, outY);
     return true;
   };
 
   const auto band = [&](float x0, float x1, float uLeft, float uRight,
-                        u32 colorLeft, u32 colorRight) {
-    PrimBegin(kTexturedQuad2D, kMapZ, 0, 0);
+                        rex::ui::Color colorLeft, rex::ui::Color colorRight) {
+    PrimBegin(kTexturedQuad2D, kMapZ);
     PrimSetTexture(0, floorTex);
-    corner(x0, -halfH, uLeft, v0, colorLeft);
-    corner(x0, halfH, uLeft, v1, colorLeft);
-    corner(x1, halfH, uRight, v1, colorRight);
-    corner(x1, -halfH, uRight, v0, colorRight);
+    corner(x0, -halfH, uLeft, v0, colorLeft.ToARGB8());
+    corner(x0, halfH, uLeft, v1, colorLeft.ToARGB8());
+    corner(x1, halfH, uRight, v1, colorRight.ToARGB8());
+    corner(x1, -halfH, uRight, v0, colorRight.ToARGB8());
     PrimEnd();
   };
 
@@ -674,28 +673,61 @@ void AreaMap::Draw(const MechattMapMainTask &screen) {
   if (!miniMap)
     return;
 
-  if (Settings::Get().MapGimmickMarkers()) {
+  const bool showMarkers = bd::cvars::Get().map_gimmick_markers.Get();
+  const bool showExits = bd::cvars::Get().map_exit_markers.Get();
+  if (showMarkers || showExits) {
     PrimSelectTexture(kChromeMarker, miniMap.ChromeTexAddress());
-    const u32 shapeTex = mem::load<u32>(PrimState() + kPrim_Texture);
-
-    // The legend swatch is a key rather than a marker, so it holds the
-    // pulse's resting frame while the map's own markers flash.
-    QuadWriter legend{shapeTex, kLegendZ, kMarkerZ, kLegendSwatchAlpha};
-    for (int row = 0; row < static_cast<int>(legend_.size()); ++row)
-      DrawMarkerShape(legend, legend_[row].kind,
-                      static_cast<float>(kLegendSwatchX),
-                      static_cast<float>(LegendSwatchY(row)), 0.0f,
-                      kLegendMarkerHalf);
-
+    const auto *prim = mem::at<VisualPrim_t>(PrimState());
+    const u32 shapeTex = prim ? u32(prim->texture) : 0;
+    // One run for exits and markers, exits first so the markers cover them.
     QuadWriter quads{shapeTex};
-    for (const Marker &mk : markers_) {
-      if (!MarkerVisible(mk))
-        continue;
-      float dotX = 0.0f;
-      float dotY = 0.0f;
-      if (!toScreen(mk.x, mk.z, &dotX, &dotY))
-        continue;
-      DrawMarkerShape(quads, mk.kind, dotX, dotY, MarkerPulse(mk), kMarkerHalf);
+
+    if (showExits) {
+      for (const Exit &row : exits_) {
+        if (row.kind == ExitKind::Confirm) {
+          float doorX = 0.0f;
+          float doorY = 0.0f;
+          if (toScreen(row.x, row.z, &doorX, &doorY))
+            quads.Draw(doorX, doorY, kExitDoorHalf, kExitDoorHalf, true,
+                       kExitDoor.ToARGB8());
+          continue;
+        }
+        std::vector<MapPoint> polygon;
+        for (const MapPoint &corner : ExitFootprint(row))
+          polygon.push_back(toWindow(corner.x, corner.y));
+        ClipToRect(polygon, halfW, halfH);
+        if (polygon.size() < 3)
+          continue;
+        for (MapPoint &point : polygon) {
+          float screenX = 0.0f;
+          float screenY = 0.0f;
+          place(point.x, point.y, &screenX, &screenY);
+          point = {screenX, screenY};
+        }
+        quads.DrawPolygon(polygon, kExitBand.ToARGB8());
+      }
+    }
+
+    if (showMarkers) {
+      // The legend swatch is a key rather than a marker, so it holds the
+      // pulse's resting frame while the map's own markers flash.
+      QuadWriter legend{shapeTex, kLegendZ, kMarkerZ, kLegendSwatchAlpha};
+      for (int row = 0; row < static_cast<int>(legend_.size()); ++row)
+        DrawMarkerShape(legend, legend_[row].kind,
+                        static_cast<float>(kLegendSwatchX),
+                        static_cast<float>(LegendSwatchY(row)), 0.0f,
+                        kLegendMarkerHalf);
+
+      for (const Marker &mk : markers_) {
+        if (!MarkerVisible(mk))
+          continue;
+        float dotX = 0.0f;
+        float dotY = 0.0f;
+        if (!toScreen(mk.x, mk.z, &dotX, &dotY))
+          continue;
+        DrawMarkerShape(quads, mk.kind, dotX, dotY, MarkerPulse(mk),
+                        kMarkerHalf);
+      }
     }
   }
 
@@ -711,10 +743,10 @@ void AreaMap::Draw(const MechattMapMainTask &screen) {
 
   // PlyRot defaults to OffSet.rot, which the map is not turned by.
   const float heading =
-      db.TexRot() * kDegToRad + leader.Rotation()[1] - kHalfPi;
+      MapRotation::Heading(db.TexRot(), leader.Rotation()[1]);
   PrimSelectTexture(kChromeArrow, miniMap.ChromeTexAddress());
   PrimDrawRectRotated(markerX, markerY, kPlayerZ, kMarkerSize, kMarkerSize,
-                      heading, 0, 0, 0, 0, 0, 0, kOpaqueWhite);
+                      heading, kOpaqueWhite.ToARGB8());
 }
 
 // ApplyReduceLayout resets the rest of the zoom crossfade but not its alphas.
@@ -731,35 +763,26 @@ void RestoreMapCrossfade(const MechattMapMainTask &screen) {
 
 } // namespace
 
-void AreaMapTick() {
-  // Nothing loads while the markers are off, so a session that never turns them
-  // on never pays for the sheets.
-  if (!Settings::Get().MapGimmickMarkers())
-    return;
-  for (IconSheet *sheet : kIconSheets)
-    sheet->list.Poll();
-}
+void MechattMapMainTask::DetachTitle() { AreaMap::Get().Reset(); }
 
 } // namespace bd::engine
 
-// The hooks stay raw: they call engine code on the hook's own stack, which
-// only ctx carries.
-
-REX_HOOK_RAW(MechattMap__MainTask__Update) {
-  const bd::engine::MechattMapMainTask screen(ctx.r3.u32);
+REX_DETOUR(MechattMap__MainTask__Update, void, (u32 screenVA)) {
+  const bd::engine::MechattMapMainTask screen(screenVA);
+  bd::engine::MenuMouse::Get().MarkInputOwned(bd::engine::InputOwner::Map);
   if (bd::engine::AreaMap::Get().Update(screen))
     return;
-  __imp__MechattMap__MainTask__Update(ctx, base);
+  original(screenVA);
 }
 
-REX_HOOK_RAW(MechattMap__MainTask__Draw) {
-  const bd::engine::MechattMapMainTask screen(ctx.r3.u32);
-  __imp__MechattMap__MainTask__Draw(ctx, base);
+REX_DETOUR(MechattMap__MainTask__Draw, void, (u32 screenVA)) {
+  const bd::engine::MechattMapMainTask screen(screenVA);
+  original(screenVA);
   bd::engine::AreaMap::Get().Draw(screen);
 }
 
-REX_HOOK_RAW(WorldMapScreen_ApplyReduceLayout) {
-  const bd::engine::MechattMapMainTask screen(ctx.r3.u32);
-  __imp__WorldMapScreen_ApplyReduceLayout(ctx, base);
+REX_DETOUR(MechattMap__MainTask__ApplyReduceLayout, void, (u32 screenVA)) {
+  const bd::engine::MechattMapMainTask screen(screenVA);
+  original(screenVA);
   bd::engine::RestoreMapCrossfade(screen);
 }

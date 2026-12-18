@@ -9,12 +9,19 @@
  */
 #pragma once
 
+#include <array>
+#include <cmath>
+#include <numbers>
+#include <span>
+#include <vector>
+
+#include <rex/ui/style.h>
 #include <rex/types.h>
 
 #include "engine/d2anime/anime_layout.h"
-#include "engine/gimmicks.h"
-#include "engine/guest_prim.h"
-#include "engine/guest_texlist.h"
+#include "engine/gmk/gimmicks.h"
+#include "engine/graphics/guest_prim.h"
+#include "engine/graphics/guest_texlist.h"
 
 namespace bd::engine {
 
@@ -38,23 +45,42 @@ constexpr float kSolidV = 0.390625f;
 // within a band that stops short of the player.
 constexpr float kMarkerZStep = 0.0001f;
 constexpr float kMarkerZFloor = kPlayerZ + 0.01f;
-constexpr float kSqrtHalf = 0.70710678f; // cos and sin of the turned quad
+constexpr float kSqrtHalf = std::numbers::sqrt2_v<float> / 2.0f;
 
-// D3DCOLOR is ARGB.
-constexpr u32 kDotItem = 0xFFFFD24Au;
-constexpr u32 kDotGold = 0xFFFFA02Au;
-constexpr u32 kDotMedal = 0xFF6FE0FFu;
-constexpr u32 kDotParam = 0xFF7CE07Cu;
-constexpr u32 kDotHeal = 0xFFFF8CC0u;
-constexpr u32 kDotGrass = 0xFF9CD86Cu;
-constexpr u32 kDotPlain = 0xFFB0B0B0u;
-constexpr u32 kChestLid = 0xFFD8B44Au;
-constexpr u32 kDotBarrier = 0xFFC08CFFu;
+constexpr rex::ui::Color kDotItem = rex::ui::Color::FromARGB8(0xFFFFD24Au);
+constexpr rex::ui::Color kDotGold = rex::ui::Color::FromARGB8(0xFFFFA02Au);
+constexpr rex::ui::Color kDotMedal = rex::ui::Color::FromARGB8(0xFF6FE0FFu);
+constexpr rex::ui::Color kDotParam = rex::ui::Color::FromARGB8(0xFF7CE07Cu);
+constexpr rex::ui::Color kDotHeal = rex::ui::Color::FromARGB8(0xFFFF8CC0u);
+constexpr rex::ui::Color kDotGrass = rex::ui::Color::FromARGB8(0xFF9CD86Cu);
+constexpr rex::ui::Color kDotPlain = rex::ui::Color::FromARGB8(0xFFB0B0B0u);
+constexpr rex::ui::Color kChestLid = rex::ui::Color::FromARGB8(0xFFD8B44Au);
+constexpr rex::ui::Color kDotBarrier = rex::ui::Color::FromARGB8(0xFFC08CFFu);
+// Half alpha on the walk-in band lets the map art show through.
+constexpr rex::ui::Color kExitBand = rex::ui::Color::FromARGB8(0x803C78FFu);
+constexpr rex::ui::Color kExitDoor = rex::ui::Color::FromARGB8(0xFF3C78FFu);
+constexpr float kExitDoorHalf = 5.0f;
 
-constexpr u32 kOpaqueWhite = 0xFFFFFFFFu;
+constexpr rex::ui::Color kOpaqueWhite = rex::ui::colors::kWhite;
 
-constexpr float kDegToRad = 0.017453292f;
-constexpr float kHalfPi = 1.5707964f;
+struct MapRotation {
+  f32 cosA, sinA;
+
+  static MapRotation FromDegrees(f32 degrees) {
+    const f32 radians = degrees * (std::numbers::pi_v<f32> / 180.0f);
+    return {std::cos(radians), std::sin(radians)};
+  }
+
+  void Turn(f32 x, f32 y, f32 &outX, f32 &outY) const {
+    outX = x * cosA + y * sinA;
+    outY = -x * sinA + y * cosA;
+  }
+
+  static f32 Heading(f32 mapDegrees, f32 yaw) {
+    return mapDegrees * (std::numbers::pi_v<f32> / 180.0f) + yaw -
+           std::numbers::pi_v<f32> / 2.0f;
+  }
+};
 
 // The game's native world map icon sheets.
 struct IconSheet {
@@ -63,15 +89,51 @@ struct IconSheet {
   u32 texH;
 };
 
-extern IconSheet g_targetSheet;
-extern IconSheet g_target03Sheet;
-extern IconSheet *const kIconSheets[2];
+class MapIcons {
+public:
+  static MapIcons &Get();
+
+  IconSheet &Target() { return target_; }
+  IconSheet &Target03() { return target03_; }
+
+  // Polls the marker icon sheets once per engine frame. It cannot run from the
+  // world map screen's own update: closing that screen sets bit 2 of its task
+  // flags, and bdSceneTreeUpdate skips a task carrying it, so the screen is
+  // asleep for the whole time the player is in the field.
+  void Tick();
+
+  // After the title unloaded. The next Tick loads both sheets again.
+  void Reset();
+
+private:
+  MapIcons();
+
+  IconSheet target_;
+  IconSheet target03_;
+};
 
 // Matching the stock L_wrmap.csv marker dimensions.
 constexpr float kMarkerHalf = 8.0f;        // 16x16 on the map
 constexpr float kLegendMarkerHalf = 10.5f; // ~21x21 in the legend
 
-u32 DotColor(GimmickKind kind);
+rex::ui::Color DotColor(GimmickKind kind);
+
+struct MapPoint {
+  float x = 0.0f;
+  float y = 0.0f;
+};
+
+// The ground corners of an exit in world x and z, turned by its yaw as
+// XMMatrixRotationY turns a row vector.
+std::array<MapPoint, 4> ExitFootprint(const Exit &row);
+
+// Keeps the part of a convex polygon where nx * x + ny * y <= limit.
+void ClipPolygon(std::vector<MapPoint> &polygon, float nx, float ny,
+                 float limit);
+void ClipToRect(std::vector<MapPoint> &polygon, float halfW, float halfH);
+// Against a 16-sided polygon around the origin whose edges touch a circle of
+// that radius.
+void ClipToDisc(std::vector<MapPoint> &polygon, float radius);
 
 // A run of quads at descending z, drawn through the engine's own 2D prim path.
 // Caller must have bound the sheet with PrimSelectTexture.
@@ -90,7 +152,10 @@ struct QuadWriter {
   // One rect of an icon sheet, which brings a texture of its own rather than
   // the one the markers are pinned to, tinted by vertex color and alpha.
   void DrawIcon(u32 tex, float cx, float cy, float halfW, float halfH,
-                const UVRect &uv, u32 color = kOpaqueWhite);
+                const UVRect &uv, u32 color = kOpaqueWhite.ToARGB8());
+
+  // A solid convex polygon in screen space, as a fan of quads.
+  void DrawPolygon(std::span<const MapPoint> points, u32 color);
 };
 
 // A fast flash with a long rest: swell to 1.0 by 0.18, snap back by 0.28, then

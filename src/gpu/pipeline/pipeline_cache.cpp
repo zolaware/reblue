@@ -11,23 +11,29 @@
  */
 #include "gpu/pipeline/pipeline_cache.h"
 
+#include <format>
 #include <memory>
 #include <mutex>
+#include <string>
 #include <unordered_map>
 
-#include <xxhash.h>
+#include <rex/hash.h>
+#include <rex/platform/perf.h>
 
-#include "core/profiling.h"
 #include "gpu/device.h"
 #include "gpu/occlusion.h"
 #include "gpu/shaders/shader_cache.h"
 
 namespace bd::gpu {
 
+namespace {
+constexpr u64 kBDFurPSHash = 0xD94FD5175EEE4951ull;
+} // namespace
+
 // Size tripwire next to the raw-byte hash: forces a deliberate review on any
 // PipelineState field add/remove/reorder. Replace the literal if the struct
 // legitimately changes (and update the CSV schema + regenerate the PSO cache).
-static_assert(sizeof(PipelineState) == 156,
+static_assert(sizeof(PipelineState) == 0x9C,
               "PipelineState size changed: update kCSVHeader/CsvRow + "
               "tools/shader_cache/pso_cache_to_header.py and regenerate "
               "cache/pipeline_state_cache.h.");
@@ -121,7 +127,8 @@ void SanitizePipelineState(PipelineState &state) {
 }
 
 u64 HashPipelineState(const PipelineState &state) {
-  return XXH3_64bits(&state, sizeof(state));
+  return rex::HashXXH3(
+      std::span<const u8>(reinterpret_cast<const u8 *>(&state), sizeof(state)));
 }
 
 } // namespace bd::gpu
@@ -194,6 +201,10 @@ std::unique_ptr<plume::RenderPipeline> Build(const PipelineState &state) {
     desc.stencilBackFace = desc.stencilFrontFace;
   }
 
+  const std::string name =
+      std::format("pipeline {:016X} {:016X}", ShaderHash(state.vertexShader),
+                  ShaderHash(state.pixelShader));
+
   desc.primitiveTopology = state.primitiveTopology;
   desc.cullMode = state.cullMode;
   desc.fillMode = state.fillMode;
@@ -210,8 +221,7 @@ std::unique_ptr<plume::RenderPipeline> Build(const PipelineState &state) {
   desc.renderTargetBlend[0].dstBlendAlpha = state.destBlendAlpha;
   desc.renderTargetBlend[0].blendOpAlpha = state.blendOpAlpha;
   u8 writeMask = state.colorWriteEnable;
-  if (state.pixelShader && state.pixelShader->shaderCacheEntry &&
-      state.pixelShader->shaderCacheEntry->hash == 0xD94FD5175EEE4951ull) {
+  if (ShaderHash(state.pixelShader) == kBDFurPSHash) {
     writeMask &= ~0x8;
   }
   desc.renderTargetBlend[0].renderTargetWriteMask = writeMask;
@@ -252,7 +262,7 @@ std::unique_ptr<plume::RenderPipeline> Build(const PipelineState &state) {
   desc.specConstants = nullptr;
   desc.specConstantsCount = 0;
 
-  return CreateHostGraphicsPipeline(device, desc, "pipeline");
+  return CreateHostGraphicsPipeline(device, desc, name);
 #else
   // SPIR-V keeps g_SpecConstants as Vulkan specialization constant id 0
   // as the recompiler emits it, so supply the masked value per pipeline. The
@@ -275,7 +285,7 @@ std::unique_ptr<plume::RenderPipeline> Build(const PipelineState &state) {
     desc.specConstantsCount = 0;
   }
 
-  return CreateHostGraphicsPipeline(device, desc, "pipeline");
+  return CreateHostGraphicsPipeline(device, desc, name);
 #endif
 }
 
@@ -283,7 +293,7 @@ std::unique_ptr<plume::RenderPipeline> Build(const PipelineState &state) {
 
 plume::RenderPipeline *GetOrCreatePipeline(const PipelineState &state,
                                            bool *out_created) {
-  BD_CPU_ZONE("GetOrCreatePipeline");
+  REX_PROFILE_SCOPE("GetOrCreatePipeline");
   if (out_created)
     *out_created = false;
   const u64 key = HashPipelineState(state);
@@ -307,6 +317,11 @@ plume::RenderPipeline *GetOrCreatePipeline(const PipelineState &state,
 size_t PipelineCacheSize() {
   std::lock_guard lock(g_mutex);
   return g_pipelines.size();
+}
+
+void ResetPipelineCache() {
+  std::lock_guard lock(g_mutex);
+  g_pipelines.clear();
 }
 
 } // namespace bd::gpu

@@ -3,11 +3,13 @@
   <a href="https://discord.gg/92MCyYDpuY">
     <img src="https://img.shields.io/badge/Discord-Join%20Server-5865F2?logo=discord&logoColor=white" alt="Discord">
   </a>
+  <br>
+  <a href="https://recomplauncher.com/game/reblue"><picture><source media="(prefers-color-scheme: dark)" srcset="https://recomplauncher.com/assets/press/launcher/badge-light.svg"><img alt="Get it on RecompLauncher" src="https://recomplauncher.com/assets/press/launcher/badge-dark.svg" height="32"></picture></a>
 </h1>
 
 > [!IMPORTANT]
 > re:Blue is an unofficial project and contains NO ASSETS from the original game.
-> This project is useless unless you have a legal backup of the ISO images from the Global release (US/EU, Asia/JP support coming soon).
+> This project is useless unless you have a legal backup of the ISO images from the Global release (JP support coming soon).
 
 
 # re:Blue
@@ -55,6 +57,14 @@ Requires all three retail Blue Dragon discs or their disc images. Steam Deck is 
 3. Pick a graphics quality preset. The wizard copies the game files out of the discs, and you are done. You may also install DLC from this installer or from the main menu under the config menu
 
 The wizard only needs to run once. If something later goes missing from your install, launching with `--repair` reopens it on your existing install and copies back only what it needs.
+
+To repair without a window, run `--repair-install` with your three disc images. It checks the install against the discs, copies back every file that is missing, the wrong size or damaged, and prints its progress. Add `--install-dir <folder>` to repair a folder other than the one re:Blue recorded.
+
+```sh
+reblue --repair-install --disc1 "Blue Dragon DVD1.iso" --disc2 "Blue Dragon DVD2.iso" --disc3 "Blue Dragon DVD3.iso"
+```
+
+The examples in this README start with `reblue`. On Windows run `reblue.exe` in its place, and on Linux run the AppImage.
 
 ## Features
 
@@ -159,16 +169,51 @@ Grants add to what you already hold rather than replacing it, hand you one of ea
 
 ### Where is my save data and configuration stored?
 
-Everything lives under the folder you installed to:
+Everything lives under the folder you installed to. Unless you picked another one in the setup wizard, that folder is:
+
+| Platform | Default install folder |
+| --- | --- |
+| Windows | The folder you extracted the zip into |
+| Linux | `~/.config/reblue/`, or `$XDG_CONFIG_HOME/reblue/` when that variable is set |
+| macOS | `~/Library/Application Support/reblue/` |
+
+A portable install keeps everything in the folder that holds the program, beside the AppImage on Linux.
+
+Inside the install folder:
 
 - Saves and settings: `profiles\default\`
 - Your configuration file: `profiles\default\reblue.toml`
 - Game files copied from your discs: `game\`
 - Mods: `mods\`
 
+Linux and macOS use `/` in place of `\` in these paths.
+
 ### I want to update the game. Will I lose my save data?
 
 No. Copy a newer build over your existing installation and your saves, settings, and mods are left alone. You do not need to reinstall or point the wizard at your discs again.
+
+### How do I move my install?
+
+Close re:Blue, then run it once with `--move-install` and the new folder.
+
+```sh
+reblue --move-install --install-dir /mnt/games/reblue
+```
+
+The game files, saves, settings, mods and DLC all move, and the next launch starts from the new folder. The new folder must be empty or not exist yet. On another drive the files are copied and checked before the old ones are removed. If anything fails, the install stays where it was.
+
+On Windows, when you run the command from the install folder, its program files are copied to the new folder and stay in the old one. Start re:Blue from the new folder, remove the old folder, and make a new desktop shortcut if you use one.
+
+A portable install cannot move this way. Move its whole folder by hand, program files included.
+
+### How do I uninstall?
+
+1. Close re:Blue.
+2. Copy `profiles\` somewhere else if you want to keep your saves.
+3. Remove the install folder.
+4. Remove the install record. On Windows it is the registry key `HKEY_CURRENT_USER\Software\Zolaware\reblue\Install`. On Linux and macOS it is `~/.config/reblue/install.toml`, or `$XDG_CONFIG_HOME/reblue/install.toml` when that variable is set. A portable install keeps its record inside its own folder.
+5. On Windows, remove the desktop shortcut if the setup wizard made one.
+6. Remove the program itself, the AppImage on Linux or the app on macOS.
 
 ### How do I install mods?
 

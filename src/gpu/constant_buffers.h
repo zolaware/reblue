@@ -51,10 +51,33 @@ struct SharedConstants {
   // Half-pixel NDC nudge read only by the substituted 2D blit VS
   float blitHalfPixelOffsetX{}; // c21.x, byte 336
   float blitHalfPixelOffsetY{}; // c21.y, byte 340
-  u32 _pad_c21_z{};             // c21.z, byte 344
-  u32 _pad_c21_w{};             // c21.w, byte 348
+  // 1 / (kx, ky) of the bound target, dividing the pixel position back to
+  // logical pixels (g_PixelScaleInv).
+  float pixelScaleInvX{1.0f}; // c21.z, byte 344
+  float pixelScaleInvY{1.0f}; // c21.w, byte 348
+  // Bit N set when the texture in fetch slot N is host-scaled, so its fetch
+  // offsets are multiplied by (fetchScaleX, fetchScaleY).
+  u32 scaledFetchSlots{};  // c22.x, byte 352
+  float fetchScaleX{1.0f}; // c22.y, byte 356
+  float fetchScaleY{1.0f}; // c22.z, byte 360
+  u32 _pad_c22_w{};        // c22.w, byte 364
+  u32 shadowComparisonSlots{}; // c23.x, byte 368
+  // The near sun map, read by makeShadowFilterState. Band 0 leaves it off.
+  u32 shadowNearIndex{};  // c23.y, byte 372
+  float shadowNearBand{}; // c23.z, byte 376
+  u32 _pad_c23_w{};       // c23.w, byte 380
+  float shadowNearUV[4]{1.0f, 1.0f, 0.0f, 0.0f}; // c24, byte 384
+  float shadowNearDepth[2]{1.0f, 0.0f};          // c25.xy, byte 400
+  u32 _pad_c25[2]{};
 };
-static_assert(sizeof(SharedConstants) == 352);
+REX_STATIC_ASSERT_SIZE(SharedConstants, 0x1A0);
+static_assert(offsetof(SharedConstants, shadowComparisonSlots) == 368);
+static_assert(offsetof(SharedConstants, shadowNearIndex) == 372);
+static_assert(offsetof(SharedConstants, shadowNearUV) == 384);
+static_assert(offsetof(SharedConstants, shadowNearDepth) == 400);
+static_assert(offsetof(SharedConstants, pixelScaleInvX) == 0x158);
+static_assert(offsetof(SharedConstants, scaledFetchSlots) == 0x160);
+static_assert(offsetof(SharedConstants, fetchScaleX) == 0x164);
 
 // memory stays valid until ResetFrame().
 struct ConstantAllocation {
@@ -71,25 +94,28 @@ bool TryInit();
 // (DrainSlot), never while in flight.
 void ResetFrame(u32 slot);
 
-// Byte-swap VS/PS float constants from guest device+0x700 / device+0x1700 into
-// the upload heap.
-ConstantAllocation UploadVertexShaderConstants(u32 device_guest);
-ConstantAllocation UploadPixelShaderConstants(u32 device_guest);
+// Uploads VS/PS float constants from guest device+0x700 / device+0x1700. Only
+// the 4-register groups set in 'groups' are swapped again from the guest, so
+// every write the engine makes has to reach its pending mask.
+ConstantAllocation UploadVSConstants(u32 device_guest, u64 groups);
+ConstantAllocation UploadPSConstants(u32 device_guest, u64 groups);
 
-// Rebuilt from live guest state every draw: sampler fetch constants and bool
-// constants come from unhooked recompiled code, so there is no dirty signal.
-// size == 0 means byte-identical to what is already bound on this command list
-// and the caller can skip the upload + root rebind.
+// Rebuilt every draw. A sampled slot's fetch constant is reread only when the
+// engine flagged it in the device's pending mask, and the bool constants are
+// read every draw. size == 0 means byte-identical to what is already bound on
+// this command list and the caller can skip the upload + root rebind.
 ConstantAllocation UploadSharedConstants(u32 device_guest);
 
 // Root bindings do not survive begin(), so this drops the 'shared CB still
 // bound' reuse gate. Call on every command list reset.
 void InvalidateSharedBinding();
 
-// alignment defaults to 4 (the upload buffer is WRITE_COMBINE), and CBV callers
-// pass 256.
-ConstantAllocation UploadGuestBytesByteSwap32(u32 guest_va, u32 size,
-                                              u32 alignment = 4);
+// The next upload rereads each constant block in full.
+void ResetConstantShadows();
+
+// Into host memory, for data adjusted before it is uploaded. Adjusting the
+// uploaded copy would read back WRITE_COMBINE memory, which is uncached.
+void ByteSwap32ToHost(u8 *dst, u32 guest_va, u32 size);
 
 // Verbatim, no swap, for texture pixel data.
 ConstantAllocation UploadGuestBytes(u32 guest_va, u32 size, u32 alignment = 4);

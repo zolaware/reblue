@@ -15,6 +15,7 @@
 
 #include "engine/d2anime/anime_data.h"
 #include "engine/d2anime/anime_menu.h"
+#include "engine/graphics/frame_interp.h"
 #include "engine/task.h"
 
 namespace bd::engine {
@@ -36,6 +37,23 @@ public:
   // Reveals every WhenReady task whose parse has finished. Once per engine
   // tick.
   static void Tick();
+
+  // The tasks waiting to be revealed and the interpolated anime clocks,
+  // defined in d2anime_task.cpp.
+  struct HostState;
+
+  // Before the title launches.
+  static void AttachTitle();
+
+  // After the title unloaded. Clears the tasks waiting to be revealed and
+  // every anime clock.
+  static void DetachTitle();
+
+  // The timeline frame at this frame's alpha, never before the first frame.
+  // data is this task's AnimeData. Takes the lock.
+  f32 LerpedFrame(const engine::AnimeData &data);
+
+  static void PruneClocks(const FrameInterp::Lock &);
 
   void SetVisibleAndPlay(bool visible);
   bool IsVisible() const;

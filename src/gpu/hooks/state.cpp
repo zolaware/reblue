@@ -1,7 +1,7 @@
 /**
  * @file    gpu/hooks/state.cpp
- * @brief   Guest hooks that set the draw state: targets, viewport, bindings,
- *          render state and the shader constant dirty marks.
+ * @brief   Hooks that set the draw state: targets, viewport, bindings and
+ *          render state.
  *
  * @copyright Copyright (c) 2026 Tom Clay <tomc@tctechstuff.com>
  *            All rights reserved.
@@ -10,13 +10,14 @@
  */
 #include <cstring>
 
-#include <rex/hook.h>
-#include <rex/runtime.h>
+#include <rex/ppc/hook.h>
+#include <rex/kernel/title_runtime.h>
 #include <rex/types.h>
 
 #include <plume_render_interface.h>
 
 #include "core/logging.h"
+#include "core/mem.h"
 #include "gpu/d3d.h"
 #include "gpu/device.h"
 #include "gpu/format.h"
@@ -30,8 +31,8 @@ namespace {
 using bd::gpu::ResolveGuestBufferVa;
 
 void D3DDevice_SetViewport_hook(
-    rex::MappedPtr<bd::gpu::D3DDevice> pDevice,
-    rex::MappedPtr<bd::gpu::D3DViewport9> pViewport) {
+    rex::memory::MappedPtr<bd::gpu::D3DDevice> pDevice,
+    rex::memory::MappedPtr<bd::gpu::D3DViewport9> pViewport) {
   if (!pViewport) {
     return;
   }
@@ -72,10 +73,10 @@ void D3DDevice_SetViewport_hook(
 }
 
 void D3DDevice_SetRenderTarget_hook(
-    rex::MappedPtr<bd::gpu::D3DDevice> pDevice, u32 RenderTargetIndex,
-    rex::MappedPtr<bd::gpu::D3DSurface> pRenderTarget) {
+    rex::memory::MappedPtr<bd::gpu::D3DDevice> pDevice, u32 RenderTargetIndex,
+    rex::memory::MappedPtr<bd::gpu::D3DSurface> pRenderTarget) {
   auto *surface = bd::gpu::HostResourceHeap::FromGuest<bd::gpu::GuestTexture>(
-      pRenderTarget.guest_address());
+      pRenderTarget.GetGuestAddress());
 
   // Maintain the device RT shadow the recompiled D3DDevice_GetRenderTarget
   // reads: the RT stack push/pop (every Sofdec movie frame) saves via the
@@ -83,7 +84,7 @@ void D3DDevice_SetRenderTarget_hook(
   // each stack pop.
   if (pDevice && RenderTargetIndex < 4) {
     pDevice->renderTargetShadow[RenderTargetIndex] =
-        pRenderTarget.guest_address();
+        pRenderTarget.GetGuestAddress();
   }
 
   // MRT is not modeled. BD issues SetRenderTarget(idx=1..3, NULL) every frame
@@ -92,6 +93,7 @@ void D3DDevice_SetRenderTarget_hook(
   if (RenderTargetIndex != 0)
     return;
 
+  bd::gpu::Video::PromoteForGPUWrite(surface);
   auto &s = bd::gpu::state();
 
   // FlushRenderState bakes the new RT's format into the PSO, so the cached
@@ -99,8 +101,7 @@ void D3DDevice_SetRenderTarget_hook(
   if (s.render_target != surface)
     s.draw_framebuffer_bound = false;
 
-  bd::gpu::Video::SetDirtyValue<bd::gpu::GuestTexture *>(
-      s.dirtyStates.renderTargetAndDepthStencil, s.render_target, surface);
+  s.render_target = surface;
   bd::gpu::Video::SetDirtyValue<plume::RenderFormat>(
       s.dirtyStates.pipelineState, s.pipelineState.renderTargetFormat,
       surface != nullptr ? surface->format : plume::RenderFormat::UNKNOWN);
@@ -116,16 +117,15 @@ void D3DDevice_SetRenderTarget_hook(
 }
 
 void D3DDevice_SetDepthStencilSurface_hook(
-    rex::MappedPtr<bd::gpu::D3DDevice> pDevice,
-    rex::MappedPtr<bd::gpu::D3DSurface> pZStencilSurface) {
+    rex::memory::MappedPtr<bd::gpu::D3DDevice> pDevice,
+    rex::memory::MappedPtr<bd::gpu::D3DSurface> pZStencilSurface) {
   auto *surface = bd::gpu::HostResourceHeap::FromGuest<bd::gpu::GuestTexture>(
-      pZStencilSurface.guest_address());
+      pZStencilSurface.GetGuestAddress());
   // Shadow for the recompiled D3DDevice_GetDepthStencilSurface (+0x2F98). Raw
   // VA as given, the pop's re-Set re-applies the type filter below.
   if (pDevice) {
-    pDevice->depthStencilShadow = pZStencilSurface.guest_address();
+    pDevice->depthStencilShadow = pZStencilSurface.GetGuestAddress();
   }
-  // FromGuest verifies registration, not ResourceType: reject non-depth so a
   if (surface) {
     const bool is_depth =
         surface->type == bd::gpu::ResourceType::DepthStencil ||
@@ -135,15 +135,13 @@ void D3DDevice_SetDepthStencilSurface_hook(
       surface = nullptr;
   }
 
+  bd::gpu::Video::PromoteForGPUWrite(surface);
   auto &s = bd::gpu::state();
 
-  // Depth surface change drops the cached framebuffer (same #613 reason as
-  // SetRenderTarget above).
   if (s.depth_stencil != surface)
     s.draw_framebuffer_bound = false;
 
-  bd::gpu::Video::SetDirtyValue<bd::gpu::GuestTexture *>(
-      s.dirtyStates.renderTargetAndDepthStencil, s.depth_stencil, surface);
+  s.depth_stencil = surface;
   bd::gpu::Video::SetDirtyValue<plume::RenderFormat>(
       s.dirtyStates.pipelineState, s.pipelineState.depthStencilFormat,
       surface != nullptr ? surface->format : plume::RenderFormat::UNKNOWN);
@@ -158,8 +156,8 @@ void D3DDevice_SetDepthStencilSurface_hook(
 }
 
 void D3DDevice_SetScissorRect_hook(
-    rex::MappedPtr<bd::gpu::D3DDevice> /*pDevice*/,
-    rex::MappedPtr<bd::gpu::D3DRect> pRect) {
+    rex::memory::MappedPtr<bd::gpu::D3DDevice> /*pDevice*/,
+    rex::memory::MappedPtr<bd::gpu::D3DRect> pRect) {
   if (!pRect) {
     return;
   }
@@ -216,7 +214,7 @@ void D3DDevice_SetStreamSource_hook(u32 /*device*/, u32 stream,
       bd::gpu::HostResourceHeap::FromGuest<bd::gpu::GuestBuffer>(buffer_guest);
   // Physical VBs wrap an engine-owned D3DVertexBuffer struct never
   // HostResourceHeap::Alloc'd, so FromGuest misses. Struct VA map covers VBs
-  // registered eagerly (bdSceneGraphRegisterVBHook), and the lazy bootstrap
+  // registered eagerly (XGOffsetResourceAddress), and the lazy bootstrap
   // reads the struct's Xenos fetch constant fields for buffers from unhooked
   // paths.
   if (!buf && buffer_guest) {
@@ -246,56 +244,21 @@ void D3DDevice_SetIndices_hook(u32 /*device*/, u32 indices_guest) {
   bd::gpu::Video::SetIndices(ib);
 }
 
+} // namespace
+
 // SetSamplerState is deliberately NOT hooked: its recompiled body writes the
-// sampler state table at device+0x1BC, which FlushRenderState reads directly.
-//
-// The constant setters below stay raw: they touch no argument, only run the
-// original and then mark dirty to gate the CBV upload, and their arities
-// differ.
-#define REBLUE_CONSTANT_DIRTY_HOOK(fn, mark)                                   \
-  REX_EXTERN(__imp__##fn);                                                     \
-  REX_HOOK_RAW(fn) {                                                           \
-    __imp__##fn(ctx, base);                                                    \
-    mark;                                                                      \
-  }
+// device fetch constants and flags them in m_Mask[2], which
+// UploadSharedConstants consumes. Constant uploads are gated by the engine's
+// own m_Mask[0] and m_Mask[1], which FlushDirtyConstantMasks consumes at draw
+// time.
 
-REBLUE_CONSTANT_DIRTY_HOOK(D3DDevice_SetVertexShaderConstantFN,
-                           bd::gpu::Video::MarkVSConstantsDirty())
-REBLUE_CONSTANT_DIRTY_HOOK(D3DDevice_SetVertexShaderConstantI,
-                           bd::gpu::Video::MarkVSConstantsDirty())
-REBLUE_CONSTANT_DIRTY_HOOK(D3DDevice_SetVertexShaderConstantB,
-                           bd::gpu::Video::MarkVSConstantsDirty())
-REBLUE_CONSTANT_DIRTY_HOOK(D3DDevice_SetPixelShaderConstantFN,
-                           bd::gpu::Video::MarkPSConstantsDirty())
-REBLUE_CONSTANT_DIRTY_HOOK(D3DDevice_SetPixelShaderConstantI,
-                           bd::gpu::Video::MarkPSConstantsDirty())
-REBLUE_CONSTANT_DIRTY_HOOK(D3DDevice_SetPixelShaderConstantB,
-                           bd::gpu::Video::MarkPSConstantsDirty())
+namespace {
 
-// bdSetViewportConstants writes (1/W, 1/H, 0, scale) into VS c21 (device+0x850)
-// and PS c21 (device+0x1850), while Visual__DrawVerticesUP writes PS c3
-// (device+0x1730) and, when its 4th arg is non-null, VS c20 (device+0x840).
-// Both write the constant shadows directly via g_pD3DDevice and skip the D3D
-// setter path, so the FN setter hooks never see them, so mark both stages
-// dirty.
-REBLUE_CONSTANT_DIRTY_HOOK(bdSetViewportConstants,
-                           (bd::gpu::Video::MarkVSConstantsDirty(),
-                            bd::gpu::Video::MarkPSConstantsDirty()))
-REBLUE_CONSTANT_DIRTY_HOOK(Visual__DrawVerticesUP,
-                           (bd::gpu::Video::MarkVSConstantsDirty(),
-                            bd::gpu::Video::MarkPSConstantsDirty()))
-// Visual__DrawSortedQueues also writes PS c3 (device+0x1730) inline during its
-// draw setup, a separate writer from Visual__DrawVerticesUP that likewise skips
-// the setter path.
-REBLUE_CONSTANT_DIRTY_HOOK(Visual__DrawSortedQueues,
-                           (bd::gpu::Video::MarkVSConstantsDirty(),
-                            bd::gpu::Video::MarkPSConstantsDirty()))
-
-#undef REBLUE_CONSTANT_DIRTY_HOOK
-
-// bdSetRenderState. BD's chokepoint for every D3DRS write: the per-D3DRS guest
-// setters have no direct xrefs, so all state reaches them through this vtable
-// dispatch, keyed by the render state's byte offset (its index * 4).
+// bdSetRenderState. BD's chokepoint for nearly every D3DRS write. The per-state
+// setters are reached through the dispatch table at 0x82751D68, keyed by the
+// render state's byte offset (its index * 4). Five are also called directly:
+// ClipPlaneEnable, ColorWriteEnable, HalfPixelOffset, PresentInterval and
+// PresentImmediateThreshold. ColorWriteEnable is the one the draw flush reads.
 constexpr u32 kRsAlphaTestEnable = 24 * 4;
 constexpr u32 kRsAlphaRef = 25 * 4;
 constexpr float kAlphaRefScale = 1.0f / 256.0f; // ALPHAREF is 0..255
@@ -313,12 +276,7 @@ REX_HOOK(D3DDevice_SetVertexDeclaration, D3DDevice_SetVertexDeclaration_hook);
 REX_HOOK(D3DDevice_SetTexture, D3DDevice_SetTexture_hook);
 REX_HOOK(D3DDevice_SetStreamSource, D3DDevice_SetStreamSource_hook);
 REX_HOOK(D3DDevice_SetIndices, D3DDevice_SetIndices_hook);
-// Raw, on the inherited context: a typed REX_IMPORT re-roots the guest stack
-// at ThreadState's r1 and overwrites the frames live underneath it.
-REX_EXTERN(__imp__bdSetRenderState);
-REX_HOOK_RAW(bdSetRenderState) {
-  const u32 offset = ctx.r3.u32;
-  const u32 value = ctx.r4.u32;
+REX_DETOUR(bdSetRenderState, void, (u32 offset, u32 value)) {
   // Depth/cull/color-write are read from g_renderStateCache at draw time
   // (ReadDeviceRenderState), which sees LTCG-inlined sites a function
   // hook can't. Only alpha test feeds SharedConstants: it is fixed-function ROP
@@ -329,5 +287,23 @@ REX_HOOK_RAW(bdSetRenderState) {
     bd::gpu::Video::SetAlphaThreshold(static_cast<float>(value) *
                                       kAlphaRefScale);
   }
-  __imp__bdSetRenderState(ctx, base);
+  // bdSetRenderState skips the write when the cache already holds the value, so
+  // only a changed value reaches the device and retires the override.
+  if (offset == bd::gpu::kRsColorWriteEnable) {
+    const auto *cached = bd::mem::at<const be_u32>(
+        bd::gpu::addr::kRenderStateCache + bd::gpu::kRsColorWriteEnable);
+    if (!cached || u32(*cached) != value)
+      bd::gpu::Video::SetColorWriteOverride(-1);
+  }
+  original(offset, value);
+}
+
+// Visual__UnitNormal__End restores 0xF through this setter without going
+// through bdSetRenderState, so the cache keeps the 7 Begin wrote while the
+// device holds 0xF. The next bdSetRenderState of that same 7 is skipped on the
+// console, so the cache is left alone and the device value rides as an override.
+REX_DETOUR(D3DDevice_SetRenderState_ColorWriteEnable, void,
+           (u32 device, u32 value)) {
+  original(device, value);
+  bd::gpu::Video::SetColorWriteOverride(static_cast<i32>(value));
 }

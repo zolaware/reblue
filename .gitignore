@@ -418,3 +418,4 @@ FodyWeavers.xsd
 *.msp
 /docs/native-renderer-followups.md
 /dist
+!src/engine/debug/

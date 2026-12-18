@@ -1,42 +1,35 @@
-#include <rex/cvar.h>
-#include <rex/hook.h>
+#include <cstring>
+
+#include <rex/ppc/hook.h>
+#include <rex/kernel/memory_view.h>
+#include <rex/kernel/types/memory.h>
 #include <rex/types.h>
 
-#include "core/memory_helpers.h"
-#include "engine/cutscene_pause.h"
+#include "core/cvar_table.h"
+#include "core/mem.h"
+#include "engine/cutscene/cutscene_pause.h"
+#include "engine/d2anime/anime_mouse.h"
 #include "engine/input/action_state.h"
 #include "engine/input/actions.h"
-#include "engine/input/binding_store.h"
+#include "engine/input/binding_registry.h"
 #include "engine/input/button_map.h"
 #include "engine/input/input_sources.h"
-
-REX_EXTERN(__imp__bdPadInputPoll);
-
-REXCVAR_DEFINE_BOOL(bd_input_bindings, true, "Input",
-                    "Route input through reblue's binding layer");
+#include "engine/input/pad_block.h"
 
 namespace bd::engine {
 
 namespace addr {
-inline constexpr u32 kPadZeroBlock = 0x82DDA768;
-inline constexpr u32 kAttractMode = 0x82DDA860;
+REX_GUEST_GLOBAL(PadBlock_t, kPadZeroBlock, 0x82DDA768);
+REX_GUEST_GLOBAL(be_u32, kAttractMode, 0x82DDA860);
+REX_GUEST_GLOBAL((rex::kernel::GuestStdVector<PadLogRecord_t, rex::kernel::GuestStdVectorLayout::kWithAllocator>), kPadLog, 0x82DDA868);
 } // namespace addr
 
 namespace {
 
-constexpr u32 kConnectedOffset = 0x00;
-constexpr u32 kConnectEdgeOffset = 0x01;
-constexpr u32 kDisconnectEdgeOffset = 0x02;
-
-constexpr u32 kHeldOffset = 0x0C;
-constexpr u32 kPressedOffset = 0x10;
-constexpr u32 kReleasedOffset = 0x14;
-constexpr u32 kRepeatOffset = 0x18;
-
 constexpr int kAxisPairs = 2;
 constexpr int kAxisComponents = 2;
-constexpr u32 kAnalogOffset[kAxisPairs * kAxisComponents] = {0x1C, 0x20, 0x24,
-                                                             0x28};
+REX_STATIC_ASSERT_SIZE(PadBlock_t::analog,
+                       kAxisPairs * kAxisComponents * sizeof(be_f32));
 
 constexpr u32 kFirstStickBit = 16;
 constexpr int kStickDirections = 4;
@@ -66,11 +59,15 @@ bool g_driving = false;
 PadWords ResolveWords() {
   const ButtonMap &map = ButtonMap::Get();
   const InputActions &actions = InputActions::Get();
+  const InputOwner active = MenuMouse::Get().Owner();
+  const OwnerMask owner = OwnerBit(active);
   PadWords out;
   for (int i = 0; i < kActionCount; ++i) {
     const auto action = static_cast<Action>(i);
     const u32 bit = map.Mask(action);
     if (!bit)
+      continue;
+    if (active != InputOwner::Capture && (Describe(action).owners & owner) == 0)
       continue;
     out.claimed |= bit;
     if (actions.Held(action))
@@ -86,11 +83,13 @@ PadWords ResolveWords() {
 }
 
 bool DrivesAxis(const Source &source) {
-  return source.axisSlot != 0 || source.kind == SourceKind::PadAxes;
+  return source.axis_slot != 0 || source.type == SourceKind::kPadAxes;
 }
 
 AxisState ResolveAxes() {
   const InputActions &actions = InputActions::Get();
+  const InputOwner active = MenuMouse::Get().Owner();
+  const OwnerMask owner = OwnerBit(active);
   AxisState out;
   for (int i = 0; i < kActionCount; ++i) {
     const auto action = static_cast<Action>(i);
@@ -98,8 +97,10 @@ AxisState ResolveAxes() {
     const int pair = static_cast<int>(desc.axis);
     if (desc.kind != ActionKind::Mapped || pair < 0 || pair >= kAxisPairs)
       continue;
+    if (active != InputOwner::Capture && (desc.owners & owner) == 0)
+      continue;
     bool drives = false;
-    for (const Source &source : Bindings::Get().Sources(action))
+    for (const Source &source : Bindings::Get().FrameSources(action))
       drives = drives || DrivesAxis(source);
     if (!drives)
       continue;
@@ -155,9 +156,8 @@ void AddStickDirections(const AxisState &axes, PadWords &words) {
   g_prevStick = (g_prevStick & ~mask) | now;
 }
 
-void StoreWord(u32 va, u32 value, u32 claimed) {
-  const u32 kept = mem::try_load<u32>(va) & ~claimed;
-  mem::try_store<u32>(va, kept | value);
+void StoreWord(be_u32 &word, u32 value, u32 claimed) {
+  word = (u32(word) & ~claimed) | value;
 }
 
 void WritePadZero(bool route) {
@@ -166,12 +166,13 @@ void WritePadZero(bool route) {
     return;
   }
 
-  const u32 attract = mem::try_load<u32>(addr::kAttractMode);
-  if (attract == kAttractRecord || attract == kAttractReplay)
+  const u32 attract = mem::global_load(addr::kAttractMode);
+  if (attract == kAttractReplay)
     return;
 
-  InputSources::Get().Sample(addr::kPadZeroBlock);
+  InputSources::Get().Sample(addr::kPadZeroBlock.GetAddress());
   ButtonMap::Get().Rebuild();
+  Bindings::Get().Reload();
   InputActions::Get().Resolve();
 
   AxisState axes = ResolveAxes();
@@ -182,34 +183,52 @@ void WritePadZero(bool route) {
     words = PadWords{.claimed = ~0u};
   }
 
-  StoreWord(addr::kPadZeroBlock + kHeldOffset, words.held, words.claimed);
-  StoreWord(addr::kPadZeroBlock + kPressedOffset, words.pressed,
-            words.claimed);
-  StoreWord(addr::kPadZeroBlock + kReleasedOffset, words.released,
-            words.claimed);
-  StoreWord(addr::kPadZeroBlock + kRepeatOffset, words.repeat, words.claimed);
+  auto *pad = addr::kPadZeroBlock.TryGetHost();
+  if (!pad)
+    return;
+
+  StoreWord(pad->held, words.held, words.claimed);
+  StoreWord(pad->pressed, words.pressed, words.claimed);
+  StoreWord(pad->released, words.released, words.claimed);
+  StoreWord(pad->repeat, words.repeat, words.claimed);
 
   for (int pair = 0; pair < kAxisPairs; ++pair) {
     for (int component = 0; component < kAxisComponents; ++component) {
       const int slot = pair * kAxisComponents + component;
-      mem::try_store<f32>(addr::kPadZeroBlock + kAnalogOffset[slot],
-                          axes.value[pair][component]);
+      pad->analog[slot] = axes.value[pair][component];
     }
   }
 
   if (!g_driving)
-    mem::try_store<u8>(addr::kPadZeroBlock + kConnectEdgeOffset, 1);
+    pad->connectEdge = 1;
   g_driving = true;
-  mem::try_store<u8>(addr::kPadZeroBlock + kConnectedOffset, 1);
-  mem::try_store<u8>(addr::kPadZeroBlock + kDisconnectEdgeOffset, 0);
+  pad->connected = 1;
+  pad->disconnectEdge = 0;
+}
+
+// The engine logged this poll before reblue wrote the block.
+void RewriteLastPadLogRecord() {
+  if (mem::global_load(addr::kAttractMode) != kAttractRecord)
+    return;
+
+  const auto *log = addr::kPadLog.TryGetHost();
+  const auto *pad = addr::kPadZeroBlock.TryGetHost();
+  if (!log || !pad || log->empty())
+    return;
+
+  auto *last =
+      mem::try_at<PadLogRecord_t>(log->GetAddress(log->size() - 1));
+  if (last)
+    std::memcpy(last->bytes, pad, kPadLogRecordSize);
 }
 
 } // namespace
 
 } // namespace bd::engine
 
-REX_HOOK_RAW(bdPadInputPoll) {
-  const bool route = REXCVAR_GET(bd_input_bindings);
-  __imp__bdPadInputPoll(ctx, base);
+REX_DETOUR(bdPadInputPoll, void, ()) {
+  const bool route = bd::cvars::Get().input_bindings.Get();
+  original();
   bd::engine::WritePadZero(route);
+  bd::engine::RewriteLastPadLogRecord();
 }

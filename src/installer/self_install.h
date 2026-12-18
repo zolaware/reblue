@@ -15,12 +15,14 @@
 #include <filesystem>
 #include <string>
 
+#include <rex/platform.h>
+
 namespace bd::installer {
 
-#if defined(_WIN32)
+#if REX_PLATFORM_WIN32
 
 bool CopyProgramTo(const std::filesystem::path &install, std::string &error);
 
-#endif // defined(_WIN32)
+#endif // REX_PLATFORM_WIN32
 
 } // namespace bd::installer

@@ -9,26 +9,21 @@
  */
 #pragma once
 
-#include <rex/ui/imgui_dialog.h>
+#include <rex/ui/ui_system.h>
 
 struct ImFontAtlas;
 struct ImGuiIO;
 
-namespace rex::ui {
-class ImGuiDrawer;
-} // namespace rex::ui
-
 namespace bd::ui {
 
-class PauseOverlay final : public rex::ui::ImGuiDialog {
+class PauseOverlay final : public rex::ui::DialogBase {
 public:
-  explicit PauseOverlay(rex::ui::ImGuiDrawer *drawer);
+  explicit PauseOverlay(rex::ui::IUISystem &ui);
   ~PauseOverlay();
 
   static void InitFonts(ImFontAtlas *atlas);
 
-protected:
-  void OnDraw(ImGuiIO &io) override;
+  bool Draw(ImGuiIO &io) override;
 };
 
 } // namespace bd::ui

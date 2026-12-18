@@ -11,14 +11,14 @@
 #include <cstring>
 #include <mutex>
 
-#include <rex/hook.h>
-#include <rex/runtime.h>
+#include <rex/ppc/hook.h>
+#include <rex/kernel/title_runtime.h>
 #include <rex/types.h>
 
 #include <plume_render_interface.h>
 
 #include "core/logging.h"
-#include "core/memory_helpers.h"
+#include "core/mem.h"
 #include "gpu/backend.h"
 #include "gpu/d3d.h"
 #include "gpu/device.h"
@@ -39,14 +39,14 @@ namespace {
 // GuestVertexDeclaration so SetVertexDeclaration_hook can FromGuest it. The
 // engine only stores and forwards the pointer, so the layout need not match.
 bd::gpu::GuestVertexDeclaration *hcgCreateVertexDeclaration_hook(
-    rex::MappedPtr<bd::gpu::GuestVertexElement> elements) {
+    rex::memory::MappedPtr<bd::gpu::GuestVertexElement> elements) {
   if (!elements)
     return nullptr;
   return bd::gpu::CreateVertexDeclaration(
       static_cast<bd::gpu::GuestVertexElement *>(elements));
 }
 
-bd::gpu::GuestShader *hcgCreateVertexShaderResource_hook(mapped_u32 function) {
+bd::gpu::GuestShader *hcgCreateVertexShaderResource_hook(MappedU32 function) {
   if (!function)
     return nullptr;
   auto *shader = bd::gpu::CreateShader(static_cast<const be_u32 *>(function),
@@ -54,7 +54,7 @@ bd::gpu::GuestShader *hcgCreateVertexShaderResource_hook(mapped_u32 function) {
   return shader;
 }
 
-bd::gpu::GuestShader *hcgCreatePixelShaderResource_hook(mapped_u32 function) {
+bd::gpu::GuestShader *hcgCreatePixelShaderResource_hook(MappedU32 function) {
   if (!function)
     return nullptr;
   auto *shader = bd::gpu::CreateShader(static_cast<const be_u32 *>(function),
@@ -64,10 +64,12 @@ bd::gpu::GuestShader *hcgCreatePixelShaderResource_hook(mapped_u32 function) {
 
 namespace {
 
-constexpr u32 kHcgVSTableBase = 0x82DDB290;
+namespace addr {
+constexpr u32 kHcgVSTable = 0x82DDB290;
 constexpr u32 kHcgVSTableEnd = 0x82DDB690; // exclusive
-constexpr u32 kHcgPSTableBase = 0x82DDB690;
+constexpr u32 kHcgPSTable = 0x82DDB690;
 constexpr u32 kHcgPSTableEnd = 0x82DDBA90; // exclusive
+} // namespace addr
 
 bd::gpu::GuestShader *g_blitVs = nullptr;
 bd::gpu::GuestShader *g_blitPs = nullptr;
@@ -76,7 +78,7 @@ std::mutex g_blitShaderMutex;
 u32 FindEmptyHcgSlot(u32 base, u32 end) {
   for (u32 va = base; va < end; va += 4) {
     const auto *slot = bd::mem::at<const be_u32>(va);
-    if (slot && slot->get() == 0)
+    if (slot && slot->Get() == 0)
       return va;
   }
   return 0;
@@ -90,18 +92,26 @@ GetOrCreateBlitShader(bd::gpu::ResourceType type, const void *blob,
     return *cache_slot;
   auto *device = bd::gpu::Video::HostDevice();
   if (!device) {
-    BD_ERROR("hcg*ShaderCreateByHlsl_hook: host device not ready");
+    REXBD_ERROR("hcg*ShaderCreateByHlsl_hook: host device not ready");
     return nullptr;
   }
   auto *shader = bd::gpu::HostResourceHeap::Alloc<bd::gpu::GuestShader>(type);
+  if (!shader) {
+    REXBD_ERROR("hcg*ShaderCreateByHlsl_hook: shader allocation failed (type={})",
+             static_cast<u32>(type));
+    return nullptr;
+  }
   shader->shader =
       device->createShader(blob, blob_size, "main", bd::gpu::kHostShaderFormat);
   if (!shader->shader) {
-    BD_ERROR("hcg*ShaderCreateByHlsl_hook: createShader failed (type={})",
+    REXBD_ERROR("hcg*ShaderCreateByHlsl_hook: createShader failed (type={})",
              static_cast<u32>(type));
     bd::gpu::HostResourceHeap::Free(shader);
     return nullptr;
   }
+  shader->shader->setName(type == bd::gpu::ResourceType::VertexShader
+                              ? "bd_2d_blit_vs"
+                              : "bd_2d_blit_ps");
   *cache_slot = shader;
   return shader;
 }
@@ -116,7 +126,7 @@ u32 HcgCreateByHlslImpl(bd::gpu::ResourceType type, const void *blob,
     return 0;
   const u32 slot_va = FindEmptyHcgSlot(table_base, table_end);
   if (!slot_va) {
-    BD_ERROR("hcg*ShaderCreateByHlsl_hook: slot table full");
+    REXBD_ERROR("hcg*ShaderCreateByHlsl_hook: slot table full");
     return 0;
   }
   bd::mem::store<u32>(slot_va, bd::gpu::HostResourceHeap::ToGuest(shader));
@@ -128,18 +138,24 @@ u32 HcgCreateByHlslImpl(bd::gpu::ResourceType type, const void *blob,
 u32 hcgVertexShaderCreateByHlsl_hook() {
   const u32 slot = HcgCreateByHlslImpl(
       bd::gpu::ResourceType::VertexShader, REBLUE_SHADER_BLOB(bd_2d_blit_vs),
-      &g_blitVs, kHcgVSTableBase, kHcgVSTableEnd);
+      &g_blitVs, addr::kHcgVSTable, addr::kHcgVSTableEnd);
   return slot;
 }
 
 u32 hcgPixelShaderCreateByHlsl_hook() {
   const u32 slot = HcgCreateByHlslImpl(
       bd::gpu::ResourceType::PixelShader, REBLUE_SHADER_BLOB(bd_2d_blit_ps),
-      &g_blitPs, kHcgPSTableBase, kHcgPSTableEnd);
+      &g_blitPs, addr::kHcgPSTable, addr::kHcgPSTableEnd);
   return slot;
 }
 
 } // namespace
+
+void bd::gpu::ResetBlitShaders() {
+  std::lock_guard lock(g_blitShaderMutex);
+  g_blitVs = nullptr;
+  g_blitPs = nullptr;
+}
 
 REX_HOOK(D3DDevice_CreateVertexDeclaration, hcgCreateVertexDeclaration_hook);
 REX_HOOK(D3DDevice_CreateVertexShader, hcgCreateVertexShaderResource_hook);

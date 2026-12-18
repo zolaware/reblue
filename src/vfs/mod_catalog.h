@@ -21,6 +21,7 @@ namespace bd::vfs {
 struct ModPackage {
   std::string folder; // directory under <install>/mods, and the order-file key
   std::string name;   // display name from mod.toml, falling back to folder
+  std::string id;
   std::string author;
   std::string version;
   std::string description;
@@ -43,6 +44,10 @@ public:
   void Reload();
   void Flush();
 
+  // Advances whenever the package list is rebuilt or loses an entry, so a
+  // consumer holding state derived from it can tell that state went stale.
+  u64 Revision() const { return revision_; }
+
   size_t Count() const { return packages_.size(); }
   const ModPackage &At(size_t i) const;
 
@@ -57,15 +62,18 @@ public:
   void Swap(size_t a, size_t b);
   bool Remove(size_t i);
 
-  // Serve each mod's preview image at d2anime\modmgr\res\preview_N.dds so the
-  // mod manager CSVs can name it as an ordinary texture.
+  // Serve each mod's preview image at d2anime\modmgr\<PreviewRef>.dds so the
+  // mod manager CSVs can name it as an ordinary texture. Each mount serves
+  // the images under new names, as the engine's loader holds a loaded file by
+  // its base name.
   void MountPreviews();
   void UnmountPreviews();
+  std::string PreviewRef(size_t index) const;
 
 private:
   std::filesystem::path OrderFilePath() const;
-  static ModPackage ParseTOML(const std::filesystem::path &mod_dir,
-                              const std::string &folder_name);
+  static ModPackage LoadPackage(const std::filesystem::path &mod_dir,
+                                const std::string &folder_name);
   size_t MountMods();
   void UnmountMods();
   void Discover();
@@ -75,6 +83,8 @@ private:
   FileSystem *files_ = nullptr;
   std::vector<ModPackage> packages_; // load order, with .enabled on the record
   std::vector<std::string> mount_names_; // for UnmountMods
+  u64 revision_ = 0;
+  u32 preview_generation_ = 0;
 };
 
 } // namespace bd::vfs

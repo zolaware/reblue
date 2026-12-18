@@ -6,25 +6,31 @@
  */
 #include "engine/d2anime/d2anime_task.h"
 
+#include <algorithm>
+#include <cmath>
 #include <cstddef>
+#include <optional>
+#include <unordered_map>
 #include <vector>
 
-#include <rex/hook.h>
+#include <rex/ppc/hook.h>
 #include <rex/ppc/stack.h>
 #include <rex/types.h>
 
 #include "core/logging.h"
-#include "core/memory_helpers.h"
+#include "core/mem.h"
 #include "engine/d2anime/anime_data.h"
+#include "engine/graphics/frame_clock.h"
+#include "engine/graphics/interp_track.h"
 
 REX_IMPORT(__imp__LH_Binary__LoadAsync, LoadAsync_Task, u32(u32, u32, u32));
-REX_IMPORT(__imp__D2AnimeTask_SetVisibleAndPlay, SetVisibleAndPlay_Task,
+REX_IMPORT(__imp__D2AnimeTask__SetVisibleAndPlay, SetVisibleAndPlay_Task,
            void(u32, u32));
 REX_IMPORT(__imp__AnimeMenu_FindChildByName, FindChildByName_Task,
            u32(u32, u32));
 // The engine takes the frame in f1, where single-precision values ride as
 // doubles, matching the stock caller after its own frsp.
-REX_IMPORT(__imp__AnimeData_SetAnimTime, AnimeData_SetAnimTime, void(u32, f64));
+REX_IMPORT(__imp__AnimeData__SetAnimTime, SetAnimTime_Data, void(u32, f64));
 
 namespace bd::engine {
 
@@ -35,46 +41,63 @@ constexpr u32 kLoadStateReady = 4;
 constexpr u32 kLoadStateFinished = 5;
 
 struct D2AnimeTask_t {
-  /* 0x000 */ u8 _pad000[0x58];
-  /* 0x058 */ be_u32 flags;
-  /* 0x05C */ u8 _pad05C[0x04];
-  /* 0x060 */ be_u32 destroyFlag;
-  /* 0x064 */ u8 _pad064[0x04];
+  /* 0x000 */ Task_t base;
   /* 0x068 */ be_u32 visible;
   /* 0x06C */ be_u32 autoPlay;  // init=1, propagated to child menu +0xD8
   /* 0x070 */ be_u32 loadState; // kLoadState*, 1..3 while still loading
-  /* 0x074 */ u8 animeData[0x184];
-  /* 0x1F8 */ u8 _pad1F8[0x238 - 0x1F8];
+  /* 0x074 */ AnimeData_t animeData;
   /* 0x238 */ be_u32 loopFlag; // zero = one-shot, then finished
-  /* 0x23C */ u8 _pad23C[0x08];
-  /* 0x244 */ mem::GuestVec<u32> menus; // vector<AnimeMenu*>
+  /* 0x23C */ u8 _pad23C[0x04];
+  /* 0x240 */ rex::kernel::GuestStdVector<u32, rex::kernel::GuestStdVectorLayout::kWithAllocator> menus; // vector<AnimeMenu*>
   /* 0x250 */ u8 _pad250[0x10];
   /* 0x260 */ be_u32 drawDirty; // ping-pong between Draw and PostUpdate
   /* 0x264 */ u8 _pad264[0x04];
 };
-static_assert(offsetof(D2AnimeTask_t, flags) == 0x058);
-static_assert(offsetof(D2AnimeTask_t, destroyFlag) == 0x060);
 static_assert(offsetof(D2AnimeTask_t, visible) == 0x068);
 static_assert(offsetof(D2AnimeTask_t, autoPlay) == 0x06C);
 static_assert(offsetof(D2AnimeTask_t, loadState) == 0x070);
 static_assert(offsetof(D2AnimeTask_t, loopFlag) == 0x238);
 static_assert(offsetof(D2AnimeTask_t, animeData) == 0x074);
-static_assert(offsetof(D2AnimeTask_t, menus) == 0x244);
+static_assert(offsetof(D2AnimeTask_t, menus) == 0x240);
 static_assert(offsetof(D2AnimeTask_t, drawDirty) == 0x260);
-static_assert(sizeof(D2AnimeTask_t) == 0x268);
+REX_STATIC_ASSERT_SIZE(D2AnimeTask_t, 0x268);
 
-// WhenReady tasks still waiting on their parse.
-std::vector<D2AnimeTask> g_pendingReveals;
+struct AnimeClock {
+  float prev = 0.0f;
+  float curr = 0.0f;
+  double lastChange = 0.0;
+  RewriteTick rewrite;
+  u64 lastSeen = 0;
+  bool valid = false;
+
+  static bool Discontinuous(float delta, float speed) {
+    if (speed == 0.0f)
+      return true;
+    return delta * speed < 0.0f || std::fabs(delta) > std::fabs(speed) * 1.5f;
+  }
+};
+
+} // namespace
+
+struct D2AnimeTask::HostState {
+  // WhenReady tasks still waiting on their parse.
+  std::vector<D2AnimeTask> pendingReveals;
+  std::unordered_map<u32, AnimeClock> animeClocks;
+};
+
+namespace {
+
+std::optional<D2AnimeTask::HostState> g_host;
 
 } // namespace
 
 D2AnimeTask D2AnimeTask::Load(const Task &parent, const char *csvPath,
                               Reveal reveal) {
-  rex::ppc::stack_guard guard;
-  u32 csvAddr = rex::ppc::stack_push_string(csvPath);
+  rex::ppc::StackFrame frame;
+  u32 csvAddr = frame.PushString(csvPath).GetGuestAddress();
   u32 taskAddr = LoadAsync_Task(parent.Address(), csvAddr, 0);
   if (!taskAddr) {
-    BD_ERROR("[d2anime] D2AnimeTask::Load failed for '{}'", csvPath);
+    REXBD_ERROR("d2anime D2AnimeTask::Load failed for '{}'", csvPath);
     return D2AnimeTask();
   }
 
@@ -84,25 +107,66 @@ D2AnimeTask D2AnimeTask::Load(const Task &parent, const char *csvPath,
   // Hidden until parsed, so a screen never draws its half-loaded widgets.
   SetVisibleAndPlay_Task(taskAddr, 0);
   if (reveal == Reveal::WhenReady)
-    g_pendingReveals.push_back(task);
+    g_host->pendingReveals.push_back(task);
 
-  BD_INFO("[d2anime] D2AnimeTask::Load '{}' at 0x{:08X}", csvPath, taskAddr);
+  REXBD_DEBUG("d2anime D2AnimeTask::Load '{}' at 0x{:08X}", csvPath, taskAddr);
   return task;
 }
 
+void D2AnimeTask::AttachTitle() {
+  FrameInterp::Lock lock;
+  g_host.emplace();
+}
+
+void D2AnimeTask::DetachTitle() {
+  FrameInterp::Lock lock;
+  g_host.reset();
+}
+
+f32 D2AnimeTask::LerpedFrame(const engine::AnimeData &data) {
+  const f32 live = data.Frame();
+  FrameInterp::Lock lock;
+  AnimeClock &c = g_host->animeClocks[address_];
+  c.lastSeen = FrameInterp::Get().Frame(lock);
+  const double now = FrameTime();
+  if (!c.valid) {
+    c.prev = c.curr = live;
+    c.valid = true;
+    c.lastChange = now;
+    c.rewrite.Mark();
+  } else if (c.curr != live) {
+    const bool cut = c.rewrite.Repeated() ||
+                     AnimeClock::Discontinuous(live - c.curr, data.Speed());
+    c.prev = cut ? live : c.curr;
+    c.curr = live;
+    c.lastChange = now;
+  }
+  const float alpha = EntityAlpha(c.lastChange);
+  if (c.prev == c.curr || alpha >= 1.0f)
+    c.prev = c.curr;
+  if (c.prev == c.curr)
+    return live;
+  return std::max(c.prev + (c.curr - c.prev) * alpha,
+                  engine::AnimeData::kFirstFrame);
+}
+
+void D2AnimeTask::PruneClocks(const FrameInterp::Lock &lock) {
+  PruneStale(g_host->animeClocks, FrameInterp::Get().Frame(lock));
+}
+
 void D2AnimeTask::Tick() {
-  for (size_t i = 0; i < g_pendingReveals.size();) {
-    const u32 addr = g_pendingReveals[i].Address();
+  for (size_t i = 0; i < g_host->pendingReveals.size();) {
+    const u32 addr = g_host->pendingReveals[i].Address();
     const auto drop = [&] {
-      g_pendingReveals[i] = g_pendingReveals.back();
-      g_pendingReveals.pop_back();
+      g_host->pendingReveals[i] = g_host->pendingReveals.back();
+      g_host->pendingReveals.pop_back();
     };
     // A task whose parent died mid-load goes with it.
     if (!addr) {
       drop();
       continue;
     }
-    const u32 state = g_pendingReveals[i].LoadState();
+    const u32 state = g_host->pendingReveals[i].LoadState();
     if (state == kLoadStateReady || state == kLoadStateFinished) {
       SetVisibleAndPlay_Task(addr, 1);
       drop();
@@ -166,7 +230,7 @@ engine::AnimeData D2AnimeTask::AnimeData() const {
 void D2AnimeTask::SetAnimTime(f32 frame) {
   if (!*this)
     return;
-  AnimeData_SetAnimTime(AnimeData().Address(), static_cast<f64>(frame));
+  SetAnimTime_Data(AnimeData().Address(), static_cast<f64>(frame));
 }
 
 void D2AnimeTask::SetAnimSpeed(f32 speed) { AnimeData().SetSpeed(speed); }
@@ -177,10 +241,10 @@ void D2AnimeTask::Kill() {
   if (!*this)
     return;
   const u32 addr = Address();
-  std::erase_if(g_pendingReveals,
+  std::erase_if(g_host->pendingReveals,
                 [addr](const D2AnimeTask &r) { return r.Address() == addr; });
   Task::Kill();
-  BD_INFO("[d2anime] task 0x{:08X} killed", addr);
+  REXBD_DEBUG("d2anime task 0x{:08X} killed", addr);
   Reset();
 }
 
@@ -212,16 +276,31 @@ size_t D2AnimeTask::MenuCount() const {
 
 AnimeMenu D2AnimeTask::MenuAt(size_t i) const {
   const auto *self = Self<D2AnimeTask_t>();
-  return AnimeMenu(self ? self->menus[static_cast<u32>(i)] : 0);
+  return AnimeMenu(self ? mem::vec_at(self->menus, i) : 0);
 }
 
 AnimeMenu D2AnimeTask::FindMenu(const char *name) const {
   const u32 addr = Address();
   if (!addr)
     return AnimeMenu();
-  rex::ppc::stack_guard guard;
-  u32 nameAddr = rex::ppc::stack_push_string(name);
+  rex::ppc::StackFrame frame;
+  u32 nameAddr = frame.PushString(name).GetGuestAddress();
   return AnimeMenu(FindChildByName_Task(addr, nameAddr));
 }
 
 } // namespace bd::engine
+
+REX_DETOUR(D2AnimeTask__Draw, void, (u32 task)) {
+  bd::engine::D2AnimeTask anime(bd::engine::InterpolationActive() ? task : 0);
+  bd::engine::AnimeData data = anime.AnimeData();
+  const f32 live = data ? data.Frame() : 0.0f;
+  const f32 lerped = data ? anime.LerpedFrame(data) : 0.0f;
+  if (!data || lerped == live) {
+    original(task);
+    return;
+  }
+  data.SetFrame(lerped);
+  data.ApplyVarTracks(lerped);
+  original(task);
+  data.SetFrame(live);
+}

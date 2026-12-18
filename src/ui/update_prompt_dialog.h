@@ -1,7 +1,9 @@
 /**
  * @file    ui/update_prompt_dialog.h
  * @brief   Offers the newer build a startup check found: accept downloads,
- *          verifies and applies it, decline drops it for the session.
+ *          verifies and applies it, decline drops it for the session. Raises
+ *          the offer and the readout of the startup checks when either check
+ *          changes state.
  *
  * @copyright Copyright (c) 2026 Tom Clay <tomc@tctechstuff.com>
  *            All rights reserved.
@@ -10,19 +12,17 @@
  */
 #pragma once
 
+#include <memory>
 #include <string>
 
 #include <rex/types.h>
 
-#include <rex/ui/imgui_dialog.h>
+#include <rex/ui/ui_system.h>
 
 #include "engine/engine.h"
+#include "ui/update_status.h"
 
 struct ImGuiIO;
-
-namespace rex::ui {
-class ImGuiDrawer;
-} // namespace rex::ui
 
 namespace bd::ui {
 
@@ -33,17 +33,43 @@ struct UpdatePromptContext {
 
 // The download runs in Updates, not here, so closing this mid-download costs
 // nothing and the dialog owns no thread.
-class UpdatePromptDialog final : public rex::ui::ImGuiDialog {
+class UpdatePromptDialog final : public rex::ui::DialogBase {
 public:
-  UpdatePromptDialog(rex::ui::ImGuiDrawer *drawer, UpdatePromptContext ctx);
+  explicit UpdatePromptDialog(UpdatePromptContext ctx);
 
-protected:
-  void OnDraw(ImGuiIO &io) override;
+  bool Draw(ImGuiIO &io) override;
 
 private:
   engine::HostPointerClaim pointer_;
   UpdatePromptContext ctx_;
   bool accepted_ = false;
+  bool reboot_requested_ = false;
+};
+
+class UpdateOffer {
+public:
+  // Watches both startup checks. Each change posts a UI thread task that
+  // raises the prompt the first time Updates::Newer() has an answer, and
+  // raises the corner readout while either check is working and removes it
+  // once neither has anything to report.
+  void Init(rex::ui::IUISystem &ui);
+
+  // UI thread only. A task posted before this does nothing.
+  void Close();
+
+private:
+  void Show();
+  void ShowPrompt();
+  void ShowStatus();
+
+  rex::ui::IUISystem *ui_ = nullptr;
+  // The check the prompt last answered, so a re-run offers its build instead
+  // of reading as the one the user declined.
+  u32 prompt_generation_ = 0;
+  std::unique_ptr<UpdateStatusOverlay> status_;
+  rex::ScopeGuard status_guard_;
+  rex::ScopeGuard updates_watch_;
+  rex::ScopeGuard content_watch_;
 };
 
 } // namespace bd::ui

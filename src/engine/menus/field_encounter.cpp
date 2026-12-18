@@ -8,19 +8,15 @@
  */
 #include <algorithm>
 
-#include <rex/hook.h>
+#include <rex/ppc/hook.h>
 #include <rex/types.h>
 
-#include "engine/d2anime/anime_hittest.h"
 #include "engine/d2anime/anime_input.h"
 #include "engine/d2anime/anime_mouse.h"
+#include "engine/input/input_sources.h"
 #include "engine/menus/field_encounter_menu.h"
-#include "engine/settings.h"
-#include "engine/sfx.h"
+#include "engine/settings/settings.h"
 #include "reblue_init.h"
-
-REX_EXTERN(__imp__bdFieldEncounterMenuOpen);
-REX_EXTERN(__imp__bdFieldEncounterMenuUpdate);
 
 namespace bd::engine {
 
@@ -37,18 +33,19 @@ bool PadMovedCursor() {
 // confirms the row the pointer had just moved to.
 void MoveCursor(FieldEncounterMenu menu, int to) {
   menu.SetCursor(u32(to));
-  if (Settings::Get().MouseCursorSFX())
-    sfx::Play(sfx::kCursor);
+  MenuMouse::Get().PlayCursorMove();
 }
 
-bool CrossStates(FieldEncounterMenu menu, u32 to, int &cursor) {
-  const u32 from = menu.State();
+bool CrossStates(FieldEncounterMenu menu, FieldEncounterState to, int &cursor) {
+  using State = FieldEncounterState;
+  const State from = menu.State();
   if (from == to)
     return true;
-  if (!menu.StateSettled() || (from != 0 && from != 1) || (to != 0 && to != 1))
+  if (!menu.StateSettled() || (from != State::EnemyList && from != State::FieldSkills) ||
+      (to != State::EnemyList && to != State::FieldSkills))
     return false;
   if (cursor < 0)
-    cursor = to == 0 ? int(menu.EnemyRows()) : 0;
+    cursor = to == State::EnemyList ? int(menu.EnemyRows()) : 0;
   menu.SetState(to);
   return true;
 }
@@ -57,7 +54,9 @@ void SpinCursor(FieldEncounterMenu menu, int cursor, int last, int detents) {
   int next = std::clamp(cursor - detents, 0, last);
   if (next == cursor) {
     next = -1;
-    const u32 to = detents < 0 ? 1 : 0;
+    const FieldEncounterState to = detents < 0
+                                       ? FieldEncounterState::FieldSkills
+                                       : FieldEncounterState::EnemyList;
     if (to == menu.State() || !CrossStates(menu, to, next))
       return;
   }
@@ -71,11 +70,11 @@ void DriveEncounterMouse(FieldEncounterMenu menu) {
   // Reaching here at all means the encounter menu is up: escape and
   // right-click have to read as cancel, the arrow keys have to reach the
   // pad, and mouse look has to stand down so there is a pointer at all.
-  mm.MarkInputOwned();
+  mm.MarkInputOwned(InputOwner::Encounter);
 
   if (!menu)
     return;
-  if (!Settings::Get().MouseInput())
+  if (!InputSources::Get().MouseEnabled())
     return;
 
   if (PadMovedCursor()) {
@@ -97,14 +96,24 @@ void DriveEncounterMouse(FieldEncounterMenu menu) {
     return;
   f32 x = 0.0f;
   f32 y = 0.0f;
-  if (!CursorInMenuSpace(x, y))
+  if (!MenuMouse::CursorInMenuSpace(x, y))
     return;
-  u32 hitState = 0;
+  FieldEncounterState hitState = FieldEncounterState::EnemyList;
   int hit = menu.CursorAt(x, y, hitState);
-  if (hit < 0 || (hitState == menu.State() && hit == cursor))
+  if (hit < 0)
     return;
-  if (!CrossStates(menu, hitState, hit))
+  if (hitState == menu.State()) {
+    if (hit != cursor)
+      MoveCursor(menu, hit);
     return;
+  }
+
+  // Hover stays in the current section. A click on the other section switches
+  // to it and is spent to prevent the engine reading it as a confirm on the
+  // frame the state changes.
+  if (!mm.Clicked() || !CrossStates(menu, hitState, hit))
+    return;
+  mm.SpendClick();
   MoveCursor(menu, hit);
 }
 
@@ -129,15 +138,16 @@ void SelectAllRows(FieldEncounterMenu menu) {
 
 } // namespace bd::engine
 
-REX_HOOK_RAW(bdFieldEncounterMenuUpdate) {
-  bd::engine::DriveEncounterMouse(bd::engine::FieldEncounterMenu(ctx.r3.u32));
-  __imp__bdFieldEncounterMenuUpdate(ctx, base);
+REX_DETOUR(bdFieldEncounterMenuUpdate, u32, (u32 menu)) {
+  bd::engine::DriveEncounterMouse(bd::engine::FieldEncounterMenu(menu));
+  return original(menu);
 }
 
 // The menu's one-shot open. It builds the row list, so there is nothing to
 // select until it has returned.
-REX_HOOK_RAW(bdFieldEncounterMenuOpen) {
-  const bd::engine::FieldEncounterMenu menu(ctx.r3.u32);
-  __imp__bdFieldEncounterMenuOpen(ctx, base);
+REX_DETOUR(bdFieldEncounterMenuOpen, u32, (u32 menuVA, u32 position)) {
+  const bd::engine::FieldEncounterMenu menu(menuVA);
+  const u32 result = original(menuVA, position);
   bd::engine::SelectAllRows(menu);
+  return result;
 }

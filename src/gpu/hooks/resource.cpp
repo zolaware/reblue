@@ -7,19 +7,23 @@
  * @license   BSD 3-Clause License
  *            See LICENSE file in the project root for full license text.
  */
+#include <algorithm>
+#include <atomic>
 #include <cstring>
+#include <format>
 #include <mutex>
 #include <unordered_set>
 
-#include <rex/hook.h>
-#include <rex/runtime.h>
+#include <rex/ppc/hook.h>
+#include <rex/memory.h>
+#include <rex/memory/endian.h>
+#include <rex/kernel/title_runtime.h>
 #include <rex/types.h>
 
 #include <plume_render_interface.h>
 
 #include "core/logging.h"
-#include "core/memory_helpers.h"
-#include "gpu/byte_swap.h"
+#include "core/mem.h"
 #include "gpu/d3d.h"
 #include "gpu/device.h"
 #include "gpu/format.h"
@@ -35,7 +39,7 @@ namespace {
 
 using bd::gpu::ResolveGuestBufferVa;
 
-// Guest LoadTexture resource object (LoadTexture__vf03 at 0x8217ACF0). Only
+// Guest LoadTexture resource object (LoadTexture__Release). Only
 // the two host-read fields are modeled, and the rest of the object is opaque.
 struct LoadTextureResource {
   u8 pad0[0xBC];
@@ -49,13 +53,9 @@ static_assert(offsetof(LoadTextureResource, xphysicalData) == 0xC4);
 constexpr double kTargetAlignment = 8.0;
 
 bool IsFullFrameScene(u32 width, u32 height) {
-  u32 fit_w = 0;
-  u32 fit_h = 0;
-  if (!bd::gpu::Output::RenderSize(fit_w, fit_h))
-    return true;
   const double scale = bd::gpu::SceneRenderScale();
-  return width + kTargetAlignment >= fit_w * scale &&
-         height + kTargetAlignment >= fit_h * scale;
+  return width + kTargetAlignment >= bd::gpu::kDesignCanvasWidth * scale &&
+         height + kTargetAlignment >= bd::gpu::kDesignCanvasHeight * scale;
 }
 
 bd::gpu::GuestTexture *D3DDevice_CreateSurface_hook(u32 width, u32 height,
@@ -81,10 +81,11 @@ bd::gpu::GuestTexture *D3DDevice_CreateTexture_hook(u32 width, u32 height,
                                                     u32 usage, u32 format,
                                                     u32 /*pool*/,
                                                     u32 d3d_type) {
-  // d3d_type: 17=D3DRTYPE_VOLUMETEXTURE -> 3D, 18=D3DRTYPE_CUBETEXTURE -> cube
-  // (Texture type, 2D dimension + arraySize 6 + CUBE flag), else plain 2D.
-  const bool is_volume = (d3d_type == 17);
-  const bool is_cube = (d3d_type == 18);
+  // d3d_type: 0x11=D3DRTYPE_VOLUMETEXTURE -> 3D, 0x12=D3DRTYPE_CUBETEXTURE ->
+  // cube (Texture type, 2D dimension + arraySize 6 + CUBE flag), else plain 2D.
+  const bool exempt = bd::gpu::SurfaceRegistry::TakeExemption(width, height);
+  const bool is_volume = (d3d_type == bd::gpu::kGetTypeVolumeTexture);
+  const bool is_cube = (d3d_type == bd::gpu::kGetTypeCubeTexture);
   const auto rtype = is_volume ? bd::gpu::ResourceType::VolumeTexture
                                : bd::gpu::ResourceType::Texture;
   const auto view_dimension =
@@ -94,7 +95,7 @@ bd::gpu::GuestTexture *D3DDevice_CreateTexture_hook(u32 width, u32 height,
   auto *texture =
       bd::gpu::HostResourceHeap::Alloc<bd::gpu::GuestTexture>(rtype);
   if (!texture) {
-    BD_ERROR("CreateTexture: host resource heap exhausted");
+    REXBD_ERROR("CreateTexture: host resource heap exhausted");
     return nullptr;
   }
 
@@ -102,73 +103,58 @@ bd::gpu::GuestTexture *D3DDevice_CreateTexture_hook(u32 width, u32 height,
                               bd::gpu::D3DResourceType::kTexture);
 
   const plume::RenderFormat plume_format = bd::gpu::ConvertGuestFormat(format);
-  plume::RenderTextureDesc desc;
-  desc.dimension = (rtype == bd::gpu::ResourceType::VolumeTexture)
-                       ? plume::RenderTextureDimension::TEXTURE_3D
-                       : plume::RenderTextureDimension::TEXTURE_2D;
-  desc.width = width;
-  desc.height = height;
-  // Guest cube creation passes depth=6, but host faces ride arraySize instead.
-  desc.depth = is_volume ? depth : 1;
-  desc.mipLevels = levels;
-  desc.arraySize = is_cube ? 6 : 1;
-  desc.format = plume_format;
+  texture->SetSize(width, height);
+  texture->scaleExempt = exempt;
   // BD binds CreateTexture(usage=0) textures as render targets
   // (R16G16B16A16_UNORM HDR intermediates), so allow RENDER_TARGET on every
   // non-depth texture. IsRenderTargetCapable excludes formats D3D12 rejects
   // (block-compressed etc).
+  plume::RenderTextureFlags flags = plume::RenderTextureFlag::NONE;
   if (is_cube) {
-    desc.flags = plume::RenderTextureFlag::CUBE;
+    flags = plume::RenderTextureFlag::CUBE;
     if (bd::gpu::IsDepthFormat(plume_format)) {
-      desc.flags |= plume::RenderTextureFlag::DEPTH_TARGET;
+      flags |= plume::RenderTextureFlag::DEPTH_TARGET;
     }
   } else if (bd::gpu::IsDepthFormat(plume_format)) {
-    desc.flags = plume::RenderTextureFlag::DEPTH_TARGET;
+    flags = plume::RenderTextureFlag::DEPTH_TARGET;
   } else if (bd::gpu::IsRenderTargetCapable(plume_format)) {
-    desc.flags = plume::RenderTextureFlag::RENDER_TARGET;
-  } else {
-    desc.flags = plume::RenderTextureFlag::NONE;
+    flags = plume::RenderTextureFlag::RENDER_TARGET;
   }
-  // Render and depth targets are placed rather than committed. A committed
-  // texture takes a D3D12 heap of its own, and that driver allocation is what
-  // the frame costs every time a surface is recreated at a new size.
-  desc.committed = false;
+  // Guest cube creation passes depth=6, but host faces ride arraySize instead.
+  const plume::RenderTextureDesc desc = plume::RenderTextureDesc::Texture(
+      is_volume ? plume::RenderTextureDimension::TEXTURE_3D
+                : plume::RenderTextureDimension::TEXTURE_2D,
+      texture->hostWidth, texture->hostHeight, is_volume ? depth : 1, levels,
+      is_cube ? 6 : 1, plume_format, flags);
 
   // Set before the SRV block: BindTextureSRV reads viewDimension to pick the
   // SRV dimension. A cube must be TEXTURE_CUBE here or it builds a degenerate
   // 2D SRV.
-  texture->viewDimension = view_dimension;
+  texture->SetViewDimension(view_dimension);
 
   auto *device = bd::gpu::Video::HostDevice();
   if (device) {
     texture->textureHolder =
-        bd::gpu::CreateHostTexture(device, desc, "guest-texture");
-    texture->texture = texture->textureHolder.get();
+        bd::gpu::CreateHostTexture(
+            device, desc,
+            std::format("texture {}x{}", texture->hostWidth,
+                        texture->hostHeight));
+    texture->SetTexture(texture->textureHolder.get());
     // Sampleable view + bindless registration for 2D non-depth textures.
     // Without a descriptorIndex the copy_color path in Present can't sample an
     // RT and falls back to clear-only (black). Bindless set is Texture2D-only.
-    if (texture->texture && rtype != bd::gpu::ResourceType::VolumeTexture &&
-        !bd::gpu::IsDepthFormat(plume_format)) {
-      plume::RenderTextureViewDesc view_desc;
-      view_desc.format = plume_format;
+    if (texture->texture &&
+        (is_volume || !bd::gpu::IsDepthFormat(plume_format))) {
+      plume::RenderTextureViewDesc view_desc =
+          plume::RenderTextureViewDesc::Texture2D(plume_format);
       view_desc.dimension = view_dimension;
       view_desc.mipLevels = levels;
       texture->textureView = texture->texture->createTextureView(view_desc);
       bd::gpu::Video::BindTextureSRV(texture);
     }
-    if (texture->texture && rtype == bd::gpu::ResourceType::VolumeTexture) {
-      plume::RenderTextureViewDesc view_desc;
-      view_desc.format = plume_format;
-      view_desc.dimension = plume::RenderTextureViewDimension::TEXTURE_3D;
-      view_desc.mipLevels = levels;
-      texture->textureView = texture->texture->createTextureView(view_desc);
-      bd::gpu::Video::BindTextureSRV(texture);
-    }
   } else {
-    BD_ERROR("CreateTexture fired before Video host device exists");
+    REXBD_ERROR("CreateTexture fired before Video host device exists");
   }
-  texture->width = width;
-  texture->height = height;
   texture->depth = depth;
   texture->mipLevels = levels;
   texture->format = plume_format;
@@ -177,28 +163,52 @@ bd::gpu::GuestTexture *D3DDevice_CreateTexture_hook(u32 width, u32 height,
   return texture;
 }
 
+bd::gpu::GuestBuffer *CreateMirroredBuffer(bd::gpu::ResourceType type,
+                                           const char *name, u32 length,
+                                           u32 guestFormat) {
+  auto *b = bd::gpu::HostResourceHeap::Alloc<bd::gpu::GuestBuffer>(type);
+  if (!b) {
+    REXBD_ERROR("{}: host resource heap exhausted", name);
+    return nullptr;
+  }
+  b->guestMirrorVa = bd::mem::SystemAlloc(length, 0x20);
+  if (!b->guestMirrorVa) {
+    REXBD_ERROR("{}: mirror alloc failed ({} bytes)", name, length);
+    bd::gpu::HostResourceHeap::Free(b);
+    return nullptr;
+  }
+  b->ownsMirror = true;
+  bd::mem::Zero(b->guestMirrorVa, length);
+  b->dataSize = length;
+  b->guestFormat = guestFormat;
+  return b;
+}
+
+u32 LockBufferMirror(u32 buffer, u32 offset_to_lock,
+                     bd::gpu::ResourceType type) {
+  auto *b = bd::gpu::HostResourceHeap::FromGuest<bd::gpu::GuestBuffer>(buffer);
+  // Physical buffers wrap an engine-owned struct FromGuest misses, so resolve
+  // it like SetStreamSource and SetIndices. The mirror reflection plane fetch
+  // (mcl_mirror_FetchReflectionPlaneTri) Locks such a struct read-only and
+  // dereferences the result at base+0, so
+  // returning 0 here crashes the guest.
+  if (!b && buffer) {
+    b = ResolveGuestBufferVa(buffer, type);
+  }
+  if (!b || !b->guestMirrorVa)
+    return 0;
+  return b->guestMirrorVa + offset_to_lock;
+}
+
 // CreateVertexBuffer / CreateIndexBuffer. A guest-visible scratch mirror is
 // allocated up-front so Lock returns stable memory and repeated Locks reuse it.
 bd::gpu::GuestBuffer *D3DDevice_CreateVertexBuffer_hook(u32 length,
                                                         u32 /*usage*/, u32 fvf,
                                                         u32 /*pool*/) {
-  auto *b = bd::gpu::HostResourceHeap::Alloc<bd::gpu::GuestBuffer>(
-      bd::gpu::ResourceType::VertexBuffer);
-  if (!b) {
-    BD_ERROR("CreateVertexBuffer: host resource heap exhausted");
+  auto *b = CreateMirroredBuffer(bd::gpu::ResourceType::VertexBuffer,
+                                 "CreateVertexBuffer", length, fvf);
+  if (!b)
     return nullptr;
-  }
-  auto *memory = REX_KERNEL_MEMORY();
-  b->guestMirrorVa = memory->SystemHeapAlloc(length, 0x20);
-  if (!b->guestMirrorVa) {
-    BD_ERROR("CreateVertexBuffer: mirror alloc failed ({} bytes)", length);
-    bd::gpu::HostResourceHeap::Free(b);
-    return nullptr;
-  }
-  b->ownsMirror = true;
-  memory->Zero(b->guestMirrorVa, length);
-  b->dataSize = length;
-  b->guestFormat = fvf;
   // X360 D3DVertexBuffer prefix: 24-byte D3DResource + 8-byte vertex fetch
   // constant. FetchLo = mirror base, FetchHi = size. Engine reads via
   // GetType / D3D::GetD3DFormat.
@@ -213,23 +223,10 @@ bd::gpu::GuestBuffer *D3DDevice_CreateIndexBuffer_hook(u32 length,
                                                        u32 /*usage*/,
                                                        u32 format,
                                                        u32 /*pool*/) {
-  auto *b = bd::gpu::HostResourceHeap::Alloc<bd::gpu::GuestBuffer>(
-      bd::gpu::ResourceType::IndexBuffer);
-  if (!b) {
-    BD_ERROR("CreateIndexBuffer: host resource heap exhausted");
+  auto *b = CreateMirroredBuffer(bd::gpu::ResourceType::IndexBuffer,
+                                 "CreateIndexBuffer", length, format);
+  if (!b)
     return nullptr;
-  }
-  auto *memory = REX_KERNEL_MEMORY();
-  b->guestMirrorVa = memory->SystemHeapAlloc(length, 0x20);
-  if (!b->guestMirrorVa) {
-    BD_ERROR("CreateIndexBuffer: mirror alloc failed ({} bytes)", length);
-    bd::gpu::HostResourceHeap::Free(b);
-    return nullptr;
-  }
-  b->ownsMirror = true;
-  memory->Zero(b->guestMirrorVa, length);
-  b->dataSize = length;
-  b->guestFormat = format;
   // X360 D3DIndexBuffer prefix: 24-byte D3DResource + FetchLo (base) + FetchHi
   // (size).
   bd::gpu::InitResourceHeader(b->x360.as_index_buffer.resource,
@@ -246,31 +243,14 @@ bd::gpu::GuestBuffer *D3DDevice_CreateIndexBuffer_hook(u32 length,
 
 u32 D3DVertexBuffer_Lock_hook(u32 buffer, u32 offset_to_lock, u32 size_to_lock,
                               u32 flags) {
-  auto *b = bd::gpu::HostResourceHeap::FromGuest<bd::gpu::GuestBuffer>(buffer);
-  // Physical VBs wrap an engine-owned struct FromGuest misses, so resolve it
-  // like SetStreamSource. The mirror reflection plane fetch
-  // (mcl_mirror_FetchReflectionPlaneTri) Locks such a struct read-only and
-  // dereferences the result at base+0, so
-  // returning 0 here crashes the guest.
-  if (!b && buffer) {
-    b = ResolveGuestBufferVa(buffer, bd::gpu::ResourceType::VertexBuffer);
-  }
-  if (!b || !b->guestMirrorVa)
-    return 0;
-  return b->guestMirrorVa + offset_to_lock;
+  return LockBufferMirror(buffer, offset_to_lock,
+                          bd::gpu::ResourceType::VertexBuffer);
 }
 
 u32 D3DIndexBuffer_Lock_hook(u32 buffer, u32 offset_to_lock, u32 size_to_lock,
                              u32 flags) {
-  auto *b = bd::gpu::HostResourceHeap::FromGuest<bd::gpu::GuestBuffer>(buffer);
-  // Same physical buffer struct VA miss as the VB path, so resolve like
-  // SetIndices.
-  if (!b && buffer) {
-    b = ResolveGuestBufferVa(buffer, bd::gpu::ResourceType::IndexBuffer);
-  }
-  if (!b || !b->guestMirrorVa)
-    return 0;
-  return b->guestMirrorVa + offset_to_lock;
+  return LockBufferMirror(buffer, offset_to_lock,
+                          bd::gpu::ResourceType::IndexBuffer);
 }
 
 // (Re)allocate the host RenderBuffer to match the mirror size, then byte swap
@@ -302,12 +282,12 @@ void UnlockGuestBuffer(bd::gpu::GuestBuffer *b, u32 stride_bytes) {
 
   void *mapped = b->buffer->map();
   if (!mapped) {
-    BD_ERROR("UnlockGuestBuffer: map failed (size={}, {})", b->dataSize,
+    REXBD_ERROR("UnlockGuestBuffer: map failed (size={}, {})", b->dataSize,
              is_index ? "index" : "vertex");
     return;
   }
 
-  bd::gpu::ByteSwapElements(mapped, mirror, b->dataSize, stride_bytes);
+  bd::gpu::SwapCopy(mapped, mirror, b->dataSize, stride_bytes);
   b->buffer->unmap();
 }
 
@@ -347,8 +327,8 @@ bool TakeSurfaceLevel(u32 va) {
 
 // Frees the struct to HostHeap at zero. Untracked VAs return 0 (matching the
 // unknown-resource path in D3DResource_Release_hook).
-u32 ReleaseSurfaceLevel(rex::MappedPtr<bd::gpu::D3DResource> res) {
-  const u32 surface_va = res.guest_address();
+u32 ReleaseSurfaceLevel(rex::memory::MappedPtr<bd::gpu::D3DResource> res) {
+  const u32 surface_va = res.GetGuestAddress();
   if (!IsSurfaceLevel(surface_va))
     return 0;
   const u32 prev = res->ReferenceCount;
@@ -364,11 +344,11 @@ u32 ReleaseSurfaceLevel(rex::MappedPtr<bd::gpu::D3DResource> res) {
 }
 } // namespace
 
-u32 D3DResource_Release_hook(rex::MappedPtr<bd::gpu::D3DResource> res) {
+u32 D3DResource_Release_hook(rex::memory::MappedPtr<bd::gpu::D3DResource> res) {
   if (!res)
     return 0;
   bd::gpu::ResourceType type;
-  if (!bd::gpu::HostResourceHeap::GetType(res.guest_address(), &type)) {
+  if (!bd::gpu::HostResourceHeap::GetType(res.GetGuestAddress(), &type)) {
     return ReleaseSurfaceLevel(res);
   }
   const u32 prev = res->ReferenceCount;
@@ -377,17 +357,17 @@ u32 D3DResource_Release_hook(rex::MappedPtr<bd::gpu::D3DResource> res) {
   const u32 next = prev - 1;
   res->ReferenceCount = next;
   if (next == 0) {
-    bd::gpu::Video::QueueResourceDestroy(res.guest_address(), type);
+    bd::gpu::Video::QueueResourceDestroy(res.GetGuestAddress(), type);
   }
   return next;
 }
 
-u32 D3DResource_AddRef_hook(rex::MappedPtr<bd::gpu::D3DResource> res) {
+u32 D3DResource_AddRef_hook(rex::memory::MappedPtr<bd::gpu::D3DResource> res) {
   if (!res)
     return 0;
   bd::gpu::ResourceType ignored;
-  if (!bd::gpu::HostResourceHeap::GetType(res.guest_address(), &ignored)) {
-    if (!IsSurfaceLevel(res.guest_address()))
+  if (!bd::gpu::HostResourceHeap::GetType(res.GetGuestAddress(), &ignored)) {
+    if (!IsSurfaceLevel(res.GetGuestAddress()))
       return 0; // same in-struct refcount
   }
   const u32 next = u32(res->ReferenceCount) + 1;
@@ -414,15 +394,15 @@ u32 D3DResource_GetType_hook(u32 res_guest) {
     switch (type) {
     case bd::gpu::ResourceType::RenderTarget:
     case bd::gpu::ResourceType::DepthStencil:
-      return 1; // D3DRTYPE_SURFACE
+      return u32(bd::gpu::D3DResourceType::kSurface);
     case bd::gpu::ResourceType::Texture:
-      return 3; // D3DRTYPE_TEXTURE
+      return u32(bd::gpu::D3DResourceType::kTexture);
     case bd::gpu::ResourceType::VolumeTexture:
-      return 17; // D3DRTYPE_VOLUMETEXTURE (X360 = 0x11)
+      return bd::gpu::kGetTypeVolumeTexture;
     case bd::gpu::ResourceType::VertexBuffer:
-      return 6; // D3DRTYPE_VERTEXBUFFER
+      return u32(bd::gpu::D3DResourceType::kVertexBuffer);
     case bd::gpu::ResourceType::IndexBuffer:
-      return 7; // D3DRTYPE_INDEXBUFFER
+      return u32(bd::gpu::D3DResourceType::kIndexBuffer);
     default:
       return 0;
     }
@@ -432,10 +412,10 @@ u32 D3DResource_GetType_hook(u32 res_guest) {
   auto *tex = bd::gpu::ResolveGuestTexture(res_guest);
   if (tex) {
     if (tex->viewDimension == plume::RenderTextureViewDimension::TEXTURE_3D)
-      return 17; // D3DRTYPE_VOLUMETEXTURE
+      return bd::gpu::kGetTypeVolumeTexture;
     if (tex->viewDimension == plume::RenderTextureViewDimension::TEXTURE_CUBE)
-      return 5; // D3DRTYPE_CUBETEXTURE
-    return 3;   // D3DRTYPE_TEXTURE
+      return bd::gpu::kGetTypeCubeTexture;
+    return u32(bd::gpu::D3DResourceType::kTexture);
   }
   return 0;
 }
@@ -467,17 +447,27 @@ u32 D3DTexture_GetSurfaceLevel_hook(u32 texture_guest, u32 level) {
 // Point the guest D3DLOCKED_RECT at the texture's scratch mirror so the engine
 // writes texels into stable guest memory, and D3DResource_Unlock_hook uploads
 // it. Returns the pitch, or 0 (rect left zeroed) when there's no host backing.
+void WarnIfScaled(const bd::gpu::GuestTexture *tex, const char *what) {
+  if (tex->scaleX == 1.0f && tex->scaleY == 1.0f)
+    return;
+  static rex::log::OncePerKey<1> warned;
+  REXBD_WARN_ONCE(warned, 0, "{} on a host-scaled texture {}x{} (host {}x{})",
+                  what, tex->width, tex->height, tex->hostWidth,
+                  tex->hostHeight);
+}
+
 u32 FillLockedRectScratch(bd::gpu::GuestTexture *tex,
                           bd::gpu::D3DLockedRect *locked) {
   if (!tex || !tex->texture)
     return 0;
+  tex->cpuWritten = true;
+  WarnIfScaled(tex, "LockRect");
   const u32 pitch = bd::gpu::ComputeTexturePitch(tex);
   const u32 slice_pitch = pitch * tex->height;
   if (!slice_pitch)
     return 0; // UNKNOWN format (e.g. BCn): no host pitch
-  auto *memory = REX_KERNEL_MEMORY();
   if (!tex->mappedMemory)
-    tex->mappedMemory = memory->SystemHeapAlloc(slice_pitch, 0x10);
+    tex->mappedMemory = bd::mem::SystemAlloc(slice_pitch, 0x10);
   if (!tex->mappedMemory)
     return 0;
   locked->Pitch = pitch;
@@ -485,8 +475,8 @@ u32 FillLockedRectScratch(bd::gpu::GuestTexture *tex,
   return pitch;
 }
 
-void D3DSurface_LockRect_hook(rex::MappedPtr<const bd::gpu::D3DSurface> surface,
-                              rex::MappedPtr<bd::gpu::D3DLockedRect> locked,
+void D3DSurface_LockRect_hook(rex::memory::MappedPtr<const bd::gpu::D3DSurface> surface,
+                              rex::memory::MappedPtr<bd::gpu::D3DLockedRect> locked,
                               u32 /*rect*/, u32 /*flags*/) {
   if (!locked)
     return;
@@ -505,7 +495,7 @@ void D3DSurface_LockRect_hook(rex::MappedPtr<const bd::gpu::D3DSurface> surface,
 // engine the same scratch mirror surfaces use. pLockedRect is the 3rd arg here
 // (textures carry a Level, surfaces don't).
 void D3DLineTexture_LockRect_hook(u32 texture_guest, u32 /*level*/,
-                                  rex::MappedPtr<bd::gpu::D3DLockedRect> locked,
+                                  rex::memory::MappedPtr<bd::gpu::D3DLockedRect> locked,
                                   u32 /*rect*/, u32 /*flags*/) {
   if (!locked)
     return;
@@ -527,6 +517,11 @@ u32 D3DResource_Unlock_hook(u32 resource, u32 /*a2*/, u32 /*a3*/) {
 
 } // namespace
 
+void bd::gpu::ResetSurfaceLevels() {
+  std::lock_guard<std::mutex> lk(g_surface_level_mutex);
+  g_surface_levels.clear();
+}
+
 REX_HOOK(D3DDevice_CreateSurface, D3DDevice_CreateSurface_hook);
 REX_HOOK(D3DDevice_CreateTexture, D3DDevice_CreateTexture_hook);
 REX_HOOK(D3DDevice_CreateVertexBuffer, D3DDevice_CreateVertexBuffer_hook);
@@ -544,42 +539,43 @@ REX_HOOK(D3DResource_Destroy, D3DResource_Destroy_hook);
 REX_HOOK(D3DResource_GetType, D3DResource_GetType_hook);
 REX_HOOK(D3DTexture_GetSurfaceLevel, D3DTexture_GetSurfaceLevel_hook);
 
-// The five below run their original raw, on the inherited context: a typed
-// REX_IMPORT re-roots the guest stack at ThreadState's r1 and overwrites the
-// frames live underneath it.
-
 // bdAllocRenderBuffer's native malloc branch hand-builds a 52-byte D3DTexture
 // outside every D3D hook, the sole producer of FromGuest-null textures, so a
 // host mirror is built and registered for ResolveGuestTexture to find.
-REX_EXTERN(__imp__bdAllocRenderBuffer);
-REX_HOOK_RAW(bdAllocRenderBuffer) {
-  // r3 is the asset basename, kept so a reject names the dropped texture.
-  const u32 name = ctx.r3.u32;
-  __imp__bdAllocRenderBuffer(ctx, base);
-  const u32 result = ctx.r3.u32;
+REX_DETOUR(bdAllocRenderBuffer, u32,
+           (u32 name, u32 texture, u32 data, u32 param, u32 outTexture,
+            u32 outData)) {
+  const u32 result = original(name, texture, data, param, outTexture, outData);
   if (result &&
       !bd::gpu::HostResourceHeap::FromGuest<bd::gpu::GuestTexture>(result)) {
     bd::gpu::GetOrCreateNativeMirror(result, name);
   }
+  return result;
 }
 
-// LoadTexture__vf03 releases a texture resource object. A native malloc
+// LoadTexture__Release releases a texture resource object. A native malloc
 // texture has its XPhysical data slot set, so its registry entry is evicted
 // before the original frees and zeroes the fields. DDS textures leave that
 // slot at 0 and are left alone.
-REX_EXTERN(__imp__LoadTexture__vf03);
-REX_HOOK_RAW(LoadTexture__vf03) {
-  const auto *res = bd::mem::at<const LoadTextureResource>(ctx.r3.u32);
+REX_DETOUR(LoadTexture__Release, u32, (u32 self)) {
+  const auto *res = bd::mem::at<const LoadTextureResource>(self);
   if (res && u32(res->xphysicalData)) {
     bd::gpu::EvictNativeTexture(res->textureVa);
   }
-  __imp__LoadTexture__vf03(ctx, base);
+  return original(self);
 }
 
-REX_EXTERN(__imp__D3DSurface_GetDesc);
-REX_HOOK_RAW(D3DSurface_GetDesc) {
-  const u32 surfaceVA = ctx.r3.u32;
-  auto *desc = bd::mem::at<bd::gpu::D3DSurfaceDesc>(ctx.r4.u32);
+REX_IMPORT(__imp__D3DSurface_GetDesc, OriginalSurfaceGetDesc,
+           void(u32, u32));
+REX_IMPORT(__imp__D3DTexture_GetLevelDesc, OriginalTextureGetLevelDesc,
+           void(u32, u32, u32));
+REX_IMPORT(__imp__D3DVolumeTexture_GetLevelDesc,
+           OriginalVolumeTextureGetLevelDesc, void(u32, u32, u32));
+
+namespace {
+
+void D3DSurface_GetDesc_hook(u32 surfaceVA, u32 descVA) {
+  auto *desc = bd::mem::at<bd::gpu::D3DSurfaceDesc>(descVA);
   if (!desc)
     return;
 
@@ -590,12 +586,12 @@ REX_HOOK_RAW(D3DSurface_GetDesc) {
   }
   if (!tex) {
     // Unresolved: let the recompiled body decode the real SizeBits.
-    __imp__D3DSurface_GetDesc(ctx, base);
+    OriginalSurfaceGetDesc(surfaceVA, descVA);
     return;
   }
 
   desc->Format = tex->guestFormat;
-  desc->Type = 4u; // D3DRTYPE_SURFACE
+  desc->Type = u32(bd::gpu::D3DResourceType::kSurface);
   desc->Usage = 0u;
   desc->Pool = 0u;
   desc->MultiSampleType = 0u; // reblue surfaces are COUNT_1
@@ -604,78 +600,73 @@ REX_HOOK_RAW(D3DSurface_GetDesc) {
   desc->Height = tex->height;
 }
 
+} // namespace
+
+REX_HOOK(D3DSurface_GetDesc, D3DSurface_GetDesc_hook);
+
 // The recompiled D3DTexture_GetLevelDesc runs XGComputeTextureTailSize, which
 // divides by zero when the texture has no Xenos fetch constant, as reblue host
 // textures do not. Fill D3DSURFACE_DESC from host fields instead.
-REX_EXTERN(__imp__D3DTexture_GetLevelDesc);
-REX_HOOK_RAW(D3DTexture_GetLevelDesc) {
-  const u32 texture_guest = ctx.r3.u32;
-  const u32 level = ctx.r4.u32;
-  auto *desc = bd::mem::at<bd::gpu::D3DSurfaceDesc>(ctx.r5.u32);
+namespace {
+
+u32 MipExtent(u32 base, u32 level) {
+  return std::max(base >> (level < 16u ? level : 0u), 1u);
+}
+
+void D3DTexture_GetLevelDesc_hook(u32 texture_guest, u32 level, u32 descVA) {
+  auto *desc = bd::mem::at<bd::gpu::D3DSurfaceDesc>(descVA);
   if (!desc)
     return;
 
   auto *tex = bd::gpu::ResolveGuestTexture(texture_guest);
   if (!tex) {
     // Unresolved: let the recompiled body decode it if it has a fetch constant.
-    __imp__D3DTexture_GetLevelDesc(ctx, base);
+    OriginalTextureGetLevelDesc(texture_guest, level, descVA);
     return;
   }
 
-  // Mip dims: base >> Level, clamped to 1. Guard the shift against a bad Level.
-  const u32 lv = (level < 16u) ? level : 0u;
-  u32 w = tex->width >> lv;
-  u32 h = tex->height >> lv;
-  if (!w)
-    w = 1u;
-  if (!h)
-    h = 1u;
-
   desc->Format = tex->guestFormat;
   desc->Type = (tex->type == bd::gpu::ResourceType::VolumeTexture)
-                   ? 4u  // D3DRTYPE_VOLUMETEXTURE
-                   : 3u; // D3DRTYPE_TEXTURE
+                   ? bd::gpu::kGetTypeVolumeTexture
+                   : u32(bd::gpu::D3DResourceType::kTexture);
   desc->Usage = 0u;
   desc->Pool = 0u;
   desc->MultiSampleType = 0u;
   desc->MultiSampleQuality = 0u;
-  desc->Width = w;
-  desc->Height = h;
+  desc->Width = MipExtent(tex->width, level);
+  desc->Height = MipExtent(tex->height, level);
 }
+
+} // namespace
+
+REX_HOOK(D3DTexture_GetLevelDesc, D3DTexture_GetLevelDesc_hook);
 
 // Volume twin of D3DTexture_GetLevelDesc. D3DVOLUME_DESC adds Depth and has no
 // MultiSample fields.
-REX_EXTERN(__imp__D3DVolumeTexture_GetLevelDesc);
-REX_HOOK_RAW(D3DVolumeTexture_GetLevelDesc) {
-  const u32 texture_guest = ctx.r3.u32;
-  const u32 level = ctx.r4.u32;
-  auto *desc = bd::mem::at<bd::gpu::D3DVolumeDesc>(ctx.r5.u32);
+namespace {
+
+void D3DVolumeTexture_GetLevelDesc_hook(u32 texture_guest, u32 level,
+                                        u32 descVA) {
+  auto *desc = bd::mem::at<bd::gpu::D3DVolumeDesc>(descVA);
   if (!desc)
     return;
 
   auto *tex = bd::gpu::ResolveGuestTexture(texture_guest);
   if (!tex) {
     // Unresolved: let the recompiled body decode it if it has a fetch constant.
-    __imp__D3DVolumeTexture_GetLevelDesc(ctx, base);
+    OriginalVolumeTextureGetLevelDesc(texture_guest, level, descVA);
     return;
   }
 
-  const u32 lv = (level < 16u) ? level : 0u;
-  u32 w = tex->width >> lv;
-  u32 h = tex->height >> lv;
-  u32 d = tex->depth >> lv;
-  if (!w)
-    w = 1u;
-  if (!h)
-    h = 1u;
-  if (!d)
-    d = 1u;
-
   desc->Format = tex->guestFormat;
-  desc->Type = 4u; // D3DRTYPE_VOLUMETEXTURE
+  desc->Type = bd::gpu::kGetTypeVolumeTexture;
   desc->Usage = 0u;
   desc->Pool = 0u;
-  desc->Width = w;
-  desc->Height = h;
-  desc->Depth = d;
+  desc->Width = MipExtent(tex->width, level);
+  desc->Height = MipExtent(tex->height, level);
+  desc->Depth = MipExtent(tex->depth, level);
 }
+
+} // namespace
+
+REX_HOOK(D3DVolumeTexture_GetLevelDesc, D3DVolumeTexture_GetLevelDesc_hook);

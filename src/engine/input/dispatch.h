@@ -7,11 +7,29 @@ namespace bd::engine {
 using ActionHandler = void (*)();
 using ActionAvailable = bool (*)();
 
-void RegisterHandler(Action action, ActionHandler handler,
-                     ActionAvailable available);
+class ActionDispatch {
+public:
+  static ActionDispatch &Get();
 
-bool WillDispatch(Action action);
+  void SetHandler(Action action, ActionHandler handler,
+                  ActionAvailable available);
 
-void RunDispatch();
+  bool WillDispatch(Action action);
+
+  void Run();
+
+private:
+  struct Entry {
+    ActionHandler handler;
+    ActionAvailable available;
+    bool fired;
+  };
+
+  void SetDefault(Action action, ActionHandler handler,
+                  ActionAvailable available);
+  void PrepareDefaults();
+
+  Entry entries_[kActionCount] = {};
+};
 
 } // namespace bd::engine

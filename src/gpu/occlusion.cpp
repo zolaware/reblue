@@ -8,8 +8,10 @@
  * @license   BSD 3-Clause License
  *            See LICENSE file in the project root for full license text.
  */
+#include "core/cvar_table.h"
 #include "gpu/frame.h"
 
+#include <algorithm>
 #include <mutex>
 
 #include <plume_render_interface.h>
@@ -17,6 +19,7 @@
 #include "core/logging.h"
 #include "gpu/hooks/tweaks.h"
 #include "gpu/occlusion.h"
+#include "gpu/output.h"
 
 namespace bd::gpu {
 
@@ -84,29 +87,25 @@ void Occlusion::Begin() {
     if (void *mapped = s.occlusion_readback[slot]->map()) {
       const u32 count = *static_cast<const u32 *>(mapped);
       s.occlusion_readback[slot]->unmap();
+      // The query draws into the host-scaled scene target, so the host scale
+      // multiplies the count along with supersampling and MSAA.
       const f32 ss = SceneRenderScale();
-      u32 oversample = static_cast<u32>(ss * ss + 0.5f);
-      switch (Video::CvarMSAASampleCount()) {
-      case plume::RenderSampleCount::COUNT_2:
-        oversample *= 2u;
-        break;
-      case plume::RenderSampleCount::COUNT_4:
-        oversample *= 4u;
-        break;
-      case plume::RenderSampleCount::COUNT_8:
-        oversample *= 8u;
-        break;
-      default:
-        break;
-      }
-      const u32 normalized = oversample > 1u ? count / oversample : count;
-      s.occlusion_last_count = normalized > 16384u ? 16384u : normalized;
-      if (normalized > 16384u)
-        BD_DEV_WARN("[occlusion] normalized count {} (raw {} / {}x) > 16384 (slot "
-               "{}), clamped",
-               normalized, count, oversample, slot);
+      f32 kx = 1.0f;
+      f32 ky = 1.0f;
+      Output::HostScale(kx, ky);
+      f32 oversample = ss * ss * kx * ky;
+      oversample *= static_cast<f32>(Video::CvarMSAASampleCount());
+      const u32 normalized =
+          oversample > 1.0f ? static_cast<u32>(count / oversample + 0.5f) : count;
+      s.occlusion_last_count = std::min(normalized, kOcclusionFullCount);
+      if (normalized > kOcclusionFullCount)
+        if (::bd::cvars::Get().devmode.Get()) {
+          REXBD_WARN("occlusion normalized count {} (raw {} / {}x) > {} (slot "
+                 "{}), clamped",
+                 normalized, count, oversample, kOcclusionFullCount, slot);
+        }
     } else {
-      BD_ERROR("occlusion readback map() null (slot {}), keeping count {}",
+      REXBD_ERROR("occlusion readback map() null (slot {}), keeping count {}",
                slot, s.occlusion_last_count);
     }
   }

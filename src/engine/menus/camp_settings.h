@@ -13,30 +13,33 @@
 #include "engine/menus/config_menu.h"
 #include "engine/task.h"
 
-#include <rex/ppc/func.h>
+#include <rex/ppc/recompiled_code.h>
+#include <rex/ppc/context.h>
 #include <rex/types.h>
+#include <rex/utility.h>
 
 namespace bd::engine {
 
-// The stock Camp::Config task keeps running: it owns the header, the exit path
-// and the four Type A-D controller diagrams, which are already built and
-// already indexed by control type. reblue takes over only the two row pages.
-class CampSettings {
+// The stock Camp::Config task keeps running. It holds the header, the exit
+// path and the four Type A-D controller diagrams, built and indexed by
+// control type. reblue takes over only the two row pages.
+class CampSettings : public rex::NonCopyable {
 public:
   static CampSettings &Get();
 
   // True when reblue drew this frame and the stock update must be skipped.
-  bool Update(PPCContext &ctx, u8 *base, u32 taskAddr);
+  bool Update(PPCContext &ctx, u32 taskAddr);
 
   // Once per engine tick. Loads the menu when a camp opens, so the CSV and its
   // textures load while the user is still on the camp menus and the settings
   // screen swaps in the moment the stock pages reach a row state.
   void Tick();
 
+  // After the title unloaded. Releases the menu and every task handle.
+  void Reset();
+
 private:
   CampSettings() = default;
-  CampSettings(const CampSettings &) = delete;
-  CampSettings &operator=(const CampSettings &) = delete;
 
   void Open(const CampConfigMainTask &config);
   void Park(const CampConfigMainTask &config);

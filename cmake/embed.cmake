@@ -8,8 +8,6 @@
 #       HEADER      <path>         header to generate
 #       SOURCES_VAR <var>          receives the generated .cpp list
 #       SKIP_DIRS   <sub> ...      subdirectories of ROOT to leave out)
-#
-# See res/README.md for the tree this is pointed at.
 function(reblue_embed_directory)
     cmake_parse_arguments(ARG "" "ROOT;HEADER;SOURCES_VAR" "SKIP_DIRS" ${ARGN})
     if(NOT ARG_ROOT OR NOT ARG_HEADER OR NOT ARG_SOURCES_VAR)

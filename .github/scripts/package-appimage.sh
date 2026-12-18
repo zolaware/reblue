@@ -7,26 +7,35 @@
 # before any code runs. That is exactly what happened to an earlier build when
 # it reached a Steam Deck. The scan below is what makes the ceiling real.
 #
-# In: PRESET, OUT_FILE, APPIMAGE_ARCH, MAX_GLIBC, MAX_GLIBCXX
+# In: PRESET, OUT_FILE, APPIMAGE_ARCH, MAX_GLIBC, MAX_GLIBCXX, and the runtime
+# build-appimage-runtime.sh writes to out/appimage-runtime
 set -euo pipefail
 
 BUILD_DIR="out/build/${PRESET}"
+RUNTIME_DIR="out/appimage-runtime"
 STAGING="$(mktemp -d)"
 APPDIR="${STAGING}/AppDir"
 trap 'rm -rf "${STAGING}"' EXIT
 
-# Shared libs sit beside the binary: reblue's INSTALL_RPATH is $ORIGIN, the
-# same flat layout as the build dir and the Windows zip.
-mkdir -p "${APPDIR}/usr/bin" "${APPDIR}/usr/lib"
-cp "${BUILD_DIR}/reblue" "${BUILD_DIR}/gamecontrollerdb.txt" "${APPDIR}/usr/bin/"
-
-shopt -s nullglob
-libs=("${BUILD_DIR}"/librexruntime*.so*)
-if [ ${#libs[@]} -eq 0 ]; then
-  echo "::error::no librexruntime*.so in ${BUILD_DIR}"
+# The shipped-file list is written by CMake at configure, so the AppImage holds
+# the same files as the Windows zip. They sit beside the binary because
+# reblue's INSTALL_RPATH is $ORIGIN, the same flat layout as the build dir.
+LIST="${BUILD_DIR}/packaging/program_files.txt"
+if [ ! -f "${LIST}" ]; then
+  echo "::error::missing ${LIST}, configure the build first"
   exit 1
 fi
-cp "${libs[@]}" "${APPDIR}/usr/bin/"
+mkdir -p "${APPDIR}/usr/bin" "${APPDIR}/usr/lib"
+while IFS= read -r rel || [ -n "${rel}" ]; do
+  rel="${rel%$'\r'}"
+  [ -n "${rel}" ] || continue
+  if [ ! -e "${BUILD_DIR}/${rel}" ]; then
+    echo "::error::missing required file: ${BUILD_DIR}/${rel}"
+    exit 1
+  fi
+  mkdir -p "$(dirname "${APPDIR}/usr/bin/${rel}")"
+  cp -L "${BUILD_DIR}/${rel}" "${APPDIR}/usr/bin/${rel}"
+done < "${LIST}"
 
 if ldd "${APPDIR}/usr/bin/reblue" | grep -q "not found"; then
   ldd "${APPDIR}/usr/bin/reblue" | grep "not found" >&2
@@ -105,6 +114,13 @@ DESKTOP
 cp res/reblue.png "${APPDIR}/reblue.png"
 cp res/reblue.png "${APPDIR}/.DirIcon"
 
+# RecompLauncher reads its manifest from the AppDir root of the image.
+cp recomplauncher.json "${APPDIR}/recomplauncher.json"
+
+# The runtime links libfuse (LGPL-2.1) statically. Its license files and
+# relink material go in a top-level folder, apart from the program in usr.
+cp -r "${RUNTIME_DIR}/legal" "${APPDIR}/appimage-runtime"
+
 curl -fsSL -o "${STAGING}/appimagetool" \
   "https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-${APPIMAGE_ARCH}.AppImage"
 chmod +x "${STAGING}/appimagetool"
@@ -114,5 +130,9 @@ chmod +x "${STAGING}/appimagetool"
 export APPIMAGE_EXTRACT_AND_RUN=1
 
 mkdir -p dist
-ARCH="${APPIMAGE_ARCH}" "${STAGING}/appimagetool" "${APPDIR}" "dist/${OUT_FILE}"
+# The stock runtime exits when FUSE cannot mount the image. This one falls back
+# to extracting it.
+ARCH="${APPIMAGE_ARCH}" "${STAGING}/appimagetool" \
+  --runtime-file "${RUNTIME_DIR}/runtime-${APPIMAGE_ARCH}" \
+  "${APPDIR}" "dist/${OUT_FILE}"
 echo "Packaged dist/${OUT_FILE} ($(du -m "dist/${OUT_FILE}" | cut -f1) MB)"

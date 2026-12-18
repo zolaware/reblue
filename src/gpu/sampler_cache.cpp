@@ -7,25 +7,26 @@
  */
 #include "gpu/sampler_cache.h"
 
-#include <atomic>
 #include <cstring>
 #include <functional>
 #include <memory>
 #include <mutex>
 #include <unordered_map>
 
-#include <rex/graphics/xenos.h>
+#include <rex/logging/log_category.h>
+#include <rex/xenos/fetch.h>
 
 #include "core/logging.h"
 #include "gpu/bindless_allocator.h"
 #include "gpu/device.h"
+#include "core/cvar_table.h"
 #include "gpu/settings.h"
 
 namespace bd::gpu {
 
 namespace {
 
-namespace xe = rex::graphics::xenos;
+namespace xe = rex::xenos;
 
 // Only these fields ever vary, so they form the key, not the full desc.
 // anisoEnabled is separate: at bd_anisotropy 1 both states carry maxAniso 1.
@@ -110,7 +111,7 @@ bool IsNearest(xe::TextureFilter filter) {
 } // namespace
 
 plume::RenderSamplerDesc DecodeFromFetch(const u32 fc[6]) {
-  xe::xe_gpu_texture_fetch_t fetch;
+  xe::TextureFetch fetch;
   std::memcpy(&fetch, fc, sizeof(fetch));
 
   plume::RenderSamplerDesc d;
@@ -129,7 +130,7 @@ plume::RenderSamplerDesc DecodeFromFetch(const u32 fc[6]) {
   // 0. bd_anisotropy opts in, and only when every filter is already LINEAR:
   // D3D12_FILTER_ANISOTROPIC hardcodes LINEAR min/mag, so enabling aniso on a
   // POINT sampler silently upgrades it to bilinear on D3D12 but not on Vulkan.
-  const i32 aniso = Settings::Get().Anisotropy();
+  const i32 aniso = bd::cvars::Get().anisotropy.Get();
   const bool aniso_on = aniso > 0 &&
                         d.mipmapMode == plume::RenderMipmapMode::LINEAR &&
                         d.minFilter == plume::RenderFilter::LINEAR &&
@@ -165,11 +166,8 @@ u32 ResolveSlotLocked(const plume::RenderSamplerDesc &desc) {
   // Heap slot alloc relies on the state().mutex the caller already holds.
   const u32 slot = BindlessAllocateSlot(s.sampler_descriptor_used, 1, 0);
   if (slot == 0) {
-    static std::atomic<u32> warned{0};
-    if (warned.fetch_add(1, std::memory_order_relaxed) < 4) {
-      BD_WARN(
-          "[sampler-cache] bindless sampler heap full, falling back to slot 0");
-    }
+    REXBD_WARN_FIRST(
+        4, "sampler-cache bindless sampler heap full, falling back to slot 0");
     return 0;
   }
 

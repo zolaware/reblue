@@ -9,19 +9,24 @@
 
 #include <filesystem>
 #include <fstream>
+#include <iterator>
 #include <string>
 #include <string_view>
+#include <vector>
 
-#include <rex/embedded_metadata.h>
-#include <rex/system/achievements.h>
-#include <rex/system/kernel_state.h>
+#include <rex/path_settings.h>
+#include <rex/ppc/image.h>
+#include <rex/kernel/title_runtime.h>
+#include <rex/xam/achievement_manager.h>
 
 #include "embedded.h"
 #include "core/logging.h"
 #include "engine/cheats.h"
 #include "engine/events.h"
-#include "platform/reboot.h"
-#include "engine/game.h"
+#include "engine/game/game.h"
+#include "engine/save/item_save_data.h"
+#include "engine/script/script_man_task.h"
+#include "platform/platform.h"
 
 namespace bd::engine {
 
@@ -50,10 +55,10 @@ constexpr u32 kGoldForCashman = 666;
 // Poo Snake is em001, and enemy type ids < 10000 map 1:1 to the em number
 // (bdEnemyResourceInit formats em%03d from the id below 10000, bs%02d from
 // id - 10000 above it).
-constexpr u32 kPooSnakeTypeId = 1;
+constexpr i32 kPooSnakeTypeId = 1;
 
 struct CustomAchievement {
-  rex::system::AchievementInfo info;
+  rex::Achievement info;
   bool registered = false;
   bool done = false;
 };
@@ -85,7 +90,7 @@ CustomAchievement s_achievements[] = {
 };
 
 // Not cleared on a return to title: nothing publishes that edge, and clearing
-// it from SaveLoaded would race the new game's first StageLoaded.
+// it from SaveLoaded would race the new game's first PostMapLoaded.
 std::string s_stage;
 
 CustomAchievement *Find(u32 id) {
@@ -96,112 +101,21 @@ CustomAchievement *Find(u32 id) {
 }
 
 void Unlock(u32 id) {
-  Achievements::Register();
+  Achievements::Get().Register();
   CustomAchievement *a = Find(id);
   if (!a || !a->registered || a->done)
     return;
   a->done = true;
-  rex::system::UnlockAchievement(a->info.id);
+  if (auto *rt = REX_RUNTIME())
+    (void)rt->GetAchievementManager().UnlockAchievement(
+        a->info.id, rex::xam::AchievementNotification::kShow);
 }
 
-} // namespace
-
-u32 Achievements::UnlockAll() {
-  Register();
-
-  // The whole catalog, not just the rows in s_achievements. That array holds
-  // only re:Blue's own additions; the kernel manager also carries the title's
-  // XDBF achievements, and it is the manager the viewer enumerates. Awarding
-  // just the custom ones left almost every row still locked on screen.
-  auto *ks = rex::system::kernel_state();
-  if (!ks) {
-    BD_CHEAT_DIAG("[cheat-diag] unlock_achievements: no kernel state");
-    return 0;
-  }
-  auto &mgr = ks->achievements();
-
-  u32 awarded = 0;
-  u32 total = 0;
-  for (const auto &a : mgr.ListAchievements()) {
-    ++total;
-    if (mgr.IsUnlocked(a.id))
-      continue;
-    rex::system::UnlockAchievement(a.id);
-    ++awarded;
-  }
-
-  // Re-sync our own done flags off the store, so a condition that fires later
-  // does not try to award something the store already holds.
-  for (auto &a : s_achievements)
-    a.done = rex::system::IsAchievementUnlocked(a.info.id);
-
-  BD_CHEAT_DIAG("[cheat-diag] unlock_achievements: {} awarded, {} in catalog",
-          awarded, total);
-  return awarded;
-}
-
-u32 Achievements::LockAll() {
-  auto *ks = rex::system::kernel_state();
-  if (!ks) {
-    BD_CHEAT_DIAG("[cheat-diag] reset_achievements: no kernel state");
-    return 0;
-  }
-  auto &mgr = ks->achievements();
-
-  u32 before = 0;
-  for (const auto &a : mgr.ListAchievements())
-    if (mgr.IsUnlocked(a.id))
-      ++before;
-
-  // The store is <profile>/achievements/<titleid>.toml. The title id is not
-  // known here, so every .toml in that directory is reset -- and only exactly
-  // ".toml", so the hand-made .toml.backup_* copies beside it are left alone.
-  std::error_code ec;
-  const auto dir = bd::platform::ConfigFilePath().parent_path() / "achievements";
-  u32 files = 0;
-  for (const auto &e : std::filesystem::directory_iterator(dir, ec)) {
-    if (!e.is_regular_file(ec) || e.path().extension() != ".toml")
-      continue;
-    std::ofstream out(e.path(), std::ios::trunc);
-    if (!out)
-      continue;
-    out << "# Achievement unlock state - managed by ReXGlue runtime\n";
-    ++files;
-  }
-  if (ec || files == 0) {
-    BD_CHEAT_DIAG("[cheat-diag] reset_achievements: no store found under {}",
-            dir.string());
-    return before;
-  }
-
-  mgr.LoadUnlockState();
-
-  u32 after = 0;
-  for (const auto &a : mgr.ListAchievements())
-    if (mgr.IsUnlocked(a.id))
-      ++after;
-
-  for (auto &a : s_achievements)
-    a.done = rex::system::IsAchievementUnlocked(a.info.id);
-
-  BD_CHEAT_DIAG("[cheat-diag] reset_achievements: {} were unlocked, {} file(s) "
-          "cleared, {} still unlocked in memory{}",
-          before, files, after,
-          after ? " [reload merged; restart to see it]" : "");
-  return after;
-}
-
-namespace {
-
-// The two predicates that describe a state rather than an edge. Both are
-// evaluated on SaveLoaded, catching a save loaded already holding enough gold
-// or enough Nothings.
-//
-// Gold is also evaluated on BattleEnded, because spoils credit it through a
-// route with no publisher. That still leaves the shop till, the camp item
-// screen and field item drops uncovered, so this predicate is not proof that
-// gold never crossed the line, only that it had crossed it at one of the
-// moments something looked.
+// The two predicates that describe a state rather than an edge, evaluated on
+// SaveLoaded to catch a save that holds enough gold or Nothings. Gold is
+// evaluated on BattleEnded too, because spoils credit it through a route with
+// no publisher. The shop till, the camp item screen and field item drops stay
+// uncovered, so a false result does not prove gold never crossed the line.
 void EvaluateLevelTriggered() {
   if (Game::Get().ItemSaveData().Gold() >= kGoldForCashman)
     Unlock(kCashman);
@@ -210,7 +124,7 @@ void EvaluateLevelTriggered() {
     Unlock(kFungusCollector);
 }
 
-// The two stage predicates. Evaluated on StageLoaded and again on SaveLoaded,
+// The two stage predicates. Evaluated on PostMapLoaded and again on SaveLoaded,
 // because save-anywhere puts a save inside either stage and the order the two
 // events publish in on a continue is not established.
 void EvaluateStageTriggered() {
@@ -224,27 +138,131 @@ void EvaluateStageTriggered() {
 
 } // namespace
 
+Achievements &Achievements::Get() {
+  static Achievements instance;
+  return instance;
+}
+
 void Achievements::Register() {
-  for (const EmbeddedAsset &icon : EmbeddedGroup("achievements"))
-    rex::RegisterEmbeddedMetadataAsset(icon.name, icon.data, icon.size);
-  for (auto &a : s_achievements) {
-    if (!rex::system::RegisterAchievement(a.info)) {
-      BD_WARN("[achv] runtime not ready, catalog registration deferred");
-      return;
-    }
-    a.registered = true;
-    a.done = rex::system::IsAchievementUnlocked(a.info.id);
+  rex::kernel::TitleRuntime *runtime = REX_RUNTIME();
+  if (!runtime) {
+    REXBD_WARN("achv runtime not ready, catalog registration deferred");
+    return;
+  }
+  auto &manager = runtime->GetAchievementManager();
+  std::vector<rex::Achievement> infos;
+  infos.reserve(std::size(s_achievements));
+  for (const CustomAchievement &a : s_achievements)
+    infos.push_back(a.info);
+  if (auto registered = manager.RegisterAchievements(infos); !registered) {
+    REXBD_WARN("achv catalog not registered: {}", registered.error().message);
+    return;
+  }
+  for (CustomAchievement &a : s_achievements) {
+    a.registered = a.info.id != 0;
+    a.done = manager.IsUnlocked(a.info.id);
   }
 }
 
+void Achievements::Reset() { s_stage.clear(); }
+
+u32 Achievements::UnlockAll() {
+  Register();
+
+  // The whole catalog, not just the rows in s_achievements. That array holds
+  // only re:Blue's own additions; the kernel manager also carries the title's
+  // XDBF achievements, and it is the manager the viewer enumerates. Awarding
+  // just the custom ones left almost every row still locked on screen.
+  rex::kernel::TitleRuntime *rt = REX_RUNTIME();
+  if (!rt) {
+    BD_CHEAT_DIAG("[cheat-diag] unlock_achievements: no title runtime");
+    return 0;
+  }
+  auto &mgr = rt->GetAchievementManager();
+
+  u32 awarded = 0;
+  u32 total = 0;
+  for (const auto &a : mgr.ListAchievements()) {
+    ++total;
+    if (mgr.IsUnlocked(a.id))
+      continue;
+    (void)mgr.UnlockAchievement(a.id, rex::xam::AchievementNotification::kShow);
+    ++awarded;
+  }
+
+  // Re-sync our own done flags off the store, so a condition that fires later
+  // does not try to award something the store already holds.
+  for (auto &a : s_achievements)
+    a.done = mgr.IsUnlocked(a.info.id);
+
+  BD_CHEAT_DIAG("[cheat-diag] unlock_achievements: {} awarded, {} in catalog",
+                awarded, total);
+  return awarded;
+}
+
+u32 Achievements::LockAll() {
+  rex::kernel::TitleRuntime *rt = REX_RUNTIME();
+  if (!rt) {
+    BD_CHEAT_DIAG("[cheat-diag] reset_achievements: no title runtime");
+    return 0;
+  }
+  auto &mgr = rt->GetAchievementManager();
+
+  u32 before = 0;
+  for (const auto &a : mgr.ListAchievements())
+    if (mgr.IsUnlocked(a.id))
+      ++before;
+
+  // The store is <profile>/achievements/<titleid>.toml. The title id is not
+  // known here, so every .toml in that directory is reset -- and only exactly
+  // ".toml", so the hand-made .toml.backup_* copies beside it are left alone.
+  std::error_code ec;
+  const auto dir =
+      std::filesystem::path(REX_PATHS().user_root.Get()) / "achievements";
+  u32 files = 0;
+  for (const auto &e : std::filesystem::directory_iterator(dir, ec)) {
+    if (!e.is_regular_file(ec) || e.path().extension() != ".toml")
+      continue;
+    std::ofstream out(e.path(), std::ios::trunc);
+    if (!out)
+      continue;
+    out << "# Achievement unlock state - managed by ReXGlue runtime\n";
+    ++files;
+  }
+  if (ec || files == 0) {
+    BD_CHEAT_DIAG("[cheat-diag] reset_achievements: no store found under {}",
+                  dir.string());
+    return before;
+  }
+
+  mgr.LoadUnlockState();
+
+  u32 after = 0;
+  for (const auto &a : mgr.ListAchievements())
+    if (mgr.IsUnlocked(a.id))
+      ++after;
+
+  for (auto &a : s_achievements)
+    a.done = mgr.IsUnlocked(a.info.id);
+
+  BD_CHEAT_DIAG("[cheat-diag] reset_achievements: {} were unlocked, {} file(s) "
+                "cleared, {} still unlocked in memory{}",
+                before, files, after,
+                after ? " [reload merged; restart to see it]" : "");
+  return after;
+}
+
 void Achievements::Init() {
-  Events::Subscribe<SaveLoaded>([](const SaveLoaded &) {
+  for (const EmbeddedAsset &icon : EmbeddedGroup("achievements"))
+    rex::ppc::RegisterEmbeddedMetadataAsset(icon.name, icon.data, icon.size);
+
+  Events::Subscribe<SaveLoaded>([this](const SaveLoaded &) {
     Register();
     EvaluateStageTriggered();
     EvaluateLevelTriggered();
   });
 
-  Events::Subscribe<StageLoaded>([](const StageLoaded &e) {
+  Events::Subscribe<PostMapLoaded>([this](const PostMapLoaded &e) {
     Register();
     // e.script, never the ScriptManTask's own: the engine appends the
     // incoming Script at the tail of its chain, so the root still resolves the
@@ -253,7 +271,8 @@ void Achievements::Init() {
     EvaluateStageTriggered();
   });
 
-  Events::Subscribe<SummonBegan>([](const SummonBegan &) { Unlock(kLeWoah); });
+  Events::Subscribe<SummonStarted>(
+      [](const SummonStarted &) { Unlock(kLeWoah); });
 
   Events::Subscribe<GoldChanged>([](const GoldChanged &e) {
     if (e.current >= kGoldForCashman)
@@ -264,14 +283,14 @@ void Achievements::Init() {
       [](const BattleEnded &) { EvaluateLevelTriggered(); });
 
   // Nothings are not inventory items. They are search points that gave nothing,
-  // counted in a script global, so ItemGained never sees one.
+  // counted in a script global, so PostItemAdded never sees one.
   Events::Subscribe<NothingCollected>([](const NothingCollected &e) {
     if (e.total >= kNothingsForFungusCollector)
       Unlock(kFungusCollector);
   });
 
-  Events::Subscribe<EnemyKilled>([](const EnemyKilled &e) {
-    if (e.enemy.Chara().TypeId() == kPooSnakeTypeId)
+  Events::Subscribe<EnemyKO>([](const EnemyKO &e) {
+    if (e.enemy.TypeId() == kPooSnakeTypeId)
       Unlock(kCloacaMaxima);
   });
 

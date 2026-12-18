@@ -44,6 +44,8 @@ struct EncyclopediaGeometry {
   static constexpr int kTopCellX = 700, kTopIconX = 701, kTopLabelX = 749;
   static constexpr int kSubCellX = 289, kSubIconX = 290, kSubLabelX = 338;
 
+  static constexpr int kDividerX = 594, kDividerY = 116, kDividerH = 479;
+
   static constexpr int kCellY = 172, kIconY = 171, kLabelY = 179;
   // The icons are the one part of the strip the disc does not step evenly:
   // 171, then 220, 270, 320, 370. L_dia.csv, all five S_dia_top_*.csv and
@@ -79,57 +81,50 @@ struct EncyclopediaGeometry {
 // EnableColor / DisableColor per row.
 class AchievementRowTemplate : public ToggleRowTemplate {
 public:
-  // Two callers with different pane widths share this template: the config
-  // menu's full-width list and the camp screen's right-hand pane. A template
-  // CSV carries one geometry, so each gets its own instance.
   AchievementRowTemplate(int rowW, int rowH, int scoreX)
       : ToggleRowTemplate(0, 0, rowW, rowH, kRowPri), scoreX_(scoreX) {
-    wndType.set("BTN01_OF");
+    wndType.set(kWndBtnOff);
   }
 
-  // What a fully faded-in row draws at. RefreshVisuals scales all three by the
-  // caller's fade, so the CSV defaults and the runtime values are one set.
+  // What a fully faded-in row draws at. SetFade scales them by the caller's
+  // fade. The CSV defaults and the runtime values are one set.
   static constexpr double kRowAlpha = 128.0;
   static constexpr double kIconAlpha = 255.0;
   static constexpr double kIconDimAlpha = 96.0;
   static constexpr double kLineAlpha = 64.0;
 
-  StringV score{"Score", ""};
+  BD_ANIME_VAR(vString, Score, "");
   // The row's cell in the icon atlas. Zeroed until the host picks one, which
   // is the atlas's reserved empty cell, so a row that draws before it is told
   // which achievement it holds draws nothing rather than the whole sheet.
-  FloatV iconU0{"IconU0", 0.0};
-  FloatV iconV0{"IconV0", 0.0};
-  FloatV iconU1{"IconU1", 0.0};
-  FloatV iconV1{"IconV1", 0.0};
+  BD_ANIME_VAR(vFloat, IconU0, 0.0);
+  BD_ANIME_VAR(vFloat, IconV0, 0.0);
+  BD_ANIME_VAR(vFloat, IconU1, 0.0);
+  BD_ANIME_VAR(vFloat, IconV1, 0.0);
   // Scaled by the host so the list fades in behind the entry transition instead
   // of appearing whole.
-  FloatV rowAlpha{"RowAlpha", kRowAlpha};
-  FloatV iconAlpha{"IconAlpha", kIconAlpha};
-  FloatV iconDimAlpha{"IconDimAlpha", kIconDimAlpha};
-  FloatV lineAlpha{"LineAlpha", kLineAlpha};
+  BD_ANIME_VAR(vFloat, RowAlpha, kRowAlpha);
+  BD_ANIME_VAR(vFloat, IconAlpha, kIconAlpha);
+  BD_ANIME_VAR(vFloat, IconDimAlpha, kIconDimAlpha);
+  BD_ANIME_VAR(vFloat, LineAlpha, kLineAlpha);
 
   // Camp Encyclopedia pane: the divider sits at x=594, so the row has to fit
   // between it and the screen edge.
   static constexpr int kScreenRowW = 600, kScreenRowH = 42;
   static constexpr int kScreenScoreX = 505;
-  // Config menu: the same full-width geometry as a settings page, so the rows
-  // sit on that pitch and the rules under them line up across the sections.
-  static constexpr int kConfigRowW = kSettingsPageW;
-  static constexpr int kConfigRowH = kSettingRowH;
-  static constexpr int kConfigScoreX = 830;
-
-  // Writes a list's visible rows from the achievement catalog. Both the config
-  // menu's list and the camp screen's use this template, so they share the
-  // spelling of every variable it declares. 'fade' scales the alphas so a list
-  // can arrive behind a transition rather than pop in whole.
-  static void PopulateNames(const AnimeMenu &menu);
-  static void RefreshVisuals(AnimeMenu menu, f32 fade = 1.0f);
+  // Rebuilds the list's entries from the achievement catalog, each carrying
+  // its own label, score, icon cell and lock state as item variables.
+  static void FillEntries(AnimeMenu menu);
+  // Scales the alphas and the tint of every slot to fade a list in behind a
+  // transition. The values are the same for every row and change each frame.
+  // An item variable applies only on a rebuild, and each setter call forces
+  // one.
+  static void SetFade(AnimeMenu menu, f32 fade);
 
 protected:
   void declareVars(CsvBuilder &b) override;
-  AnimeWindow rowWindow() const override;
-  AnimeMessage rowLabel() const override;
+  WndOrg rowWindow() const override;
+  MsgOrg rowLabel() const override;
   void buildValue(CsvBuilder &b) override;
 
 private:
@@ -143,10 +138,10 @@ private:
   // template's pos element, so a literal here would be measured against a pri
   // the widget picked and the selected row's BTN01_ON would bury its label.
   static constexpr int kRowPri = 3;
-  static constexpr const char *kLabelPri = "pos.pri-0.5";
-  static constexpr const char *kIconPri = "pos.pri-2";
+  static constexpr AnimeExpr kLabelPri = "pos.pri-0.5";
+  static constexpr AnimeExpr kIconPri = "pos.pri-2";
   // Behind the row window, the layer a settings row draws its rule on.
-  static constexpr const char *kLinePri = "pos.pri+1";
+  static constexpr AnimeExpr kLinePri = "pos.pri+1";
 
   // The rule closing a row, spelled the way a settings row spells it so the
   // two sections' lines run down one column.
@@ -155,8 +150,6 @@ private:
   int scoreX_;
 
 public:
-  // Full-width rows for the config menu's list (l_modmgr_achv.csv).
-  static AchievementRowTemplate &Config();
   // Narrow rows for the camp Encyclopedia screen (L_dia_ach_row.csv).
   static AchievementRowTemplate &Screen();
 };
@@ -167,46 +160,46 @@ public:
 // backdrop and no footer, since the camp frame already owns both.
 class AchievementsLayout : public AnimeLayout, public EncyclopediaGeometry {
 public:
-  FloatV start{"start", 1.0};
-  FloatV alpha{"alpha", 255.0};
-  StringV title{"Title", ""};
-  StringV rowLabel{"RowLabel", ""};
-  StringV summary{"Summary", ""};
-  StringV rowDesc0{"RowDesc0", ""};
-  StringV rowDesc1{"RowDesc1", ""};
+  vFloat start{"start", 1.0};
+  vFloat alpha{"alpha", 255.0};
+  BD_ANIME_VAR(vString, Title, "");
+  vString rowLabel{"RowLabel", ""};
+  BD_ANIME_VAR(vString, Summary, "");
+  BD_ANIME_VAR(vString, RowDesc0, "");
+  BD_ANIME_VAR(vString, RowDesc1, "");
   // Scaled by the host alongside the list rows, so the whole right-hand pane
   // arrives together instead of the strip's transition ending on a full screen.
-  FloatV listAlpha{"ListAlpha", 255.0};
-  FloatV descAlpha{"DescAlpha", 200.0};
-
-  // pri 3 puts the rows on the same layer the stock record lists use
-  // (L_dia_mon.csv), the layer the row template's pos.pri-relative depths are
-  // measured against.
-  AnimeMenuWidget list{.name = "AchvList",
-                       .x = kListX,
-                       .y = kListY,
-                       .w = AchievementRowTemplate::kScreenRowW,
-                       .h = 0,
-                       .priority = 3,
-                       .startCurX = kListX - 10,
-                       .startCurY = kListY + 20,
-                       .curDir = "RIGHT",
-                       .itemW = AchievementRowTemplate::kScreenRowW,
-                       .itemH = AchievementRowTemplate::kScreenRowH,
-                       .itemAlpha = 128,
-                       .itemOnType = "BTN01_ON",
-                       .itemOffType = "BTN01_OF",
-                       .rows = 0,
-                       .cols = 1,
-                       .defaultItem = 0,
-                       .templateCSV = "L_dia_ach_row.csv"};
+  BD_ANIME_VAR(vFloat, ListAlpha, 255.0);
+  BD_ANIME_VAR(vFloat, DescAlpha, 200.0);
 
   // AnimeMenu_CalcItemPosition spreads h over the row count, so nine 42px rows
   // from y=149 stride 44.5 and the last one ends at 547, clear of the
   // description lines at 560 and of the divider's own end at 595.
-  static constexpr size_t kMaxVisibleRows = 9;
+  static constexpr int kMaxVisibleRows = 9;
 
-  void SetRowCount(size_t count);
+  // pri 3 puts the rows on the same layer the stock record lists use
+  // (L_dia_mon.csv), the layer the row template's pos.pri-relative depths are
+  // measured against. The +20 is the window's own padding, and defaultItem 0
+  // leaves the entries to FillEntries.
+  BD_ANIME_MENU(AchvList,
+                .x = kListX,
+                .y = kListY,
+                .w = AchievementRowTemplate::kScreenRowW,
+                .h = kMaxVisibleRows * AchievementRowTemplate::kScreenRowH +
+                     20,
+                .priority = 3,
+                .startCurX = kListX - 10,
+                .startCurY = kListY + 20,
+                .curDir = "RIGHT",
+                .itemW = AchievementRowTemplate::kScreenRowW,
+                .itemH = AchievementRowTemplate::kScreenRowH,
+                .itemAlpha = 128,
+                .itemOnType = kWndBtnOn,
+                .itemOffType = kWndBtnOff,
+                .rows = kMaxVisibleRows,
+                .cols = 1,
+                .defaultItem = 0,
+                .templateCSV = "L_dia_ach_row.csv");
 
   void build(CsvBuilder &b) override;
 
@@ -229,7 +222,7 @@ private:
 
   // dia_str_xx.u16 holds the five stock record names, so the redrawn strip
   // stays localized without restating the text.
-  AnimePanel strBundle_{"str", "dia_str_xx.u16", "start", 0, 1};
+  D2AniOrg strBundle_{"str", "dia_str_xx.u16", "start", 0, 1};
 
 public:
   static AchievementsLayout &Get();
@@ -237,33 +230,27 @@ public:
 
 // The top-screen-to-Achievements transition (S_dia_top_ach.csv), the missing
 // twin of the five stock S_dia_top_*.csv. The engine reaches those through
-// CampDiary__OpenSubScreen, called from the top screen's Exit, which parks the
-// destination state at task+0x70 and runs state 0x13 until the transition
-// task's loadState reports 5. Our state (0x14) is past every switch the engine
-// dispatches, so AchievementsMenu drives the same wait itself.
-//
-// L_dia.csv, the screen Exit hides on the way out, owns the left item
-// column, the 'Items' header, its divider at x=526 and the five-row strip at
-// x=700, so all four have to be redrawn here to animate out. Anything left out
-// pops instead. Modelled on S_dia_top_mgc.csv, the one stock transition whose
-// destination keeps the strip (at x=289).
+// CampDiary__OpenSubScreen, which parks the destination state at task+0x70 and
+// runs state 0x13 until the transition task's loadState reports 5. Our state
+// (0x14) is past every switch the engine dispatches, so AchievementsMenu waits
+// itself. L_dia.csv, hidden by Exit, owns the left item column, the 'Items'
+// header, its divider at x=526 and the five-row strip at x=700. All four are
+// redrawn here to animate out, or they pop. Modeled on S_dia_top_mgc.csv.
 class AchievementsTransitionLayout : public AnimeLayout,
                                      public EncyclopediaGeometry {
 public:
-  FloatV dispInterval{"disp_interval", 18.0};
-  StringV title{"Title", ""};
-  StringV rowLabel{"RowLabel", ""};
+  vFloat dispInterval{"disp_interval", 18.0};
+  BD_ANIME_VAR(vString, Title, "");
+  vString rowLabel{"RowLabel", ""};
 
-  // The frame by which every chain has finished, and where AchievementsMenu
-  // swaps in the real screen. It swaps on the anime clock rather than on
-  // loadState 5, which arrives only for a CSV the parser gave a length to
-  // (AnimeData +0x138, where -1 means endless and AdvanceFrame then never
-  // raises FINISHED).
-  //
-  // 19, the frame every stock S_dia_top_*.csv ends on, and not one more:
-  // SetVisibleAndPlay un-starts every child anime (AnimeData__ResetAnimChains,
-  // 0x82153CC0) so the seek is what re-evaluates them, and M_itm_catbtn.csv
-  // only holds the left column at alpha 0 over frames [18, 19].
+  // The frame by which every chain has finished, where AchievementsMenu swaps
+  // in the real screen. It swaps on the anime clock, not on loadState 5, which
+  // arrives only for a CSV the parser gave a length to (AnimeData +0x138, where
+  // -1 means endless and AdvanceFrame never raises FINISHED). 19 is the frame
+  // every stock S_dia_top_*.csv ends on, and not one more. SetVisibleAndPlay
+  // un-starts every child anime (AnimeData__ResetAnimChains, 0x82153CC0), so
+  // the seek re-evaluates them, and M_itm_catbtn.csv holds the left column at
+  // alpha 0 only over frames [18, 19].
   static constexpr int kEndFrame = 19;
 
   void build(CsvBuilder &b) override;
@@ -292,16 +279,13 @@ private:
   // Where L_dia.csv puts what this screen replaces.
   static constexpr int kOldDividerX = 526, kOldDividerY = 115;
   static constexpr int kOldDividerH = 487;
-  static constexpr int kDividerX = 594, kDividerY = 116, kDividerH = 479;
-  static constexpr int kTitleX = 180, kTitleY = 45;
-  static constexpr int kTitleIconX = 115, kTitleIconY = 35, kTitleIconW = 64;
   static constexpr const char *kOldTitle = "cmp_str.CMP_S0006";
   static constexpr const char *kOldTitleIcon =
       ":d2anime\\camp\\itm\\res\\icon_item";
   static constexpr const char *kCategoryLabel = "cmp_str.CMP_S0009";
 
-  AnimePanel strBundle_{"str", "dia_str_xx.u16", "1", 0, 1};
-  AnimePanel cmpBundle_{"cmp_str", ":d2anime\\camp\\cmp_str_xx.u16", "1", 0, 1};
+  D2AniOrg strBundle_{"str", "dia_str_xx.u16", "1", 0, 1};
+  D2AniOrg cmpBundle_{"cmp_str", ":d2anime\\camp\\cmp_str_xx.u16", "1", 0, 1};
 
 public:
   // Plays once on the way in from the Encyclopedia top screen
@@ -318,11 +302,11 @@ class AchievementsRowLayout : public AnimeLayout, public EncyclopediaGeometry {
 public:
   // Exactly one is 1 and the rest -1: a chain whose frame start never arrives
   // draws nothing. Named for the screen each belongs to.
-  FloatV top{"start", 1.0};  // top screen, static, SltTop draws the window
-  FloatV fade{"Fade", -1.0}; // btl / adv / itm / mon transition, fades in place
-  FloatV slide{"Slide", -1.0}; // mgc transition, walks to the sub-screen column
-  FloatV sub{"Sub", -1.0};     // Spell Record screen, static
-  StringV label{"Label", ""};
+  vFloat top{"start", 1.0};  // top screen, static, SltTop draws the window
+  vFloat fade{"Fade", -1.0}; // btl / adv / itm / mon transition, fades in place
+  vFloat slide{"Slide", -1.0}; // mgc transition, walks to the sub-screen column
+  vFloat sub{"Sub", -1.0};     // Spell Record screen, static
+  vString label{"Label", ""};
 
   void build(CsvBuilder &b) override;
 
@@ -352,17 +336,17 @@ public:
 class AchievementsPreviewLayout : public AnimeLayout,
                                   public EncyclopediaGeometry {
 public:
-  FloatV start{"start", 1.0};
+  vFloat start{"start", 1.0};
   // The pane's own DiaryAlpha, copied in per frame. See the note on build().
-  FloatV alpha{"alpha", 0.0};
-  StringV label{"Label", ""};
+  vFloat alpha{"alpha", 0.0};
+  vString label{"Label", ""};
 
   void build(CsvBuilder &b) override;
 
 private:
   // What every window in L_itm_cate.csv's pane draws at, spelled against our
   // own variable.
-  static constexpr const char *kPaneWindowAlpha = "alpha-127";
+  static constexpr AnimeExpr kPaneWindowAlpha = "alpha-127";
 
 public:
   static AchievementsPreviewLayout &Get();

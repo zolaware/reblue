@@ -10,18 +10,16 @@
 #include <cmath>
 #include <cstddef>
 
-#include <rex/hook.h>
+#include <rex/ppc/hook.h>
 #include <rex/types.h>
 
-#include "engine/d2anime/anime_hittest.h"
+#include "engine/chara/field_player_entity.h"
 #include "engine/d2anime/anime_mouse.h"
-#include "engine/game.h"
+#include "engine/game/game.h"
 #include "engine/menus/camp_rank_main_task.h"
-#include "engine/sfx.h"
-#include "engine/settings.h"
+#include "engine/settings/settings.h"
 #include "reblue_init.h"
 
-REX_EXTERN(__imp__Camp__Rank__MainTask__Update);
 REX_IMPORT(__imp__CampRank_UpdateCursorPosName, RankUpdateCursorPosName, u32(u32));
 REX_IMPORT(__imp__CampRank_ApplySlotUVs, RankApplySlotUVs, u32(u32));
 REX_IMPORT(__imp__bdInputCheckDpadRight, RankPadRight, u32());
@@ -37,12 +35,10 @@ constexpr int kFormationCols = 5;
 constexpr int kFormationRows = 2;
 static_assert(kFormationCols * kFormationRows == kFormationCells);
 
-// Phase 1 walks a column and reads whoever is standing in it. Phase 2 carries
+// Browse walks a column and reads whoever is standing in it. Carry carries
 // that member and picks a destination cell, which is the only phase where the
-// row is a choice rather than a consequence: phase 1 reads up and down into
+// row is a choice rather than a consequence: Browse reads up and down into
 // locals it never uses.
-constexpr u32 kPhaseBrowse = 1;
-constexpr u32 kPhaseCarry = 2;
 
 // The bound cell anchors cannot separate the rows. They are cursor arrow points
 // and sit at y 148 and 136 in every layout, twelve apart. The floor plates can,
@@ -104,7 +100,7 @@ bool ColumnUnderPointer(const CampRankMainTask &task, f32 x, int row, int count,
 }
 
 void MoveCursor(CampRankMainTask task, int row, int col) {
-  if (task.Phase() == kPhaseCarry) {
+  if (task.Phase() == CampRankPhase::Carry) {
     if (int(task.HeldCol()) == col && int(task.HeldRow()) == row)
       return;
     task.SetHeldCol(u32(col));
@@ -120,8 +116,7 @@ void MoveCursor(CampRankMainTask task, int row, int col) {
     task.SetCurrentMember(member);
     RankUpdateCursorPosName(task.Address());
   }
-  if (Settings::Get().MouseCursorSFX())
-    sfx::Play(sfx::kCursor);
+  MenuMouse::Get().PlayCursorMove();
 }
 
 // Runs before the handler, so a click hits the cell the pointer is over
@@ -130,21 +125,15 @@ void HoverFormationCells(u32 taskVA) {
   const CampRankMainTask task(taskVA);
   if (!task)
     return;
-  const u32 phase = task.Phase();
-  if (phase != kPhaseBrowse && phase != kPhaseCarry)
+  const CampRankPhase phase = task.Phase();
+  if (phase != CampRankPhase::Browse && phase != CampRankPhase::Carry)
     return;
 
   // Above the pointer gates, the way the title rows do it. This says the
   // formation grid is taking menu input, which nothing else on this screen
   // publishes, and it is what lets escape cancel here and hands the mouse back
   // from camera look for as long as the screen is up.
-  MenuMouse::Get().MarkInputOwned();
-
-  if (PadIsSteering()) {
-    MenuMouse::Get().SetMouseHasCursor(false);
-    return;
-  }
-  if (!MenuMouse::Get().PointerActive())
+  if (!MenuMouse::Get().Claim(InputOwner::Menu, PadIsSteering()))
     return;
 
   const int count = int(task.ActiveCount());
@@ -153,7 +142,7 @@ void HoverFormationCells(u32 taskVA) {
 
   f32 x = 0.0f;
   f32 y = 0.0f;
-  if (!CursorInMenuSpace(x, y))
+  if (!MenuMouse::CursorInMenuSpace(x, y))
     return;
 
   const int row = y < kRowDividerY ? 1 : 0;
@@ -168,8 +157,7 @@ void HoverFormationCells(u32 taskVA) {
 
 } // namespace bd::engine
 
-REX_HOOK_RAW(Camp__Rank__MainTask__Update) {
-  const u32 taskVA = ctx.r3.u32;
+REX_DETOUR(Camp__Rank__MainTask__Update, void, (u32 taskVA)) {
   bd::engine::HoverFormationCells(taskVA);
-  __imp__Camp__Rank__MainTask__Update(ctx, base);
+  original(taskVA);
 }

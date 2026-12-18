@@ -6,13 +6,17 @@
  */
 #include "engine/d2anime/command_select_task.h"
 
+#include <algorithm>
 #include <cstddef>
+#include <string>
+#include <string_view>
 
+#include <rex/kernel/types/memory.h>
 #include <rex/types.h>
 
-#include "core/memory_helpers.h"
-#include "engine/d2anime/anime_hittest.h"
+#include "core/mem.h"
 #include "engine/d2anime/anime_menu.h"
+#include "engine/d2anime/anime_mouse.h"
 
 namespace bd::engine {
 
@@ -32,7 +36,7 @@ struct CmdSelectWindow_t {
   /* 0x14 */ be_f32 inset; // 2 on descriptor-driven lists, 0 on the popup
   /* 0x18 */ be_u32 style;
 };
-static_assert(sizeof(CmdSelectWindow_t) == 0x1C);
+REX_STATIC_ASSERT_SIZE(CmdSelectWindow_t, 0x1C);
 
 // The highlight box one row is drawn in, relative to the window's origin.
 // Allocated by CommandSelectTask_SetItemRect, so null on a list that divides
@@ -45,25 +49,30 @@ struct CmdSelectItem_t {
   /* 0x10 */ be_u32 color;
   /* 0x14 */ u8 _pad014[0x08];
 };
-static_assert(sizeof(CmdSelectItem_t) == 0x1C);
+REX_STATIC_ASSERT_SIZE(CmdSelectItem_t, 0x1C);
 
 struct CmdSelectStride_t {
   /* 0x00 */ be_f32 x;
   /* 0x04 */ be_f32 y;
 };
-static_assert(sizeof(CmdSelectStride_t) == 0x08);
+REX_STATIC_ASSERT_SIZE(CmdSelectStride_t, 0x08);
 
 // One option, padded out to the stride CommandSelectTask_RebuildVisibleItems
-// copies at.
+// copies at. CommandSelectTask_AddOption fills both texts with an unbounded
+// wcscpy, and Visual__DrawGridItems reads them every frame they are drawn.
 struct CmdSelectEntry_t {
-  /* 0x00 */ u8 _pad000[0x80];
+  /* 0x00 */ be_u16 text[CommandSelectTask::kTextChars];
   /* 0x80 */ be_u32 id;      // what CommandSelectTask_GetSelection returns
   /* 0x84 */ be_u32 enabled; // zero refuses a confirm
-  /* 0x88 */ u8 _pad088[0x58];
+  /* 0x88 */ be_u32 unk_0x88[4];
+  /* 0x98 */ u8 unk_0x98[0x08];
+  /* 0xA0 */ be_u16 subText[CommandSelectTask::kSubTextChars];
 };
+static_assert(offsetof(CmdSelectEntry_t, text) == 0x00);
 static_assert(offsetof(CmdSelectEntry_t, id) == 0x80);
 static_assert(offsetof(CmdSelectEntry_t, enabled) == 0x84);
-static_assert(sizeof(CmdSelectEntry_t) == 0xE0);
+static_assert(offsetof(CmdSelectEntry_t, subText) == 0xA0);
+REX_STATIC_ASSERT_SIZE(CmdSelectEntry_t, 0xE0);
 
 struct CommandSelectTask_t {
   /* 0x000 */ be_u32 vtable;
@@ -83,12 +92,10 @@ struct CommandSelectTask_t {
   /* 0x088 */ be_u32 cursorTask;
   /* 0x08C */ be_u16 gridRows;
   /* 0x08E */ be_u16 gridCols;
-  /* 0x090 */ u8 _pad090[0x04]; // entries vector base
-  /* 0x094 */ mem::GuestVec<CmdSelectEntry_t> entries;
-  /* 0x0A0 */ u8 _pad0A0[0x04]; // visible vector base
+  /* 0x090 */ rex::kernel::GuestStdVector<CmdSelectEntry_t, rex::kernel::GuestStdVectorLayout::kWithAllocator> entries;
   // The page the scroll window is over, rebuilt every frame. cursorRow and
   // cursorCol index this, not entries.
-  /* 0x0A4 */ mem::GuestVec<CmdSelectEntry_t> visible;
+  /* 0x0A0 */ rex::kernel::GuestStdVector<CmdSelectEntry_t, rex::kernel::GuestStdVectorLayout::kWithAllocator> visible;
   /* 0x0B0 */ be_u32 cursorIndex; // into entries
   // In pages: an entry index is scrollOffset times the page's minor dimension
   // plus its place on the page.
@@ -116,8 +123,8 @@ static_assert(offsetof(CommandSelectTask_t, layerFront) == 0x07C);
 static_assert(offsetof(CommandSelectTask_t, cursorTask) == 0x088);
 static_assert(offsetof(CommandSelectTask_t, gridRows) == 0x08C);
 static_assert(offsetof(CommandSelectTask_t, gridCols) == 0x08E);
-static_assert(offsetof(CommandSelectTask_t, entries) == 0x094);
-static_assert(offsetof(CommandSelectTask_t, visible) == 0x0A4);
+static_assert(offsetof(CommandSelectTask_t, entries) == 0x090);
+static_assert(offsetof(CommandSelectTask_t, visible) == 0x0A0);
 static_assert(offsetof(CommandSelectTask_t, cursorIndex) == 0x0B0);
 static_assert(offsetof(CommandSelectTask_t, scrollOffset) == 0x0B4);
 static_assert(offsetof(CommandSelectTask_t, cursorRow) == 0x0B8);
@@ -128,7 +135,7 @@ static_assert(offsetof(CommandSelectTask_t, directionSources) == 0x0C8);
 static_assert(offsetof(CommandSelectTask_t, inputBits) == 0x0CC);
 static_assert(offsetof(CommandSelectTask_t, pageMode) == 0x0DC);
 static_assert(offsetof(CommandSelectTask_t, rightAlign) == 0x0E4);
-static_assert(sizeof(CommandSelectTask_t) == 0x120);
+REX_STATIC_ASSERT_SIZE(CommandSelectTask_t, 0x120);
 
 // Where one row of a list sits, resolved from whichever of the two layouts the
 // list uses. Cells are laid at origin + index*stride and are cell-sized, which
@@ -195,6 +202,32 @@ bool CmdSelectGridOf(const CommandSelectTask_t &task, CmdSelectGrid &out) {
   return true;
 }
 
+CmdSelectEntry_t *EntryAt(const CommandSelectTask_t *self, int index) {
+  if (!self || index < 0)
+    return nullptr;
+  return mem::try_at<CmdSelectEntry_t>(
+      self->entries.GetAddress(static_cast<size_t>(index)));
+}
+
+template <size_t N> std::u16string ReadText(const be_u16 (&field)[N]) {
+  std::u16string text;
+  for (const be_u16 &c : field) {
+    const u16 ch = c;
+    if (ch == 0)
+      break;
+    text.push_back(static_cast<char16_t>(ch));
+  }
+  return text;
+}
+
+template <size_t N>
+void WriteText(be_u16 (&field)[N], std::u16string_view text) {
+  const size_t n = std::min(text.size(), N - 1);
+  for (size_t i = 0; i < n; ++i)
+    field[i] = static_cast<u16>(text[i]);
+  field[n] = 0;
+}
+
 } // namespace
 
 bool CommandSelectTask::HasFocus() const {
@@ -221,6 +254,41 @@ int CommandSelectTask::EntryCount() const {
 int CommandSelectTask::CursorIndex() const {
   const auto *self = Self<CommandSelectTask_t>();
   return self ? static_cast<int>(static_cast<u32>(self->cursorIndex)) : 0;
+}
+
+u32 CommandSelectTask::EntryId(int index) const {
+  const auto *self = Self<CommandSelectTask_t>();
+  if (!self || index < 0)
+    return 0;
+  const auto *entry = mem::try_at<const CmdSelectEntry_t>(
+      self->entries.GetAddress(static_cast<size_t>(index)));
+  return entry ? static_cast<u32>(entry->id) : 0;
+}
+
+std::u16string CommandSelectTask::EntryText(int index) const {
+  const auto *entry = EntryAt(Self<CommandSelectTask_t>(), index);
+  return entry ? ReadText(entry->text) : std::u16string();
+}
+
+std::u16string CommandSelectTask::EntrySubText(int index) const {
+  const auto *entry = EntryAt(Self<CommandSelectTask_t>(), index);
+  return entry ? ReadText(entry->subText) : std::u16string();
+}
+
+bool CommandSelectTask::SetEntryText(int index, std::u16string_view text) {
+  auto *entry = EntryAt(Self<CommandSelectTask_t>(), index);
+  if (!entry)
+    return false;
+  WriteText(entry->text, text);
+  return true;
+}
+
+bool CommandSelectTask::SetEntrySubText(int index, std::u16string_view text) {
+  auto *entry = EntryAt(Self<CommandSelectTask_t>(), index);
+  if (!entry)
+    return false;
+  WriteText(entry->subText, text);
+  return true;
 }
 
 u8 CommandSelectTask::InputBits() const {
@@ -286,7 +354,7 @@ int CommandSelectTask::RowEdgeDirection() const {
 
   f32 x = 0.0f;
   f32 y = 0.0f;
-  if (!CursorInMenuSpace(x, y))
+  if (!MenuMouse::CursorInMenuSpace(x, y))
     return 0;
 
   const auto *window = mem::try_at<const CmdSelectWindow_t>(u32(self->window));

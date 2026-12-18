@@ -15,7 +15,7 @@
 #include <unordered_map>
 #include <vector>
 
-#include <xxhash.h>
+#include <rex/hash.h>
 
 #include "core/logging.h"
 #include "gpu/backend.h"
@@ -67,9 +67,12 @@ GuestVertexDeclaration *CreateVertexDeclaration(GuestVertexElement *elements) {
     return static_cast<D3DDeclType>(u32(e.type));
   };
 
+  auto is_end = [&](const GuestVertexElement &e) {
+    return e.stream == 0xFF || decl_type_of(e) == D3DDeclType::kUnused;
+  };
+
   u32 element_count = 0;
-  for (auto *e = elements;
-       e->stream != 0xFF && decl_type_of(*e) != D3DDeclType::kUnused; ++e) {
+  for (auto *e = elements; !is_end(*e); ++e) {
     ++element_count;
   }
 
@@ -83,12 +86,13 @@ GuestVertexDeclaration *CreateVertexDeclaration(GuestVertexElement *elements) {
   for (auto &ne : normalized)
     ne.padding = 0;
 
-  const u64 hash = XXH3_64bits(normalized.data(),
-                               element_count * sizeof(GuestVertexElement));
+  const u64 hash = rex::HashXXH3(std::span<const u8>(
+      reinterpret_cast<const u8 *>(normalized.data()),
+      element_count * sizeof(GuestVertexElement)));
 
   auto *decl = HostResourceHeap::Alloc<GuestVertexDeclaration>();
   if (!decl) {
-    BD_ERROR("CreateVertexDeclaration: HostResourceHeap::Alloc failed "
+    REXBD_ERROR("CreateVertexDeclaration: HostResourceHeap::Alloc failed "
              "(elements={}, hash=0x{:X}), returning null decl",
              element_count, hash);
     return nullptr;
@@ -117,8 +121,7 @@ GuestVertexDeclaration *CreateVertexDeclaration(GuestVertexElement *elements) {
   };
 
   std::vector<plume::RenderInputElement> input_elements;
-  for (auto *e = elements;
-       e->stream != 0xFF && decl_type_of(*e) != D3DDeclType::kUnused; ++e) {
+  for (auto *e = elements; !is_end(*e); ++e) {
     const D3DDeclType type = decl_type_of(*e);
     const auto usage = static_cast<D3DDeclUsage>(e->usage);
     const u32 usage_index = e->usageIndex;
@@ -193,16 +196,20 @@ GuestVertexDeclaration *CreateVertexDeclaration(GuestVertexElement *elements) {
       if (needs_bswap_swap(type)) {
         decl->swappedTexcoords |= 1u << usage_index;
       }
-      // Metal already converts raw signed 16-bit to float, so MoltenVK needs
-      // no shader-side recovery. Vulkan and D3D12 keep UINT plus shader-side
-      // sign extension.
+      // Metal and Vulkan SSCALED convert raw signed 16-bit to float in the
+      // fetch, so neither needs shader-side recovery. D3D12 keeps UINT plus
+      // shader-side sign extension.
       if (type == D3DDeclType::kShort2) {
-        if (!g_mvk) {
+        if (g_vulkan && !g_mvk) {
+          input.format = plume::RenderFormat::R16G16_SSCALED;
+        } else if (!g_mvk) {
           input.format = plume::RenderFormat::R16G16_UINT;
           decl->sintTexcoords |= 1u << usage_index;
         }
       } else if (type == D3DDeclType::kShort4) {
-        if (!g_mvk) {
+        if (g_vulkan && !g_mvk) {
+          input.format = plume::RenderFormat::R16G16B16A16_SSCALED;
+        } else if (!g_mvk) {
           input.format = plume::RenderFormat::R16G16B16A16_UINT;
           decl->sintTexcoords |= 1u << usage_index;
         }
@@ -284,7 +291,7 @@ GuestVertexDeclaration *CreateVertexDeclaration(GuestVertexElement *elements) {
   }
 
   // Let boot cache replay enqueue any pending PSO waiting on this decl hash.
-  OnVertexDeclarationCreated(hash);
+  DrainReplayPending();
 
   return decl;
 }
@@ -293,6 +300,11 @@ GuestVertexDeclaration *FindVertexDeclarationByHash(u64 hash) {
   std::lock_guard<std::mutex> lock(g_declByHashMutex);
   auto it = g_declByHash.find(hash);
   return it != g_declByHash.end() ? it->second : nullptr;
+}
+
+void ResetVertexDeclarations() {
+  std::lock_guard<std::mutex> lock(g_declByHashMutex);
+  g_declByHash.clear();
 }
 
 } // namespace bd::gpu
