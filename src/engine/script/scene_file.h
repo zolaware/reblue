@@ -313,12 +313,18 @@ static_assert(offsetof(SceneBlock_t, params) == 0xF8);
 static_assert(offsetof(SceneBlock_t, next) == 0xFC);
 REX_STATIC_ASSERT_SIZE(SceneBlock_t, 0x100);
 
+inline constexpr size_t kSearchPointNameUnits = 0x40;
+
 struct SearchPoint_t {
-  /* 0x000 */ u8 _pad000[0x08];
+  /* 0x000 */ be_u32 index; // counts the rows bdScriptDataLoad keeps, from 0
+  /* 0x004 */ u8 _pad004[0x04];
   /* 0x008 */ be_f32 x;
   /* 0x00C */ be_f32 y;
   /* 0x010 */ be_f32 z;
-  /* 0x014 */ u8 _pad014[0xA8 - 0x14];
+  /* 0x014 */ be_f32 yaw; // radians
+  /* 0x018 */ be_f32 size[3];
+  /* 0x024 */ be_i32 itemColumn;
+  /* 0x028 */ be_u16 dispName[kSearchPointNameUnits];
   /* 0x0A8 */ be_i32 flag;
   /* 0x0AC */ be_u32 kind;
   /* 0x0B0 */ be_u32 param;
@@ -326,9 +332,14 @@ struct SearchPoint_t {
   /* 0x0B8 */ be_u32 paramTarget;
   /* 0x0BC */ u8 _pad0BC[0x114 - 0xBC];
 };
+static_assert(offsetof(SearchPoint_t, index) == 0x000);
 static_assert(offsetof(SearchPoint_t, x) == 0x008);
 static_assert(offsetof(SearchPoint_t, y) == 0x00C);
 static_assert(offsetof(SearchPoint_t, z) == 0x010);
+static_assert(offsetof(SearchPoint_t, yaw) == 0x014);
+static_assert(offsetof(SearchPoint_t, size) == 0x018);
+static_assert(offsetof(SearchPoint_t, itemColumn) == 0x024);
+static_assert(offsetof(SearchPoint_t, dispName) == 0x028);
 static_assert(offsetof(SearchPoint_t, flag) == 0x0A8);
 static_assert(offsetof(SearchPoint_t, kind) == 0x0AC);
 static_assert(offsetof(SearchPoint_t, param) == 0x0B0);
@@ -419,7 +430,16 @@ public:
   SearchPoint() = default;
   explicit SearchPoint(u32 address) : Object(address) {}
 
+  u32 Index() const;
+  std::string DisplayName() const;
+
   Vec3 Position() const;
+  f32 Yaw() const;
+  Vec3 Size() const;
+  bool SetPosition(const Vec3 &position);
+  bool SetYaw(f32 radians);
+  bool SetSize(const Vec3 &size);
+
   i32 Flag() const;
   u32 Kind() const;
   // An Item row's item id, held in the word Param() reads for other kinds.

@@ -7,6 +7,8 @@
  */
 #include "engine/script/scene_file.h"
 
+#include <rex/string/text.h>
+
 #include "core/mem.h"
 
 namespace bd::engine {
@@ -265,6 +267,65 @@ u32 SceneBlock::CodeStart() const {
 u32 SceneBlock::CodeSize() const {
   const auto *self = Self<SceneBlock_t>();
   return self ? static_cast<u32>(self->bytecodeSize) : 0;
+}
+
+u32 SearchPoint::Index() const {
+  const auto *self = Self<SearchPoint_t>();
+  return self ? static_cast<u32>(self->index) : 0;
+}
+
+std::string SearchPoint::DisplayName() const {
+  const auto *self = Self<SearchPoint_t>();
+  if (!self)
+    return {};
+  std::u16string name;
+  for (const be_u16 &unit : self->dispName) {
+    const u16 value = unit;
+    if (!value)
+      break;
+    name.push_back(static_cast<char16_t>(value));
+  }
+  return rex::string::ToUTF8(name);
+}
+
+f32 SearchPoint::Yaw() const {
+  const auto *self = Self<SearchPoint_t>();
+  return self ? static_cast<f32>(self->yaw) : 0.0f;
+}
+
+Vec3 SearchPoint::Size() const {
+  const auto *self = Self<SearchPoint_t>();
+  if (!self)
+    return {};
+  return Vec3{static_cast<f32>(self->size[0]), static_cast<f32>(self->size[1]),
+              static_cast<f32>(self->size[2])};
+}
+
+bool SearchPoint::SetPosition(const Vec3 &position) {
+  auto *self = Self<SearchPoint_t>();
+  if (!self)
+    return false;
+  self->x = position[0];
+  self->y = position[1];
+  self->z = position[2];
+  return true;
+}
+
+bool SearchPoint::SetYaw(f32 radians) {
+  auto *self = Self<SearchPoint_t>();
+  if (!self)
+    return false;
+  self->yaw = radians;
+  return true;
+}
+
+bool SearchPoint::SetSize(const Vec3 &size) {
+  auto *self = Self<SearchPoint_t>();
+  if (!self)
+    return false;
+  for (size_t i = 0; i < size.size(); ++i)
+    self->size[i] = size[i];
+  return true;
 }
 
 Vec3 SearchPoint::Position() const {

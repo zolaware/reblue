@@ -6,6 +6,8 @@
  */
 #include "engine/gmk/react_gim.h"
 
+#include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <cstdio>
 #include <optional>
@@ -16,16 +18,26 @@
 #include <rex/string/text.h>
 
 #include "core/i18n.h"
+#include "core/mem.h"
 #include "engine/chara/field_player_entity.h"
 #include "engine/chara/player.h"
 #include "engine/chara/ply_task.h"
 #include "engine/game/game.h"
+#include "engine/script/script_vars.h"
 
 REX_IMPORT(__imp__Gmk__FitItemSelectColumns, FitItemSelectColumns, void(u32));
 
 namespace bd::engine {
 
+namespace addr {
+constexpr u32 kReactGimVtable = 0x8207E324;
+} // namespace addr
+
 namespace {
+
+constexpr f32 kReachScale = 0.8f;
+constexpr f32 kReachMargin = 15.0f;
+constexpr f32 kLeaderMidHeight = 5.0f;
 
 // The value the status screen shows and the search point total behind it.
 struct BoostedStat {
@@ -159,6 +171,55 @@ void LabelMemberSelect(const ReactGim &gimmick) {
 }
 
 } // namespace
+
+ReactGim ReactGim::From(const GimmickTask &task) {
+  const u32 instance = task.Instance();
+  const auto *self = mem::try_at<const ReactGim_t>(instance);
+  if (!self || !mem::readable(instance, sizeof(ReactGim_t)) ||
+      static_cast<u32>(self->base.vtable) != addr::kReactGimVtable ||
+      static_cast<u32>(self->state) == 0)
+    return {};
+  return ReactGim(instance);
+}
+
+u32 ReactGim::Taken(const ScriptVars &vars) const {
+  const auto *self = Self<ReactGim_t>();
+  if (!self)
+    return 0;
+  const i32 flag = self->point.flag;
+  return flag < 0 ? static_cast<u32>(self->localFlag)
+                  : vars.Flag(static_cast<u32>(flag));
+}
+
+bool ReactGim::ClearTaken(ScriptVars vars) {
+  auto *self = Self<ReactGim_t>();
+  if (!self)
+    return false;
+  const i32 flag = self->point.flag;
+  if (flag >= 0)
+    return vars.SetFlag(static_cast<u32>(flag), 0);
+  self->localFlag = 0u;
+  return true;
+}
+
+bool ReactGim::InRange(const Vec3 &leader) const {
+  const SearchPoint point = Point();
+  if (!point)
+    return false;
+  const Vec3 position = point.Position();
+  const Vec3 size = point.Size();
+  const f32 reach = std::max(size[0], size[2]) * kReachScale + kReachMargin;
+  return std::hypot(leader[0] - position[0], leader[2] - position[2]) < reach;
+}
+
+bool ReactGim::InHeight(const Vec3 &leader) const {
+  const SearchPoint point = Point();
+  if (!point)
+    return false;
+  const f32 height = point.Size()[1];
+  const f32 middle = point.Position()[1] + height * 0.5f;
+  return std::fabs(leader[1] + kLeaderMidHeight - middle) < height;
+}
 
 SearchPoint ReactGim::Point() const {
   return Address() ? SearchPoint(Address() + offsetof(ReactGim_t, point))

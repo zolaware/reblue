@@ -3,7 +3,8 @@
  * @brief   The dev panel: a tab for every db collection, each listing the
  *          rows and showing the selected row's fields. The skill tab edits a
  *          db.skill:Add definition and applies it to the running
- *          game.
+ *          game. The search points tab edits the loaded stage's search
+ *          points in place.
  *
  * @copyright Copyright (c) 2026 Tom Clay <tomc@tctechstuff.com>
  *            All rights reserved.
@@ -26,6 +27,7 @@ struct ImGuiIO;
 namespace bd::ui {
 
 class RowList;
+class SearchPointsTab;
 class SkillEditor;
 
 // Everything here runs on the UI thread. The rows come from snapshots the
@@ -62,6 +64,7 @@ private:
   void SetOpen(bool open);
   void SelectTab(std::string_view collection);
   void DrawBody();
+  void DrawSearchPoints();
   void DrawStatus();
 
   rex::ui::IUISystem &ui_;
@@ -73,6 +76,7 @@ private:
   u64 filesHash_ = 0;
   std::unique_ptr<RowList> rows_;
   std::unique_ptr<SkillEditor> editor_;
+  std::unique_ptr<SearchPointsTab> searchPoints_;
 };
 
 } // namespace bd::ui

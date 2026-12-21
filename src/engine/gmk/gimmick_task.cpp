@@ -30,9 +30,14 @@ REX_IMPORT(__imp__Gimmick__SetVisibility, GmkSetVisibility,
 
 namespace bd::engine {
 
+namespace addr {
+REX_GUEST_GLOBAL(be_u32, kGimmickManTask, 0x82DC9A48);
+} // namespace addr
+
 namespace {
 
 constexpr u32 kAllParts = 0xFFFFFFFF;
+constexpr u32 kMaxGimmicks = 4096;
 
 u32 InstanceOf(const GimmickTask_t *task) {
   return task ? static_cast<u32>(task->instance) : 0;
@@ -41,7 +46,11 @@ u32 InstanceOf(const GimmickTask_t *task) {
 } // namespace
 
 bool GimmickTask::HasInstance() const {
-  return InstanceOf(Self<GimmickTask_t>()) != 0;
+  return Instance() != 0;
+}
+
+u32 GimmickTask::Instance() const {
+  return InstanceOf(Self<GimmickTask_t>());
 }
 
 std::optional<Vec3> GimmickTask::Position() const {
@@ -104,6 +113,25 @@ bool GimmickTask::SetYaw(f32 radians) {
     return false;
   GmkSetRotation(instance, 0.0, radians, 0.0, kAllParts);
   return true;
+}
+
+GimmickManTask GimmickManTask::Get() {
+  return GimmickManTask(mem::global_load(addr::kGimmickManTask));
+}
+
+std::vector<GimmickTask> GimmickManTask::Gimmicks() const {
+  std::vector<GimmickTask> out;
+  const auto *self = Self<GimmickManTask_t>();
+  u32 at = self ? static_cast<u32>(self->firstGimmick) : 0;
+  for (u32 n = 0; at && n < kMaxGimmicks; ++n) {
+    const auto *node = mem::try_at<const GimmickTask_t>(at);
+    if (!node)
+      break;
+    if (const GimmickTask task(at); task)
+      out.push_back(task);
+    at = node->nextInMan;
+  }
+  return out;
 }
 
 } // namespace bd::engine

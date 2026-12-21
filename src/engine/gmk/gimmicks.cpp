@@ -10,6 +10,8 @@
 #include "engine/gmk/gimmicks.h"
 
 #include <algorithm>
+#include <cmath>
+#include <memory>
 #include <optional>
 #include <string>
 #include <utility>
@@ -18,9 +20,14 @@
 #include <rex/ppc/hook.h>
 
 #include "core/logging.h"
+#include "engine/chara/field_player_entity.h"
+#include "engine/chara/player.h"
+#include "engine/chara/ply_task.h"
 #include "engine/events.h"
 #include "engine/game/game.h"
+#include "engine/gmk/gimmick_task.h"
 #include "engine/gmk/gimmicks_stage.h"
+#include "engine/gmk/react_gim.h"
 #include "engine/script/scene_file.h"
 #include "engine/script/script.h"
 #include "engine/script/script_man_task.h"
@@ -63,6 +70,18 @@ const char *ToString(BarrierColor color) {
   return "?";
 }
 
+SearchPointShape SearchPointShape::Of(const SearchPoint &point) {
+  return {.position = point.Position(),
+          .yaw = point.Yaw(),
+          .size = point.Size()};
+}
+
+void SearchPointShape::Apply(SearchPoint point) const {
+  point.SetPosition(position);
+  point.SetYaw(yaw);
+  point.SetSize(size);
+}
+
 Gimmicks::Gimmicks() = default;
 Gimmicks::~Gimmicks() = default;
 
@@ -83,6 +102,10 @@ void Gimmicks::Init() {
 void Gimmicks::Reset() {
   stages_.clear();
   stock_.clear();
+  loaded_shapes_.clear();
+  search_requested_ = false;
+  std::lock_guard lock(search_mutex_);
+  search_points_.reset();
 }
 
 void Gimmicks::Build(const Script &script) {
@@ -324,6 +347,83 @@ std::vector<Exit> Gimmicks::Exits(std::string_view stem) const {
     out.push_back(row);
   }
   return out;
+}
+
+void Gimmicks::RequestSearchPoints() {
+  if (search_requested_.exchange(true))
+    return;
+  Game::Get().PostTask([this] {
+    PublishSearchPoints();
+    search_requested_ = false;
+  });
+}
+
+void Gimmicks::RequestShape(u32 task, u64 uid, const SearchPointShape &shape) {
+  Game::Get().PostTask([task, uid, shape] {
+    const GimmickTask holder(task);
+    if (holder.UID() == uid)
+      shape.Apply(ReactGim::From(holder).Point());
+  });
+}
+
+void Gimmicks::RequestClearTaken(u32 task, u64 uid) {
+  Game::Get().PostTask([task, uid] {
+    const GimmickTask holder(task);
+    if (holder.UID() == uid)
+      ReactGim::From(holder).ClearTaken(Game::Get().ScriptManTask().Vars());
+  });
+}
+
+std::shared_ptr<const SearchPointsSnapshot> Gimmicks::SearchPoints() const {
+  std::lock_guard lock(search_mutex_);
+  return search_points_;
+}
+
+void Gimmicks::PublishSearchPoints() {
+  const Game &game = Game::Get();
+  const engine::ScriptManTask root = game.ScriptManTask();
+  const ScriptVars vars = root.Vars();
+
+  auto next = std::make_shared<SearchPointsSnapshot>();
+  next->map = root.Script().Name();
+  if (const Player leader = game.FieldPlayerEntity().Leader().Chara())
+    next->leader = leader.Position();
+
+  std::map<u64, SearchPointShape> shapes;
+  for (const GimmickTask &task : GimmickManTask::Get().Gimmicks()) {
+    const ReactGim gimmick = ReactGim::From(task);
+    if (!gimmick)
+      continue;
+    const SearchPoint point = gimmick.Point();
+    LiveSearchPoint &row = next->points.emplace_back();
+    row.task = task.Address();
+    row.uid = task.UID();
+    row.index = point.Index();
+    row.flag = point.Flag();
+    row.kind = static_cast<GimmickKind>(point.Kind());
+    row.name = point.DisplayName();
+    row.taken = gimmick.Taken(vars);
+    row.shape = SearchPointShape::Of(point);
+    const auto held = loaded_shapes_.find(row.uid);
+    row.loaded = held == loaded_shapes_.end() ? row.shape : held->second;
+    shapes.emplace(row.uid, row.loaded);
+    if (next->leader) {
+      const Vec3 &at = *next->leader;
+      row.distance = std::hypot(at[0] - row.shape.position[0],
+                                at[2] - row.shape.position[2]);
+      row.inRange = gimmick.InRange(at);
+      row.inHeight = gimmick.InHeight(at);
+    }
+  }
+  loaded_shapes_ = std::move(shapes);
+
+  std::sort(next->points.begin(), next->points.end(),
+            [&next](const LiveSearchPoint &a, const LiveSearchPoint &b) {
+              return next->leader ? a.distance < b.distance
+                                  : a.index < b.index;
+            });
+  std::lock_guard lock(search_mutex_);
+  search_points_ = std::move(next);
 }
 
 } // namespace bd::engine

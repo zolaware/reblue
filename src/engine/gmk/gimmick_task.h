@@ -12,6 +12,7 @@
 
 #include <cstddef>
 #include <optional>
+#include <vector>
 
 #include <rex/types.h>
 
@@ -22,10 +23,19 @@ namespace bd::engine {
 
 struct GimmickTask_t {
   /* 0x00 */ Task_t base;
-  /* 0x68 */ u8 unk_0x68[0x18];
+  /* 0x68 */ u8 unk_0x68[0x14];
+  /* 0x7C */ be_u32 nextInMan;
   /* 0x80 */ be_u32 instance;
 };
+static_assert(offsetof(GimmickTask_t, nextInMan) == 0x7C);
 static_assert(offsetof(GimmickTask_t, instance) == 0x80);
+
+struct GimmickManTask_t {
+  /* 0x00 */ Task_t base;
+  /* 0x68 */ u8 unk_0x68[0x04];
+  /* 0x6C */ be_u32 firstGimmick;
+};
+static_assert(offsetof(GimmickManTask_t, firstGimmick) == 0x6C);
 
 struct GimmickPart_t {
   /* 0x00 */ u8 _pad00[0x08];
@@ -96,6 +106,7 @@ public:
   explicit GimmickTask(u32 address) : Task(address) {}
 
   bool HasInstance() const;
+  u32 Instance() const;
 
   // Where the first part sits.
   std::optional<Vec3> Position() const;
@@ -113,6 +124,17 @@ public:
   // Runs the instance's own visibility setter over every part. Refuses an
   // instance whose class does not use the shared setter.
   bool SetVisible(u32 visible);
+};
+
+class GimmickManTask : public Task {
+public:
+  GimmickManTask() = default;
+  explicit GimmickManTask(u32 address) : Task(address) {}
+
+  static GimmickManTask Get();
+
+  // The live gimmick tasks, newest first.
+  std::vector<GimmickTask> Gimmicks() const;
 };
 
 } // namespace bd::engine

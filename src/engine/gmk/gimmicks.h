@@ -11,8 +11,11 @@
  */
 #pragma once
 
+#include <atomic>
 #include <functional>
 #include <map>
+#include <memory>
+#include <mutex>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -22,10 +25,12 @@
 #include <rex/utility.h>
 
 #include "engine/events.h"
+#include "engine/object.h"
 
 namespace bd::engine {
 
 class Script;
+class SearchPoint;
 
 // The first eleven are Gmk::ReactGim's kind, in the order of the engine's own
 // name table, and are what the search point CSVs spell NONE, MESS and so on.
@@ -95,6 +100,41 @@ struct Exit {
   f32 yaw = 0.0f;
 };
 
+struct SearchPointShape {
+  Vec3 position{};
+  f32 yaw = 0.0f; // radians
+  Vec3 size{};
+
+  static SearchPointShape Of(const SearchPoint &point);
+  void Apply(SearchPoint point) const;
+
+  bool operator==(const SearchPointShape &) const = default;
+};
+
+struct LiveSearchPoint {
+  u32 task = 0;
+  u64 uid = 0;
+  u32 index = 0;
+  i32 flag = -1;
+  GimmickKind kind = GimmickKind::Nothing;
+  std::string name;
+  u32 taken = 0;
+  SearchPointShape shape;
+  SearchPointShape loaded; // before any edit
+  f32 distance = 0.0f;
+  bool inRange = false;
+  bool inHeight = false;
+
+  // The engine adds to the saved Nothings total each time one is taken.
+  bool CanClear() const { return taken != 0 && kind != GimmickKind::Nothing; }
+};
+
+struct SearchPointsSnapshot {
+  std::string map;
+  std::optional<Vec3> leader;
+  std::vector<LiveSearchPoint> points; // nearest to the leader first
+};
+
 // Rows built from the stage the engine has loaded, read against the live flag
 // array. Every query takes a map stem as bdStageNameBuild spells it
 // ("dg05_01", "bi03d02"). A stem no held stage carries tallies zero, including
@@ -141,6 +181,14 @@ public:
   // selection and must be called on the guest thread.
   std::vector<Exit> Exits(std::string_view stem) const;
 
+  // Any thread. The engine thread carries out each request after its next step.
+  void RequestSearchPoints();
+  void RequestShape(u32 task, u64 uid, const SearchPointShape &shape);
+  void RequestClearTaken(u32 task, u64 uid);
+
+  // Any thread. Null before the first RequestSearchPoints is carried out.
+  std::shared_ptr<const SearchPointsSnapshot> SearchPoints() const;
+
 private:
   Gimmicks();
   ~Gimmicks();
@@ -148,10 +196,16 @@ private:
   struct Stage;
 
   void Drop(const Script &script);
+  void PublishSearchPoints();
   const Stage *Find(std::string_view stem) const;
 
   std::vector<Stage> stages_;
   std::map<std::string, std::vector<ItemLocationKey>, std::less<>> stock_;
+
+  mutable std::mutex search_mutex_;
+  std::shared_ptr<const SearchPointsSnapshot> search_points_;
+  std::map<u64, SearchPointShape> loaded_shapes_; // by task UID
+  std::atomic<bool> search_requested_ = false;
 };
 
 } // namespace bd::engine
