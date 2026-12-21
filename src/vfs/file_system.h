@@ -41,6 +41,13 @@ public:
   // Cells may be quoted, and the message tables carry commas inside them.
   static std::vector<std::string> Cells(std::string_view row);
 
+  // As Cells, with the quotes of each cell kept.
+  static std::vector<std::string> QuotedCells(std::string_view row,
+                                              char separator);
+
+  // The Japanese tables separate cells with tabs, the others with commas.
+  char Separator() const;
+
   // UTF-8 text in this table's encoding, byte order mark included.
   std::vector<u8> Encode(std::string_view text) const;
 
@@ -58,15 +65,21 @@ using DbRows = std::unordered_map<Key, std::vector<std::string>>;
 // `column` equals `match`, or the one at `index` counting the rows that are not
 // blank. Every match is replaced. With no `index`, a table that has no such
 // row gets `row` appended after its last row that is not blank. With `remove`,
-// every match is taken out and nothing is appended. `separator` splits the
-// cells of the table.
+// every match is taken out and nothing is appended. With `merge`, a match keeps
+// each cell that is kKeptCell in `row` or past its end, and nothing is
+// appended. `separator` splits the cells of `row`.
 struct RowEdit {
+  static constexpr std::string_view kKeptCell = "*";
+
   u32 column = 0;
   std::string match;
   std::optional<size_t> index;
   std::string row;
   bool remove = false;
   char separator = ',';
+  bool merge = false;
+
+  std::string Merged(std::string_view line, char lineSeparator) const;
 };
 
 using DbEdits = std::unordered_map<Key, std::vector<RowEdit>>;

@@ -28,7 +28,11 @@ struct ModPackage {
   std::string created;
   std::filesystem::path image; // empty when the mod ships no preview
   DbRows db; // [db] of the mod toml and of every entities/*/entity.toml
+  DbRows db_edits; // [db_edit] of the same files
   bool enabled = false;
+
+  // db_edits as merges into the rows that share their first cell.
+  DbEdits RowEdits() const;
 };
 
 // Mod DATA is global, under <install>/mods. Only the loadout (the enabled set

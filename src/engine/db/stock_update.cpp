@@ -35,6 +35,16 @@ constexpr u32 kWordDescCell = 3;
 
 constexpr u32 kWordRecordCell = 2;
 
+// The cells joined into a merge row, so an edit another mod made to a cell the
+// update leaves alone stays.
+std::string ChangedCells(const std::vector<std::string> &stock,
+                         std::vector<std::string> cells, char separator = ',') {
+  for (size_t i = 0; i < std::min(stock.size(), cells.size()); ++i)
+    if (cells[i] == stock[i])
+      cells[i] = vfs::RowEdit::kKeptCell;
+  return DatabaseFile::Joined(cells, separator);
+}
+
 void WordEdits(vfs::DbEdits &edits, std::string_view stem, size_t variant,
                size_t index,
                std::span<const std::pair<u32, std::string>> cells) {
@@ -49,13 +59,16 @@ void WordEdits(vfs::DbEdits &edits, std::string_view stem, size_t variant,
       if (index >= words.size())
         continue;
       const char separator = words.Separator();
-      std::vector<std::string> fields =
-          DatabaseFile::QuotedCells(words[index], separator);
+      const std::vector<std::string> stock =
+          vfs::TableText::QuotedCells(words[index], separator);
+      std::vector<std::string> fields = stock;
       fields.resize(std::max<size_t>(fields.size(), kWordDescCell + 1));
       for (const auto &[cell, text] : cells)
         fields[cell] = DatabaseFile::QuotedCell(text, separator);
-      edits[wordKey].push_back(
-          {0, {}, index, DatabaseFile::Joined(fields, separator)});
+      edits[wordKey].push_back({.index = index,
+                                .row = ChangedCells(stock, fields, separator),
+                                .separator = separator,
+                                .merge = true});
     }
   }
 }
@@ -178,8 +191,11 @@ void GameTables::MountUpdates() {
       if (has("effects"))
         cells[Cell(SkillColumn::kEffects)] = effects;
       edits[tableKey].push_back(
-          {Cell(SkillColumn::kId), std::to_string(id), std::nullopt,
-           DatabaseFile::Joined(cells, separator), false, separator});
+          {.column = Cell(SkillColumn::kId),
+           .match = std::to_string(id),
+           .row = ChangedCells(stock->cells, cells, separator),
+           .separator = separator,
+           .merge = true});
 
       std::vector<std::pair<u32, std::string>> words;
       if (has("name"))
@@ -201,8 +217,12 @@ void GameTables::MountUpdates() {
         std::vector<std::string> cells =
             found ? found->cells : std::vector<std::string>{std::to_string(id)};
         build(cells);
-        edits[keys[i]].push_back({kPresentationIdCell, std::to_string(id),
-                                  std::nullopt, DatabaseFile::Joined(cells)});
+        edits[keys[i]].push_back(
+            {.column = kPresentationIdCell,
+             .match = std::to_string(id),
+             .row = found ? ChangedCells(found->cells, cells)
+                          : DatabaseFile::Joined(cells),
+             .merge = found.has_value()});
       }
     };
     if (given("script"))
@@ -259,9 +279,12 @@ void GameTables::MountUpdates() {
                                   update->cells[cell] == 0
                               ? std::string()
                               : std::to_string(update->cells[cell]);
-        edits[key].push_back({kEffectIdCell, std::to_string(id), std::nullopt,
-                              DatabaseFile::Joined(cells, separator), false,
-                              separator});
+        edits[key].push_back(
+            {.column = kEffectIdCell,
+             .match = std::to_string(id),
+             .row = ChangedCells(stock->cells, cells, separator),
+             .separator = separator,
+             .merge = true});
       }
   }
 
@@ -297,8 +320,9 @@ void GameTables::MountUpdates() {
       if (index >= rows.size())
         continue;
       const char separator = rows.Separator();
-      std::vector<std::string> cells =
+      const std::vector<std::string> stock =
           DatabaseFile::Cells(rows[index], separator);
+      std::vector<std::string> cells = stock;
       cells.resize(std::max<size_t>(cells.size(), kItemColumnCount));
       const auto set = [&cells](ItemColumn column, u32 value) {
         cells[static_cast<u32>(column)] = std::to_string(value);
@@ -320,7 +344,10 @@ void GameTables::MountUpdates() {
       if (has("effects"))
         cells[static_cast<u32>(ItemColumn::kEffects)] = effects;
       edits[tableKey].push_back(
-          {0, {}, index, DatabaseFile::Joined(cells, separator)});
+          {.index = index,
+           .row = ChangedCells(stock, cells, separator),
+           .separator = separator,
+           .merge = true});
 
       std::vector<std::pair<u32, std::string>> words;
       if (has("name"))
@@ -347,8 +374,10 @@ void GameTables::MountUpdates() {
       cells.resize(std::max<size_t>(cells.size(), kItemConvCategoryCell + 1));
       cells[kItemConvCategoryCell] =
           rex::string::utf8_upper_ascii(category->name);
-      edits[key].push_back({kItemConvIdCell, std::to_string(id), std::nullopt,
-                            DatabaseFile::Joined(cells)});
+      edits[key].push_back({.column = kItemConvIdCell,
+                            .match = std::to_string(id),
+                            .row = ChangedCells(entry->cells, cells),
+                            .merge = true});
     }
   }
 
@@ -377,9 +406,11 @@ void GameTables::MountUpdates() {
       std::vector<std::string> cells = stock->cells;
       EnemyCells(cells, m);
       edits[key].push_back(
-          {static_cast<u32>(EnemyColumn::kNumber),
-           stock->cells[static_cast<u32>(EnemyColumn::kNumber)], std::nullopt,
-           DatabaseFile::Joined(cells, separator), false, separator});
+          {.column = static_cast<u32>(EnemyColumn::kNumber),
+           .match = stock->cells[static_cast<u32>(EnemyColumn::kNumber)],
+           .row = ChangedCells(stock->cells, cells, separator),
+           .separator = separator,
+           .merge = true});
     }
     if (m.given.contains("name")) {
       const std::string chrId = boss ? std::format("bs{:02}", number)

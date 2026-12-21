@@ -58,9 +58,9 @@ size_t CountEnabled(const std::vector<ModPackage> &packages) {
   return n;
 }
 
-void MergeDbRows(const toml::table &tbl, const std::filesystem::path &toml_path,
-                 DbRows &rows) {
-  const auto *db = tbl["db"].as_table();
+void MergeDbRows(const toml::table &tbl, std::string_view section,
+                 const std::filesystem::path &toml_path, DbRows &rows) {
+  const auto *db = tbl[section].as_table();
   if (!db)
     return;
   for (auto &&[name, node] : *db) {
@@ -72,14 +72,20 @@ void MergeDbRows(const toml::table &tbl, const std::filesystem::path &toml_path,
         if (const auto row = element.value<std::string>())
           table.push_back(*row);
         else
-          REXBD_WARN("mods {} [db] '{}' holds a row that is not a string",
-                  toml_path.string(), name.str());
+          REXBD_WARN("mods {} [{}] '{}' holds a row that is not a string",
+                  toml_path.string(), section, name.str());
       }
     } else {
-      REXBD_WARN("mods {} [db] '{}' is neither a row nor an array of rows",
-              toml_path.string(), name.str());
+      REXBD_WARN("mods {} [{}] '{}' is neither a row nor an array of rows",
+              toml_path.string(), section, name.str());
     }
   }
+}
+
+void MergeDbTables(const toml::table &tbl,
+                   const std::filesystem::path &toml_path, ModPackage &pkg) {
+  MergeDbRows(tbl, "db", toml_path, pkg.db);
+  MergeDbRows(tbl, "db_edit", toml_path, pkg.db_edits);
 }
 
 ModPackage MergeEntityDbRows(const std::filesystem::path &mod_dir,
@@ -95,12 +101,43 @@ ModPackage MergeEntityDbRows(const std::filesystem::path &mod_dir,
     if (!entry.is_directory() || !fs::exists(toml_path, ec))
       continue;
     if (const auto tbl = LoadTOML(toml_path))
-      MergeDbRows(*tbl, toml_path, pkg.db);
+      MergeDbTables(*tbl, toml_path, pkg);
   }
   return pkg;
 }
 
 } // namespace
+
+DbEdits ModPackage::RowEdits() const {
+  DbEdits edits;
+  for (const auto &[key, rows] : db_edits) {
+    for (const std::string &row : rows) {
+      const size_t end = row.find_first_of(",\t");
+      const std::string id(
+          rex::string::Trim(std::string_view(row).substr(0, end)));
+      if (id.empty() || id == RowEdit::kKeptCell) {
+        REXBD_WARN("mods '{}' [db_edit] '{}' holds a row with no ID", folder,
+                   key.str());
+        continue;
+      }
+      edits[key].push_back(
+          {.match = id,
+           .row = row,
+           .separator = end == std::string::npos ? ',' : row[end],
+           .merge = true});
+    }
+  }
+
+  DbEdits aliased;
+  for (const auto &[key, table] : edits)
+    if (const std::optional<Key> alias = key.DownloadAlias())
+      aliased[*alias] = table;
+  for (auto &[key, table] : aliased) {
+    std::vector<RowEdit> &own = edits[key];
+    own.insert(own.begin(), table.begin(), table.end());
+  }
+  return edits;
+}
 
 std::filesystem::path ModCatalog::OrderFilePath() const {
   if (!profile_.empty())
@@ -124,7 +161,7 @@ ModPackage ModCatalog::LoadPackage(const std::filesystem::path &mod_dir,
     return MergeEntityDbRows(mod_dir, std::move(pkg));
 
   if (const auto tbl = LoadTOML(toml_path)) {
-    MergeDbRows(*tbl, toml_path, pkg.db);
+    MergeDbTables(*tbl, toml_path, pkg);
     auto mod = (*tbl)["mod"];
 
     if (auto v = mod["id"].value<std::string>())
@@ -347,10 +384,10 @@ size_t ModCatalog::MountMods() {
     mount_names_.push_back(std::move(name));
 
     // Registered after the mod's own files so it sits above them: rows a mod
-    // defines extend a table it also ships whole.
-    if (pkg.db.empty())
+    // defines or edits apply to a table it also ships whole.
+    if (pkg.db.empty() && pkg.db_edits.empty())
       continue;
-    files_->AddPatch(patch_name, kPriorityMod, pkg.db);
+    files_->AddPatch(patch_name, kPriorityMod, pkg.db, pkg.RowEdits());
     mount_names_.push_back(std::move(patch_name));
   }
   return files;

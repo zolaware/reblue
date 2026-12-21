@@ -255,22 +255,6 @@ std::vector<vfs::Key> KeyVariants(std::string_view file) {
   return keys;
 }
 
-std::vector<std::string> DatabaseFile::QuotedCells(std::string_view row,
-                                                   char separator) {
-  std::vector<std::string> cells(1);
-  bool quoted = false;
-  for (const char c : row) {
-    if (c == '"')
-      quoted = !quoted;
-    if (c == separator && !quoted) {
-      cells.emplace_back();
-      continue;
-    }
-    cells.back() += c;
-  }
-  return cells;
-}
-
 std::optional<FoundRow> DatabaseFile::RowWithId(u32 column, u32 id) const {
   const char separator = Separator();
   for (size_t i = 0; i < size(); ++i) {

@@ -145,10 +145,6 @@ public:
 
   static std::vector<std::string> Cells(std::string_view row,
                                         char separator = ',');
-  // The word rows quote a description that holds a comma, so a split that
-  // ignores quotes would cut it.
-  static std::vector<std::string> QuotedCells(std::string_view row,
-                                              char separator);
   static std::string Joined(const std::vector<std::string> &cells,
                             char separator = ',');
   // The word file cell reader 0x82212B80 keeps a comma inside double quotes.

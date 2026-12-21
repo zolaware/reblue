@@ -130,7 +130,7 @@ std::string RowCell(std::string_view row, u32 column, char separator) {
                                           : comma - at)));
 }
 
-std::string EditedText(std::string_view text,
+std::string EditedText(const Key &key, std::string_view text, char separator,
                        const std::vector<RowEdit> &edits) {
   std::vector<std::string> lines;
   for (size_t at = 0; at <= text.size();) {
@@ -159,7 +159,9 @@ std::string EditedText(std::string_view text,
       }
       const bool hit = edit.index ? position == *edit.index
                                   : RowCell(*line, edit.column,
-                                            edit.separator) == edit.match;
+                                            edit.merge ? separator
+                                                       : edit.separator) ==
+                                        edit.match;
       ++position;
       if (!hit) {
         ++line;
@@ -170,10 +172,12 @@ std::string EditedText(std::string_view text,
         line = lines.erase(line);
         continue;
       }
-      replaced(*line, edit.row);
+      replaced(*line, edit.merge ? edit.Merged(*line, separator) : edit.row);
       ++line;
     }
-    if (found || edit.index || edit.remove)
+    if (!found && edit.merge && !edit.index)
+      REXBD_WARN("vfs '{}' has no row '{}' to edit", key.str(), edit.match);
+    if (found || edit.index || edit.remove || edit.merge)
       continue;
     while (!lines.empty() &&
            rex::string::Trim(std::string_view(lines.back())).empty())
@@ -235,6 +239,54 @@ std::vector<std::string_view> TableText::Rows() const {
     at = nl + 1;
   }
   return rows;
+}
+
+char TableText::Separator() const {
+  for (const std::string_view row : Rows()) {
+    const std::string_view line = rex::string::Trim(row);
+    if (line.empty())
+      continue;
+    const size_t at = line.find_first_of(",\t");
+    return at == std::string_view::npos ? ',' : line[at];
+  }
+  return ',';
+}
+
+std::vector<std::string> TableText::QuotedCells(std::string_view row,
+                                                char separator) {
+  std::vector<std::string> cells(1);
+  bool quoted = false;
+  for (const char c : row) {
+    if (c == '"')
+      quoted = !quoted;
+    if (c == separator && !quoted) {
+      cells.emplace_back();
+      continue;
+    }
+    cells.back() += c;
+  }
+  return cells;
+}
+
+std::string RowEdit::Merged(std::string_view line, char lineSeparator) const {
+  if (!line.empty() && line.back() == '\r')
+    line.remove_suffix(1);
+  std::vector<std::string> cells = TableText::QuotedCells(line, lineSeparator);
+  const std::vector<std::string> edited =
+      TableText::QuotedCells(row, separator);
+  if (cells.size() < edited.size())
+    cells.resize(edited.size());
+  for (size_t i = 0; i < edited.size(); ++i)
+    if (edited[i] != kKeptCell)
+      cells[i] = edited[i];
+
+  std::string out;
+  for (size_t i = 0; i < cells.size(); ++i) {
+    if (i)
+      out += lineSeparator;
+    out += cells[i];
+  }
+  return out;
 }
 
 std::vector<std::string> TableText::Cells(std::string_view row) {
@@ -488,7 +540,7 @@ std::optional<ReadResult> FileSystem::Read(const Key &key, Tier tier) const {
   for (auto it = patches.rbegin(); it != patches.rend(); ++it) {
     if (const auto edits = (*it)->edits.find(key);
         edits != (*it)->edits.end()) {
-      text = EditedText(text, edits->second);
+      text = EditedText(key, text, table.Separator(), edits->second);
       offered += edits->second.size();
     }
     if (const auto rows = (*it)->rows.find(key); rows != (*it)->rows.end()) {

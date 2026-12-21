@@ -317,7 +317,7 @@ void GameTables::MountEnemies() {
       if (row.starts_with('#'))
         continue;
       const std::vector<std::string> cells =
-          DatabaseFile::QuotedCells(row, separator);
+          vfs::TableText::QuotedCells(row, separator);
       if (cells.size() > kEnemyDicNumberCell)
         number = std::max(number,
                           Number(cells[kEnemyDicNumberCell]).value_or(0));
@@ -329,7 +329,7 @@ void GameTables::MountEnemies() {
         if (row.starts_with('#'))
           continue;
         std::vector<std::string> cells =
-            DatabaseFile::QuotedCells(row, separator);
+            vfs::TableText::QuotedCells(row, separator);
         if (Number(cells[kEnemyDicIdCell]) != d.base)
           continue;
         cells[kEnemyDicIdCell] = std::to_string(kEnemyAddedFirst + i);
