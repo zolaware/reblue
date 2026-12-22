@@ -88,9 +88,9 @@ void ReblueApp::FinishUpgrade(const bd::installer::InstallConfig &cfg) {
   std::string copy_error;
   if (!bd::installer::CopyProgramTo(cfg.install_root, copy_error)) {
     bd::platform::HostUI::ShowFatal(
-        "Upgrade failed", "Could not copy " + copy_error + " into " +
-                              cfg.install_root.string() +
-                              "\n\nThe installed version is untouched.");
+        "Upgrade failed",
+        "Could not copy " + copy_error +
+            "\n\nThe install may be incomplete. Try the upgrade again.");
     rex::app::RequestShutdown(1);
     return;
   }
@@ -108,11 +108,9 @@ bool ReblueApp::PrepareSetup() {
         GetTitleRuntime().GetTitlePaths().game_root.Get();
     if (!std::filesystem::exists(game_root / "default.xex")) {
       bd::platform::HostUI::ShowFatal(
-          "reblue - invalid game directory",
-          "Path '" + game_root.string() +
-              "' does not contain default.xex. "
-              "Pass the directory that contains default.xex (typically the "
-              "'base' subdirectory of an installed copy).");
+          "Invalid game folder",
+          "default.xex not found in " + game_root.string() +
+              "\n\nUse the folder that contains it, usually \"game\".");
       rex::app::RequestShutdown(1);
       return false;
     }
@@ -172,10 +170,9 @@ bool ReblueApp::PrepareSetup() {
 #ifdef REBLUE_BUILD_INSTALLER
   if (bd::cvars::Get().no_installer.Get()) {
     bd::platform::HostUI::ShowFatal(
-        "reblue - game not installed",
-        "Game not installed. Either run without --no-installer to launch the "
-        "installer, or pass the installed game directory as the first "
-        "argument.");
+        "Game not installed",
+        "Turn off bd.no_installer to install it, or pass the game folder with "
+        "--game_data_root=<folder>.");
     rex::app::RequestShutdown(1);
     return false;
   }
@@ -201,9 +198,9 @@ bool ReblueApp::PrepareSetup() {
   // No built-in installer: the external reBlue launcher performs the install,
   // writing the install record that InstallConfig::Read consumes above.
   bd::platform::HostUI::ShowFatal(
-      "reblue - game not installed",
-      "No installed game was found. Install reblue with the reBlue launcher, "
-      "or pass the installed game directory as the first argument.");
+      "Game not installed",
+      "Install it with the re:Blue launcher, or pass the game folder with "
+      "--game_data_root=<folder>.");
   rex::app::RequestShutdown(1);
   return false;
 #endif
@@ -233,14 +230,14 @@ void ReblueApp::RunHandoff() {
     REXBD_ERROR("handoff relaunch failed: {}", launched.error().message);
     bd::platform::HostUI::ShowFatal(
         "Could not start re:Blue",
-        "Run " + handoff_exe_->string() + " by hand.");
+        "Start it manually: " + handoff_exe_->string());
   }
 }
 
 bool ReblueApp::BeginPreTitleUI() {
   if (!CreateDevice()) {
-    bd::platform::HostUI::ShowFatal("reblue - renderer init failed",
-                                    "Failed to initialize the renderer.");
+    bd::platform::HostUI::ShowFatal("Graphics Error",
+                                    "Could not start the renderer.");
     rex::app::RequestShutdown(1);
     return false;
   }
@@ -268,9 +265,7 @@ void ReblueApp::FinishInstaller(bool completed,
     const auto answer = REX_UI()->ShowChoice(
         {.type = rex::MessageType::kError,
          .title = "Install failed",
-         .body = "Could not copy " + copy_error + " into " +
-                 install_root_.string() +
-                 "\n\nNothing was recorded, so a retry starts over.",
+         .body = "Could not copy " + copy_error,
          .buttons = {"Retry", "Quit"}});
     if (answer && *answer == 0) {
       rex::app::RequestRestart(bd::platform::WarmReboot::Get().Args());

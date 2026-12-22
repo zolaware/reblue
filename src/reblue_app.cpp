@@ -394,8 +394,8 @@ rex::Result<void> ReblueApp::OnConfigure(rex::SettingsRegistry &settings) {
   const auto program_dir = rex::platform::GetExecutableFolder();
   if (program_dir != install_root_) {
     const auto warning =
-        std::format("Warning: re:Blue is running outside of its install "
-                    "directory. Please run the exe from {}",
+        std::format("re:Blue is running outside its install folder.\n\n"
+                    "Run it from {}",
                     install_root_.string());
     if (rex::platform::IsDebuggerAttached())
       REXBD_WARN("{}", warning);

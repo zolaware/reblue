@@ -72,8 +72,9 @@ bool ReportDeviceLost(const char *context, const char *reason, u32 code) {
   rex::log::Flush();
   bd::platform::HostUI::ShowFatal(
       "Graphics Device Lost",
-      std::format("The graphics device was lost, so reblue has to close.\n\n"
-                  "Reason: {} ({:#010x})",
+      std::format("The graphics device was lost. re:Blue has to close.\n\n"
+                  "Reason: {} ({:#010x})\n\n"
+                  "See the log file for details.",
                   reason, code));
   rex::app::RequestShutdown(1);
   return true;
