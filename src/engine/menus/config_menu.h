@@ -79,8 +79,7 @@ public:
   bool Prime();
   bool IsActive() const { return active_; }
   bool IsClosing() const { return Current() == State::Closing; }
-  // True once the screen is up and drawing, which is when a fade held over
-  // the load can start lifting.
+  // True once the screen is set visible, before its first frame is displayed.
   bool IsOnScreen() const {
     return active_ && Screen() && Screen().IsVisible();
   }

@@ -105,15 +105,17 @@ constexpr int kDiscSettingRows =
     static_cast<int>(bd::engine::kDifficultyCount);
 
 // Screen-fade sequencing around the config child. Entering, the title fades
-// to black and the config screen cuts in the instant it is up. Leaving, the
+// to black and the config screen cuts in once it is drawn. Leaving, the
 // veil snaps to black on the press and then lifts off the title in a fade.
 // Either way it holds over the load, so neither the bare child-state backdrop
 // nor a popping menu is ever visible.
 enum class ConfigFade { None, TitleOut, Hold, Lift };
-constexpr f32 kFadeOutSeconds = 0.9f;
-constexpr f32 kFadeInSeconds = 0.9f;
-// A zero sweep sets the veil on the frame it is asked for.
+// The title's own fades run for 30 ticks of the 30 Hz game step.
+constexpr f32 kFadeOutSeconds = 1.0f;
+constexpr f32 kFadeInSeconds = 1.0f;
 constexpr f32 kInstant = 0.05f;
+// Counted in updates, since a slow first frame would use up a time limit.
+constexpr int kEnterHoldUpdates = 3;
 
 constexpr u32 kSequenceNotRegistered = 0;
 
@@ -440,6 +442,7 @@ public:
     if (fade_ == ConfigFade::TitleOut && fade.IsOpaque()) {
       title.SetState(TitleTaskState::ChildRunning);
       create_ = true;
+      shownUpdates_ = 0;
       fade_ = ConfigFade::Hold;
     }
     if (fade_ == ConfigFade::Lift && fade.IsClear())
@@ -475,7 +478,8 @@ public:
       auto *state = rex::kernel::ThreadState::Get();
       menu_.Update(*state->GetContext());
 
-      if (fade_ == ConfigFade::Hold && menu_.IsOnScreen()) {
+      if (fade_ == ConfigFade::Hold && menu_.IsOnScreen() &&
+          ++shownUpdates_ > kEnterHoldUpdates) {
         fade.FadeTo(0.0f, kInstant);
         fade_ = ConfigFade::None;
       }
@@ -522,6 +526,7 @@ private:
   bool create_ = false;
   bool closing_ = false;
   ConfigFade fade_ = ConfigFade::None;
+  int shownUpdates_ = 0;
   std::chrono::steady_clock::time_point exitHoldStart_{};
 };
 
@@ -611,10 +616,8 @@ REX_DETOUR(TitleTask_Draw, void, (u32 titleVA)) {
   rows.Draw(Row::Exit, ExitIndex(title));
 }
 
-// A-button dispatch. "config" flags deferred creation and sets state 4
-// (CHILD_RUNNING). "debug menu" writes the "DebugMenu" sequence id to
-// nextSeqId so the engine fades out and transitions, the LoadGame idiom.
-// "exit" hard-terminates the process.
+// "debug menu" writes the "DebugMenu" sequence id to nextSeqId, as LoadGame
+// does.
 REX_MIDASM_BRANCH(bdTitleModsDispatchHook, (u32 titleVA)) {
   bd::engine::TitleTask title(titleVA);
   if (TitleSettings::Get().Press(title))
