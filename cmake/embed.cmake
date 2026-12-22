@@ -38,6 +38,7 @@ function(reblue_embed_directory)
         set(symbol "bd_embed_${ident}")
         set(source "${out_dir}/${ident}.cpp")
         set(input "${ARG_ROOT}/${rel}")
+        set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${input}")
         file(SIZE "${input}" size)
 
         add_custom_command(
