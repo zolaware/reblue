@@ -28,9 +28,10 @@ struct ContentPack {
   std::filesystem::path dir;
 };
 
-// A content pack is re:Blue's to install and update, where a mod is the
-// user's. Packs live in the cache, one directory per pack, and mount below mods
-// so a user mod still overrides one. A wiped cache costs a re-download. This
+// A content pack is re:Blue's to install and update, where a mod is the user's.
+// Packs live in the cache, one directory per pack, and mount below mods so a
+// user mod still overrides one. A pack may carry a mod.toml, whose [db] and
+// [db_edit] rows apply as a mod's do. A wiped cache costs a re-download. This
 // owns the whole layout under its root. Callers run one at a time. VFS::Init
 // scans and mounts, then the content sync's thread is the only caller.
 // FileSystem has its own lock, so mounts are safe to swap under a running game,

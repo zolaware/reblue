@@ -9,6 +9,7 @@
 #include "core/logging.h"
 #include "core/toml_file.h"
 #include "vfs/file_system.h"
+#include "vfs/mod_catalog.h"
 #include "vfs/mounts.h"
 
 #include <algorithm>
@@ -117,8 +118,16 @@ size_t ContentCatalog::Mount() {
     overrides += mount->KeyCount();
 
     auto name = "content:" + pack.id;
+    auto patch_name = name + ":db";
     files_->Add(name, kPriorityContent, std::move(mount));
     mount_names_.push_back(std::move(name));
+
+    // Above the pack's own files, as a mod's rows are.
+    const ModPackage pkg = ModCatalog::LoadPackage(pack.dir, pack.id);
+    if (pkg.db.empty() && pkg.db_edits.empty())
+      continue;
+    files_->AddPatch(patch_name, kPriorityContent, pkg.db, pkg.RowEdits());
+    mount_names_.push_back(std::move(patch_name));
   }
   return overrides;
 }

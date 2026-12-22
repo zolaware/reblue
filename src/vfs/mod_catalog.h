@@ -74,10 +74,12 @@ public:
   void UnmountPreviews();
   std::string PreviewRef(size_t index) const;
 
-private:
-  std::filesystem::path OrderFilePath() const;
+  // Reads a mod's toml and entity tomls. A content pack may carry the same.
   static ModPackage LoadPackage(const std::filesystem::path &mod_dir,
                                 const std::string &folder_name);
+
+private:
+  std::filesystem::path OrderFilePath() const;
   size_t MountMods();
   void UnmountMods();
   void Discover();
