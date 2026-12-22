@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.25)
-project(reblue VERSION 1.6.0 LANGUAGES C CXX)
+project(reblue VERSION 1.6.1 LANGUAGES C CXX)
 
 include(CMakeDependentOption)
 
