@@ -475,6 +475,17 @@
       "defaults": {"bd/enhanced_shadows": "3"}
     },
     {
+      "id": "ambient_occlusion",
+      "label": "Ambient Occlusion",
+      "help": "Soft shadows in creases and where objects touch or come close. Not in the original game.",
+      "group": "Graphics",
+      "choices": [
+        {"label": "Off", "set": {"bd/ambient_occlusion": "false"}},
+        {"label": "On", "set": {"bd/ambient_occlusion": "true"}}
+      ],
+      "defaults": {"bd/ambient_occlusion": "false"}
+    },
+    {
       "id": "reflections",
       "label": "Reflections",
       "help": "Reflection resolution. Low matches the original game.",

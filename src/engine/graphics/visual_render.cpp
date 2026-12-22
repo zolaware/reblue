@@ -173,7 +173,7 @@ static_assert(offsetof(VisualUnitBase_t, depthScreen) == 0x08);
 static_assert(offsetof(VisualUnitBase_t, viewParams) == 0x0C);
 
 void DrawMainViewAO(u32 unit) {
-  if (!cvars::AOTable::Get().scene.Get())
+  if (!cvars::Get().ambient_occlusion.Get())
     return;
   const auto mode =
       static_cast<CameraRenderMode>(mem::global_load(addr::kCameraRenderMode));

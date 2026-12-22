@@ -10,7 +10,7 @@ static const float kMinDistanceSq    = 1e-8;
 
 float3 PositionAt(float2 uv)
 {
-    float2 center = DepthTexelCenter(uv);
+    float2 center = SearchTexelCenter(uv);
     return ViewPosition(center, LinearDepth(SampleDepth(center)));
 }
 
@@ -23,6 +23,18 @@ float main(in float4 position : SV_Position, in float2 texCoord : TEXCOORD) : SV
 
     float2 texel = float2(g_PushConstants.InverseDepthWidth, g_PushConstants.InverseDepthHeight);
     float3 p = ViewPosition(texCoord, LinearDepth(d));
+    // The composite fades this pixel out entirely.
+    if (p.z >= g_PushConstants.FadeEnd)
+        return 1.0;
+
+    float radius = g_PushConstants.Radius;
+    float2 march = float2(radius * g_PushConstants.ProjectionM11,
+                          radius * g_PushConstants.ProjectionM22) / p.z * 0.5;
+    float longest = max(march.x, march.y);
+    if (longest > kMaxScreenRadius)
+        march *= kMaxScreenRadius / longest;
+    if (all(march < texel))
+        return 1.0;
 
     float3 toLeft  = PositionAt(texCoord - float2(texel.x, 0.0)) - p;
     float3 toRight = PositionAt(texCoord + float2(texel.x, 0.0)) - p;
@@ -34,18 +46,10 @@ float main(in float4 position : SV_Position, in float2 texCoord : TEXCOORD) : SV
     if (dot(n, p) > 0.0)
         n = -n;
 
-    float radius = g_PushConstants.Radius;
-    float2 march = float2(radius * g_PushConstants.ProjectionM11,
-                          radius * g_PushConstants.ProjectionM22) / p.z * 0.5;
-    float longest = max(march.x, march.y);
-    if (longest > kMaxScreenRadius)
-        march *= kMaxScreenRadius / longest;
-    if (all(march < texel))
-        return 1.0;
-
     float rotation = InterleavedGradientNoise(fmod(floor(position.xy), kNoisePeriod)) * kTwoPi;
     uint directionCount = AODirectionCount();
     uint stepCount = AOStepCount();
+    float jitter = StepJitter(position.xy);
     float radiusSq = radius * radius;
     float total = 0.0;
     for (uint i = 0u; i < directionCount; ++i)
@@ -55,7 +59,7 @@ float main(in float4 position : SV_Position, in float2 texCoord : TEXCOORD) : SV
         float best = 0.0;
         for (uint j = 1u; j <= stepCount; ++j)
         {
-            float2 uv = texCoord + direction * ((float)j / (float)stepCount);
+            float2 uv = texCoord + direction * (((float)j - 1.0 + jitter) / (float)stepCount);
             if (any(uv < 0.0) || any(uv > 1.0))
                 continue;
             float3 v = PositionAt(uv) - p;

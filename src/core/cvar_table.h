@@ -182,6 +182,9 @@ public:
               "outside event scenes gets it.",
               rex::Range{static_cast<f64>(bd::EnhancedShadows::Off),
                          static_cast<f64>(bd::EnhancedShadows::High)});
+  REX_SETTING(bool, ambient_occlusion, false,
+              "Darken creases and contact areas of the main view with screen "
+              "space ambient occlusion. The bd.ao settings tune it.");
   REX_SETTING(f64, shadow_distance,
               static_cast<f64>(bd::kDefaultSettings.shadowDistance),
               "Sun shadow draw-distance multiplier (1.0 = X360 native).",
@@ -503,22 +506,20 @@ public:
 
   static AOTable &Get();
 
-  REX_SETTING(bool, scene, false,
-              "Darken creases and contact areas of the main view with screen "
-              "space ambient occlusion. Experimental.", rex::kNoSave);
-  REX_SETTING(bool, gtao, false,
-              "Use GTAO for scene ambient occlusion. Off uses the original "
+  REX_SETTING(bool, gtao, true,
+              "Use GTAO for bd.ambient_occlusion. Off uses the original "
               "SSAO estimator. Can be changed while playing.", rex::kNoSave);
   REX_SETTING(bool, full_res, false,
               "Render ambient occlusion at scene resolution. Off uses half "
               "resolution. Can be changed while playing.", rex::kNoSave);
   REX_SETTING(i32, quality, 1,
               "Ambient occlusion sample quality for SSAO and GTAO. "
-              "0 = low (12 samples), 1 = standard (24), 2 = high (48).",
+              "0 = low (SSAO 12 samples, GTAO 16), 1 = standard (24, 48), "
+              "2 = high (48, 96).",
               rex::Range{0, 2}, rex::kNoSave);
-  REX_SETTING(f64, strength, 1.0, "Strength of the ambient occlusion.",
+  REX_SETTING(f64, strength, 0.6, "Strength of the ambient occlusion.",
               rex::Range{0.0, 1.0}, rex::kNoSave);
-  REX_SETTING(f64, radius, 5.0,
+  REX_SETTING(f64, radius, 3.0,
               "Radius of the ambient occlusion in world units.", rex::kNoSave);
   REX_SETTING(f64, fade_start, 5000.0,
               "View distance at which the ambient occlusion starts to fade "

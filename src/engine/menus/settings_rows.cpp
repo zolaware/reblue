@@ -907,6 +907,12 @@ constexpr SettingRow kVideoSettings[] = {
                       bd::cvars::Get().shadow_dimension.Get()));
          },
      .commit = RowCommit::Preview},
+    {.label = "settings.graphics.ambient_occlusion.label",
+     .group = "menu.header.quality",
+     .desc = "settings.graphics.ambient_occlusion.desc",
+     .binding = CvarRow<BdSetting<&cvars::Table::ambient_occlusion>>(),
+     .options = kOnOff,
+     .count = OptCount(kOnOff)},
     {.label = "settings.graphics.reflections.label",
      .group = "menu.header.quality",
      .desc = "settings.graphics.reflections.desc",

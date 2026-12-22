@@ -715,7 +715,7 @@ void TransitionLocked(VideoState &s, GuestTexture *t,
 
 void Video::DrawAmbientOcclusion(u32 depth_texture_va, const f32 *projection) {
   auto &settings = ::bd::cvars::AOTable::Get();
-  if (!settings.scene.Get() || !projection)
+  if (!::bd::cvars::Get().ambient_occlusion.Get() || !projection)
     return;
   const f64 strength = settings.strength.Get();
   const f64 radius = settings.radius.Get();
@@ -813,7 +813,7 @@ void Video::DrawAmbientOcclusion(u32 depth_texture_va, const f32 *projection) {
   AOPushConstants push{};
   push.depthDescriptorIndex = depth_src->descriptorIndex;
   push.quality = static_cast<u32>(settings.quality.Get());
-  push.fullResolution = full_res ? 1u : 0u;
+  push.flags = full_res ? kAOFlagFullResolution : 0u;
   push.params[kAOParamProjectionM11] = m11;
   push.params[kAOParamProjectionM22] = m22;
   push.params[kAOParamProjectionM33] = m33;
@@ -858,13 +858,21 @@ void Video::DrawAmbientOcclusion(u32 depth_texture_va, const f32 *projection) {
   DrawAOPassLocked(s, blur_fb, blur, blur_pipeline, push);
   TransitionLocked(s, blur, plume::RenderTextureLayout::SHADER_READ);
 
+  // Blur a second time, back into the occlusion target. Two small blurs cross
+  // the polygon edges of a round shape, where one wide blur would stop.
+  TransitionLocked(s, occlusion, plume::RenderTextureLayout::COLOR_WRITE);
+  push.occlusionDescriptorIndex = blur->descriptorIndex;
+  push.flags |= kAOFlagSecondBlur;
+  DrawAOPassLocked(s, occlusion_fb, occlusion, blur_pipeline, push);
+  TransitionLocked(s, occlusion, plume::RenderTextureLayout::SHADER_READ);
+
   // A draw onto the target pays its pending resolve links first, as the
   // engine's own draws do in BindDrawFramebufferLocked.
   MaterializeInboundLocked(s, rt);
   MaterializeOutboundLocked(s, rt);
   if (rt->layout != plume::RenderTextureLayout::COLOR_WRITE)
     TransitionLocked(s, rt, plume::RenderTextureLayout::COLOR_WRITE);
-  push.occlusionDescriptorIndex = blur->descriptorIndex;
+  push.occlusionDescriptorIndex = occlusion->descriptorIndex;
   DrawAOPassLocked(s, rt_fb, rt, composite_pipeline, push);
 }
 

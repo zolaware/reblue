@@ -38,9 +38,13 @@ struct AOPushConstants {
   u32 occlusionDescriptorIndex;
   f32 params[12];
   u32 quality;
-  u32 fullResolution;
+  u32 flags;
 };
 REX_STATIC_ASSERT_SIZE(AOPushConstants, kCopyPushConstantBlockSize);
+
+// AOPushConstants::flags bits, as in ao_common.hlsli.
+inline constexpr u32 kAOFlagFullResolution = 1u << 0;
+inline constexpr u32 kAOFlagSecondBlur = 1u << 1;
 
 inline constexpr plume::RenderFormat kAOFormat = plume::RenderFormat::R8_UNORM;
 

@@ -255,7 +255,7 @@ public:
   // Darkens the bound scene color target by screen space ambient occlusion.
   // depth_texture_va is the guest address of the destination texture of the
   // main view's depth resolve, and projection its 16 floats in host byte order,
-  // row major. Takes state().mutex. Does nothing with bd.ao.scene off.
+  // row major. Takes state().mutex. Does nothing with bd.ambient_occlusion off.
   static void DrawAmbientOcclusion(u32 depth_texture_va, const f32 *projection);
 
   // The other in-flight list may still reference it. Freed by DrainSlot. Takes

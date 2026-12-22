@@ -159,10 +159,10 @@ static_assert([] {
   return true;
 }());
 
-// Every graphics default in core/cvar_table.h comes from this bundle, so the
-// settings a fresh install boots on are a named tier rather than a set of
-// values that happens to sit near one. The installer reads the same row the
-// menu does, so the wizard opens on Medium instead of Custom.
+// Every default in core/cvar_table.h that a preset spans comes from this
+// bundle, so the settings a fresh install boots on are a named tier rather than
+// a set of values that happens to sit near one. The installer reads the same row
+// the menu does, so the wizard opens on Medium instead of Custom.
 inline constexpr QualityPreset kDefaultPreset = QualityPreset::Medium;
 inline constexpr PresetBundle kDefaultSettings =
     kPresets[static_cast<u32>(kDefaultPreset)];

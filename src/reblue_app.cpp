@@ -313,6 +313,7 @@ rex::Result<void> ReblueApp::OnConfigure(rex::SettingsRegistry &settings) {
   settings.AddAlias("bd.opt_ctl_mechatt_type", "");
   settings.AddAlias("bd.cursor_hide_seconds", "ui.cursor_timeout");
   settings.AddAlias("bd.cache_path", "app.cache_root");
+  settings.AddAlias("bd.ao.scene", "bd.ambient_occlusion");
 
   // The SDK's bind defaults are arbitrary. These are the PC convention layout
   // for this game. A default moves under a value the user set, so a rebound
