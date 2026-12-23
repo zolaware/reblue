@@ -10,9 +10,12 @@
 
 #include <rex/ppc/hook.h>
 #include <rex/types.h>
+#include <rex/utility.h>
 
 #include "engine/d2anime/anime_input.h"
 #include "engine/d2anime/anime_mouse.h"
+#include "engine/d2anime/cursor_task.h"
+#include "engine/graphics/frame_clock.h"
 #include "engine/input/input_sources.h"
 #include "engine/menus/field_encounter_menu.h"
 #include "engine/settings/settings.h"
@@ -134,6 +137,9 @@ void SelectAllRows(FieldEncounterMenu menu) {
   menu.SetSelectedCount(selected);
 }
 
+// Where the selection arrow's counter wraps to zero, its bob back at zero too.
+constexpr u32 kArrowWrap = 36;
+
 } // namespace
 
 } // namespace bd::engine
@@ -150,4 +156,17 @@ REX_DETOUR(bdFieldEncounterMenuOpen, u32, (u32 menuVA, u32 position)) {
   const u32 result = original(menuVA, position);
   bd::engine::SelectAllRows(menu);
   return result;
+}
+
+REX_DETOUR(bdFieldEncounterMenuDraw, void, (u32 menuVA, f32 openBlend)) {
+  const bd::engine::ArrowScope arrows(menuVA);
+  bd::engine::FieldEncounterMenu menu(menuVA);
+  rex::ScopeGuard restore;
+  // The menu's static arrows pass zero ticks, so a wrapped counter is drawn as
+  // kArrowWrap to tell the selection arrow from them.
+  if (bd::engine::InterpolationActive() && menu.ArrowTicks() == 0) {
+    menu.SetArrowTicks(bd::engine::kArrowWrap);
+    restore = rex::ScopeGuard([menu]() mutable { menu.SetArrowTicks(0); });
+  }
+  original(menuVA, openBlend);
 }

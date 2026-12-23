@@ -4,6 +4,8 @@
  *            All rights reserved.
  * @license   BSD 3-Clause - see LICENSE
  */
+#include "engine/d2anime/cursor_task.h"
+
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
@@ -13,6 +15,7 @@
 
 #include "core/mem.h"
 #include "engine/graphics/frame_clock.h"
+#include "engine/graphics/frame_interp.h"
 #include "engine/task.h"
 
 namespace bd::engine {
@@ -100,7 +103,15 @@ bool IsSuspended(u32 address) {
   return false;
 }
 
+thread_local u32 t_arrowOwner = 0;
+
 } // namespace
+
+ArrowScope::ArrowScope(u32 owner) : outer_(t_arrowOwner) {
+  t_arrowOwner = owner;
+}
+
+ArrowScope::~ArrowScope() { t_arrowOwner = outer_; }
 
 } // namespace bd::engine
 
@@ -121,4 +132,19 @@ REX_DETOUR(bd__Cursor__CurTask__Draw, void, (u32 task)) {
   original(task);
   cursor->x = x;
   cursor->y = y;
+}
+
+// Lerps the offset rather than the counter, which wraps. A static arrow passes
+// zero ticks. The cursor above has no owner here and smooths its own bob.
+REX_DETOUR(bdArrowBobOffset, f32, (u32 ticks)) {
+  f64 offset = original(ticks);
+  if (bd::engine::t_arrowOwner && ticks)
+    bd::engine::FrameInterp::Get().LerpTickCounter(bd::engine::t_arrowOwner,
+                                                   offset);
+  return static_cast<f32>(offset);
+}
+
+REX_DETOUR(CommandSelectTask_DrawPageArrows, void, (u32 list)) {
+  const bd::engine::ArrowScope scope(list);
+  original(list);
 }

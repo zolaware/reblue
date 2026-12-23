@@ -30,7 +30,7 @@ struct FieldEncounterMenu_t {
   /* 0x078 */ u8 _pad078[0x64];
   /* 0x0DC */ be_u32 cursor;    // enemyRows on the fight row, itemRows on use
   /* 0x0E0 */ be_u32 holdAnchor; // 999 while no hold-to-jump is armed
-  /* 0x0E4 */ be_u32 spinFrame;
+  /* 0x0E4 */ be_u32 arrowTicks; // bobs the selection arrow, wraps at 36
   /* 0x0E8 */ be_u32 enemyRows;
   /* 0x0EC */ be_u32 selected;
   /* 0x0F0 */ be_u32 startDelay;
@@ -50,6 +50,7 @@ struct FieldEncounterMenu_t {
 };
 static_assert(offsetof(FieldEncounterMenu_t, rows) == 0x074);
 static_assert(offsetof(FieldEncounterMenu_t, cursor) == 0x0DC);
+static_assert(offsetof(FieldEncounterMenu_t, arrowTicks) == 0x0E4);
 static_assert(offsetof(FieldEncounterMenu_t, state) == 0x0F4);
 static_assert(offsetof(FieldEncounterMenu_t, items) == 0x118);
 static_assert(offsetof(FieldEncounterMenu_t, slide) == 0x264);
@@ -214,6 +215,18 @@ void FieldEncounterMenu::SetCursor(u32 cursor) {
   if (!self)
     return;
   self->cursor = cursor;
+}
+
+u32 FieldEncounterMenu::ArrowTicks() const {
+  const auto *self = Self<FieldEncounterMenu_t>();
+  return self ? static_cast<u32>(self->arrowTicks) : 0;
+}
+
+void FieldEncounterMenu::SetArrowTicks(u32 ticks) {
+  auto *self = Self<FieldEncounterMenu_t>();
+  if (!self)
+    return;
+  self->arrowTicks = ticks;
 }
 
 } // namespace bd::engine

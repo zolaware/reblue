@@ -521,6 +521,7 @@
 0x82169AB8 = { name = "bdMatrixDeterminant4x4", size = 0xA4 }
 0x8216B730 = { name = "bdMapNameToIndex", size = 0x60 }
 0x8216B790 = { name = "bdColorMultiply", size = 0xC8 }
+0x8216B858 = { name = "bdArrowBobOffset", size = 0xB4 }
 0x8216BCB8 = { name = "bd__Cursor__CurTask__Dtor", size = 0x5C }
 0x8216BD18 = { name = "bd__Cursor__CurTask__Update", size = 0xC4 }
 0x8216BED0 = { name = "bd__Cursor__CurTask__Draw", size = 0x144 }
@@ -767,6 +768,7 @@
 0x821D9140 = { name = "bdBtlMotionScriptDatabaseConstruct", size = 0x450 }
 0x821DA948 = { name = "bdBattleEffectInit", size = 0x228 }
 0x821DD828 = { name = "CommandSelectTask__Update" }
+0x821DE668 = { name = "CommandSelectTask_DrawPageArrows", size = 0x2E0 }
 0x821DF1A8 = { name = "CommandSelectTask_SetSelection" }
 0x821DF288 = { name = "CommandSelectTask_GetSelection", size = 0x60 }
 0x821E18B8 = { name = "bdComputeSpeedInterp", size = 0x9C }
@@ -799,6 +801,7 @@
 0x821F7C38 = { name = "bdCutsceneCommandDispatchVtable", size = 0xB8 }
 0x821F9490 = { name = "bdFieldEncounterMenuOpen" }
 0x821F9738 = { name = "bdFieldEncounterMenuUpdate", size = 0x3E4 }
+0x821F9B20 = { name = "bdFieldEncounterMenuDraw", size = 0xD00 }
 0x821FB258 = { name = "bdPreBattleSetup", size = 0x2F0 }
 0x821FF7A0 = { name = "bdEnemyTeamConstruct", size = 0x214 }
 0x82201AF0 = { name = "bdEnemySpawnPosition", size = 0xAC4 }

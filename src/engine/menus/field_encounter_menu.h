@@ -71,6 +71,10 @@ public:
   int LastCursor() const;
 
   void SetCursor(u32 cursor);
+
+  // The selection arrow's bob counter, zero at every wrap.
+  u32 ArrowTicks() const;
+  void SetArrowTicks(u32 ticks);
 };
 
 } // namespace bd::engine
