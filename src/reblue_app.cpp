@@ -522,6 +522,12 @@ void ReblueApp::OnUIEvent(const rex::ui::UIEvent &event) {
     bd::gpu::Video::RequestResize();
 }
 
+rex::platform::CrashReporterOptions ReblueApp::GetCrashOptions() {
+  auto options = rex::app::TitleApp::GetCrashOptions();
+  options.app_name = "re:Blue";
+  return options;
+}
+
 std::span<const rex::CLIAction> ReblueApp::GetActions() const {
   return kActions;
 }

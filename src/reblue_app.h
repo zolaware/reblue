@@ -52,6 +52,7 @@ protected:
   rex::AppSysRequirements GetRequirements() const override;
   rex::Result<void> OnConfigure(rex::SettingsRegistry &settings) override;
   rex::Result<i32> OnToolAction(const rex::CLIActionHit &hit) override;
+  rex::platform::CrashReporterOptions GetCrashOptions() override;
   rex::Result<void> OnInit() override;
   rex::Result<std::shared_ptr<rex::filesystem::IFileSystemProvider>>
   CreateGameSource() override;
