@@ -47,13 +47,17 @@ struct FieldEncounterMenu_t {
   /* 0x244 */ u8 _pad244[0x20];
   /* 0x264 */ be_f32 slide; // 0 on the enemy list, 1 with a submenu up
   /* 0x268 */ be_f32 slideStep;
+  /* 0x26C */ be_f32 flash; // over the last confirmed row
 };
 static_assert(offsetof(FieldEncounterMenu_t, rows) == 0x074);
 static_assert(offsetof(FieldEncounterMenu_t, cursor) == 0x0DC);
 static_assert(offsetof(FieldEncounterMenu_t, arrowTicks) == 0x0E4);
 static_assert(offsetof(FieldEncounterMenu_t, state) == 0x0F4);
+static_assert(offsetof(FieldEncounterMenu_t, scrollAnim) == 0x108);
+static_assert(offsetof(FieldEncounterMenu_t, itemScrollAnim) == 0x114);
 static_assert(offsetof(FieldEncounterMenu_t, items) == 0x118);
 static_assert(offsetof(FieldEncounterMenu_t, slide) == 0x264);
+static_assert(offsetof(FieldEncounterMenu_t, flash) == 0x26C);
 
 // bdFieldEncounterMenuCursorPos's layout: a row's highlight bar is 34 tall
 // starting 6 above its text line, text lines run 36 apart, and the whole
@@ -227,6 +231,26 @@ void FieldEncounterMenu::SetArrowTicks(u32 ticks) {
   if (!self)
     return;
   self->arrowTicks = ticks;
+}
+
+FieldEncounterMotion FieldEncounterMenu::Motion() const {
+  const auto *self = Self<FieldEncounterMenu_t>();
+  if (!self)
+    return {};
+  return {.slide = self->slide,
+          .scroll = self->scrollAnim,
+          .itemScroll = self->itemScrollAnim,
+          .flash = self->flash};
+}
+
+void FieldEncounterMenu::SetMotion(const FieldEncounterMotion &motion) {
+  auto *self = Self<FieldEncounterMenu_t>();
+  if (!self)
+    return;
+  self->slide = motion.slide;
+  self->scrollAnim = motion.scroll;
+  self->itemScrollAnim = motion.itemScroll;
+  self->flash = motion.flash;
 }
 
 } // namespace bd::engine

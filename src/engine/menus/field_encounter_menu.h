@@ -30,6 +30,14 @@ enum class FieldEncounterState : u32 {
   ItemList = 2,
 };
 
+// The menu's animation values, which its Update steps once per tick.
+struct FieldEncounterMotion {
+  f32 slide = 0.0f;      // 0 on the enemy list, 1 with a submenu up
+  f32 scroll = 1.0f;     // enemy list, 1 at rest
+  f32 itemScroll = 1.0f; // item list, 1 at rest
+  f32 flash = 0.0f;      // confirmed row, fades to 0
+};
+
 // One enemy in the list bdFieldEncounterMenuBuildRows sorts by distance.
 class FieldEncounterRow : public Object {
 public:
@@ -75,6 +83,9 @@ public:
   // The selection arrow's bob counter, zero at every wrap.
   u32 ArrowTicks() const;
   void SetArrowTicks(u32 ticks);
+
+  FieldEncounterMotion Motion() const;
+  void SetMotion(const FieldEncounterMotion &motion);
 };
 
 } // namespace bd::engine

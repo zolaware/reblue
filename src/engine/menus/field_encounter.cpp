@@ -7,6 +7,7 @@
  * @license     BSD 3-Clause - see LICENSE
  */
 #include <algorithm>
+#include <cmath>
 
 #include <rex/ppc/hook.h>
 #include <rex/types.h>
@@ -140,13 +141,44 @@ void SelectAllRows(FieldEncounterMenu menu) {
 // Where the selection arrow's counter wraps to zero, its bob back at zero too.
 constexpr u32 kArrowWrap = 36;
 
+// Where the values the last Update stepped began that tick.
+FieldEncounterMotion g_motionStart;
+u64 g_motionTick = ~0ull;
+
+// Update restarts a scroll at 0 and the flash at 1, then steps them in the same
+// tick, so a restart shows only in the value it left.
+void RecordMotion(FieldEncounterMotion before,
+                  const FieldEncounterMotion &after) {
+  if (after.scroll < 1.0f)
+    before.scroll = 0.0f;
+  if (after.itemScroll < 1.0f)
+    before.itemScroll = 0.0f;
+  if (after.flash > 0.0f && after.flash >= before.flash)
+    before.flash = 1.0f;
+  g_motionStart = before;
+  g_motionTick = TickCount();
+}
+
+FieldEncounterMotion LerpMotion(const FieldEncounterMotion &from,
+                                const FieldEncounterMotion &to, f32 alpha) {
+  return {.slide = std::lerp(from.slide, to.slide, alpha),
+          .scroll = std::lerp(from.scroll, to.scroll, alpha),
+          .itemScroll = std::lerp(from.itemScroll, to.itemScroll, alpha),
+          .flash = std::lerp(from.flash, to.flash, alpha)};
+}
+
 } // namespace
 
 } // namespace bd::engine
 
-REX_DETOUR(bdFieldEncounterMenuUpdate, u32, (u32 menu)) {
-  bd::engine::DriveEncounterMouse(bd::engine::FieldEncounterMenu(menu));
-  return original(menu);
+REX_DETOUR(bdFieldEncounterMenuUpdate, u32, (u32 menuVA)) {
+  const bd::engine::FieldEncounterMenu menu(menuVA);
+  bd::engine::DriveEncounterMouse(menu);
+  const bd::engine::FieldEncounterMotion before = menu.Motion();
+  const u32 closed = original(menuVA);
+  if (!closed)
+    bd::engine::RecordMotion(before, menu.Motion());
+  return closed;
 }
 
 // The menu's one-shot open. It builds the row list, so there is nothing to
@@ -161,12 +193,21 @@ REX_DETOUR(bdFieldEncounterMenuOpen, u32, (u32 menuVA, u32 position)) {
 REX_DETOUR(bdFieldEncounterMenuDraw, void, (u32 menuVA, f32 openBlend)) {
   const bd::engine::ArrowScope arrows(menuVA);
   bd::engine::FieldEncounterMenu menu(menuVA);
-  rex::ScopeGuard restore;
+  rex::ScopeGuard restoreArrow;
+  rex::ScopeGuard restoreMotion;
   // The menu's static arrows pass zero ticks, so a wrapped counter is drawn as
   // kArrowWrap to tell the selection arrow from them.
   if (bd::engine::InterpolationActive() && menu.ArrowTicks() == 0) {
     menu.SetArrowTicks(bd::engine::kArrowWrap);
-    restore = rex::ScopeGuard([menu]() mutable { menu.SetArrowTicks(0); });
+    restoreArrow = rex::ScopeGuard([menu]() mutable { menu.SetArrowTicks(0); });
+  }
+  if (bd::engine::InterpolationActive() &&
+      bd::engine::g_motionTick == bd::engine::TickCount()) {
+    const bd::engine::FieldEncounterMotion live = menu.Motion();
+    menu.SetMotion(bd::engine::LerpMotion(bd::engine::g_motionStart, live,
+                                          bd::engine::Alpha()));
+    restoreMotion =
+        rex::ScopeGuard([menu, live]() mutable { menu.SetMotion(live); });
   }
   original(menuVA, openBlend);
 }
