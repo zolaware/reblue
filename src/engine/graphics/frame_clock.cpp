@@ -283,6 +283,20 @@ REX_MIDASM_HOOK(bdFrameHalvingScaleHook, (PPCRegister &step)) {
 REX_MIDASM_AT(bdFrameHalvingScaleHook, kbdFrameHalvingScaleHook_1, before, f0);
 REX_MIDASM_AT(bdFrameHalvingScaleHook, kbdFrameHalvingScaleHook_2, before, f13);
 
+// The NTSC filter rolls a new random offset each time it is applied. The first
+// use in a tick rolls, and the rest of the tick keeps the offset still in the
+// filter's shader constant.
+REX_MIDASM_BRANCH(bdNtscFilterJitterHoldHook, ()) {
+  static u64 rolledTick = 0;
+  const u64 tick = bd::engine::TickCount();
+  const bool rolled = rolledTick == tick;
+  rolledTick = tick;
+  return rolled && (bd::engine::InterpolationActive() ||
+                    bd::engine::CutscenePause::Get().Frozen());
+}
+REX_MIDASM_AT(bdNtscFilterJitterHoldHook, kbdNtscFilterJitterHoldHook, before,
+              kbdNtscFilterJitterHoldHook_Target);
+
 REX_MIDASM_HOOK(bdPopUpAgeLerpHook, (PPCRegister &age)) {
   if (bd::engine::InterpolationActive())
     age.f64 += bd::engine::Alpha();
