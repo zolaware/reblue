@@ -157,6 +157,7 @@ kbdFrameStepScaleHook_20                       = 0x821A1384
 kbdFrameStepScaleHook_21                       = 0x82463FFC
 kbdFrameStepScaleHook_22                       = 0x82321350
 kbdFrameStepScaleHook_23                       = 0x8232135C
+kbdFrameStepScaleHook_24                       = 0x82216C1C
 kbdFrameStepScaleHook_3                        = 0x82453A94
 kbdFrameStepScaleHook_4                        = 0x8221E5A0
 kbdFrameStepScaleHook_5                        = 0x8221E5A4

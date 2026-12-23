@@ -251,6 +251,8 @@ REX_MIDASM_AT(bdFrameStepScaleHook, kbdFrameStepScaleHook_20, before, f0);
 REX_MIDASM_AT(bdFrameStepScaleHook, kbdFrameStepScaleHook_21, before, f0);
 REX_MIDASM_AT(bdFrameStepScaleHook, kbdFrameStepScaleHook_22, before, f13);
 REX_MIDASM_AT(bdFrameStepScaleHook, kbdFrameStepScaleHook_23, before, f0);
+// The heat haze loads its step once, ahead of the loop that adds it.
+REX_MIDASM_AT(bdFrameStepScaleHook, kbdFrameStepScaleHook_24, after, f13);
 
 // The engine takes this step with the menu shut too, and skips the draw only
 // when it leaves the blend below zero, so a shut menu keeps the full step.
