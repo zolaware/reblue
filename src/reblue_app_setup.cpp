@@ -268,7 +268,10 @@ void ReblueApp::FinishInstaller(bool completed,
          .body = "Could not copy " + copy_error,
          .buttons = {"Retry", "Quit"}});
     if (answer && *answer == 0) {
-      rex::app::RequestRestart(bd::platform::WarmReboot::Get().Args());
+      std::vector<std::string> args = bd::platform::WarmReboot::Get().Args();
+      if (repair_requested_)
+        args.push_back("--" + std::string(kRepairAction.name));
+      rex::app::RequestRestart(std::move(args));
       return;
     }
     rex::app::RequestShutdown(1);
