@@ -848,6 +848,7 @@
 0x822347C0 = { name = "bdBattleSceneActionDispatch" }
 0x82237298 = { name = "bdBattleSceneActionStep" }
 0x822364D8 = { name = "bdBattleTargetSelectInput" }
+0x8223C8F8 = { name = "bdBattleChargeFraction", size = 0x94 }
 0x8223E360 = { name = "bdBattleCheckEntityFlag", size = 0x80 }
 0x8223E3E0 = { name = "bdBattleCommandInputCheck", size = 0x1C4 }
 0x8223E5A8 = { name = "bdBattleTargetRefreshHighlights" }

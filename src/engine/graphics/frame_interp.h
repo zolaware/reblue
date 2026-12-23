@@ -11,6 +11,7 @@
 #pragma once
 
 #include <atomic>
+#include <limits>
 #include <mutex>
 #include <unordered_map>
 
@@ -75,9 +76,11 @@ public:
     drawTickDue_ = TickDue();
   }
 
-  // Serves a counter the engine steps once per tick at the frame's alpha.
-  // Takes the lock.
-  void LerpTickCounter(u32 key, f64 &value);
+  // Serves a counter the engine steps once per tick at the frame's alpha. A
+  // fall of more than maxDrop in one tick is a restart: the value it fell from
+  // is served for that tick, or it would never be reached. Takes the lock.
+  void LerpTickCounter(u32 key, f64 &value,
+                       f64 maxDrop = std::numeric_limits<f64>::infinity());
 
 private:
   struct TickCounter {
@@ -85,6 +88,7 @@ private:
     double curr = 0.0;
     u64 tick = 0;
     u64 lastSeen = 0;
+    bool restarted = false;
   };
 
   FrameInterp() = default;

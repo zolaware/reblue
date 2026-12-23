@@ -68,7 +68,7 @@ bool FrameInterp::SparseFrame() {
          nodes * 2 < tickNodeDraws_;
 }
 
-void FrameInterp::LerpTickCounter(u32 key, f64 &value) {
+void FrameInterp::LerpTickCounter(u32 key, f64 &value, f64 maxDrop) {
   if (!InterpolationActive())
     return;
   const double live = value;
@@ -84,12 +84,13 @@ void FrameInterp::LerpTickCounter(u32 key, f64 &value) {
     return;
   }
   if (live != c.curr) {
+    c.restarted = c.curr - live > maxDrop;
     c.prev = c.curr;
     c.curr = live;
     c.tick = tick;
   }
   if (c.tick == tick)
-    value = c.prev + (c.curr - c.prev) * Alpha();
+    value = c.restarted ? c.prev : c.prev + (c.curr - c.prev) * Alpha();
 }
 
 void FrameInterp::Reset() {
