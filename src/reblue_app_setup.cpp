@@ -268,6 +268,7 @@ void ReblueApp::FinishInstaller(bool completed,
          .body = "Could not copy " + copy_error,
          .buttons = {"Retry", "Quit"}});
     if (answer && *answer == 0) {
+      bd::platform::WarmReboot::Get().SetProfile(active_profile_);
       std::vector<std::string> args = bd::platform::WarmReboot::Get().Args();
       if (repair_requested_)
         args.push_back("--" + std::string(kRepairAction.name));
