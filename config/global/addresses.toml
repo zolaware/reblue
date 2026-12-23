@@ -97,6 +97,7 @@ kbdEffectRowTypeHook                           = 0x821C9020
 kbdEffectSlotArrayApplyBeginHook               = 0x82184904
 kbdEffectSlotArrayApplyEndHook                 = 0x82184908
 kbdEffectStepBeginHook                         = 0x8237B48C
+kbdEncounterMenuCloseHook                      = 0x821A1448
 kbdEncyclopediaAchievementsDispatchHook        = 0x822F76F4
 kbdEncyclopediaAchievementsDispatchHook_Target = 0x822F7720
 kbdEncyclopediaAchievementsUpdateHook          = 0x822F7670

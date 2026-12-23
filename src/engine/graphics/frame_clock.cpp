@@ -248,6 +248,15 @@ REX_MIDASM_AT(bdFrameStepScaleHook, kbdFrameStepScaleHook_21, before, f0);
 REX_MIDASM_AT(bdFrameStepScaleHook, kbdFrameStepScaleHook_22, before, f13);
 REX_MIDASM_AT(bdFrameStepScaleHook, kbdFrameStepScaleHook_23, before, f0);
 
+// The engine takes this step with the menu shut too, and skips the draw only
+// when it leaves the blend below zero, so a shut menu keeps the full step.
+REX_MIDASM_HOOK(bdEncounterMenuCloseHook, (PPCRegister &step, f64 blend)) {
+  if (blend > 0.0)
+    step.f64 *= bd::engine::FrameStepRatio();
+}
+REX_MIDASM_AT(bdEncounterMenuCloseHook, kbdEncounterMenuCloseHook, before, f0,
+              f13);
+
 REX_MIDASM_HOOK(bdFrameStepSumHook, (PPCRegister &sum, f64 step)) {
   sum.f64 -= step * (1.0 - bd::engine::FrameStepRatio());
 }
