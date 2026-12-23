@@ -71,6 +71,21 @@ void InterpolateSlide(CursorTask_t &cursor, f32 alpha) {
   cursor.y = startY + (cursor.targetY - startY) * t;
 }
 
+// A list opening inside another aims the shared cursor again after the cursor's
+// own Update, which leaves no progress to work back from. The position is
+// followed on every draw so that the last tick's is known by then.
+void FollowPosition(u32 task, CursorTask_t &cursor) {
+  f64 x = f32(cursor.x);
+  f64 y = f32(cursor.y);
+  FrameInterp &interp = FrameInterp::Get();
+  interp.LerpTickCounter(task + offsetof(CursorTask_t, x), x);
+  interp.LerpTickCounter(task + offsetof(CursorTask_t, y), y);
+  if (cursor.moving && f32(cursor.slideProgress) == 0.0f) {
+    cursor.x = static_cast<f32>(x);
+    cursor.y = static_cast<f32>(y);
+  }
+}
+
 // Draw adds the whole-tick bob itself, so only the difference goes in here.
 void InterpolateBob(CursorTask_t &cursor, f32 alpha) {
   const u32 ticks = cursor.bobTicks;
@@ -126,7 +141,8 @@ REX_DETOUR(bd__Cursor__CurTask__Draw, void, (u32 task)) {
   const be_f32 x = cursor->x;
   const be_f32 y = cursor->y;
   const f32 alpha = bd::engine::Alpha();
-  if (cursor->moving)
+  bd::engine::FollowPosition(task, *cursor);
+  if (cursor->moving && f32(cursor->slideProgress) > 0.0f)
     bd::engine::InterpolateSlide(*cursor, alpha);
   bd::engine::InterpolateBob(*cursor, alpha);
   original(task);

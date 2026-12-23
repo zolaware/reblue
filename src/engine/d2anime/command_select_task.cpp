@@ -7,16 +7,20 @@
 #include "engine/d2anime/command_select_task.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <string>
 #include <string_view>
 
 #include <rex/kernel/types/memory.h>
+#include <rex/ppc/hook.h>
 #include <rex/types.h>
 
 #include "core/mem.h"
 #include "engine/d2anime/anime_menu.h"
 #include "engine/d2anime/anime_mouse.h"
+#include "engine/graphics/frame_clock.h"
+#include "engine/graphics/frame_interp.h"
 
 namespace bd::engine {
 
@@ -111,7 +115,17 @@ struct CommandSelectTask_t {
   /* 0x0DC */ be_u32 pageMode;
   /* 0x0E0 */ u8 _pad0E0[0x04];
   /* 0x0E4 */ be_u32 rightAlign;
-  /* 0x0E8 */ u8 _pad0E8[0x38];
+  /* 0x0E8 */ u8 _pad0E8[0x08];
+  // The window's open or close. The fade follows the same time.
+  /* 0x0F0 */ be_u32 sliding;
+  /* 0x0F4 */ be_f32 slideTime; // counts up opening, down closing
+  /* 0x0F8 */ be_f32 slideDuration;
+  /* 0x0FC */ be_f32 slideStep;
+  /* 0x100 */ be_f32 slideStartX;
+  /* 0x104 */ be_f32 slideStartY;
+  /* 0x108 */ be_f32 slideTargetX;
+  /* 0x10C */ be_f32 slideTargetY;
+  /* 0x110 */ u8 _pad110[0x10];
 };
 static_assert(offsetof(CommandSelectTask_t, flags) == 0x058);
 static_assert(offsetof(CommandSelectTask_t, priority) == 0x068);
@@ -135,6 +149,10 @@ static_assert(offsetof(CommandSelectTask_t, directionSources) == 0x0C8);
 static_assert(offsetof(CommandSelectTask_t, inputBits) == 0x0CC);
 static_assert(offsetof(CommandSelectTask_t, pageMode) == 0x0DC);
 static_assert(offsetof(CommandSelectTask_t, rightAlign) == 0x0E4);
+static_assert(offsetof(CommandSelectTask_t, sliding) == 0x0F0);
+static_assert(offsetof(CommandSelectTask_t, slideStep) == 0x0FC);
+static_assert(offsetof(CommandSelectTask_t, slideStartX) == 0x100);
+static_assert(offsetof(CommandSelectTask_t, slideTargetX) == 0x108);
 REX_STATIC_ASSERT_SIZE(CommandSelectTask_t, 0x120);
 
 // Where one row of a list sits, resolved from whichever of the two layouts the
@@ -226,6 +244,24 @@ void WriteText(be_u16 (&field)[N], std::u16string_view text) {
   for (size_t i = 0; i < n; ++i)
     field[i] = static_cast<u16>(text[i]);
   field[n] = 0;
+}
+
+// The slide time at this frame, the live one unless the window stepped this
+// tick. The step that finishes an opening counts, and one that finishes a
+// closing leaves nothing to draw.
+f32 SlideTimeNow(u32 address, const CommandSelectTask_t &list) {
+  const f32 live = list.slideTime;
+  const f32 step = list.slideStep;
+  f64 served = live;
+  FrameInterp::Get().LerpTickCounter(
+      address + offsetof(CommandSelectTask_t, slideTime), served);
+  if (served == live || (!list.sliding && step <= 0.0f))
+    return live;
+  // Outside the range the time was set by a new open or close, not stepped.
+  const f32 prev = live - step;
+  if (prev < 0.0f || prev > f32(list.slideDuration))
+    return live;
+  return std::lerp(prev, live, Alpha());
 }
 
 } // namespace
@@ -383,3 +419,37 @@ int CommandSelectTask::RowStep() const {
 }
 
 } // namespace bd::engine
+
+// Everything the list draws is placed from its window, so moving that carries
+// the rows, the scrollbar and the page arrows along.
+REX_DETOUR(CommandSelectTask__Draw, void, (u32 task)) {
+  auto *list = bd::engine::InterpolationActive()
+                   ? bd::mem::at<bd::engine::CommandSelectTask_t>(task)
+                   : nullptr;
+  auto *window =
+      list ? bd::mem::at<bd::engine::CmdSelectWindow_t>(list->window) : nullptr;
+  if (!window) {
+    original(task);
+    return;
+  }
+  const f32 live = list->slideTime;
+  const f32 time = bd::engine::SlideTimeNow(task, *list);
+  if (time == live) {
+    original(task);
+    return;
+  }
+  const be_u32 sliding = list->sliding;
+  const f32 x = window->x;
+  const f32 y = window->y;
+  const f32 back = (time - live) / f32(list->slideDuration);
+  window->x = x + (list->slideTargetX - list->slideStartX) * back;
+  window->y = y + (list->slideTargetY - list->slideStartY) * back;
+  list->slideTime = time;
+  // The finishing step clears this, and the fade needs it.
+  list->sliding = 1;
+  original(task);
+  list->sliding = sliding;
+  list->slideTime = live;
+  window->x = x;
+  window->y = y;
+}

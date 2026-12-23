@@ -769,6 +769,7 @@
 0x821DA948 = { name = "bdBattleEffectInit", size = 0x228 }
 0x821DD828 = { name = "CommandSelectTask__Update" }
 0x821DE668 = { name = "CommandSelectTask_DrawPageArrows", size = 0x2E0 }
+0x821DE948 = { name = "CommandSelectTask__Draw", size = 0x1C4 }
 0x821DF1A8 = { name = "CommandSelectTask_SetSelection" }
 0x821DF288 = { name = "CommandSelectTask_GetSelection", size = 0x60 }
 0x821E18B8 = { name = "bdComputeSpeedInterp", size = 0x9C }
