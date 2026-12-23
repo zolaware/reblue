@@ -161,9 +161,9 @@ public:
               rex::Range{static_cast<f64>(bd::ReflectionQuality::Low),
                          static_cast<f64>(bd::ReflectionQuality::High)});
   REX_SETTING(bool, ntsc_filter, false,
-              "Restore BD's analog-TV scanline filter. Every shipped "
-              "db_posteffect record disables it, so it only shows up in the "
-              "Battle Viewer, where it strobes the whole screen.");
+              "Restore the random jitter in BD's analog-TV filter, which a "
+              "few maps such as dg29_01 use. Off removes only the jitter, the "
+              "rest of the filter still runs.");
   REX_SETTING(f64, dof_strength, 1.0,
               "Depth-of-field intensity, 1.0 = the game's own blur, 0 = off.",
               rex::Range{0.0, 1.0});
