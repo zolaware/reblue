@@ -273,6 +273,14 @@ REX_MIDASM_HOOK(bdFrameFactorScaleHook, (PPCRegister &factor)) {
 REX_MIDASM_AT(bdFrameFactorScaleHook, kbdFrameFactorScaleHook_1, before, f13);
 REX_MIDASM_AT(bdFrameFactorScaleHook, kbdFrameFactorScaleHook_2, before, f0);
 
+// The charge line halves the distance left to its target on every draw. The
+// engine still applies the half, so this scales it to a frame's share.
+REX_MIDASM_HOOK(bdFrameHalvingScaleHook, (PPCRegister &step)) {
+  step.f64 *= 2.0 * (1.0 - std::pow(0.5, bd::engine::FrameStepRatio()));
+}
+REX_MIDASM_AT(bdFrameHalvingScaleHook, kbdFrameHalvingScaleHook_1, before, f0);
+REX_MIDASM_AT(bdFrameHalvingScaleHook, kbdFrameHalvingScaleHook_2, before, f13);
+
 REX_MIDASM_HOOK(bdPopUpAgeLerpHook, (PPCRegister &age)) {
   if (bd::engine::InterpolationActive())
     age.f64 += bd::engine::Alpha();
