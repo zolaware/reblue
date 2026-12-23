@@ -65,6 +65,11 @@ public:
   u32 Area() const;
   u32 Sub() const;
 
+  // The FreeDfsTask that shows whoever is talking, zero when none is up, and
+  // the ScriptWindow of the text.
+  u32 CloseUp() const;
+  u32 TextBox() const;
+
   ScaOp CurrentOp() const;
 
   bool Busy() const;

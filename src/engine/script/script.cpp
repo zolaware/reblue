@@ -157,7 +157,9 @@ struct Script_t {
   /* 0x074 */ u8 _pad074[0x078 - 0x074];
   /* 0x078 */ be_u32 nextCategory;
   /* 0x07C */ be_u32 nextCombinedNum;
-  /* 0x080 */ u8 _pad080[0x130 - 0x080];
+  /* 0x080 */ u8 _pad080[0x104 - 0x080];
+  /* 0x104 */ be_u32 closeUp;
+  /* 0x108 */ u8 _pad108[0x130 - 0x108];
   /* 0x130 */ be_u32 state;
   /* 0x134 */ be_u32 nextState;
   /* 0x138 */ be_u32 phase;
@@ -171,7 +173,8 @@ struct Script_t {
   /* 0x474 */ be_u32 mapTask;
   /* 0x478 */ u8 _pad478[0x47C - 0x478];
   /* 0x47C */ be_u32 eneEmit;
-  /* 0x480 */ u8 _pad480[0x4A0 - 0x480];
+  /* 0x480 */ be_u32 textBox;
+  /* 0x484 */ u8 _pad484[0x4A0 - 0x484];
   /* 0x4A0 */ be_u32 block;
   /* 0x4A4 */ be_u32 blockStart;
   /* 0x4A8 */ be_u32 pc;
@@ -189,6 +192,7 @@ static_assert(offsetof(Script_t, category) == 0x06C);
 static_assert(offsetof(Script_t, combinedNum) == 0x070);
 static_assert(offsetof(Script_t, nextCategory) == 0x078);
 static_assert(offsetof(Script_t, nextCombinedNum) == 0x07C);
+static_assert(offsetof(Script_t, closeUp) == 0x104);
 static_assert(offsetof(Script_t, state) == 0x130);
 static_assert(offsetof(Script_t, nextState) == 0x134);
 static_assert(offsetof(Script_t, phase) == 0x138);
@@ -199,6 +203,7 @@ static_assert(offsetof(Script_t, scene) == 0x160);
 static_assert(offsetof(Script_t, scenePath) == 0x164);
 static_assert(offsetof(Script_t, mapTask) == 0x474);
 static_assert(offsetof(Script_t, eneEmit) == 0x47C);
+static_assert(offsetof(Script_t, textBox) == 0x480);
 static_assert(offsetof(Script_t, block) == 0x4A0);
 static_assert(offsetof(Script_t, blockStart) == 0x4A4);
 static_assert(offsetof(Script_t, pc) == 0x4A8);
@@ -409,6 +414,16 @@ u32 Script::CombinedNum() const {
 u32 Script::Area() const { return CombinedNum() / 100u; }
 
 u32 Script::Sub() const { return CombinedNum() % 100u; }
+
+u32 Script::CloseUp() const {
+  const auto *self = Self<Script_t>();
+  return self ? static_cast<u32>(self->closeUp) : 0;
+}
+
+u32 Script::TextBox() const {
+  const auto *self = Self<Script_t>();
+  return self ? static_cast<u32>(self->textBox) : 0;
+}
 
 ScaOp Script::CurrentOp() const {
   const auto *self = Self<Script_t>();

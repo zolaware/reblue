@@ -53,13 +53,14 @@ public:
   FreeDfsTask() = default;
   explicit FreeDfsTask(u32 address) : Task(address) {}
 
-  // The face frost of the last tick, defined in free_dfs_task.cpp.
+  // The face frost and the talk window of the last tick, defined in
+  // free_dfs_task.cpp.
   struct HostState;
 
   // Before the title launches.
   static void AttachTitle();
 
-  // After the title unloaded. Clears the captured frost.
+  // After the title unloaded. Clears both.
   static void DetachTitle();
 };
 
