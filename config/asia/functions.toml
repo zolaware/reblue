@@ -869,6 +869,8 @@
 0x822563C8 = { name = "bdBattleXscaCameraStart" }
 0x82259A30 = { name = "bdSaveBattleLayout", size = 0x324 }
 0x8225CC38 = { name = "bdBattleChargeConstruct", size = 0x2E8 }
+0x8225D070 = { name = "BtlChargeTask__Update", size = 0x1D8 }
+0x822602D8 = { name = "BtlStatusWindow_Draw", size = 0x2AC }
 0x82264518 = { name = "bdBattleResultConstruct", size = 0x244 }
 0x82269F78 = { name = "bdBattleActionExecute", size = 0x374 }
 0x8226BE40 = { name = "Btl__Result__CateUnlockTask__Update", size = 0x2AC }
