@@ -737,6 +737,8 @@
 0x821BECD8 = { name = "bdLoadEventPack", size = 0xA8 }
 0x821BF050 = { name = "bdScriptOpQuestPatch", size = 0x1B0 }
 0x821C0E20 = { name = "ImpItemSkill__ctor", size = 0x1C4 }
+0x821C1910 = { name = "MapPlateTask__Update", size = 0x390 }
+0x821C1DA8 = { name = "MapPlateTask__Draw", size = 0x90 }
 0x821C2E78 = { name = "bdShopTaskConstruct", size = 0x368 }
 0x821CA0B0 = { name = "Shop__MainTask__UpdateCount" }
 0x821CE1D8 = { name = "gsContentInfoFile__Dtor", size = 0x5C }
