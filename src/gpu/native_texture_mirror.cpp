@@ -394,26 +394,22 @@ GuestTexture *Build2DMirror(const MirrorLayout &L, const u8 *src,
   return tex;
 }
 
-} // namespace
-
-GuestTexture *GetOrCreateNativeMirror(u32 guest_va, u32 name_va) {
-  if (!guest_va)
-    return nullptr;
-  std::lock_guard<std::mutex> lock(g_mirror_mutex);
-
+void RetireMirrorLocked(u32 guest_va) {
   auto it = g_native_mirrors.find(guest_va);
-  if (it != g_native_mirrors.end()) {
-    // From the bdAllocRenderBuffer hook a hit means the engine re-malloc'd a
-    // freed texture struct at this VA: the previous occupant was released via
-    // the preload table path (hcgTextureListRelease) that we do not hook,
-    // leaving this mirror stale. From NativeTexture::Replace it is the rewritten
-    // payload wanting a fresh mirror. Either way, evict and rebuild.
-    g_pending_native_destroy[Video::RetireSlot()].push_back(
-        std::move(it->second));
-    g_native_mirrors.erase(it);
-    g_mirror_generation.fetch_add(1, std::memory_order_release);
-  }
+  if (it == g_native_mirrors.end())
+    return;
+  g_pending_native_destroy[Video::RetireSlot()].push_back(
+      std::move(it->second));
+  g_native_mirrors.erase(it);
+  g_mirror_generation.fetch_add(1, std::memory_order_release);
+}
 
+void EvictMirrorLocked(u32 guest_va) {
+  RetireMirrorLocked(guest_va);
+  g_native_names.erase(guest_va);
+}
+
+GuestTexture *BuildMirrorLocked(u32 guest_va, u32 name_va) {
   xe::TextureFetch fetch;
   if (!ReadFetch(guest_va, fetch)) {
     REXBD_WARN("native texture: guest VA 0x{:08X} does not translate", guest_va);
@@ -473,8 +469,6 @@ GuestTexture *GetOrCreateNativeMirror(u32 guest_va, u32 name_va) {
   auto stored = std::unique_ptr<GuestTexture>(tex);
   GuestTexture *raw = stored.get();
   g_native_mirrors.emplace(guest_va, std::move(stored));
-  // A rebuild through NativeTexture::Replace passes no name and keeps the entry
-  // the allocation registered, sequence included.
   if (name_va) {
     const std::string name = bd::mem::cstr(name_va);
     if (!name.empty())
@@ -482,6 +476,16 @@ GuestTexture *GetOrCreateNativeMirror(u32 guest_va, u32 name_va) {
                                   ++g_native_name_seq};
   }
   return raw;
+}
+
+} // namespace
+
+GuestTexture *GetOrCreateNativeMirror(u32 guest_va, u32 name_va) {
+  if (!guest_va)
+    return nullptr;
+  std::lock_guard<std::mutex> lock(g_mirror_mutex);
+  EvictMirrorLocked(guest_va);
+  return BuildMirrorLocked(guest_va, name_va);
 }
 
 TextureContent TextureContent::Scan(u32 guest_va) {
@@ -574,16 +578,7 @@ void EvictNativeTexture(u32 guest_va) {
   if (!guest_va)
     return;
   std::lock_guard<std::mutex> lock(g_mirror_mutex);
-  auto it = g_native_mirrors.find(guest_va);
-  if (it == g_native_mirrors.end())
-    return;
-  // Defer teardown to the post-fence drain, and remove from the registry now so
-  // a same-VA re-alloc builds a fresh mirror.
-  g_pending_native_destroy[Video::RetireSlot()].push_back(
-      std::move(it->second));
-  g_native_mirrors.erase(it);
-  g_native_names.erase(guest_va);
-  g_mirror_generation.fetch_add(1, std::memory_order_release);
+  EvictMirrorLocked(guest_va);
 }
 
 void EvictAllNativeTextures() {
@@ -655,7 +650,9 @@ bool NativeTexture::Replace(std::span<const u8> blob) const {
   if (!dst)
     return false;
   std::memcpy(dst, blob.data() + 2048, payload);
-  return GetOrCreateNativeMirror(guest_va) != nullptr;
+  std::lock_guard<std::mutex> lock(g_mirror_mutex);
+  RetireMirrorLocked(guest_va);
+  return BuildMirrorLocked(guest_va, 0) != nullptr;
 }
 
 void DrainEvictedMirrors(u32 slot) {

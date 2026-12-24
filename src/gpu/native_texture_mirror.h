@@ -23,8 +23,8 @@ namespace bd::gpu {
 // guest VA of the asset basename (bdAllocRenderBuffer arg0), logged on
 // rejection to identify which content textures reblue cannot mirror, or 0 if
 // unknown. Call only at guest texture creation: a cached entry at the same VA
-// is treated as stale (prior occupant freed via an unhooked path) and rebuilt.
-GuestTexture *GetOrCreateNativeMirror(u32 guest_va, u32 name_va = 0);
+// is treated as stale and rebuilt.
+GuestTexture *GetOrCreateNativeMirror(u32 guest_va, u32 name_va);
 
 // Resolves a guest VA to its host GuestTexture (HostResourceHeap object or
 // native mirror), or nullptr if neither.
