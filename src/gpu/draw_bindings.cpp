@@ -19,8 +19,6 @@
 
 #include <plume_render_interface.h>
 
-#include "gpu/shaders/shader_constants.h"
-
 namespace bd::gpu {
 
 // ALPHAREF mirror for SharedConstants. Set by the bdSetRenderState hook (arg
@@ -149,14 +147,10 @@ float Video::AlphaThreshold() {
 void Video::SetAlphaTestMode(bool enable) {
   auto &s = state();
 
-  u32 specConstants = s.pipelineState.specConstants & ~kSpecConstantAlphaTest;
-  if (enable)
-    specConstants |= kSpecConstantAlphaTest;
-
   SetDirtyValue<bool>(s.dirtyStates.pipelineState,
                       s.pipelineState.enableAlphaToCoverage, false);
-  SetDirtyValue<u32>(s.dirtyStates.pipelineState, s.pipelineState.specConstants,
-                     specConstants);
+  SetDirtyValue<bool>(s.dirtyStates.pipelineState, s.pipelineState.alphaTest,
+                      enable);
 }
 
 void Video::SetDefaultViewport(D3DDevice *device, GuestTexture *surface) {

@@ -4,8 +4,8 @@
 The HDB-determined part of a PSO (shader pair, decl, stride) is predicted at
 model load from BD's technique table; the engine-determined part comes from
 this table, keyed by (shader family, table column). Within a group, cullMode
-and the engine specConstants bits are near-orthogonal material axes, so a
-group stores core state vectors plus the observed cull/spec sets and the
+and the alpha test are near-orthogonal material axes, so a
+group stores core state vectors plus the observed cull/alphaTest sets and the
 predictor emits the cross product. renderPassId is deliberately ignored: only
 3 values occur and states repeat across them, so merging passes covers
 cross-pass gaps for free.
@@ -47,7 +47,7 @@ FAMILY_OF_TECH = {
 
 # Engine-determined core state carried per template. Excluded vs the capture
 # schema: shaders/decl/strides (HDB-predicted at load), cullMode +
-# specConstants (cross axes), sampleCount + enableAlphaToCoverage (config,
+# alphaTest (cross axes), sampleCount + enableAlphaToCoverage (config,
 # masked at capture), renderPassId/builtMiss (diagnostics), occlusionCounting +
 # enhancedDof (post-fx PS-swap passes outside the technique table).
 CORE_FIELDS = [
@@ -128,7 +128,7 @@ def main():
         pair_slots[(vh, ph)].add(slot)
         vs_slots[vh].add(slot)
 
-    # (family, column) -> [{core key -> row}, culls, specs]
+    # (family, column) -> [{core key -> row}, culls, alpha_tests]
     groups = defaultdict(lambda: [dict(), set(), set()])
     total = skipped = 0
     for path in args.csv:
@@ -142,29 +142,29 @@ def main():
                 skipped += 1
                 continue
             core_key = tuple(r[f] for f, _, _ in CORE_FIELDS)
-            spec = int(r["specConstants"]) & ~1  # mask decl-derived bit 0
+            alpha_test = int(r["alphaTest"])
             for fam_col in {(FAMILY_OF_TECH[t], c) for (t, c, s) in slots}:
                 g = groups[fam_col]
                 g[0].setdefault(core_key, r)
                 g[1].add(int(r["cullMode"]))
-                g[2].add(spec)
+                g[2].add(alpha_test)
 
     cores = []
     group_lines = []
     n_crossed = 0
     for (fam, col) in sorted(groups, key=lambda k: (FAMILIES.index(k[0]), k[1])):
-        core_rows, culls, specs = groups[(fam, col)]
+        core_rows, culls, alpha_tests = groups[(fam, col)]
         first = len(cores)
         for ck in sorted(core_rows):
             cores.append(core_initializer(core_rows[ck]))
         culls_s = ", ".join(enum("RenderCullMode", c) for c in sorted(culls))
-        specs_s = ", ".join(f"0x{s:X}" for s in sorted(specs))
-        n_crossed += len(core_rows) * len(culls) * len(specs)
+        alpha_tests_s = ", ".join("true" if a else "false" for a in sorted(alpha_tests))
+        n_crossed += len(core_rows) * len(culls) * len(alpha_tests)
         group_lines.append(
             f"{{ .family = {FAMILIES.index(fam)} /*{fam}*/, .column = {col}, "
             f".coreFirst = {first}, .coreCount = {len(core_rows)}, "
-            f".cullCount = {len(culls)}, .specCount = {len(specs)}, "
-            f".cullModes = {{{culls_s}}}, .specs = {{{specs_s}}} }},")
+            f".cullCount = {len(culls)}, .alphaTestCount = {len(alpha_tests)}, "
+            f".cullModes = {{{culls_s}}}, .alphaTests = {{{alpha_tests_s}}} }},")
 
     fam_of_tech = ", ".join(
         str(FAMILIES.index(FAMILY_OF_TECH[t])) for t in range(32))
@@ -179,7 +179,7 @@ def main():
         "\n"
         "// Core = the engine-determined state of one template, with the\n"
         "// HDB-predicted parts (shaders/decl/strides) and the cross axes\n"
-        "// (cullMode, engine specConstants bits) left at defaults for the\n"
+        "// (cullMode, alphaTest) left at defaults for the\n"
         "// predictor to fill in.\n"
         "inline const PipelineState g_psoTemplateCores[] = {\n"
         + "".join(c + "\n" for c in cores) +
@@ -191,9 +191,9 @@ def main():
         "  uint16_t coreFirst;\n"
         "  uint16_t coreCount;\n"
         "  uint8_t cullCount;\n"
-        "  uint8_t specCount;\n"
+        "  uint8_t alphaTestCount;\n"
         "  plume::RenderCullMode cullModes[3];\n"
-        "  uint32_t specs[2];\n"
+        "  bool alphaTests[2];\n"
         "};\n"
         "\n"
         "inline const PsoTemplateGroup g_psoTemplateGroups[] = {\n"

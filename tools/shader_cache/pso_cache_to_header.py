@@ -90,7 +90,7 @@ FIELDS = [
     ("depthStencilFormat", "depthStencilFormat", "RenderFormat", 0),
     ("sampleCount", "sampleCount", "int", 1),
     ("enableAlphaToCoverage", "enableAlphaToCoverage", "bool", 0),
-    ("specConstants", "specConstants", "hex", 0),
+    ("alphaTest", "alphaTest", "bool", 0),
     # Hashed PS-swap variants. Absent from CSVs written before these columns
     # existed; a missing column reads as the default (false), matching the old
     # behavior of emitting only the normal-draw variant.

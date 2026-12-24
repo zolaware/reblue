@@ -162,7 +162,7 @@ constexpr const char *kCSVHeader =
     "stencilWriteMask,stencilRef,alphaBlendEnable,blendOp,slopeScaledDepthBias,"
     "depthBias,srcBlendAlpha,destBlendAlpha,blendOpAlpha,colorWriteEnable,"
     "primitiveTopology,vertexStrides,renderTargetFormat,depthStencilFormat,"
-    "sampleCount,enableAlphaToCoverage,specConstants,occlusionCounting,"
+    "sampleCount,enableAlphaToCoverage,alphaTest,occlusionCounting,"
     "enhancedDOF";
 
 std::string CsvRow(const Entry &e) {
@@ -223,7 +223,7 @@ std::string CsvRow(const Entry &e) {
   en(s.depthStencilFormat);
   u(static_cast<u32>(s.sampleCount));
   bl(s.enableAlphaToCoverage);
-  u(s.specConstants);
+  bl(s.alphaTest);
   // Hashed PS swap variants: without these columns the occlusion count and
   // enhanced DOF PSOs serialize identically to their normal-draw row.
   bl(s.occlusionCounting);

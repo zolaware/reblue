@@ -66,7 +66,8 @@ REX_PACKED_STRUCT(PipelineState, {
   plume::RenderFormat depthStencilFormat{};
   plume::RenderSampleCounts sampleCount = plume::RenderSampleCount::COUNT_1;
   bool enableAlphaToCoverage = false;
-  u32 specConstants = 0;
+  // Selects the pixel shader that discards on the alpha test.
+  bool alphaTest = false;
   // When set, the pipeline cache swaps the guest PS for occlusion_count_ps.
   // Hashed so the counting variant is its own PSO. Off for normal draws.
   bool occlusionCounting = false;

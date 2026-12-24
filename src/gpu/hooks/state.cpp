@@ -24,7 +24,6 @@
 #include "gpu/host_resource_heap.h"
 #include "gpu/native_texture_mirror.h"
 #include "gpu/physical_buffers.h"
-#include "gpu/shaders/shader_constants.h"
 
 namespace {
 
@@ -110,8 +109,7 @@ void D3DDevice_SetRenderTarget_hook(
       surface != nullptr ? surface->sampleCount
                          : plume::RenderSampleCount::COUNT_1);
   // Alpha test mode tied to sample count.
-  bd::gpu::Video::SetAlphaTestMode(
-      (s.pipelineState.specConstants & bd::gpu::kSpecConstantAlphaTest) != 0);
+  bd::gpu::Video::SetAlphaTestMode(s.pipelineState.alphaTest);
 
   bd::gpu::Video::SetDefaultViewport(pDevice, surface);
 }
@@ -268,7 +266,7 @@ REX_DETOUR(bdSetRenderState, void, (u32 offset, u32 value)) {
   // Depth/cull/color-write are read from g_renderStateCache at draw time
   // (ReadDeviceRenderState), which sees LTCG-inlined sites a function
   // hook can't. Only alpha test feeds SharedConstants: it is fixed-function ROP
-  // on X360, and the recompiled PS clips on kSpecConstantAlphaTest instead.
+  // on X360, and PipelineState::alphaTest selects a pixel shader that clips.
   if (offset == kRsAlphaTestEnable) {
     bd::gpu::Video::SetAlphaTestMode(value != 0);
   } else if (offset == kRsAlphaRef) {

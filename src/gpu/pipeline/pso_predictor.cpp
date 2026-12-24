@@ -209,14 +209,14 @@ void EmitTechDeclLocked(u32 tech, const DeclRecord &d) {
         continue;
       for (u32 c = 0; c < g.coreCount; ++c) {
         for (u32 cu = 0; cu < g.cullCount; ++cu) {
-          for (u32 sp = 0; sp < g.specCount; ++sp) {
+          for (u32 at = 0; at < g.alphaTestCount; ++at) {
             PipelineState p = g_psoTemplateCores[g.coreFirst + c];
             p.vertexShader = slot.vs;
             p.pixelShader = slot.ps;
             p.vertexDeclaration = d.decl;
             p.vertexStrides[0] = d.stride;
             p.cullMode = g.cullModes[cu];
-            p.specConstants = g.specs[sp];
+            p.alphaTest = g.alphaTests[at];
             SanitizePipelineState(p);
             EnqueuePipeline(p);
             if (const auto ms = SceneMSAATwin(p, msaa))

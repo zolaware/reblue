@@ -23,6 +23,7 @@
 #include "gpu/device.h"
 #include "gpu/occlusion.h"
 #include "gpu/shaders/shader_cache.h"
+#include "gpu/shaders/shader_constants.h"
 
 namespace bd::gpu {
 
@@ -33,7 +34,7 @@ constexpr u64 kBDFurPSHash = 0xD94FD5175EEE4951ull;
 // Size tripwire next to the raw-byte hash: forces a deliberate review on any
 // PipelineState field add/remove/reorder. Replace the literal if the struct
 // legitimately changes (and update the CSV schema + regenerate the PSO cache).
-static_assert(sizeof(PipelineState) == 0x9C,
+static_assert(sizeof(PipelineState) == 0x99,
               "PipelineState size changed: update kCSVHeader/CsvRow + "
               "tools/shader_cache/pso_cache_to_header.py and regenerate "
               "cache/pipeline_state_cache.h.");
@@ -139,7 +140,8 @@ std::unique_ptr<plume::RenderPipeline> Build(const PipelineState &state) {
   if (!state.vertexShader || !state.vertexDeclaration)
     return nullptr;
 
-  auto *vs = GetOrLinkShader(state.vertexShader, state.specConstants);
+  const u32 specConstants = state.alphaTest ? kSpecConstantAlphaTest : 0;
+  auto *vs = GetOrLinkShader(state.vertexShader, specConstants);
   if (!vs)
     return nullptr;
   // Sun occlusion count draw swaps the guest PS for the counter PS, whose
@@ -151,7 +153,7 @@ std::unique_ptr<plume::RenderPipeline> Build(const PipelineState &state) {
       return nullptr;
   } else {
     ps = state.pixelShader
-             ? GetOrLinkShader(state.pixelShader, state.specConstants)
+             ? GetOrLinkShader(state.pixelShader, specConstants)
              : nullptr;
     if (state.pixelShader && !ps)
       return nullptr;
@@ -255,7 +257,7 @@ std::unique_ptr<plume::RenderPipeline> Build(const PipelineState &state) {
 #else
   // SPIR-V keeps g_SpecConstants as Vulkan specialization constant id 0
   // as the recompiler emits it, so supply the masked value per pipeline. The
-  // PSO key already hashes state.specConstants, so distinct values get
+  // PSO key already hashes state.alphaTest, so distinct values get
   // distinct pipelines.
   u32 specMask = 0;
   if (state.vertexShader && state.vertexShader->shaderCacheEntry) {
@@ -264,7 +266,7 @@ std::unique_ptr<plume::RenderPipeline> Build(const PipelineState &state) {
   if (state.pixelShader && state.pixelShader->shaderCacheEntry) {
     specMask |= state.pixelShader->shaderCacheEntry->specConstantsMask;
   }
-  const u32 specValue = state.specConstants & specMask;
+  const u32 specValue = specConstants & specMask;
   plume::RenderSpecConstant specConstant(0, specValue);
   if (specValue != 0) {
     desc.specConstants = &specConstant;
