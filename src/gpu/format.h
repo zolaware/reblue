@@ -1,6 +1,6 @@
 /**
  * @file    gpu/format.h
- * @brief   Guest D3D/Xenos format and enum -> plume mapping.
+ * @brief   Guest D3D/Xenos format and enum -> host mapping.
  *
  * @copyright Copyright (c) 2026 Tom Clay <tomc@tctechstuff.com>
  *            All rights reserved.
@@ -13,7 +13,7 @@
 #include <rex/xenos/state.h>
 #include <rex/types.h>
 
-#include <plume_render_interface.h>
+#include "gpu/nri_interface.h"
 
 namespace bd::gpu {
 
@@ -50,8 +50,8 @@ enum class D3DCull : u32 {
   kCCW = 6,
 };
 
-// X360 D3DFILLMODE. D3DFILL_POINT (1) is omitted: no backend plume targets can
-// express point fill, and BD never asks for it.
+// X360 D3DFILLMODE. D3DFILL_POINT (1) is omitted: NRI has no point
+// fill, and BD never uses it.
 enum class D3DFillMode : u32 {
   kSolid = 0,
   kWireframe = 0x25,
@@ -105,46 +105,58 @@ enum class D3DDeclType : u32 {
   kUnused = 0xFFFFFFFF,
 };
 
-// D3DFMT / Xenos dword -> plume format. UNKNOWN (logged) for unmapped values.
+// D3DFMT / Xenos dword -> host format. UNKNOWN (logged) for unmapped values.
 // Takes the raw guest word: the value is untrusted, so the D3DFormat cast
 // happens inside, past the point where an unmapped word is caught.
-plume::RenderFormat ConvertGuestFormat(u32 guest_format);
+nri::Format ConvertGuestFormat(u32 guest_format);
 
 // Whitelist of RT-capable formats ConvertGuestFormat emits.
-bool IsRenderTargetCapable(plume::RenderFormat format);
+bool IsRenderTargetCapable(nri::Format format);
 
 // The 7e3 HDR surfaces.
-inline constexpr plume::RenderFormat kSceneColorFormat =
-    plume::RenderFormat::R16G16B16A16_FLOAT;
+inline constexpr nri::Format kSceneColorFormat = nri::Format::RGBA16_SFLOAT;
 
 // D24S8 and D24FS8 surfaces.
-inline constexpr plume::RenderFormat kDepthStencilFormat =
-    plume::RenderFormat::D32_FLOAT_S8_UINT;
+inline constexpr nri::Format kDepthStencilFormat =
+    nri::Format::D32_SFLOAT_S8_UINT;
 
-inline bool IsDepthFormat(plume::RenderFormat format) {
-  return plume::RenderFormatIsDepth(format);
+inline bool HasStencil(nri::Format format) {
+  return format == nri::Format::D32_SFLOAT_S8_UINT ||
+         format == nri::Format::D24_UNORM_S8_UINT;
 }
 
-// GPUTEXTUREFORMAT byte -> plume BCn UNORM. Returns false for unsupported
+inline bool IsDepthFormat(nri::Format format) {
+  return format == nri::Format::D16_UNORM ||
+         format == nri::Format::D32_SFLOAT || HasStencil(format);
+}
+
+// Bytes per texel, or per 4x4 block for the BCn formats.
+u32 FormatStride(nri::Format format);
+
+// A sampled 2D texture with one mip level and one layer. A pass can also draw to
+// it when the format is a depth format or IsRenderTargetCapable.
+nri::TextureDesc HostTextureDesc(nri::Format format, u32 width, u32 height);
+
+// GPUTEXTUREFORMAT byte -> BCn UNORM. Returns false for unsupported
 // bytes.
-bool BCFormatFromGuestByte(u32 guest_format, plume::RenderFormat &out);
+bool BCFormatFromGuestByte(u32 guest_format, nri::Format &out);
 
 // BD's blend/depth/stencil words are Xenos register fields, so these take
 // xenos::BlendFactor, BlendOp, CompareFunction and StencilOp raw.
-plume::RenderBlend ConvertBlendMode(u32 value);
-plume::RenderBlendOperation ConvertBlendOp(u32 value);
-plume::RenderComparisonFunction ConvertCompareFunc(u32 value);
-plume::RenderStencilOp ConvertStencilOp(u32 value);
+nri::BlendFactor ConvertBlendMode(u32 value);
+nri::BlendOp ConvertBlendOp(u32 value);
+nri::CompareOp ConvertCompareFunc(u32 value);
+nri::StencilOp ConvertStencilOp(u32 value);
 
-// Guest D3DCULL -> plume.
-plume::RenderCullMode ConvertCullMode(u32 value);
+// Guest D3DCULL.
+nri::CullMode ConvertCullMode(u32 value);
 
-// Guest D3DFILLMODE -> plume.
-plume::RenderFillMode ConvertFillMode(u32 value);
+// Guest D3DFILLMODE.
+nri::FillMode ConvertFillMode(u32 value);
 
 // X360 D3DDECLTYPE dword -> the integer format that fetches its raw words.
 // UNKNOWN for a type decodeVertexInput does not decode.
-plume::RenderFormat ConvertDeclType(D3DDeclType type);
+nri::Format ConvertDeclType(D3DDeclType type);
 
 // X360 D3DDECLUSAGE byte -> HLSL semantic string.
 const char *ConvertDeclUsage(D3DDeclUsage usage);

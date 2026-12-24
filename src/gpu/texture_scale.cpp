@@ -11,14 +11,14 @@
  */
 #include "gpu/device.h"
 
+#include <algorithm>
 #include <mutex>
 #include <vector>
-
-#include <plume_render_interface.h>
 
 #include "core/logging.h"
 #include "gpu/format.h"
 #include "gpu/host_resource_heap.h"
+#include "gpu/nri_interface.h"
 #include "gpu/surface_registry.h"
 
 namespace bd::gpu {
@@ -26,7 +26,7 @@ namespace bd::gpu {
 void Video::ResizeTexture(GuestTexture *tex, u32 width, u32 height) {
   if (!tex || !tex->texture || (tex->width == width && tex->height == height))
     return;
-  if (tex->viewDimension != plume::RenderTextureViewDimension::TEXTURE_2D)
+  if (tex->viewDimension != TextureDimension::k2D)
     return;
   tex->width = width;
   tex->height = height;
@@ -102,11 +102,10 @@ void Video::PromoteForGPUWrite(GuestTexture *tex) {
   const bool depth = IsDepthFormat(tex->format);
   const bool eligible =
       tex->type == ResourceType::Texture && tex->texture &&
-      tex->viewDimension == plume::RenderTextureViewDimension::TEXTURE_2D &&
-      tex->mipLevels <= 1 && tex->depth <= 1 &&
-      tex->sampleCount == plume::RenderSampleCount::COUNT_1 &&
-      !tex->scaleExempt && !tex->cpuWritten && tex->scaleX == 1.0f &&
-      tex->scaleY == 1.0f && (depth || IsRenderTargetCapable(tex->format));
+      tex->viewDimension == TextureDimension::k2D && tex->mipLevels <= 1 &&
+      tex->depth <= 1 && tex->sampleCount == 1 && !tex->scaleExempt &&
+      !tex->cpuWritten && tex->scaleX == 1.0f && tex->scaleY == 1.0f &&
+      (depth || IsRenderTargetCapable(tex->format));
   if (!eligible)
     return;
   {
@@ -133,27 +132,24 @@ void Video::DemoteForCPUWrite(GuestTexture *tex) {
 void Video::RecreateTexture(GuestTexture *tex) {
   const u32 width = tex->width;
   const u32 height = tex->height;
-  auto *device = HostDevice();
-  if (!device)
+  if (!HostDevice())
     return;
 
   RetireTextureBindings(tex);
   ParkTextureGPUObjects(tex);
 
   const bool is_depth = IsDepthFormat(tex->format);
-  plume::RenderTextureFlags flags = plume::RenderTextureFlag::NONE;
-  if (is_depth) {
-    flags = plume::RenderTextureFlag::DEPTH_TARGET;
-  } else if (IsRenderTargetCapable(tex->format)) {
-    flags = plume::RenderTextureFlag::RENDER_TARGET;
-  }
-  plume::RenderTextureDesc desc = plume::RenderTextureDesc::Texture2D(
-      GuestTexture::HostExtent(width, tex->scaleX),
-      GuestTexture::HostExtent(height, tex->scaleY),
-      tex->mipLevels ? tex->mipLevels : 1, tex->format, flags);
-  desc.multisampling.sampleCount = tex->sampleCount;
+  nri::TextureDesc desc = HostTextureDesc(
+      tex->format, GuestTexture::HostExtent(width, tex->scaleX),
+      GuestTexture::HostExtent(height, tex->scaleY));
+  if (tex->type == ResourceType::RenderTarget)
+    desc.usage |= nri::TextureUsageBits::COLOR_ATTACHMENT;
+  desc.mipNum = static_cast<nri::Dim_t>(std::max(tex->mipLevels, 1u));
+  desc.sampleNum = tex->sampleCount;
 
-  tex->textureHolder = CreateHostTexture(device, desc, "resized-texture");
+  tex->textureHolder = CreateHostTexture(desc, "resized-texture");
+  tex->state = kStateUndefined;
+  tex->fresh = true;
   tex->SetTexture(tex->textureHolder.get());
   tex->roleNamed = false;
   if (!tex->texture) {
@@ -161,8 +157,6 @@ void Video::RecreateTexture(GuestTexture *tex) {
     return;
   }
   tex->SetSize(width, height);
-  tex->SetLayout(plume::RenderTextureLayout::UNKNOWN);
-  tex->framebufferAttached = false;
   if (!is_depth)
     BindTextureSRV(tex);
 }

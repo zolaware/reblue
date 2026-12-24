@@ -7,161 +7,142 @@
  */
 #include "gpu/frame_gpu_timer.h"
 
-#include <memory>
-#include <vector>
-
-#include <plume_render_interface.h>
-#if defined(REBLUE_D3D12)
-#include <plume_d3d12.h>
-#else
-#include <plume_vulkan.h>
-#endif
-
 #include "core/frame_meter.h"
 #include "core/logging.h"
 #include "gpu/backend.h"
+#include "gpu/command_list.h"
 #include "gpu/device.h"
+#include "gpu/nri_interface.h"
 
 namespace bd::gpu {
 
 namespace {
 
-constexpr u32 kRing = 4;
+constexpr u32 kPairs = 4;
 constexpr u32 kQueries = 2;
+constexpr u64 kPairBytes = kQueries * sizeof(u64);
 
 struct Pair {
-  std::unique_ptr<plume::RenderQueryPool> pool;
   u32 fenceSlot = 0;
   bool pending = false;
 };
 
-Pair g_ring[kRing];
+NRIPtr<nri::QueryPool> g_pool;
+// The timestamps of pair i start at i * kPairBytes.
+NRIPtr<nri::Buffer> g_readback;
+Pair g_pairs[kPairs];
 u32 g_next = 0;
 i32 g_active = -1;
 bool g_checked = false;
 bool g_supported = false;
-[[maybe_unused]] u64 g_validMask = ~0ull;
 
 void Disable() {
   g_supported = false;
   FrameMeter::Get().GPUUnavailable();
-  for (Pair &p : g_ring)
+  for (Pair &p : g_pairs)
     p.pending = false;
   g_active = -1;
 }
 
-// MoltenVK reports queryPools support but rejects the timestamp pools.
-bool SupportsTimestamps(plume::RenderDevice *device) {
-  if (g_mvk || !device->getCapabilities().queryPools)
-    return false;
-#if defined(REBLUE_D3D12)
-  return true;
-#else
-  auto *vk = static_cast<plume::VulkanDevice *>(device);
-  if (vk->physicalDeviceProperties.limits.timestampPeriod <= 0.0f)
-    return false;
-  u32 count = 0;
-  vkGetPhysicalDeviceQueueFamilyProperties(vk->physicalDevice, &count,
-                                           nullptr);
-  std::vector<VkQueueFamilyProperties> props(count);
-  vkGetPhysicalDeviceQueueFamilyProperties(vk->physicalDevice, &count,
-                                           props.data());
-  for (const VkQueueFamilyProperties &p : props) {
-    if (!(p.queueFlags & VK_QUEUE_GRAPHICS_BIT))
-      continue;
-    if (p.timestampValidBits == 0)
-      return false;
-    g_validMask =
-        p.timestampValidBits >= 64 ? ~0ull : (1ull << p.timestampValidBits) - 1;
-    return true;
-  }
-  return false;
-#endif
+const nri::DeviceDesc &HostDeviceDesc() {
+  return NRIInterface::Get().GetDeviceDesc(*state().device);
 }
 
-// Reads the pair as nanoseconds. D3D12's queryResults memcpy's the readback
-// buffer without checking the map, so probe the same buffer first.
-bool ReadElapsedNs(plume::RenderQueryPool *pool, f64 &elapsed_ns) {
-#if defined(REBLUE_D3D12)
-  auto *d3d_pool = static_cast<plume::D3D12QueryPool *>(pool);
-  auto *readback = d3d_pool->readbackBuffer.get();
-  if (!readback || !readback->map())
+// MoltenVK reports timestamp support but rejects the timestamp pools.
+bool SupportsTimestamps() {
+  const nri::DeviceDesc &desc = HostDeviceDesc();
+  return !g_mvk && desc.features.timestamp &&
+         desc.other.timestampFrequencyHz != 0;
+}
+
+bool CreateQueries() {
+  if (!g_pool) {
+    const nri::QueryPoolDesc desc{.queryType = nri::QueryType::TIMESTAMP,
+                                  .capacity = kPairs * kQueries};
+    nri::QueryPool *pool = nullptr;
+    if (NRIInterface::Get().CreateQueryPool(*state().device, desc, pool) !=
+        nri::Result::SUCCESS)
+      return false;
+    g_pool.reset(pool);
+  }
+  if (!g_readback) {
+    nri::BufferDesc desc{};
+    desc.size = kPairs * kPairBytes;
+    g_readback = CreateHostBuffer(desc, nri::MemoryLocation::HOST_READBACK,
+                                  "gpu-timer-readback");
+  }
+  return g_readback != nullptr;
+}
+
+bool ReadElapsedMs(u32 pair, f64 &elapsed_ms) {
+  const auto &nri = NRIInterface::Get();
+  const void *mapped = nri.MapBuffer(*g_readback, 0, nri::WHOLE_SIZE);
+  if (!mapped)
     return false;
-  readback->unmap();
-  pool->queryResults();
-  const u64 *r = pool->getResults();
-  elapsed_ns = r[1] > r[0] ? static_cast<f64>(r[1] - r[0]) : 0.0;
+  const u64 *ticks = static_cast<const u64 *>(mapped) + pair * kQueries;
+  const u64 begin = ticks[0];
+  const u64 end = ticks[1];
+  nri.UnmapBuffer(*g_readback);
+  const f64 ticks_per_ms =
+      static_cast<f64>(HostDeviceDesc().other.timestampFrequencyHz) * 1e-3;
+  elapsed_ms = end > begin ? static_cast<f64>(end - begin) / ticks_per_ms : 0.0;
   return true;
-#else
-  auto *vk_pool = static_cast<plume::VulkanQueryPool *>(pool);
-  u64 r[kQueries] = {};
-  const VkResult res = vkGetQueryPoolResults(
-      vk_pool->device->vk, vk_pool->vk, 0, kQueries, sizeof(r), r, sizeof(u64),
-      VK_QUERY_RESULT_64_BIT);
-  if (res != VK_SUCCESS)
-    return false;
-  const f64 period =
-      vk_pool->device->physicalDeviceProperties.limits.timestampPeriod;
-  elapsed_ns = static_cast<f64>((r[1] - r[0]) & g_validMask) * period;
-  return true;
-#endif
 }
 
 } // namespace
 
-void GpuTimerBegin(plume::RenderDevice *device, plume::RenderCommandList *cmd) {
-  if (!FrameMeter::Get().On() || g_active >= 0 || !device || !cmd)
+void GpuTimerBegin(CommandList &cmd) {
+  if (!FrameMeter::Get().On() || g_active >= 0)
     return;
   if (!g_checked) {
     g_checked = true;
-    g_supported = SupportsTimestamps(device);
+    g_supported = SupportsTimestamps();
     if (!g_supported)
       FrameMeter::Get().GPUUnavailable();
   }
-  if (!g_supported)
+  if (!g_supported || g_pairs[g_next].pending)
     return;
-  Pair &p = g_ring[g_next];
-  if (p.pending)
+  if (!CreateQueries()) {
+    Disable();
     return;
-  if (!p.pool) {
-    p.pool = device->createQueryPool(kQueries);
-    if (!p.pool) {
-      Disable();
-      return;
-    }
   }
-  cmd->resetQueryPool(p.pool.get(), 0, kQueries);
-  cmd->writeTimestamp(p.pool.get(), 0);
+  const u32 first = g_next * kQueries;
+  cmd.ResetQueries(*g_pool, first, kQueries);
+  cmd.EndQuery(*g_pool, first);
   g_active = static_cast<i32>(g_next);
 }
 
-void GpuTimerEnd(plume::RenderCommandList *cmd, u32 fenceSlot) {
-  if (g_active < 0 || !cmd)
+void GpuTimerEnd(CommandList &cmd, u32 fenceSlot) {
+  if (g_active < 0)
     return;
-  Pair &p = g_ring[g_active];
-  cmd->writeTimestamp(p.pool.get(), 1);
-  p.fenceSlot = fenceSlot;
-  p.pending = true;
-  g_next = (static_cast<u32>(g_active) + 1) % kRing;
+  const u32 pair = static_cast<u32>(g_active);
+  const u32 first = pair * kQueries;
+  cmd.EndQuery(*g_pool, first + 1);
+  cmd.CopyQueries(*g_pool, first, kQueries,
+                  {g_readback.get(), pair * kPairBytes});
+  g_pairs[pair].fenceSlot = fenceSlot;
+  g_pairs[pair].pending = true;
+  g_next = (pair + 1) % kPairs;
   g_active = -1;
 }
 
 void GpuTimerCollect(u32 fenceSlot) {
   if (!g_supported)
     return;
-  for (Pair &p : g_ring) {
+  for (u32 pair = 0; pair < kPairs; ++pair) {
+    Pair &p = g_pairs[pair];
     if (!p.pending || p.fenceSlot != fenceSlot)
       continue;
     p.pending = false;
-    f64 ns = 0.0;
-    if (!ReadElapsedNs(p.pool.get(), ns)) {
+    f64 ms = 0.0;
+    if (!ReadElapsedMs(pair, ms)) {
       REXBD_WARN("gpu timer: timestamp readback failed, GPU time off");
       CheckDeviceRemoved("gpu timer readback");
       Disable();
       return;
     }
-    if (ns > 0.0)
-      FrameMeter::Get().GPUTime(ns * 1e-6);
+    if (ms > 0.0)
+      FrameMeter::Get().GPUTime(ms);
   }
 }
 

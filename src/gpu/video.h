@@ -1,6 +1,6 @@
 /**
  * @file    gpu/video.h
- * @brief   The Video entry points of the singleton Plume renderer.
+ * @brief   The Video entry points of the singleton renderer.
  *
  * @copyright Copyright (c) 2026 Tom Clay <tomc@tctechstuff.com>
  *            All rights reserved.
@@ -15,7 +15,8 @@
 #include <rex/platform/native_window.h>
 #include <rex/types.h>
 
-#include <plume_render_interface.h>
+#include "gpu/command_list.h"
+#include "gpu/nri_interface.h"
 
 namespace bd::gpu {
 
@@ -45,8 +46,8 @@ public:
   // refuses to open a list and every recording path no-ops.
   static void BeginShutdown();
 
-  // Device and queue are deliberately leaked. plume's device release calls
-  // vkDestroyDevice with no child tracking.
+  // Device and queue are deliberately leaked. Destroying the device with live
+  // children is invalid on Vulkan.
   static void Shutdown();
 
   // From the title unload, after every game thread has stopped and before
@@ -129,15 +130,14 @@ public:
   static void SetPixelShader(GuestShader *shader);
   static void SetVertexDeclaration(GuestVertexDeclaration *decl);
   static void SetIndices(GuestBuffer *indices);
-  // buffer = RenderBufferReference{} clears the slot.
-  static void SetVertexStream(u32 slot, plume::RenderBufferReference buffer,
-                              u32 size, u32 stride);
+  // An empty buffer clears the slot.
+  static void SetVertexStream(u32 slot, const BufferRef &buffer, u32 stride);
 
   // BeginCommandList force-dirties every stream slot, so a view left naming a
   // retired buffer would re-bind through it. Takes s.mutex.
-  static void ScrubBufferBindings(plume::RenderBuffer *buffer);
+  static void ScrubBufferBindings(const nri::Buffer *buffer);
 
-  static plume::RenderCommandList *CommandList();
+  static bd::gpu::CommandList *CommandList();
 
   // UINT32_MAX if full. Needs exclusive VideoState: hold state().mutex, or run
   // while the render thread is parked holding it.
@@ -152,10 +152,10 @@ public:
   // VideoState, like the overlay pass under a parked Present. Takes no lock.
   static void FreeBindlessSlotLocked(u32 slot);
 
-  // Invoked from Present after the gamma composite, while the back buffer is
-  // still COLOR_WRITE and bound. No-op if unset.
-  using OverlayDrawHook = std::function<void(
-      plume::RenderCommandList *, plume::RenderFramebuffer *, u32, u32)>;
+  // Invoked from Present after the gamma composite with the list, whose target
+  // is the back buffer, and its size. No-op if unset.
+  using OverlayDrawHook =
+      std::function<void(bd::gpu::CommandList &, u32 width, u32 height)>;
   static void SetOverlayDrawHook(OverlayDrawHook hook);
 
   // The engine state the renderer reads, set once at startup before the title
@@ -206,9 +206,9 @@ public:
   static void EndSunShadowNearPass();
 
   // Range of a persistent index buffer that draws a quad list or a triangle fan
-  // as a triangle list. 'indices' is nullptr when there is no buffer.
+  // as a triangle list, 32-bit. 'indices' is nullptr when there is no buffer.
   struct IndexPattern {
-    const plume::RenderIndexBufferView *indices = nullptr;
+    nri::Buffer *indices = nullptr;
     u32 startIndex = 0;
     u32 indexCount = 0;
   };
@@ -217,7 +217,7 @@ public:
 
   static bool BindDrawFramebufferLocked(bool color_clear_follows = false);
 
-  static plume::RenderDevice *HostDevice();
+  static nri::Device *HostDevice();
 
   // Live swapchain dimensions, or 0 if no swapchain yet.
   static u32 OutputWidth();
@@ -226,13 +226,13 @@ public:
   // "D3D12" / "Vulkan", known before any device exists.
   static const char *BackendName();
 
-  // bd_msaa (0/2/4/8) clamped to supported_sample_mask, or COUNT_1 when off or
+  // bd_msaa (0/2/4/8) clamped to supported_sample_mask, or 1 when off or
   // unsupported. Boot-latched, so runtime writes apply on the next reboot.
-  static plume::RenderSampleCounts CvarMSAASampleCount();
+  static nri::Sample_t CvarMSAASampleCount();
 
   // Shared by every pipeline so descriptor set bindings survive pipeline
   // switches.
-  static plume::RenderPipelineLayout *MainPipelineLayout();
+  static const nri::PipelineLayout *MainPipelineLayout();
 
   // Allocate a bindless slot for host-owned 'tex' and bind its SHADER_READ
   // view. UINT32_MAX if full. Re-allocates only when descriptorIndex is still
@@ -241,7 +241,7 @@ public:
 
   // D3DDevice_Resolve: copy the bound RT[0] into a CPU-sampleable destination
   // (Xenos EDRAM-to-main-memory resolve, a CopyResource on D3D12). dst must be
-  // a non-null host-owned GuestTexture with a live RenderTexture.
+  // a non-null host-owned GuestTexture with a live host texture.
   static void TrackResolveSource(u32 flags, GuestTexture *dst, u32 level = 0,
                                  u32 face = 0);
   static void ResolveRtToTexture(GuestTexture *dst);
@@ -260,21 +260,18 @@ public:
 
   // The other in-flight list may still reference it. Freed by DrainSlot. Takes
   // state().mutex.
-  static void ParkTextureUntilFence(std::unique_ptr<plume::RenderTexture> tex);
-  static void
-  ParkTextureUntilFence(std::unique_ptr<plume::RenderTextureView> view);
+  static void ParkTextureUntilFence(NRIPtr<nri::Texture> tex);
+  static void ParkTextureUntilFence(NRIPtr<nri::Descriptor> view);
 
   // The ParkTextureUntilFence pair for a caller that already has exclusive
   // VideoState. Take no lock.
-  static void
-  ParkTextureUntilFenceLocked(std::unique_ptr<plume::RenderTexture> tex);
-  static void
-  ParkTextureUntilFenceLocked(std::unique_ptr<plume::RenderTextureView> view);
+  static void ParkTextureUntilFenceLocked(NRIPtr<nri::Texture> tex);
+  static void ParkTextureUntilFenceLocked(NRIPtr<nri::Descriptor> view);
 
-  // Same one-extra-cycle deferral for an owned VB/IB's RenderBuffer: DrainSlot
+  // Same one-extra-cycle deferral for an owned vertex or index buffer: DrainSlot
   // only awaited the reused slot's fence, but the other in-flight list can
-  // still hold a setVertexBuffers/setIndexBuffer reference to it.
-  static void ParkBufferUntilFence(std::unique_ptr<plume::RenderBuffer> buffer);
+  // still have it bound.
+  static void ParkBufferUntilFence(NRIPtr<nri::Buffer> buffer);
 
   // ALPHAREF feeds the SharedConstants cbuffer. Set by bdSetRenderState (arg
   // 100), and read when SharedConstants is rebuilt.

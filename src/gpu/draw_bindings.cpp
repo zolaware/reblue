@@ -10,14 +10,12 @@
  */
 #include "gpu/frame.h"
 
+#include <algorithm>
 #include <atomic>
 #include <bit>
 #include <cmath>
-#include <cstring>
 #include <mutex>
 #include <utility>
-
-#include <plume_render_interface.h>
 
 namespace bd::gpu {
 
@@ -43,8 +41,7 @@ void Video::SetTexture(u32 index, GuestTexture *texture) {
     // SharedConstants substitution samples the source as a Texture2D, which an
     // MSAA descriptor cannot back.
     if (texture->sourceSurface && texture->sourceSurface->texture &&
-        texture->sourceSurface->sampleCount ==
-            plume::RenderSampleCount::COUNT_1) {
+        texture->sourceSurface->sampleCount == 1) {
       BindTextureSRVLocked(s, texture->sourceSurface);
     }
   }
@@ -73,55 +70,47 @@ void Video::SetIndices(GuestBuffer *indices) {
   auto &s = state();
   std::lock_guard lock(s.mutex);
   s.index_buffer = indices;
-  plume::RenderBufferReference new_buffer{};
-  u32 new_size = 0;
-  plume::RenderFormat new_format = plume::RenderFormat::R16_UINT;
+  BufferRef new_view;
+  auto new_type = nri::IndexType::UINT16;
   if (indices && indices->hasBuffer()) {
-    new_buffer = indices->bufferRef(0);
-    new_size = indices->dataSize;
-    // A GuestBuffer registered through a path that never read the X360
-    // Common field index format bit has none pinned. BD's default is 16-bit.
-    new_format = (indices->format == plume::RenderFormat::UNKNOWN)
-                     ? plume::RenderFormat::R16_UINT
-                     : indices->format;
+    new_view = indices->bufferRef(0);
+    new_type = indices->indexType;
   }
-  SetDirtyValue(s.dirtyStates.indices, s.index_view.buffer, new_buffer);
-  SetDirtyValue(s.dirtyStates.indices, s.index_view.size, new_size);
-  SetDirtyValue(s.dirtyStates.indices, s.index_view.format, new_format);
+  SetDirtyValue(s.dirtyStates.indices, s.index_view, new_view);
+  SetDirtyValue(s.dirtyStates.indices, s.index_type, new_type);
 }
 
-void Video::ScrubBufferBindings(plume::RenderBuffer *buffer) {
+void Video::ScrubBufferBindings(const nri::Buffer *buffer) {
   if (!buffer)
     return;
   auto &s = state();
   std::lock_guard lock(s.mutex);
   for (u32 i = 0; i < 16; ++i) {
-    if (s.vertex_views[i].buffer.ref != buffer)
+    if (s.vertex_views[i].buffer != buffer)
       continue;
-    s.vertex_views[i].buffer = plume::RenderBufferReference{};
-    s.vertex_views[i].size = 0;
+    s.vertex_views[i].buffer = nullptr;
+    s.vertex_views[i].offset = 0;
     s.dirtyStates.MarkVertexStream(i);
   }
-  if (s.index_view.buffer.ref == buffer) {
-    s.index_view.buffer = plume::RenderBufferReference{};
-    s.index_view.size = 0;
+  if (s.index_view.buffer == buffer) {
+    s.index_view = {};
     s.dirtyStates.indices = true;
   }
 }
 
-void Video::SetVertexStream(u32 slot, plume::RenderBufferReference buffer,
-                            u32 size, u32 stride) {
+void Video::SetVertexStream(u32 slot, const BufferRef &buffer, u32 stride) {
   if (slot >= 16)
     return;
   auto &s = state();
   std::lock_guard lock(s.mutex);
   // Expanding the dirty range only on a real change lets FlushRenderState skip
-  // the per-draw 16-slot setVertexBuffers, and bind just [first, last] when
+  // the per-draw 16-slot vertex buffer bind, and bind just [first, last] when
   // something did move.
+  auto &view = s.vertex_views[slot];
   bool dirty = false;
-  SetDirtyValue(dirty, s.vertex_views[slot].buffer, buffer);
-  SetDirtyValue(dirty, s.vertex_views[slot].size, size);
-  SetDirtyValue(dirty, s.input_slots[slot].stride, stride);
+  SetDirtyValue<const nri::Buffer *>(dirty, view.buffer, buffer.buffer);
+  SetDirtyValue(dirty, view.offset, buffer.offset);
+  SetDirtyValue(dirty, view.stride, stride);
   if (dirty)
     s.dirtyStates.MarkVertexStream(slot);
 }
@@ -166,8 +155,8 @@ void Video::SetDefaultViewport(D3DDevice *device, GuestTexture *surface) {
   SetDirtyValue<float>(s.dirtyStates.viewport, s.viewport.y, 0.0f);
   SetDirtyValue<float>(s.dirtyStates.viewport, s.viewport.width, fwidth);
   SetDirtyValue<float>(s.dirtyStates.viewport, s.viewport.height, fheight);
-  SetDirtyValue<float>(s.dirtyStates.viewport, s.viewport.minDepth, 0.0f);
-  SetDirtyValue<float>(s.dirtyStates.viewport, s.viewport.maxDepth, 1.0f);
+  SetDirtyValue<float>(s.dirtyStates.viewport, s.viewport.depthMin, 0.0f);
+  SetDirtyValue<float>(s.dirtyStates.viewport, s.viewport.depthMax, 1.0f);
 
   s.dirtyStates.scissorRect =
       s.dirtyStates.scissorRect || s.dirtyStates.viewport;
@@ -197,25 +186,28 @@ void Video::FlushViewport() {
   BoundTargetScale(s, kx, ky);
 
   if (s.dirtyStates.viewport) {
-    plume::RenderViewport vp = s.viewport;
+    nri::Viewport vp = s.viewport;
     vp.x *= kx;
     vp.y *= ky;
     vp.width *= kx;
     vp.height *= ky;
-    if (vp.minDepth > vp.maxDepth)
-      std::swap(vp.minDepth, vp.maxDepth);
-    s.command_list->setViewports(&vp, 1);
+    if (vp.depthMin > vp.depthMax)
+      std::swap(vp.depthMin, vp.depthMax);
+    s.command_list->SetViewport(vp);
     s.dirtyStates.viewport = false;
   }
 
   if (s.dirtyStates.scissorRect) {
     // Scissor always tracks the viewport extent.
-    plume::RenderRect rc{
-        static_cast<i32>(std::lround(s.viewport.x * kx)),
-        static_cast<i32>(std::lround(s.viewport.y * ky)),
-        static_cast<i32>(std::lround((s.viewport.x + s.viewport.width) * kx)),
-        static_cast<i32>(std::lround((s.viewport.y + s.viewport.height) * ky))};
-    s.command_list->setScissors(&rc, 1);
+    const auto left = std::lround(s.viewport.x * kx);
+    const auto top = std::lround(s.viewport.y * ky);
+    const auto right = std::lround((s.viewport.x + s.viewport.width) * kx);
+    const auto bottom = std::lround((s.viewport.y + s.viewport.height) * ky);
+    s.command_list->SetScissor(
+        {.x = static_cast<i16>(left),
+         .y = static_cast<i16>(top),
+         .width = static_cast<nri::Dim_t>(std::max(right - left, 0l)),
+         .height = static_cast<nri::Dim_t>(std::max(bottom - top, 0l))});
     s.dirtyStates.scissorRect = false;
   }
 }

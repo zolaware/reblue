@@ -56,32 +56,32 @@ CORE_FIELDS = [
     ("zWriteEnable", "bool", 1),
     ("stencilEnable", "bool", 0),
     ("stencilTwoSided", "bool", 0),
-    ("srcBlend", "RenderBlend", 2),
-    ("destBlend", "RenderBlend", 1),
-    ("frontFace", "RenderFrontFace", 1),
-    ("zFunc", "RenderComparisonFunction", 2),
-    ("stencilFunc", "RenderComparisonFunction", 8),
-    ("stencilFail", "RenderStencilOp", 1),
-    ("stencilZFail", "RenderStencilOp", 1),
-    ("stencilPass", "RenderStencilOp", 1),
-    ("stencilFuncCCW", "RenderComparisonFunction", 8),
-    ("stencilFailCCW", "RenderStencilOp", 1),
-    ("stencilZFailCCW", "RenderStencilOp", 1),
-    ("stencilPassCCW", "RenderStencilOp", 1),
+    ("srcBlend", "BlendFactor", 1),
+    ("destBlend", "BlendFactor", 0),
+    ("frontCounterClockwise", "bool", 0),
+    ("zFunc", "CompareOp", 5),
+    ("stencilFunc", "CompareOp", 1),
+    ("stencilFail", "StencilOp", 0),
+    ("stencilZFail", "StencilOp", 0),
+    ("stencilPass", "StencilOp", 0),
+    ("stencilFuncCCW", "CompareOp", 1),
+    ("stencilFailCCW", "StencilOp", 0),
+    ("stencilZFailCCW", "StencilOp", 0),
+    ("stencilPassCCW", "StencilOp", 0),
     ("stencilMask", "hex", 255),
     ("stencilWriteMask", "hex", 255),
     ("stencilRef", "int", 0),
     ("alphaBlendEnable", "bool", 0),
-    ("blendOp", "RenderBlendOperation", 1),
+    ("blendOp", "BlendOp", 0),
     ("slopeScaledDepthBias", "float", 0.0),
     ("depthBias", "int", 0),
-    ("srcBlendAlpha", "RenderBlend", 2),
-    ("destBlendAlpha", "RenderBlend", 1),
-    ("blendOpAlpha", "RenderBlendOperation", 1),
+    ("srcBlendAlpha", "BlendFactor", 1),
+    ("destBlendAlpha", "BlendFactor", 0),
+    ("blendOpAlpha", "BlendOp", 0),
     ("colorWriteEnable", "hex", 15),
-    ("primitiveTopology", "RenderPrimitiveTopology", 4),
-    ("renderTargetFormat", "RenderFormat", 0),
-    ("depthStencilFormat", "RenderFormat", 0),
+    ("primitiveTopology", "Topology", 3),
+    ("renderTargetFormat", "Format", 0),
+    ("depthStencilFormat", "Format", 0),
 ]
 
 
@@ -157,7 +157,7 @@ def main():
         first = len(cores)
         for ck in sorted(core_rows):
             cores.append(core_initializer(core_rows[ck]))
-        culls_s = ", ".join(enum("RenderCullMode", c) for c in sorted(culls))
+        culls_s = ", ".join(enum("CullMode", c) for c in sorted(culls))
         alpha_tests_s = ", ".join("true" if a else "false" for a in sorted(alpha_tests))
         n_crossed += len(core_rows) * len(culls) * len(alpha_tests)
         group_lines.append(
@@ -175,7 +175,7 @@ def main():
         f"// {len(groups)} groups, {len(cores)} cores, {n_crossed} crossed "
         "state vectors.\n"
         "// Included by pso_predictor.cpp inside its namespace; PipelineState\n"
-        "// and plume must already be visible.\n"
+        "// and nri must already be visible.\n"
         "\n"
         "// Core = the engine-determined state of one template, with the\n"
         "// HDB-predicted parts (shaders/decl/strides) and the cross axes\n"
@@ -192,7 +192,7 @@ def main():
         "  uint16_t coreCount;\n"
         "  uint8_t cullCount;\n"
         "  uint8_t alphaTestCount;\n"
-        "  plume::RenderCullMode cullModes[3];\n"
+        "  nri::CullMode cullModes[3];\n"
         "  bool alphaTests[2];\n"
         "};\n"
         "\n"

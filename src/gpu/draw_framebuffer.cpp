@@ -1,64 +1,20 @@
 /**
  * @file    gpu/draw_framebuffer.cpp
- * @brief   The per-draw framebuffer bind: the effective target pair, the
- *          layout barriers and the composite tile seed.
+ * @brief   The per-draw target bind: the effective target pair, the sampled
+ *          texture transitions and the composite tile seed.
  *
  * @copyright Copyright (c) 2026 Tom Clay <tomc@tctechstuff.com>
  *            All rights reserved.
  * @license   BSD 3-Clause License
  *            See LICENSE file in the project root for full license text.
  */
-#include "core/cvar_table.h"
 #include "gpu/frame.h"
 
-#include <mutex>
-#include <utility>
-
-#include <plume_render_interface.h>
-
+#include "core/cvar_table.h"
+#include "core/logging.h"
 #include "gpu/gpu_profiling.h"
 
-#include "core/logging.h"
-
 namespace bd::gpu {
-
-plume::RenderFramebuffer *GetOrCreateFramebuffer(VideoState &s,
-                                                 GuestTexture *rt,
-                                                 GuestTexture *ds) {
-  GuestTexture *container = ds ? ds : rt;
-  if (!container)
-    return nullptr;
-  const plume::RenderTexture *key = rt ? rt->texture : nullptr;
-
-  auto it = container->framebuffers.find(key);
-  if (it != container->framebuffers.end()) {
-    return it->second.get();
-  }
-
-  plume::RenderFramebufferDesc desc;
-  const plume::RenderTexture *color_attachments[1];
-  if (rt) {
-    color_attachments[0] = rt->texture;
-    desc.colorAttachments = color_attachments;
-    desc.colorAttachmentsCount = 1;
-  }
-  if (ds)
-    desc.depthAttachment = ds->texture;
-  auto fb = s.device->createFramebuffer(desc);
-  if (!fb) {
-    REXBD_ERROR_FIRST(8, "createFramebuffer failed for (rt={} ds={})",
-                     static_cast<void *>(rt), static_cast<void *>(ds));
-    return nullptr;
-  }
-  auto *raw = fb.get();
-  if (rt)
-    rt->framebufferAttached = true;
-  if (ds)
-    ds->framebufferAttached = true;
-  container->framebuffers.emplace(key, std::move(fb));
-  s.framebuffer_owners.insert(container);
-  return raw;
-}
 
 void ResolveEffectiveTargets(VideoState &s, GuestTexture *&rt,
                              GuestTexture *&ds) {
@@ -90,8 +46,6 @@ namespace {
 
 void TransitionSources(VideoState &s, const GuestTexture *rt,
                        const GuestTexture *ds) {
-  plume::RenderTextureBarrier sampled[16];
-  u32 sampled_count = 0;
   for (GuestTexture *t : s.textures) {
     // A bound texture BD has not written yet (no upload, resolve or draw) is
     // still sampled through its bindless slot.
@@ -103,40 +57,8 @@ void TransitionSources(VideoState &s, const GuestTexture *rt,
     if (src == rt || src == ds)
       continue;
     InitializeTargetLocked(s, src);
-    if (src->layout == plume::RenderTextureLayout::SHADER_READ)
-      continue;
-    sampled[sampled_count++] = plume::RenderTextureBarrier(
-        src->texture, plume::RenderTextureLayout::SHADER_READ);
-    src->SetLayout(plume::RenderTextureLayout::SHADER_READ);
+    s.command_list->Transition(*src, kStateShaderRead);
   }
-  if (!sampled_count)
-    return;
-  s.command_list->barriers(plume::RenderBarrierStage::GRAPHICS, sampled,
-                           sampled_count);
-}
-
-void TransitionTargets(VideoState &s, GuestTexture *rt, GuestTexture *ds,
-                       bool &discard_rt, bool &discard_ds) {
-  plume::RenderTextureBarrier barriers[2];
-  u32 barrier_count = 0;
-  discard_rt = false;
-  discard_ds = false;
-  if (rt && rt->layout != plume::RenderTextureLayout::COLOR_WRITE) {
-    discard_rt = (rt->layout == plume::RenderTextureLayout::UNKNOWN);
-    barriers[barrier_count++] = plume::RenderTextureBarrier(
-        rt->texture, plume::RenderTextureLayout::COLOR_WRITE);
-    rt->SetLayout(plume::RenderTextureLayout::COLOR_WRITE);
-  }
-  if (ds && ds->layout != plume::RenderTextureLayout::DEPTH_WRITE) {
-    discard_ds = (ds->layout == plume::RenderTextureLayout::UNKNOWN);
-    barriers[barrier_count++] = plume::RenderTextureBarrier(
-        ds->texture, plume::RenderTextureLayout::DEPTH_WRITE);
-    ds->SetLayout(plume::RenderTextureLayout::DEPTH_WRITE);
-  }
-  if (!barrier_count)
-    return;
-  s.command_list->barriers(plume::RenderBarrierStage::GRAPHICS, barriers,
-                           barrier_count);
 }
 
 void SeedFreshColorTarget(VideoState &s, GuestTexture *rt, bool full_screen) {
@@ -162,15 +84,8 @@ void SeedFreshColorTarget(VideoState &s, GuestTexture *rt, bool full_screen) {
     seed_src = seed_src->sourceSurface;
   }
   if (seed_src &&
-      CopySurfaceToTextureLocked(s, seed_src, rt, "CompositeChainSeed")) {
-    if (rt->layout != plume::RenderTextureLayout::COLOR_WRITE) {
-      plume::RenderTextureBarrier b(rt->texture,
-                                    plume::RenderTextureLayout::COLOR_WRITE);
-      s.command_list->barriers(plume::RenderBarrierStage::GRAPHICS, &b, 1);
-      rt->SetLayout(plume::RenderTextureLayout::COLOR_WRITE);
-    }
+      CopySurfaceToTextureLocked(s, seed_src, rt, "CompositeChainSeed"))
     return;
-  }
   if (full_screen) {
     u32 n;
     if (DiagShouldLog(6, rt, &n)) {
@@ -231,35 +146,31 @@ bool Video::BindDrawFramebufferLocked(bool color_clear_follows) {
     return false;
   }
 
-  bool discard_rt = false;
-  bool discard_ds = false;
-  TransitionTargets(s, rt, ds, discard_rt, discard_ds);
+  // Cleared before the seed, whose copy would otherwise initialize the target
+  // it is about to fill.
+  const bool fresh_rt = rt && rt->fresh;
+  if (rt)
+    rt->fresh = false;
+  if (ds)
+    ds->fresh = false;
 
   const bool full_screen = FullscreenChainClassLocked(s, rt);
-  const bool msaa_rt =
-      rt && rt->sampleCount != plume::RenderSampleCount::COUNT_1;
-  // Discard before seeding: TransitionTargets already moved the layout
-  // off UNKNOWN, so a shader-resolve seed would draw into an uninitialized
-  // target without discarding it.
-  if (discard_rt)
-    s.command_list->discardTexture(rt->texture);
-  if (discard_rt && !msaa_rt && !color_clear_follows)
+  const bool msaa_rt = rt && rt->sampleCount != 1;
+  if (fresh_rt && !msaa_rt && !color_clear_follows)
     SeedFreshColorTarget(s, rt, full_screen);
   if (full_screen)
     s.fullscreen_chain_head = rt;
-  if (discard_ds)
-    s.command_list->discardTexture(ds->texture);
 
-  plume::RenderFramebuffer *fb = GetOrCreateFramebuffer(s, rt, ds);
-  if (!fb)
+  const Attachment color = rt ? rt->Target() : Attachment{};
+  const Attachment depth = ds ? ds->Target() : Attachment{};
+  if ((rt && !color) || (ds && !depth))
     return false;
-  s.command_list->setFramebuffer(fb);
+  s.command_list->SetTargets(color, depth);
   s.dirtyStates.viewport = true;
   s.dirtyStates.scissorRect = true;
   Video::FlushViewport();
-  if (discard_rt && msaa_rt && !color_clear_follows) {
-    s.command_list->clearColor(0, ArgbToRenderColor(0));
-  }
+  if (fresh_rt && msaa_rt && !color_clear_follows)
+    s.command_list->ClearColor({});
   s.draw_framebuffer_bound = true;
   s.bound_fb_rt = rt;
   s.bound_fb_ds = ds;

@@ -14,8 +14,6 @@
 #include <mutex>
 #include <thread>
 
-#include <plume_render_interface.h>
-
 #include "core/logging.h"
 #include "gpu/constant_buffers.h"
 #include "gpu/frame.h"
@@ -59,7 +57,7 @@ void ResetVideoStateLocked(VideoState &s) {
   s.ready = false;
   if (s.command_list_open && s.command_list) {
     EndOpenEventsLocked(s);
-    s.command_list->end();
+    s.command_list->End();
     s.command_list_open = false;
   }
   s.open_events.clear();
@@ -81,17 +79,17 @@ void ResetVideoStateLocked(VideoState &s) {
   s.pixel_shader = nullptr;
   s.vertex_declaration = nullptr;
   s.index_buffer = nullptr;
-  for (plume::RenderVertexBufferView &view : s.vertex_views)
-    view = plume::RenderVertexBufferView{};
-  s.index_view = plume::RenderIndexBufferView{
-      plume::RenderBufferReference{}, 0, plume::RenderFormat::R16_UINT};
+  for (nri::VertexBufferDesc &view : s.vertex_views)
+    view = {};
+  s.index_view = {};
+  s.index_type = nri::IndexType::UINT16;
   s.pipelineState = PipelineState{};
   s.dirtyStates = DirtyStates(true);
   s.vsConstantGroups = 0;
   s.psConstantGroups = 0;
   s.current_pso = nullptr;
-  s.viewport = plume::RenderViewport(0.0f, 0.0f, kDesignCanvasWidth,
-                                     kDesignCanvasHeight);
+  s.viewport = {0.0f, 0.0f, kDesignCanvasWidth, kDesignCanvasHeight,
+                0.0f, 1.0f};
   s.design_canvas_drain = false;
   s.frame_present_committed = false;
   s.occlusion_counting = false;
@@ -135,11 +133,11 @@ void Video::Shutdown() {
     return;
   }
 
-  // Whatever the guest was recording is abandoned: ending the list keeps plume
-  // consistent, and it is never submitted.
+  // Whatever the guest was recording is abandoned. The list is closed and never
+  // submitted.
   if (s.command_list_open && s.command_list) {
     EndOpenEventsLocked(s);
-    s.command_list->end();
+    s.command_list->End();
     s.command_list_open = false;
   }
 
@@ -149,12 +147,12 @@ void Video::Shutdown() {
 
   // Released while the device is still alive, so the surface goes back to the
   // compositor before the process dies. Everything else is left for process
-  // teardown on purpose. See the Shutdown() contract.
-  s.framebuffers.clear();
-  s.render_semaphores.clear();
+  // teardown on purpose. See the Shutdown() contract. The image views go before
+  // the swap chain that holds their textures.
+  s.swap_chain.images.clear();
+  s.swap_chain.chain.reset();
   for (u32 i = 0; i < kNumFrames; ++i)
     s.acquire_semaphores[i].reset();
-  s.swap_chain.reset();
 }
 
 void Video::DetachTitle() {

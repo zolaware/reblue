@@ -10,19 +10,19 @@
 #include <format>
 #include <functional>
 #include <mutex>
-#include <rex/platform/perf.h>
-#include <rex/types.h>
-#include <rex/hash.h>
 #include <unordered_map>
 #include <vector>
 
-#include <plume_render_interface.h>
+#include <rex/hash.h>
+#include <rex/platform/perf.h>
+#include <rex/types.h>
 
 #include "core/logging.h"
 #include "gpu/d3d.h"
 #include "gpu/device.h"
 #include "gpu/format.h"
 #include "gpu/host_resource_heap.h"
+#include "gpu/nri_interface.h"
 #include "gpu/output.h"
 #include "gpu/resources.h"
 
@@ -54,11 +54,11 @@ struct KeyHash {
   }
 };
 
-Key MakeKey(u32 width, u32 height, u32 plume_format, u32 sample_count,
+Key MakeKey(u32 width, u32 height, u32 format, u32 sample_count,
             bool is_depth, bool exempt, u8 pool, u32 host_width,
             u32 host_height) {
   return {(u64(width & 0xFFFF)) | (u64(height & 0xFFFF) << 16) |
-              (u64(plume_format & 0xFF) << 32) |
+              (u64(format & 0xFF) << 32) |
               (u64(sample_count & 0xF) << 40) |
               (u64(is_depth ? 1u : 0u) << 44) |
               (u64(exempt ? 1u : 0u) << 45) | (u64(pool) << 46),
@@ -86,10 +86,10 @@ bool Held(const GuestTexture *surface) {
 }
 
 GuestTexture *CreateSurface(u32 width, u32 height, u32 guest_format,
-                            plume::RenderFormat plume_format, u32 sample_count,
+                            nri::Format format, u32 sample_count,
                             float scale_x, float scale_y, bool exempt,
                             u8 pool) {
-  const bool is_depth = IsDepthFormat(plume_format);
+  const bool is_depth = IsDepthFormat(format);
   auto *surface = HostResourceHeap::Alloc<GuestTexture>(
       is_depth ? ResourceType::DepthStencil : ResourceType::RenderTarget);
   if (!surface) {
@@ -103,42 +103,28 @@ GuestTexture *CreateSurface(u32 width, u32 height, u32 guest_format,
   surface->scaleExempt = exempt;
   surface->surfacePool = pool;
   surface->SetSize(width, height);
-  const plume::RenderMultisampling multisampling(
-      static_cast<plume::RenderSampleCounts>(sample_count));
-  plume::RenderTextureDesc desc =
-      is_depth ? plume::RenderTextureDesc::DepthTarget(
-                     surface->hostWidth, surface->hostHeight, plume_format,
-                     multisampling)
-               : plume::RenderTextureDesc::ColorTarget(
-                     surface->hostWidth, surface->hostHeight, plume_format,
-                     multisampling);
-  // Placed rather than committed: a committed texture takes a D3D12 heap of its
-  // own, and that driver allocation is what the frame costs every time a
-  // surface is recreated at a new size.
-  desc.committed = false;
+  surface->format = format;
+  surface->guestFormat = guest_format;
+  surface->SetViewDimension(TextureDimension::k2D);
+  surface->SetSampleCount(static_cast<nri::Sample_t>(sample_count));
 
-  auto *device = Video::HostDevice();
-  if (device) {
+  nri::TextureDesc desc =
+      HostTextureDesc(format, surface->hostWidth, surface->hostHeight);
+  if (!is_depth)
+    desc.usage |= nri::TextureUsageBits::COLOR_ATTACHMENT;
+  desc.sampleNum = surface->sampleCount;
+
+  if (Video::HostDevice()) {
     surface->textureHolder = CreateHostTexture(
-        device, desc,
-        std::format("surface {}x{} x{} {}", surface->hostWidth,
-                    surface->hostHeight, sample_count,
-                    is_depth ? "depth" : "color"));
+        desc, std::format("surface {}x{} x{} {}", surface->hostWidth,
+                          surface->hostHeight, sample_count,
+                          is_depth ? "depth" : "color"));
     surface->SetTexture(surface->textureHolder.get());
-    if (surface->texture && !is_depth) {
-      plume::RenderTextureViewDesc view_desc =
-          plume::RenderTextureViewDesc::Texture2D(plume_format);
-      view_desc.mipLevels = 1;
-      surface->textureView = surface->texture->createTextureView(view_desc);
+    if (surface->texture && !is_depth)
       Video::BindTextureSRV(surface);
-    }
   } else {
     REXBD_ERROR("CreateSurface fired before Video host device exists");
   }
-  surface->format = plume_format;
-  surface->guestFormat = guest_format;
-  surface->SetViewDimension(plume::RenderTextureViewDimension::TEXTURE_2D);
-  surface->SetSampleCount(desc.multisampling.sampleCount);
   surface->registered = true;
   return surface;
 }
@@ -173,7 +159,8 @@ void ResetIssuedSurface(GuestTexture *surface, u32 guest_format,
   surface->pendingDestroy = false;
   surface->pendingGPURead = false;
   surface->reflection = false;
-  surface->SetLayout(plume::RenderTextureLayout::UNKNOWN);
+  surface->fresh = true;
+  GuestTexture::MarkStateChanged();
   surface->guestFormat = guest_format;
   if (surface->texture && !is_depth)
     Video::BindTextureSRV(surface);
@@ -190,16 +177,43 @@ void DestroySurfaces(const std::vector<GuestTexture *> &surfaces) {
 
 } // namespace
 
+Attachment GuestTexture::Target() {
+  if (!texture)
+    return {};
+  const bool depth = IsDepthFormat(format);
+  if (!attachmentView) {
+    // The view of a volume covers all of it on Vulkan and cannot be drawn to.
+    if (viewDimension == TextureDimension::k3D)
+      return {};
+    const nri::TextureUsageBits usage =
+        depth ? nri::TextureUsageBits::DEPTH_STENCIL_ATTACHMENT
+              : nri::TextureUsageBits::COLOR_ATTACHMENT;
+    if (!(NRIInterface::Get().GetTextureDesc(*texture).usage & usage))
+      return {};
+    attachmentView = CreateHostTextureView(
+        {.texture = texture,
+         .type = depth ? nri::TextureView::DEPTH_STENCIL_ATTACHMENT
+                       : nri::TextureView::COLOR_ATTACHMENT,
+         .format = format,
+         .mipNum = 1,
+         .layerNum = 1},
+        "target");
+    if (!attachmentView)
+      return {};
+  }
+  return {texture, attachmentView.get(), &state, HasStencil(format)};
+}
+
 GuestTexture *SurfaceRegistry::Get(u32 width, u32 height, u32 guest_format,
                                    u32 sample_count) {
-  const plume::RenderFormat plume_format = ConvertGuestFormat(guest_format);
-  const bool is_depth = IsDepthFormat(plume_format);
+  const nri::Format format = ConvertGuestFormat(guest_format);
+  const bool is_depth = IsDepthFormat(format);
   float scale_x = 1.0f;
   float scale_y = 1.0f;
   const bool exempt = TakeExemption(width, height);
   if (!exempt)
     Output::HostScale(scale_x, scale_y);
-  const Key key = MakeKey(width, height, static_cast<u32>(plume_format),
+  const Key key = MakeKey(width, height, static_cast<u32>(format),
                           sample_count, is_depth, exempt, t_pool,
                           GuestTexture::HostExtent(width, scale_x),
                           GuestTexture::HostExtent(height, scale_y));
@@ -216,7 +230,7 @@ GuestTexture *SurfaceRegistry::Get(u32 width, u32 height, u32 guest_format,
       break;
     }
     if (!surface) {
-      surface = CreateSurface(width, height, guest_format, plume_format,
+      surface = CreateSurface(width, height, guest_format, format,
                               sample_count, scale_x, scale_y, exempt, t_pool);
       if (!surface) {
         if (entries.empty())
@@ -285,7 +299,7 @@ u32 SurfaceRegistry::Rescale(float kx, float ky) {
 }
 
 void SurfaceRegistry::Tick() {
-  const plume::RenderSampleCounts msaa = Video::CvarMSAASampleCount();
+  const nri::Sample_t msaa = Video::CvarMSAASampleCount();
   Registry &r = registry();
   std::vector<GuestTexture *> retired;
   {
@@ -294,9 +308,8 @@ void SurfaceRegistry::Tick() {
     for (auto it = r.surfaces.begin(); it != r.surfaces.end();) {
       std::vector<Entry> &entries = it->second;
       for (auto e = entries.begin(); e != entries.end();) {
-        const plume::RenderSampleCounts samples = e->surface->sampleCount;
-        const bool replaced =
-            samples != plume::RenderSampleCount::COUNT_1 && samples != msaa;
+        const nri::Sample_t samples = e->surface->sampleCount;
+        const bool replaced = samples != 1 && samples != msaa;
         const u64 idle_limit = replaced ? kNumFrames : kIdleFramesBeforeRetire;
         if (Held(e->surface) || frame - e->last_frame <= idle_limit) {
           ++e;

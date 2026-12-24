@@ -9,7 +9,7 @@
  *            See LICENSE file in the project root for full license text.
  *
  * Each struct opens with the X360 header layout the recompiled engine reads
- * (see gpu/d3d.h) and continues with the plume objects backing it.
+ * (see gpu/d3d.h) and continues with the NRI objects backing it.
  */
 #pragma once
 
@@ -20,13 +20,13 @@
 #include <memory>
 #include <rex/types.h>
 #include <rex/utility.h>
-#include <unordered_map>
 #include <unordered_set>
 #include <utility>
+#include <vector>
 
-#include <plume_render_interface.h>
-
+#include "gpu/command_list.h"
 #include "gpu/d3d.h"
+#include "gpu/nri_interface.h"
 #include "gpu/shaders/shader_cache.h"
 
 namespace bd::gpu {
@@ -50,16 +50,26 @@ union GuestTextureX360 {
 };
 REX_STATIC_ASSERT_SIZE(GuestTextureX360, 0x34);
 
+// What a shader sees the texture as, which selects its bindless array.
+enum class TextureDimension : u8 {
+  kUnknown,
+  k2D,
+  k3D,
+  kCube,
+};
+
 struct GuestTexture : rex::NonCopyable {
   GuestTextureX360 x360;
 
   ResourceType type = ResourceType::Texture;
   u32 selfVa = 0;
 
-  std::unique_ptr<plume::RenderTexture> textureHolder;
+  NRIPtr<nri::Texture> textureHolder;
   // Written only through SetTexture.
-  plume::RenderTexture *texture = nullptr;
-  std::unique_ptr<plume::RenderTextureView> textureView;
+  nri::Texture *texture = nullptr;
+  NRIPtr<nri::Descriptor> textureView;
+  // The render or depth target view, created by Target on first use.
+  NRIPtr<nri::Descriptor> attachmentView;
   // width and height are what the engine asked for and what it reads back
   // through the GetDesc calls. The host resource is hostWidth by hostHeight,
   // the logical size times the per-axis scale.
@@ -72,17 +82,19 @@ struct GuestTexture : rex::NonCopyable {
   u32 hostHeight = 0;
   u32 depth = 0;
   u32 mipLevels = 1;
-  plume::RenderFormat format = plume::RenderFormat::UNKNOWN;
+  nri::Format format = nri::Format::UNKNOWN;
   u32 guestFormat = 0;
   // Written only through SetDescriptorIndex.
   u32 descriptorIndex = ~u32{0};
-  // Written only through SetLayout.
-  plume::RenderTextureLayout layout = plume::RenderTextureLayout::UNKNOWN;
+  // Written by the CommandList that transitions the texture.
+  nri::AccessLayoutStage state = kStateUndefined;
+  // Set when the surface is created or reissued, until something writes or
+  // reads it. The host resource of a reissued surface keeps its state.
+  bool fresh = true;
   // Written only through SetViewDimension.
-  plume::RenderTextureViewDimension viewDimension =
-      plume::RenderTextureViewDimension::UNKNOWN;
+  TextureDimension viewDimension = TextureDimension::kUnknown;
   // Written only through SetSampleCount.
-  plume::RenderSampleCounts sampleCount = plume::RenderSampleCount::COUNT_1;
+  nri::Sample_t sampleCount = 1;
   // Written only through SetSourceSurface.
   GuestTexture *sourceSurface = nullptr;
   std::unordered_set<GuestTexture *> destinationTextures;
@@ -102,10 +114,6 @@ struct GuestTexture : rex::NonCopyable {
   // The first GPU write decides once whether this texture takes the host scale.
   bool scaleDecided = false;
   bool roleNamed = false;
-  bool framebufferAttached = false;
-  std::unordered_map<const plume::RenderTexture *,
-                     std::unique_ptr<plume::RenderFramebuffer>>
-      framebuffers;
   u32 mappedMemory = 0;
   // Written only through SetCompanion2D and SetCompanionCube.
   std::unique_ptr<GuestTexture> companion2D;
@@ -123,7 +131,11 @@ struct GuestTexture : rex::NonCopyable {
     hostHeight = HostExtent(h, scaleY);
   }
 
-  // Steps on every change to any texture's host resource, layout, resolve
+  // The binding a pass renders to this texture through, empty when the view
+  // cannot be created. Valid while the texture keeps its host resource.
+  Attachment Target();
+
+  // Steps on every change to any texture's host resource, state, resolve
   // link, descriptor, view dimension, sample count, scale or companions, on
   // every texture destroyed and on every texture slot bind. The draw path
   // skips its sampled texture transitions while the value is unchanged.
@@ -133,7 +145,7 @@ struct GuestTexture : rex::NonCopyable {
   static void MarkStateChanged() {
     stateGeneration.fetch_add(1, std::memory_order_relaxed);
   }
-  // Steps with StateGeneration on every change except a layout change and a
+  // Steps with StateGeneration on every change except a state change and a
   // slot bind. The shared constants reuse their per-slot results while the
   // value is unchanged.
   static u64 SampleGeneration() {
@@ -143,13 +155,9 @@ struct GuestTexture : rex::NonCopyable {
     sampleGeneration.fetch_add(1, std::memory_order_relaxed);
     MarkStateChanged();
   }
-  void SetTexture(plume::RenderTexture *t) {
+  void SetTexture(nri::Texture *t) {
     texture = t;
     MarkSampleChanged();
-  }
-  void SetLayout(plume::RenderTextureLayout l) {
-    layout = l;
-    MarkStateChanged();
   }
   void SetSourceSurface(GuestTexture *src) {
     sourceSurface = src;
@@ -159,11 +167,11 @@ struct GuestTexture : rex::NonCopyable {
     descriptorIndex = index;
     MarkSampleChanged();
   }
-  void SetViewDimension(plume::RenderTextureViewDimension d) {
+  void SetViewDimension(TextureDimension d) {
     viewDimension = d;
     MarkSampleChanged();
   }
-  void SetSampleCount(plume::RenderSampleCounts c) {
+  void SetSampleCount(nri::Sample_t c) {
     sampleCount = c;
     MarkSampleChanged();
   }
@@ -205,13 +213,13 @@ struct GuestBuffer : rex::NonCopyable {
   ResourceType type = ResourceType::VertexBuffer;
   u32 selfVa = 0;
 
-  std::unique_ptr<plume::RenderBuffer> buffer;
+  NRIPtr<nri::Buffer> buffer;
   // Block mode: a physical mesh can be a non-owning offset view into a shared
-  // per-block RenderBuffer (owned by physical_buffers' block map). Then
+  // per-block host buffer (owned by physical_buffers' block map). Then
   // draw/lock bind blockBuffer at blockOffset, 'buffer' stays null, and the
   // block owns the lifetime. Host buffers leave blockBuffer null and own
   // 'buffer'.
-  plume::RenderBuffer *blockBuffer = nullptr;
+  nri::Buffer *blockBuffer = nullptr;
   u32 blockOffset = 0;
   // Guest memory scratch the engine Locks into. Host VB/IB: a reblue
   // System heap block owned here (ownsMirror), freed on destroy. Physical
@@ -219,14 +227,15 @@ struct GuestBuffer : rex::NonCopyable {
   u32 guestMirrorVa = 0;
   bool ownsMirror = false;
   u32 dataSize = 0;
-  plume::RenderFormat format = plume::RenderFormat::UNKNOWN;
+  // Index buffers only.
+  nri::IndexType indexType = nri::IndexType::UINT16;
   u32 guestFormat = 0;
 
-  // True once a host RenderBuffer (owned or block-shared) backs this buffer.
+  // True once a host buffer (owned or block-shared) backs this buffer.
   bool hasBuffer() const { return blockBuffer != nullptr || buffer != nullptr; }
   // 'offset' bytes in, past the block view's base. Caller checks hasBuffer().
-  plume::RenderBufferReference bufferRef(u32 offset) const {
-    return (blockBuffer ? blockBuffer : buffer.get())->at(blockOffset + offset);
+  BufferRef bufferRef(u32 offset) const {
+    return {blockBuffer ? blockBuffer : buffer.get(), blockOffset + offset};
   }
 
   GuestBuffer() = default;
@@ -241,7 +250,10 @@ struct GuestShader : rex::NonCopyable {
   u32 selfVa = 0;
 
   // Index 1 is a pixel shader that discards on the alpha test.
-  std::unique_ptr<plume::RenderShader> shaders[2];
+  // A null bytecode means not built.
+  nri::ShaderDesc shaders[2]{};
+  // Backs shaders[i].bytecode when the cache does not hold it decoded.
+  std::vector<u8> bytecode[2];
   const ShaderCacheEntry *shaderCacheEntry = nullptr;
 
   GuestShader() = default;
@@ -268,9 +280,8 @@ struct GuestVertexDeclaration : rex::NonCopyable {
   u32 selfVa = 0;
 
   u64 hash = 0;
-  std::unique_ptr<plume::RenderInputElement[]> inputElements;
+  std::vector<nri::VertexAttributeDesc> attributes;
   std::unique_ptr<GuestVertexElement[]> vertexElements;
-  u32 inputElementCount = 0;
   u32 vertexElementCount = 0;
   // The D3DDECLTYPE of each vertex shader input, by location. 0 where the
   // declaration omits the input.
@@ -292,14 +303,14 @@ enum : u32 {
 constexpr u32 kInvalidDescriptorIndex = ~u32{0};
 
 // 256-aligned (PITCH_ALIGNMENT 0x100) row pitch in bytes for one mip-0 row of
-// 'tex'. Drives the LockRect scratch size and the copyTextureRegion footprint.
+// 'tex'. Drives the LockRect scratch size and the upload footprint.
 u32 ComputeTexturePitch(const GuestTexture *tex);
 
 GuestShader *CreateShader(const be_u32 *function, ResourceType type);
 
 // alphaTest selects the version of a pixel shader that discards on the alpha
 // test, and a vertex shader ignores it. nullptr on failure.
-plume::RenderShader *GetOrCreateShader(GuestShader *shader, bool alphaTest);
+const nri::ShaderDesc *GetOrCreateShader(GuestShader *shader, bool alphaTest);
 
 // By microcode hash (== ShaderCacheEntry::hash). nullptr if not yet created.
 GuestShader *FindGuestShaderByHash(u64 hash);

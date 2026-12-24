@@ -20,15 +20,23 @@
 namespace bd::gpu {
 
 struct BufferToTextureCopy {
-  plume::RenderTextureCopyLocation dst, src;
+  nri::TextureRegionDesc dst;
+  // data.offset starts at the beginning of src.
+  nri::Buffer *src = nullptr;
+  nri::TextureDataLayoutDesc data;
 };
 
-void CopyBufferToTextureLocked(plume::RenderCommandList *cmd,
-                               plume::RenderTexture *texture,
+// Leaves the texture readable by shaders. Subresources the copies do not cover
+// must have been initialized. Caller holds state().mutex.
+void CopyBufferToTextureLocked(CommandList &cmd, GuestTexture &texture,
                                std::span<const BufferToTextureCopy> copies);
 
+// The layout of rows row_pitch bytes apart, a multiple of 256, at offset, a
+// multiple of 512. rows counts block rows for a BCn format.
+nri::TextureDataLayoutDesc UploadLayout(u64 offset, u32 row_pitch, u32 rows);
+
 // Copy a texture's mappedMemory scratch into subresource 0 through the upload
-// ring and copyTextureRegion.
+// ring.
 void UploadTextureFromMapped(GuestTexture *tex);
 
 // One already-untiled, 256-row-aligned mip level.
@@ -37,7 +45,7 @@ struct BCMipLevel {
   size_t size;
   u32 width;
   u32 height;
-  u32 row_width_texels; // PlacedFootprint rowWidth for this level
+  u32 row_width_texels; // texels between the starts of two rows
 };
 
 // Every builder below takes data that is already untiled with 256-byte-aligned

@@ -25,10 +25,12 @@
 
 #include <tracy/TracyD3D12.hpp>
 
+#include "gpu/nri_interface.h"
+
 namespace bd::gpu {
-void InitGPUProfiler(ID3D12Device *device, ID3D12CommandQueue *queue);
+void InitGPUProfiler(const nri::Device &device, const nri::Queue &queue);
 TracyD3D12Ctx GPUProfilerCtx();
-void SetGPUProfilerCommandList(ID3D12GraphicsCommandList *cmd);
+void SetGPUProfilerCommandList(const nri::CommandBuffer *buffer);
 ID3D12GraphicsCommandList *GPUProfilerCommandList();
 } // namespace bd::gpu
 

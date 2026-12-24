@@ -12,29 +12,46 @@
 
 #include <atomic>
 #include <cstddef>
-#include <memory>
 #include <mutex>
+#include <string>
+#include <string_view>
 #include <unordered_set>
+#include <utility>
 #include <vector>
-
-#include <plume_render_interface.h>
-#if defined(REBLUE_D3D12)
-#include <plume_d3d12.h>
-#endif
 
 #include <rex/platform/perf.h>
 
-#include "gpu/gpu_profiling.h"
-
 #include "core/logging.h"
+#include "gpu/backend.h"
 #include "gpu/constant_buffers.h"
 #include "gpu/frame_gpu_timer.h"
+#include "gpu/gpu_profiling.h"
 #include "gpu/host_resource_heap.h"
 #include "gpu/native_texture_mirror.h"
+#include "gpu/nri_interface.h"
 #include "gpu/physical_buffers.h"
 #include "gpu/surface_registry.h"
 
 namespace bd::gpu {
+
+namespace {
+
+void BindListState(VideoState &s, u32 slot) {
+  CommandList &cmd = *s.command_list;
+  cmd.SetPipelineLayout(*s.pipeline_layout);
+  for (u32 i = 0; i < kTextureSetCount; ++i)
+    cmd.SetDescriptorSet(i, s.texture_descriptor_set);
+  cmd.SetDescriptorSet(kSamplerSetIndex, s.sampler_descriptor_set);
+  if (s.occlusion_counting && s.occlusion_counter_view[slot]) {
+    cmd.SetRootDescriptor(kOcclusionCounterRoot,
+                          s.occlusion_counter_view[slot].get(), 0);
+  }
+  s.dirtyStates = DirtyStates(true);
+  s.current_pso = nullptr;
+  InvalidateSharedBinding();
+}
+
+} // namespace
 
 void BeginCommandList(VideoState &s) {
   if (s.command_list_open)
@@ -44,50 +61,30 @@ void BeginCommandList(VideoState &s) {
   if (!s.pipeline_layout)
     return;
   const u32 cur = s.frame.load(std::memory_order_relaxed);
-  s.command_list = s.command_lists[cur].get();
+  s.command_list = &s.command_lists[cur];
+  if (!s.command_list->Begin(*s.descriptor_pool)) {
+    if (!CheckDeviceRemoved("command list begin"))
+      REXBD_ERROR("Command list begin failed (slot {})", cur);
+    return;
+  }
   s.draw_framebuffer_bound = false;
   s.last_resolved_dst = nullptr;
-  s.command_list->begin();
   BeginOpenEventsLocked(s);
-  if (!s.null_texture_barriers_submitted) {
-    plume::RenderTextureBarrier barriers[kNullTextureDescriptorCount];
-    for (u32 i = 0; i < kNullTextureDescriptorCount; ++i) {
-      barriers[i] = plume::RenderTextureBarrier(
-          s.null_textures[i].get(), plume::RenderTextureLayout::SHADER_READ);
-    }
-    s.command_list->barriers(plume::RenderBarrierStage::NONE, barriers,
-                             kNullTextureDescriptorCount);
-    s.null_texture_barriers_submitted = true;
+  for (u32 i = 0; i < kNullTextureDescriptorCount; ++i) {
+    s.command_list->Transition(s.null_textures[i].get(),
+                               s.null_texture_states[i], kStateShaderRead);
   }
-  s.command_list->setGraphicsPipelineLayout(s.pipeline_layout.get());
-  s.command_list->setGraphicsDescriptorSet(s.texture_descriptor_set.get(), 0);
-  s.command_list->setGraphicsDescriptorSet(s.texture_descriptor_set.get(), 1);
-  s.command_list->setGraphicsDescriptorSet(s.texture_descriptor_set.get(), 2);
-  s.command_list->setGraphicsDescriptorSet(s.sampler_descriptor_set.get(), 3);
-#if !defined(REBLUE_D3D12)
-  s.command_list->setGraphicsDescriptorSet(s.shadow_sampler_set.get(), 5);
-#endif
-  GpuTimerBegin(s.device.get(), s.command_list);
+  BindListState(s, cur);
+  GpuTimerBegin(*s.command_list);
   s.command_list_open = true;
-  s.dirtyStates.vertexStreamFirst = 0;
-  s.dirtyStates.vertexStreamLast = 15;
-  s.dirtyStates.indices = true;
-  s.dirtyStates.pipelineState = true;
-  s.dirtyStates.vertexShaderConstants = true;
-  s.dirtyStates.pixelShaderConstants = true;
-  s.current_pso = nullptr;
-  InvalidateSharedBinding();
 #if defined(REXGLUE_ENABLE_PROFILING) && defined(REBLUE_D3D12)
-  SetGPUProfilerCommandList(
-      static_cast<plume::D3D12CommandList *>(s.command_list)->d3d);
+  SetGPUProfilerCommandList(s.command_list->Buffer());
 #endif
 }
 
 void Video::OpenCommandListLocked() { BeginCommandList(state()); }
 
-plume::RenderCommandList *Video::CommandList() {
-  return state().command_list;
-}
+bd::gpu::CommandList *Video::CommandList() { return state().command_list; }
 
 namespace {
 std::mutex g_destroy_pending_mutex;
@@ -139,7 +136,7 @@ constexpr size_t kTextureFreesPerDrain = 24;
 constexpr size_t kTextureBacklogFlushAll = 512;
 
 void DrainTextureBacklog(VideoState &s) {
-  std::vector<std::unique_ptr<plume::RenderTexture>> batch;
+  std::vector<NRIPtr<nri::Texture>> batch;
   {
     std::lock_guard lock(s.mutex);
     const size_t pending = s.texture_free_backlog.size();
@@ -171,7 +168,6 @@ void DrainTextureBacklog(VideoState &s) {
 void DrainSlot(VideoState &s, u32 slot) {
   {
     std::lock_guard lock(s.mutex);
-    s.framebuffer_graveyard[slot].clear();
     s.texture_view_graveyard[slot].clear();
     for (auto &tex : s.texture_graveyard[slot])
       s.texture_free_backlog.push_back(std::move(tex));
@@ -218,7 +214,6 @@ void DrainAllSlots(VideoState &s) {
     DrainSlot(s, slot);
   std::lock_guard lock(s.mutex);
   for (u32 slot = 0; slot < kNumFrames; ++slot) {
-    s.framebuffer_graveyard[slot].clear();
     s.texture_view_graveyard[slot].clear();
     s.texture_graveyard[slot].clear();
     s.buffer_graveyard[slot].clear();
@@ -236,14 +231,41 @@ void ResetPendingDestroys(VideoState &s) {
     (void)queue.Take();
 }
 
+namespace {
+
+// Returns once the GPU reached the value or the device is lost.
+void WaitForValue(VideoState &s, u64 value) {
+  const auto &nri = NRIInterface::Get();
+  const auto reached = [&] {
+    const u64 completed = nri.GetFenceValue(*s.frame_fence);
+    return completed != UINT64_MAX && completed >= value;
+  };
+  while (!reached()) {
+    if (DeviceIsLost())
+      return;
+    // Gives up after 5 seconds.
+    nri.Wait(*s.frame_fence, value);
+    if (reached() || CheckDeviceRemoved("frame fence wait"))
+      return;
+    // A Vulkan fence never reports a loss.
+    if (g_vulkan) {
+      const nri::Result idle = nri.QueueWaitIdle(s.queue);
+      if (ReportDeviceLostResult(idle, "frame fence wait"))
+        return;
+    }
+  }
+}
+
+} // namespace
+
 void AdvanceAndWaitReused(VideoState &s) {
   const u32 slot = s.next_frame;
   s.reclaiming_slot.store(static_cast<i32>(slot), std::memory_order_relaxed);
   s.frame.store(slot, std::memory_order_relaxed);
   s.next_frame = (slot + 1) % kNumFrames;
-  s.command_list = s.command_lists[slot].get();
+  s.command_list = &s.command_lists[slot];
   if (s.command_list_submitted[slot]) {
-    s.queue->waitForCommandFence(s.fences[slot].get());
+    WaitForValue(s, s.slot_fence_value[slot]);
     s.command_list_submitted[slot] = false;
     GpuTimerCollect(slot);
 #if defined(REXGLUE_ENABLE_PROFILING) && defined(REBLUE_D3D12)
@@ -258,14 +280,14 @@ void AdvanceAndWaitReused(VideoState &s) {
 
 void BeginOpenEventsLocked(VideoState &s) {
   for (const std::string &name : s.open_events)
-    s.command_list->beginEvent(name);
+    s.command_list->BeginEvent(name.c_str());
 }
 
 void EndOpenEventsLocked(VideoState &s) {
   if (!s.command_list_open)
     return;
   for (size_t i = 0; i < s.open_events.size(); ++i)
-    s.command_list->endEvent();
+    s.command_list->EndEvent();
 }
 
 namespace {
@@ -273,7 +295,7 @@ namespace {
 void PushEventLocked(VideoState &s, std::string_view name) {
   s.open_events.emplace_back(name);
   if (s.command_list_open)
-    s.command_list->beginEvent(s.open_events.back());
+    s.command_list->BeginEvent(s.open_events.back().c_str());
 }
 
 void PopEventLocked(VideoState &s) {
@@ -281,7 +303,7 @@ void PopEventLocked(VideoState &s) {
     return;
   s.open_events.pop_back();
   if (s.command_list_open)
-    s.command_list->endEvent();
+    s.command_list->EndEvent();
 }
 
 } // namespace
@@ -324,21 +346,43 @@ void SubmitOpenListLocked(VideoState &s) {
     return;
   const u32 cur = s.frame.load(std::memory_order_relaxed);
   EndOpenEventsLocked(s);
-  s.command_lists[cur]->end();
   s.command_list_open = false;
-  const plume::RenderCommandList *lists[] = {s.command_lists[cur].get()};
-  s.queue->executeCommandLists(lists, 1, nullptr, 0, nullptr, 0,
-                               s.fences[cur].get());
+  if (!s.command_list->End()) {
+    if (!CheckDeviceRemoved("command list end"))
+      REXBD_ERROR("Command list end failed (slot {})", cur);
+    return;
+  }
+
+  // The swap chain semaphores belong to the list that presents.
+  const nri::CommandBuffer *buffer = s.command_list->Buffer();
+  const u64 value = s.last_submitted_value + 1;
+  const nri::FenceSubmitDesc signal{s.frame_fence.get(), value,
+                                    nri::StageBits::ALL};
+  nri::QueueSubmitDesc submit{};
+  submit.commandBuffers = &buffer;
+  submit.commandBufferNum = 1;
+  submit.signalFences = &signal;
+  submit.signalFenceNum = 1;
+  const nri::Result result =
+      NRIInterface::Get().QueueSubmit(*s.queue, submit);
+  if (result != nri::Result::SUCCESS) {
+    if (!ReportDeviceLostResult(result, "submit") &&
+        !CheckDeviceRemoved("submit"))
+      REXBD_ERROR("Queue submit failed (slot {})", cur);
+    return;
+  }
+  s.last_submitted_value = value;
+  s.slot_fence_value[cur] = value;
   s.command_list_submitted[cur] = true;
 }
 
 void WaitSubmittedLists(VideoState &s) {
-  if (!s.queue)
+  if (!s.queue || !s.frame_fence)
     return;
   for (u32 i = 0; i < kNumFrames; ++i) {
-    if (!s.command_list_submitted[i] || !s.fences[i])
+    if (!s.command_list_submitted[i])
       continue;
-    s.queue->waitForCommandFence(s.fences[i].get());
+    WaitForValue(s, s.slot_fence_value[i]);
     s.command_list_submitted[i] = false;
   }
 }

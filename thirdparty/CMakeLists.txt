@@ -1,13 +1,37 @@
+# NRI holds both backends in one static library, and each exe picks one when it
+# creates the device.
+set(NRI_STATIC_LIBRARY ON CACHE BOOL "" FORCE)
+set(NRI_ENABLE_D3D11_SUPPORT OFF CACHE BOOL "" FORCE)
+set(NRI_ENABLE_METAL_SUPPORT OFF CACHE BOOL "" FORCE)
+set(NRI_ENABLE_WGPU_SUPPORT OFF CACHE BOOL "" FORCE)
+set(NRI_ENABLE_IMGUI_EXTENSION OFF CACHE BOOL "" FORCE)
+set(NRI_ENABLE_NVTX_SUPPORT OFF CACHE BOOL "" FORCE)
+set(NRI_ENABLE_NVAPI OFF CACHE BOOL "" FORCE)
+set(NRI_ENABLE_AMDAGS OFF CACHE BOOL "" FORCE)
+if(APPLE)
+    # NRI requires a Vulkan package here but opens the loader at runtime. Linking
+    # it would make the app fail to launch, since dyld cannot find MoltenVK
+    # before the app sets its search path.
+    set(Vulkan_INCLUDE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/NRI/Include" CACHE PATH "" FORCE)
+    set(Vulkan_LIBRARY "-framework Metal" CACHE STRING "" FORCE)
+endif()
+add_subdirectory(NRI EXCLUDE_FROM_ALL)
+# Milliseconds. NRI returns success when an acquire times out, and the frame then
+# waits on a semaphore nothing signals.
+target_compile_definitions(NRI_VK PRIVATE NRI_TIMEOUT_PRESENT=0xFFFFFFFFu)
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND
+   NOT (NRI_ENABLE_XLIB_SUPPORT AND NRI_ENABLE_WAYLAND_SUPPORT))
+    message(FATAL_ERROR
+        "The X11 and Wayland client headers are needed for the window surface.")
+endif()
 if(REBLUE_D3D12)
-    set(PLUME_D3D12_AGILITY_SDK_ENABLED ON CACHE BOOL "" FORCE)
+    # The Agility SDK NRI builds against. The exe stages its D3D12Core.dll and
+    # exports its version, so both come from one place.
+    include(FetchContent)
+    FetchContent_GetProperties(agilitysdk)
+    set(agilitysdk_SOURCE_DIR "${agilitysdk_SOURCE_DIR}" PARENT_SCOPE)
+    set(REBLUE_AGILITY_SDK_VERSION "${NRI_AGILITY_SDK_VERSION_MAJOR}" PARENT_SCOPE)
 endif()
-# Linux picks X11 or Wayland at runtime, so plume builds its surface through the
-# SDL3 window the SDK already owns. rexglue.cmake has imported SDL3 by now, so
-# plume finds that target rather than a second copy on the system.
-if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
-    set(PLUME_SDL_VULKAN_ENABLED ON CACHE BOOL "" FORCE)
-endif()
-add_subdirectory(plume EXCLUDE_FROM_ALL)
 
 add_subdirectory(XenosRecomp EXCLUDE_FROM_ALL)
 target_compile_definitions(XenosRecomp PRIVATE REBLUE_RECOMP)

@@ -15,7 +15,7 @@
 #include <rex/types.h>
 #include <rex/utility.h>
 
-#include <plume_render_interface.h>
+#include "gpu/nri_interface.h"
 
 #include "gpu/device.h"
 
@@ -46,7 +46,7 @@ REX_STATIC_ASSERT_SIZE(AOPushConstants, kCopyPushConstantBlockSize);
 inline constexpr u32 kAOFlagFullResolution = 1u << 0;
 inline constexpr u32 kAOFlagSecondBlur = 1u << 1;
 
-inline constexpr plume::RenderFormat kAOFormat = plume::RenderFormat::R8_UNORM;
+inline constexpr nri::Format kAOFormat = nri::Format::R8_UNORM;
 
 // AOPushConstants::params indices. Linear view depth is m43 / (d + m33).
 inline constexpr u32 kAOParamProjectionM11 = 0;
@@ -102,10 +102,6 @@ void ResolveEffectiveTargets(VideoState &s, GuestTexture *&rt,
 // Host scale of the target a draw renders to, 1 when nothing is bound.
 void BoundTargetScale(VideoState &s, float &kx, float &ky);
 
-plume::RenderFramebuffer *GetOrCreateFramebuffer(VideoState &s,
-                                                 GuestTexture *rt,
-                                                 GuestTexture *ds);
-
 // area_filter averages a downscale whose ratio is not a whole number over each
 // destination pixel's footprint, where it would otherwise take one bilinear tap.
 bool CopySurfaceToTextureLocked(VideoState &s, GuestTexture *src,
@@ -118,9 +114,8 @@ bool MaterializeOutboundLocked(VideoState &s, GuestTexture *source,
                                bool aliasable_only = false);
 void MaterializeInboundLocked(VideoState &s, GuestTexture *dst);
 void DetachSourceSurfaceLocked(VideoState &s, GuestTexture *texture);
-// Render and depth targets live in not-zeroed placed heaps, and D3D12 rejects
-// any read of one before a discard, clear or copy. Initializes a target still
-// in UNKNOWN layout so a sample, resolve source or partial upload is legal.
+// Clears a target whose content is undefined, so a sample, resolve source or
+// partial upload is legal. Unbinds the draw targets when it does.
 void InitializeTargetLocked(VideoState &s, GuestTexture *t);
 bool FullscreenChainClassLocked(const VideoState &s, const GuestTexture *t);
 

@@ -17,17 +17,15 @@
 #include <string_view>
 #include <vector>
 
-#include <rex/memory.h>
+#include <rex/kernel/title_runtime.h>
 #include <rex/logging/log_category.h>
-#include <rex/xenos/state.h>
+#include <rex/memory.h>
 #include <rex/platform/perf.h>
 #include <rex/ppc/hook.h>
-#include <rex/kernel/title_runtime.h>
 #include <rex/types.h>
-#include <rex/utility.h>
 #include <rex/ui/style.h>
-
-#include <plume_render_interface.h>
+#include <rex/utility.h>
+#include <rex/xenos/state.h>
 
 #include "core/cvar_table.h"
 #include "core/logging.h"
@@ -52,20 +50,20 @@ struct DrawArgs {
   u32 startVertex = 0;
 };
 
-plume::RenderPrimitiveTopology MapPrimitiveType(u32 prim) {
+nri::Topology MapPrimitiveType(u32 prim) {
   switch (static_cast<xe::PrimitiveType>(prim)) {
   case xe::PrimitiveType::kPointList:
-    return plume::RenderPrimitiveTopology::POINT_LIST;
+    return nri::Topology::POINT_LIST;
   case xe::PrimitiveType::kLineList:
-    return plume::RenderPrimitiveTopology::LINE_LIST;
+    return nri::Topology::LINE_LIST;
   case xe::PrimitiveType::kLineStrip:
-    return plume::RenderPrimitiveTopology::LINE_STRIP;
+    return nri::Topology::LINE_STRIP;
   case xe::PrimitiveType::kTriangleStrip:
-    return plume::RenderPrimitiveTopology::TRIANGLE_STRIP;
+    return nri::Topology::TRIANGLE_STRIP;
   case xe::PrimitiveType::kTriangleList:
   case xe::PrimitiveType::kTriangleFan:
   case xe::PrimitiveType::kQuadList:
-    return plume::RenderPrimitiveTopology::TRIANGLE_LIST;
+    return nri::Topology::TRIANGLE_LIST;
   default: {
     // Unmapped X360 primitive type (e.g. kRectangleList). Drawing as a
     // triangle list is almost certainly wrong, so warn rather than fail
@@ -73,7 +71,7 @@ plume::RenderPrimitiveTopology MapPrimitiveType(u32 prim) {
     REXBD_WARN_FIRST(4, "MapPrimitiveType: unmapped X360 primitive type {} drawn as "
                         "TRIANGLE_LIST - rect/unknown topology not implemented",
                      prim);
-    return plume::RenderPrimitiveTopology::TRIANGLE_LIST;
+    return nri::Topology::TRIANGLE_LIST;
   }
   }
 }
@@ -102,7 +100,7 @@ void DispatchDraw(u32 device_guest, u32 primitive_type, const char *name,
   bd::gpu::Video::OpenCommandListLocked();
 
   // PSO key includes topology, so set it before any flush.
-  bd::gpu::Video::SetDirtyValue<plume::RenderPrimitiveTopology>(
+  bd::gpu::Video::SetDirtyValue<nri::Topology>(
       s.dirtyStates.pipelineState, s.pipelineState.primitiveTopology,
       MapPrimitiveType(primitive_type));
 
@@ -131,27 +129,33 @@ void DispatchDraw(u32 device_guest, u32 primitive_type, const char *name,
     if (pattern.indexCount && pattern.indices) {
       const i32 base = args.indexed ? args.baseVertexIndex
                                     : static_cast<i32>(args.startVertex);
-      cmd_list->setIndexBuffer(pattern.indices);
-      cmd_list->drawIndexedInstanced(pattern.indexCount, 1, pattern.startIndex,
-                                     base, 0);
+      cmd_list->SetIndexBuffer({pattern.indices, 0}, nri::IndexType::UINT32);
+      cmd_list->DrawIndexed({.indexNum = pattern.indexCount,
+                             .instanceNum = 1,
+                             .baseIndex = pattern.startIndex,
+                             .baseVertex = base});
       // The pattern replaced the tracked guest IB on the command list, and
       // without re-dirtying the next indexed draw reads pattern indices.
       s.dirtyStates.indices = true;
     }
   } else if (args.indexed) {
-    // No IB bound on an indexed draw: FlushRenderState skipped setIndexBuffer
+    // No IB bound on an indexed draw: FlushRenderState skipped the bind
     // and D3D12 fires EXECUTION WARNING #211, every index reads as 0,
     // geometry collapses, scene goes black.
-    if (s.index_view.buffer.ref == nullptr) {
+    if (!s.index_view.buffer) {
       REXBD_WARN_FIRST(16, "draw indexed draw with no IB bound: {} count={} "
                            "startI={} baseV={}",
                        name, args.vertexOrIndexCount, args.startIndex,
                        args.baseVertexIndex);
     }
-    cmd_list->drawIndexedInstanced(args.vertexOrIndexCount, 1, args.startIndex,
-                                   args.baseVertexIndex, 0);
+    cmd_list->DrawIndexed({.indexNum = args.vertexOrIndexCount,
+                           .instanceNum = 1,
+                           .baseIndex = args.startIndex,
+                           .baseVertex = args.baseVertexIndex});
   } else {
-    cmd_list->drawInstanced(args.vertexOrIndexCount, 1, args.startVertex, 0);
+    cmd_list->Draw({.vertexNum = args.vertexOrIndexCount,
+                    .instanceNum = 1,
+                    .baseVertex = args.startVertex});
   }
 }
 
@@ -217,7 +221,7 @@ bool UploadAndBindUpVertices(u32 primitiveType, u32 pVertexData,
                                         /*alignment=*/4);
   if (!alloc.memory)
     return false;
-  bd::gpu::Video::SetVertexStream(0, alloc.ref, alloc.size, vertexStride);
+  bd::gpu::Video::SetVertexStream(0, alloc.ref, vertexStride);
   return true;
 }
 

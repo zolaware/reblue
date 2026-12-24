@@ -1,8 +1,8 @@
 /**
  * @file    gpu/pipeline/pipeline_cache.cpp
- * @brief   Cache of plume::RenderPipeline keyed by HashPipelineState. Every PSO
- *          binds Video::MainPipelineLayout() so one setGraphicsPipelineLayout
- *          covers every draw plus the copy/resolve helpers.
+ * @brief   Cache of pipelines keyed by HashPipelineState. Every PSO uses
+ *          Video::MainPipelineLayout(), so one layout bind covers every draw
+ *          plus the copy/resolve helpers.
  *
  * @copyright Copyright (c) 2026 Tom Clay <tomc@tctechstuff.com>
  *            All rights reserved.
@@ -11,15 +11,18 @@
  */
 #include "gpu/pipeline/pipeline_cache.h"
 
+#include <array>
 #include <format>
-#include <memory>
 #include <mutex>
-#include <string>
+#include <span>
 #include <unordered_map>
+#include <utility>
+#include <vector>
 
 #include <rex/hash.h>
 #include <rex/platform/perf.h>
 
+#include "core/logging.h"
 #include "gpu/device.h"
 #include "gpu/occlusion.h"
 #include "gpu/shaders/shader_cache.h"
@@ -28,12 +31,18 @@ namespace bd::gpu {
 
 namespace {
 constexpr u64 kBDFurPSHash = 0xD94FD5175EEE4951ull;
+constexpr u32 kMaxVertexSlots = 16;
+// Holds the inputs a declaration omits, see CreateVertexDeclaration.
+constexpr u32 kOmittedInputSlot = 15;
+
+std::mutex g_mutex;
+std::unordered_map<u64, NRIPtr<nri::Pipeline>> g_pipelines;
 } // namespace
 
 // Size tripwire next to the raw-byte hash: forces a deliberate review on any
 // PipelineState field add/remove/reorder. Replace the literal if the struct
 // legitimately changes (and update the CSV schema + regenerate the PSO cache).
-static_assert(sizeof(PipelineState) == 0x99,
+static_assert(sizeof(PipelineState) == 0x57,
               "PipelineState size changed: update kCSVHeader/CsvRow + "
               "tools/shader_cache/pso_cache_to_header.py and regenerate "
               "cache/pipeline_state_cache.h.");
@@ -45,32 +54,32 @@ void SanitizePipelineState(PipelineState &state) {
   // CreateGraphicsPipelineState (mirrors the depth rule below). Depth-only
   // passes (shadow, z-prepass) reach here with the guest's blend register
   // shadow still set, so neutralize it and the depth-only PSO is valid.
-  if (state.renderTargetFormat == plume::RenderFormat::UNKNOWN) {
+  if (state.renderTargetFormat == nri::Format::UNKNOWN) {
     state.alphaBlendEnable = false;
     state.colorWriteEnable = 0;
   }
 
   if (!state.alphaBlendEnable) {
-    state.srcBlend = plume::RenderBlend::ONE;
-    state.destBlend = plume::RenderBlend::ZERO;
-    state.blendOp = plume::RenderBlendOperation::ADD;
-    state.srcBlendAlpha = plume::RenderBlend::ONE;
-    state.destBlendAlpha = plume::RenderBlend::ZERO;
-    state.blendOpAlpha = plume::RenderBlendOperation::ADD;
+    state.srcBlend = nri::BlendFactor::ONE;
+    state.destBlend = nri::BlendFactor::ZERO;
+    state.blendOp = nri::BlendOp::ADD;
+    state.srcBlendAlpha = nri::BlendFactor::ONE;
+    state.destBlendAlpha = nri::BlendFactor::ZERO;
+    state.blendOpAlpha = nri::BlendOp::ADD;
   } else {
     // X360 accepts *_COLOR factors in the alpha channel, but D3D12 rejects them
     // (#114, scalar alpha unit). .a of a *_COLOR factor is the same value,
     // so remapping to the alpha equivalent is identical.
-    auto remap_alpha = [](plume::RenderBlend b) {
+    auto remap_alpha = [](nri::BlendFactor b) {
       switch (b) {
-      case plume::RenderBlend::SRC_COLOR:
-        return plume::RenderBlend::SRC_ALPHA;
-      case plume::RenderBlend::INV_SRC_COLOR:
-        return plume::RenderBlend::INV_SRC_ALPHA;
-      case plume::RenderBlend::DEST_COLOR:
-        return plume::RenderBlend::DEST_ALPHA;
-      case plume::RenderBlend::INV_DEST_COLOR:
-        return plume::RenderBlend::INV_DEST_ALPHA;
+      case nri::BlendFactor::SRC_COLOR:
+        return nri::BlendFactor::SRC_ALPHA;
+      case nri::BlendFactor::ONE_MINUS_SRC_COLOR:
+        return nri::BlendFactor::ONE_MINUS_SRC_ALPHA;
+      case nri::BlendFactor::DST_COLOR:
+        return nri::BlendFactor::DST_ALPHA;
+      case nri::BlendFactor::ONE_MINUS_DST_COLOR:
+        return nri::BlendFactor::ONE_MINUS_DST_ALPHA;
       default:
         return b;
       }
@@ -81,28 +90,28 @@ void SanitizePipelineState(PipelineState &state) {
 
   // No depth stencil target -> depth unit cannot run, and leaving it enabled
   // trips #680. Disabling is correct: reads of an absent buffer are undefined.
-  if (state.depthStencilFormat == plume::RenderFormat::UNKNOWN) {
+  if (state.depthStencilFormat == nri::Format::UNKNOWN) {
     state.zEnable = false;
     state.stencilEnable = false;
   }
 
   if (!state.zEnable) {
     state.zWriteEnable = false;
-    state.zFunc = plume::RenderComparisonFunction::ALWAYS;
+    state.zFunc = nri::CompareOp::ALWAYS;
     state.depthBias = 0;
     state.slopeScaledDepthBias = 0.0f;
   }
 
   if (!state.stencilEnable) {
     state.stencilTwoSided = false;
-    state.stencilFunc = plume::RenderComparisonFunction::ALWAYS;
-    state.stencilFail = plume::RenderStencilOp::KEEP;
-    state.stencilZFail = plume::RenderStencilOp::KEEP;
-    state.stencilPass = plume::RenderStencilOp::KEEP;
-    state.stencilFuncCCW = plume::RenderComparisonFunction::ALWAYS;
-    state.stencilFailCCW = plume::RenderStencilOp::KEEP;
-    state.stencilZFailCCW = plume::RenderStencilOp::KEEP;
-    state.stencilPassCCW = plume::RenderStencilOp::KEEP;
+    state.stencilFunc = nri::CompareOp::ALWAYS;
+    state.stencilFail = nri::StencilOp::KEEP;
+    state.stencilZFail = nri::StencilOp::KEEP;
+    state.stencilPass = nri::StencilOp::KEEP;
+    state.stencilFuncCCW = nri::CompareOp::ALWAYS;
+    state.stencilFailCCW = nri::StencilOp::KEEP;
+    state.stencilZFailCCW = nri::StencilOp::KEEP;
+    state.stencilPassCCW = nri::StencilOp::KEEP;
     state.stencilMask = 0xFFu;
     state.stencilWriteMask = 0xFFu;
     state.stencilRef = 0;
@@ -120,139 +129,134 @@ u64 HashPipelineState(const PipelineState &state) {
       std::span<const u8>(reinterpret_cast<const u8 *>(&state), sizeof(state)));
 }
 
-} // namespace bd::gpu
-
-namespace bd::gpu {
-
 namespace {
 
-std::mutex g_mutex;
-std::unordered_map<u64, std::unique_ptr<plume::RenderPipeline>> g_pipelines;
-
-std::unique_ptr<plume::RenderPipeline> Build(const PipelineState &state) {
-  auto *device = Video::HostDevice();
-  if (!device)
-    return nullptr;
-  auto *layout = Video::MainPipelineLayout();
+NRIPtr<nri::Pipeline> Build(const PipelineState &state) {
+  const auto *layout = Video::MainPipelineLayout();
   if (!layout)
     return nullptr;
   if (!state.vertexShader || !state.vertexDeclaration)
     return nullptr;
 
-  auto *vs = GetOrCreateShader(state.vertexShader, false);
+  std::array<nri::ShaderDesc, 2> shaders{};
+  u32 shaderCount = 0;
+  const auto *vs = GetOrCreateShader(state.vertexShader, false);
   if (!vs)
     return nullptr;
+  shaders[shaderCount++] = *vs;
   // Sun occlusion count draw swaps the guest PS for the counter PS, whose
   // [earlydepthstencil] tallies depth-passing pixels into the root UAV.
-  plume::RenderShader *ps = nullptr;
   if (state.occlusionCounting) {
-    ps = Occlusion::CountPS();
+    shaders[shaderCount++] = Occlusion::CountPS();
+  } else if (state.pixelShader) {
+    const auto *ps = GetOrCreateShader(state.pixelShader, state.alphaTest);
     if (!ps)
       return nullptr;
-  } else {
-    ps = state.pixelShader
-             ? GetOrCreateShader(state.pixelShader, state.alphaTest)
-             : nullptr;
-    if (state.pixelShader && !ps)
+    shaders[shaderCount++] = *ps;
+  }
+
+  // One stream per slot the declaration reads. The declaration stores the slot
+  // in streamIndex, NRI expects an index into the stream array there.
+  std::vector<nri::VertexAttributeDesc> attributes =
+      state.vertexDeclaration->attributes;
+  std::array<nri::VertexStreamDesc, kMaxVertexSlots> streams{};
+  std::array<u8, kMaxVertexSlots> streamOfSlot{}; // 0 is unused, else index + 1
+  u8 streamCount = 0;
+  for (auto &attribute : attributes) {
+    const u32 slot = attribute.streamIndex;
+    if (slot >= kMaxVertexSlots) {
+      REXBD_ERROR("pipeline cache: vertex declaration reads stream {}", slot);
       return nullptr;
-  }
-
-  plume::RenderGraphicsPipelineDesc desc;
-  desc.pipelineLayout = layout;
-  desc.vertexShader = vs;
-  desc.pixelShader = ps;
-
-  desc.depthFunction = state.zFunc;
-  desc.depthEnabled = state.zEnable;
-  desc.depthWriteEnabled = state.zWriteEnable;
-  desc.depthBias = state.depthBias;
-  desc.slopeScaledDepthBias = state.slopeScaledDepthBias;
-  desc.depthClipEnabled = true;
-  // dynamicDepthBiasEnabled stays false: no engine source feeds depthBias, so
-  // dynamic would push 0 every draw and break shadow-cast offset.
-
-  desc.stencilEnabled = state.stencilEnable;
-  desc.stencilReadMask = state.stencilMask;
-  desc.stencilWriteMask = state.stencilWriteMask;
-  desc.stencilReference = state.stencilRef;
-  desc.stencilFrontFace.compareFunction = state.stencilFunc;
-  desc.stencilFrontFace.failOp = state.stencilFail;
-  desc.stencilFrontFace.depthFailOp = state.stencilZFail;
-  desc.stencilFrontFace.passOp = state.stencilPass;
-  // Plume reads both faces unconditionally, so mirror front into back when
-  // two-sided is off.
-  if (state.stencilTwoSided) {
-    desc.stencilBackFace.compareFunction = state.stencilFuncCCW;
-    desc.stencilBackFace.failOp = state.stencilFailCCW;
-    desc.stencilBackFace.depthFailOp = state.stencilZFailCCW;
-    desc.stencilBackFace.passOp = state.stencilPassCCW;
-  } else {
-    desc.stencilBackFace = desc.stencilFrontFace;
-  }
-
-  const std::string name =
-      std::format("pipeline {:016X} {:016X}", ShaderHash(state.vertexShader),
-                  ShaderHash(state.pixelShader));
-
-  desc.primitiveTopology = state.primitiveTopology;
-  desc.cullMode = state.cullMode;
-  desc.fillMode = state.fillMode;
-  desc.frontFace = state.frontFace;
-
-  desc.renderTargetFormat[0] = state.renderTargetFormat;
-  desc.renderTargetCount =
-      state.renderTargetFormat != plume::RenderFormat::UNKNOWN ? 1u : 0u;
-  desc.renderTargetBlend[0].blendEnabled = state.alphaBlendEnable;
-  desc.renderTargetBlend[0].srcBlend = state.srcBlend;
-  desc.renderTargetBlend[0].dstBlend = state.destBlend;
-  desc.renderTargetBlend[0].blendOp = state.blendOp;
-  desc.renderTargetBlend[0].srcBlendAlpha = state.srcBlendAlpha;
-  desc.renderTargetBlend[0].dstBlendAlpha = state.destBlendAlpha;
-  desc.renderTargetBlend[0].blendOpAlpha = state.blendOpAlpha;
-  u8 writeMask = state.colorWriteEnable;
-  if (ShaderHash(state.pixelShader) == kBDFurPSHash) {
-    writeMask &= ~0x8;
-  }
-  desc.renderTargetBlend[0].renderTargetWriteMask = writeMask;
-
-  desc.depthTargetFormat = state.depthStencilFormat;
-  desc.multisampling.sampleCount = state.sampleCount;
-  desc.alphaToCoverageEnabled = state.enableAlphaToCoverage;
-
-  desc.inputElements = state.vertexDeclaration->inputElements.get();
-  desc.inputElementsCount = state.vertexDeclaration->inputElementCount;
-
-  // One input slot per unique slotIndex. Under instancing, slots 0 and 15 stay
-  // PER_VERTEX.
-  plume::RenderInputSlot inputSlots[16]{};
-  u32 inputSlotIndices[16]{};
-  u32 inputSlotCount = 0;
-  for (u32 i = 0; i < desc.inputElementsCount; ++i) {
-    const auto &elem = desc.inputElements[i];
-    if (elem.slotIndex >= 16)
-      continue;
-    auto &idx = inputSlotIndices[elem.slotIndex];
-    if (idx == 0) {
-      idx = ++inputSlotCount;
     }
-    auto &slot = inputSlots[idx - 1];
-    slot.index = elem.slotIndex;
-    slot.stride = state.vertexStrides[elem.slotIndex];
-    slot.classification =
-        (state.instancing && elem.slotIndex != 0 && elem.slotIndex != 15)
-            ? plume::RenderInputSlotClassification::PER_INSTANCE_DATA
-            : plume::RenderInputSlotClassification::PER_VERTEX_DATA;
+    if (!streamOfSlot[slot]) {
+      const bool perInstance =
+          state.instancing && slot != 0 && slot != kOmittedInputSlot;
+      streams[streamCount] = {
+          .bindingSlot = static_cast<u16>(slot),
+          .stepRate = perInstance ? nri::VertexStreamStepRate::PER_INSTANCE
+                                  : nri::VertexStreamStepRate::PER_VERTEX,
+          .stride = state.vertexStrides[slot]};
+      streamOfSlot[slot] = ++streamCount;
+    }
+    attribute.streamIndex = static_cast<u16>(streamOfSlot[slot] - 1);
   }
-  desc.inputSlots = inputSlots;
-  desc.inputSlotsCount = inputSlotCount;
+  const nri::VertexInputDesc vertexInput{
+      .attributes = attributes.data(),
+      .attributeNum = static_cast<u8>(attributes.size()),
+      .streams = streams.data(),
+      .streamNum = streamCount};
 
-  return CreateHostGraphicsPipeline(device, desc, name);
+  const nri::MultisampleDesc multisample{
+      .sampleMask = nri::ALL,
+      .sampleNum = state.sampleCount,
+      .alphaToCoverage = state.enableAlphaToCoverage};
+
+  u32 writeMask = state.colorWriteEnable;
+  if (ShaderHash(state.pixelShader) == kBDFurPSHash)
+    writeMask &= ~static_cast<u32>(nri::ColorWriteBits::A);
+  const nri::ColorAttachmentDesc color{
+      .format = state.renderTargetFormat,
+      .colorBlend = {state.srcBlend, state.destBlend, state.blendOp},
+      .alphaBlend = {state.srcBlendAlpha, state.destBlendAlpha,
+                     state.blendOpAlpha},
+      .colorWriteMask = static_cast<nri::ColorWriteBits>(writeMask),
+      .blendEnabled = state.alphaBlendEnable};
+
+  nri::GraphicsPipelineDesc desc{};
+  desc.pipelineLayout = layout;
+  desc.vertexInput = &vertexInput;
+  desc.multisample = &multisample;
+  desc.shaders = shaders.data();
+  desc.shaderNum = shaderCount;
+
+  desc.inputAssembly.topology = state.primitiveTopology;
+  if (state.primitiveTopology == nri::Topology::LINE_STRIP ||
+      state.primitiveTopology == nri::Topology::TRIANGLE_STRIP)
+    desc.inputAssembly.primitiveRestart = nri::PrimitiveRestart::INDICES_UINT16;
+
+  desc.rasterization.depthBias = {
+      .constant = static_cast<f32>(state.depthBias),
+      .slope = state.slopeScaledDepthBias};
+  desc.rasterization.fillMode = state.fillMode;
+  desc.rasterization.cullMode = state.cullMode;
+  desc.rasterization.frontCounterClockwise = state.frontCounterClockwise;
+
+  auto &output = desc.outputMerger;
+  if (state.renderTargetFormat != nri::Format::UNKNOWN) {
+    output.colors = &color;
+    output.colorNum = 1;
+  }
+  output.depthStencilFormat = state.depthStencilFormat;
+  if (state.zEnable) {
+    output.depth.compareOp = state.zFunc;
+    output.depth.write = state.zWriteEnable;
+  }
+  if (state.stencilEnable) {
+    output.stencil.front = {.compareOp = state.stencilFunc,
+                            .failOp = state.stencilFail,
+                            .passOp = state.stencilPass,
+                            .depthFailOp = state.stencilZFail,
+                            .writeMask = state.stencilWriteMask,
+                            .compareMask = state.stencilMask};
+    output.stencil.back = output.stencil.front;
+    if (state.stencilTwoSided) {
+      output.stencil.back.compareOp = state.stencilFuncCCW;
+      output.stencil.back.failOp = state.stencilFailCCW;
+      output.stencil.back.passOp = state.stencilPassCCW;
+      output.stencil.back.depthFailOp = state.stencilZFailCCW;
+    }
+  }
+
+  return CreateHostGraphicsPipeline(
+      desc, std::format("pipeline {:016X} {:016X}",
+                        ShaderHash(state.vertexShader),
+                        ShaderHash(state.pixelShader)));
 }
 
 } // namespace
 
-plume::RenderPipeline *GetOrCreatePipeline(const PipelineState &state,
-                                           bool *out_created) {
+const nri::Pipeline *GetOrCreatePipeline(const PipelineState &state,
+                                         bool *out_created) {
   REX_PROFILE_SCOPE("GetOrCreatePipeline");
   if (out_created)
     *out_created = false;

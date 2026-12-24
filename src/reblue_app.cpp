@@ -485,13 +485,12 @@ bool ReblueApp::CreateDevice() {
 }
 
 void ReblueApp::InstallOverlayDrawHook() {
-  bd::gpu::Video::SetOverlayDrawHook([this](plume::RenderCommandList *cmd,
-                                            plume::RenderFramebuffer *fb, u32 w,
-                                            u32 h) {
-    REX_PROFILE_SCOPE("OverlayDraw");
-    overlay_drawer_->SetTarget(cmd, fb, w, h);
-    GetUI().DrawOverlays(*overlay_drawer_);
-  });
+  bd::gpu::Video::SetOverlayDrawHook(
+      [this](bd::gpu::CommandList &cmd, u32 w, u32 h) {
+        REX_PROFILE_SCOPE("OverlayDraw");
+        overlay_drawer_->SetTarget(cmd, w, h);
+        GetUI().DrawOverlays(*overlay_drawer_);
+      });
 }
 
 // The profile dir IS user_data_root. Saves sit in a sibling subtree of

@@ -14,16 +14,16 @@
 
 #include <rex/types.h>
 
-#include <plume_render_interface.h>
+#include "gpu/nri_interface.h"
 
 namespace bd::gpu {
 
 // Decode sampler bits from a 6-dword X360 fetch constant (host endianness).
-plume::RenderSamplerDesc DecodeFromFetch(const u32 fc[6]);
+nri::SamplerDesc DecodeFromFetch(const u32 fc[6]);
 
 // Returns the cached sampler's slot in sampler_descriptor_set, or 0 (reserved
 // default slot) on miss or heap full. Caller holds state().mutex (the miss
 // path allocates from the bindless sampler heap).
-u32 ResolveSlotLocked(const plume::RenderSamplerDesc &desc);
+u32 ResolveSlotLocked(const nri::SamplerDesc &desc);
 
 } // namespace bd::gpu

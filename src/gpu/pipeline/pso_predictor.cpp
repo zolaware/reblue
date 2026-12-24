@@ -196,7 +196,7 @@ void EmitTechDeclLocked(u32 tech, const DeclRecord &d) {
   if (!g_emitted.insert(rex::hash_combine(d.decl->hash, tech)).second)
     return;
 
-  const plume::RenderSampleCounts msaa = Video::CvarMSAASampleCount();
+  const nri::Sample_t msaa = Video::CvarMSAASampleCount();
   const u8 family = kPSOFamilyOfTech[tech];
   for (const auto &g : g_psoTemplateGroups) {
     if (g.family != family)

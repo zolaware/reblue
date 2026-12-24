@@ -8,16 +8,13 @@
  * @license   BSD 3-Clause License
  *            See LICENSE file in the project root for full license text.
  */
-#include "core/cvar_table.h"
 #include "gpu/frame.h"
 
 #include <cstddef>
-#include <mutex>
-
-#include <plume_render_interface.h>
 
 #include <rex/platform/perf.h>
 
+#include "core/cvar_table.h"
 #include "core/logging.h"
 #include "core/mem.h"
 #include "gpu/backend.h"
@@ -109,7 +106,7 @@ void ReadDeviceRenderState(VideoState &s, u32 device_guest) {
     const u32 z_func = rs->zFunc;
     Video::SetDirtyValue(dirty, ps.zFunc,
                          z_func ? ConvertCompareFunc(z_func)
-                                : plume::RenderComparisonFunction::LESS_EQUAL);
+                                : nri::CompareOp::LESS_EQUAL);
     Video::SetDirtyValue(dirty, ps.zWriteEnable,
                          z_func == 0u || rs->zWriteEnable != 0u);
     Video::SetDirtyValue(dirty, ps.cullMode, ConvertCullMode(rs->cullMode));
@@ -164,6 +161,17 @@ void FlushDirtyConstantMasks(VideoState &s, u32 device_guest) {
     dev->m_Mask[1] = 0;
   }
 }
+
+// 'root' is one of the constant block indices in gpu/backend.h.
+void BindConstants(CommandList &list, u32 root,
+                   const ConstantAllocation &constants) {
+  if constexpr (g_vulkan)
+    list.SetRootConstants(kRootConstantsIndex, &constants.gpuAddress,
+                          sizeof(constants.gpuAddress), root * sizeof(u64));
+  else
+    list.SetRootDescriptor(root, constants.view,
+                           static_cast<u32>(constants.ref.offset));
+}
 } // namespace
 
 bool Video::FlushRenderStateLocked(u32 device_guest) {
@@ -189,17 +197,17 @@ bool Video::FlushRenderStateLocked(u32 device_guest) {
 
   for (u32 i = 0; i < 16; ++i) {
     SetDirtyValue(s.dirtyStates.pipelineState, s.pipelineState.vertexStrides[i],
-                  static_cast<u8>(s.input_slots[i].stride));
+                  static_cast<u8>(s.vertex_views[i].stride));
   }
 
-  // The PSO's formats must match the framebuffer BindDrawFramebuffer attached,
-  // so they come from the same ResolveEffectiveTargets pair it binds.
+  // The PSO's formats must match the targets BindDrawFramebuffer attached, so
+  // they come from the same ResolveEffectiveTargets pair it binds.
   {
     GuestTexture *rt = nullptr;
     GuestTexture *ds = nullptr;
     ResolveEffectiveTargets(s, rt, ds);
-    const auto rt_format = rt ? rt->format : plume::RenderFormat::UNKNOWN;
-    const auto ds_format = ds ? ds->format : plume::RenderFormat::UNKNOWN;
+    const auto rt_format = rt ? rt->format : nri::Format::UNKNOWN;
+    const auto ds_format = ds ? ds->format : nri::Format::UNKNOWN;
     SetDirtyValue(s.dirtyStates.pipelineState,
                   s.pipelineState.renderTargetFormat, rt_format);
     SetDirtyValue(s.dirtyStates.pipelineState,
@@ -228,14 +236,14 @@ bool Video::FlushRenderStateLocked(u32 device_guest) {
     return false;
   }
 
-  // D3D12 retains the bound pipeline across draws in a command list, so a clean
+  // The bound pipeline stays bound across draws in a command list, so a clean
   // pipelineState can skip both the cache lookup and the bind.
   // BeginCommandList force-dirties this on every command list reset.
   if (s.dirtyStates.pipelineState) {
     PipelineState lookup = s.pipelineState;
     SanitizePipelineState(lookup);
     bool built = false;
-    auto *pso = GetOrCreatePipeline(lookup, &built);
+    const auto *pso = GetOrCreatePipeline(lookup, &built);
     if (!pso) {
       u32 n;
       if (DiagShouldLog(4, s.render_target, &n)) {
@@ -255,7 +263,8 @@ bool Video::FlushRenderStateLocked(u32 device_guest) {
     // residual nor predictor covered it. Warns once per pipeline, and
     // REBLUE_PSO_CAP builds also capture it for the residual/template tooling.
     RecordPipelineState(lookup, CurrentRenderPassId(), built);
-    s.command_list->setPipeline(pso);
+    s.command_list->SetPipeline(*pso);
+    s.command_list->SetStencilReference(lookup.stencilRef);
     s.current_pso = pso;
   } else if (!s.current_pso) {
     // Clean dirty bits but no PSO bound: the first draw after a command list
@@ -265,84 +274,52 @@ bool Video::FlushRenderStateLocked(u32 device_guest) {
 
   // The engine's pending masks dirty-track these, so clean means the bound
   // constants are still live and the 4 KiB byte swap upload can be skipped.
-  // Vulkan push offsets 0/8/16 follow the PushConstants member order emitted by
-  // the recompiler.
   if (device_guest) {
     FlushDirtyConstantMasks(s, device_guest);
     if (s.dirtyStates.vertexShaderConstants) {
-      auto vs_alloc =
-          UploadVSConstants(device_guest, s.vsConstantGroups);
+      const auto vs_alloc = UploadVSConstants(device_guest, s.vsConstantGroups);
       s.vsConstantGroups = 0;
-      if (vs_alloc.size) {
-#if defined(REBLUE_D3D12)
-        s.command_list->setGraphicsRootDescriptor(vs_alloc.ref, 0);
-#else
-        s.command_list->setGraphicsPushConstants(
-            kGuestPushConstantRangeIndex, &vs_alloc.gpuAddress, 0, sizeof(u64));
-#endif
-      }
+      if (vs_alloc.size)
+        BindConstants(*s.command_list, kVertexConstantsRoot, vs_alloc);
     }
 
     if (s.dirtyStates.pixelShaderConstants) {
-      auto ps_alloc =
-          UploadPSConstants(device_guest, s.psConstantGroups);
+      const auto ps_alloc = UploadPSConstants(device_guest, s.psConstantGroups);
       s.psConstantGroups = 0;
-      if (ps_alloc.size) {
-#if defined(REBLUE_D3D12)
-        s.command_list->setGraphicsRootDescriptor(ps_alloc.ref, 1);
-#else
-        s.command_list->setGraphicsPushConstants(kGuestPushConstantRangeIndex,
-                                                 &ps_alloc.gpuAddress,
-                                                 sizeof(u64), sizeof(u64));
-#endif
-      }
+      if (ps_alloc.size)
+        BindConstants(*s.command_list, kPixelConstantsRoot, ps_alloc);
     }
 
     // SharedConstants rebuilds every draw. The upload is skipped internally
     // when the built block is byte-identical to the one already bound on this
     // list.
-    auto sc_alloc = UploadSharedConstants(device_guest);
-    if (sc_alloc.size) {
-#if defined(REBLUE_D3D12)
-      s.command_list->setGraphicsRootDescriptor(sc_alloc.ref, 2);
-#else
-      s.command_list->setGraphicsPushConstants(kGuestPushConstantRangeIndex,
-                                               &sc_alloc.gpuAddress,
-                                               2 * sizeof(u64), sizeof(u64));
-#endif
-    }
+    const auto sc_alloc = UploadSharedConstants(device_guest);
+    if (sc_alloc.size)
+      BindConstants(*s.command_list, kSharedConstantsRoot, sc_alloc);
   }
 
-  // Lens flare occlusion count: the counter UAV (root descriptor 3 on D3D12,
-  // set 4 on Vulkan) for the sun test quad draw bracketed by D3DQuery_Issue
-  // BEGIN/END. The pipeline cache swaps occlusion_count_ps in while counting.
+  // Lens flare occlusion count: the counter UAV for the sun test quad draw
+  // bracketed by D3DQuery_Issue BEGIN/END. The pipeline cache swaps
+  // occlusion_count_ps in while counting.
   if (s.occlusion_counting) {
     const u32 slot = s.frame.load(std::memory_order_relaxed);
-    if (s.occlusion_counter[slot]) {
-#if defined(REBLUE_D3D12)
-      s.command_list->setGraphicsRootDescriptor(
-          s.occlusion_counter[slot]->at(0), 3);
-#else
-      s.command_list->setGraphicsDescriptorSet(
-          s.occlusion_descriptor_set[slot].get(), kOcclusionDescriptorSetIndex);
-#endif
-    }
+    if (auto *counter = s.occlusion_counter_view[slot].get())
+      s.command_list->SetRootDescriptor(kOcclusionCounterRoot, counter, 0);
   }
 
   // Clean state is first=255, last=0, so 'first <= last' skips the call when
   // nothing changed. BeginCommandList force-dirties the full range every
-  // command list reset: D3D12 IA bindings do not survive begin().
+  // command list reset, since vertex buffer bindings do not survive it.
   if (s.dirtyStates.vertexStreamFirst <= s.dirtyStates.vertexStreamLast) {
     const u32 first = s.dirtyStates.vertexStreamFirst;
     const u32 count = u32{s.dirtyStates.vertexStreamLast} - first + 1u;
-    s.command_list->setVertexBuffers(first, s.vertex_views + first, count,
-                                     s.input_slots + first);
+    s.command_list->SetVertexBuffers(first, {s.vertex_views + first, count});
   }
 
-  // Re-binds only when SetIndices changed buffer/size/format, or
+  // Re-binds only when SetIndices changed buffer/offset/type, or
   // BeginCommandList force-dirtied after a command list reset.
-  if (s.dirtyStates.indices && s.index_view.buffer.ref != nullptr) {
-    s.command_list->setIndexBuffer(&s.index_view);
+  if (s.dirtyStates.indices && s.index_view.buffer) {
+    s.command_list->SetIndexBuffer(s.index_view, s.index_type);
   }
 
   s.dirtyStates = DirtyStates(false);

@@ -17,16 +17,13 @@
 #include <string>
 #include <string_view>
 
-#include <plume_render_interface.h>
-#if defined(REBLUE_D3D12)
-#include <plume_d3d12.h>
-#else
-#include <plume_vulkan.h>
-#endif
 #include <rex/math.h>
 
 #include "core/logging.h"
+#include "gpu/backend.h"
+#include "gpu/format.h"
 #include "gpu/frame.h"
+#include "gpu/pipeline/vulkan_pipeline_cache.h"
 
 namespace bd::gpu {
 
@@ -42,24 +39,24 @@ constexpr u32 kPatternIndexCount =
 // Fan triangle t becomes {0,t+1,t+2}, with the winding of the fan.
 // Fixed capacity, built once: rebuilding mid-frame would free a buffer the
 // open command list still references.
-const plume::RenderIndexBufferView *PatternIndexBuffer() {
-  static std::unique_ptr<plume::RenderBuffer> s_buffer;
-  static plume::RenderIndexBufferView s_view{};
+nri::Buffer *PatternIndexBuffer() {
+  static NRIPtr<nri::Buffer> s_buffer;
   static std::once_flag s_once;
   std::call_once(s_once, []() {
-    auto *device = Video::HostDevice();
-    if (!device)
+    if (!Video::HostDevice())
       return;
-    constexpr u32 kBytes = kPatternIndexCount * sizeof(u32);
-    auto desc = plume::RenderBufferDesc::IndexBuffer(
-        kBytes, GeometryHeapType(device, GeometryClass::Static));
-    s_buffer = CreateHostBuffer(device, desc, "pattern-ib");
+    s_buffer = CreateHostBuffer({.size = kPatternIndexCount * sizeof(u32),
+                                 .usage = nri::BufferUsageBits::INDEX},
+                                GeometryMemory(GeometryClass::Static),
+                                "pattern-ib");
     if (!s_buffer)
       return;
-    auto *mapped = static_cast<u32 *>(s_buffer->map());
+    const auto &nri = NRIInterface::Get();
+    auto *mapped =
+        static_cast<u32 *>(nri.MapBuffer(*s_buffer, 0, nri::WHOLE_SIZE));
     if (!mapped) {
-      REXBD_ERROR("PatternIndexBuffer: map() null (resource null-backed?), "
-                  "quad list and triangle fan draws will be skipped");
+      REXBD_ERROR("PatternIndexBuffer: map failed, quad list and triangle fan "
+                  "draws will be skipped");
       s_buffer.reset();
       return;
     }
@@ -79,12 +76,23 @@ const plume::RenderIndexBufferView *PatternIndexBuffer() {
       o[1] = t + 1;
       o[2] = t + 2;
     }
-    s_buffer->unmap();
-    s_view.buffer = s_buffer->at(0);
-    s_view.size = kBytes;
-    s_view.format = plume::RenderFormat::R32_UINT;
+    nri.UnmapBuffer(*s_buffer);
   });
-  return s_buffer ? &s_view : nullptr;
+  return s_buffer.get();
+}
+
+void LogCreateFailure(const char *what, std::string_view tag,
+                      nri::Result result) {
+  REXBD_ERROR("Creating {} '{}' failed with result {}", what, tag,
+              static_cast<i32>(result));
+  // Every create fails on a removed device, so the loss is reported here
+  // instead of at the first null resource.
+  if (!ReportDeviceLostResult(result, what))
+    CheckDeviceRemoved(what);
+}
+
+void SetName(nri::Object *object, std::string_view tag) {
+  NRIInterface::Get().SetDebugName(object, std::string(tag).c_str());
 }
 } // namespace
 
@@ -101,50 +109,33 @@ GuestTexture *GetOrCreateDebugTexture() {
 
   auto *t = new GuestTexture(ResourceType::RenderTarget);
   t->SetSize(4, 4);
-  t->format = plume::RenderFormat::R8G8B8A8_UNORM;
+  t->format = nri::Format::RGBA8_UNORM;
   t->mipLevels = 1;
-  t->SetViewDimension(plume::RenderTextureViewDimension::TEXTURE_2D);
+  t->SetViewDimension(TextureDimension::k2D);
 
-  const plume::RenderTextureDesc desc = plume::RenderTextureDesc::ColorTarget(
-      t->hostWidth, t->hostHeight, t->format);
-  t->textureHolder = CreateHostTexture(s.device.get(), desc, "debug-fallback");
+  t->textureHolder = CreateHostTexture(
+      HostTextureDesc(t->format, t->hostWidth, t->hostHeight),
+      "debug-fallback");
   if (!t->textureHolder) {
-    REXBD_ERROR(
-        "GetOrCreateDebugTexture: createTexture for fallback texture failed");
     delete t;
     return nullptr;
   }
   t->SetTexture(t->textureHolder.get());
 
-  plume::RenderTextureViewDesc view_desc =
-      plume::RenderTextureViewDesc::Texture2D(t->format);
-  view_desc.mipLevels = 1;
-  t->textureView = t->texture->createTextureView(view_desc);
-
-  const u32 slot = AllocateSlot(s);
-  if (slot == kInvalidDescriptorIndex) {
-    REXBD_ERROR("GetOrCreateDebugTexture: bindless heap full, fallback texture "
-             "dropped");
+  // The slot comes last, so a failure has none to give back.
+  const Attachment target = t->Target();
+  if (!target || BindTextureSRVLocked(s, t) == kInvalidDescriptorIndex) {
+    REXBD_ERROR("GetOrCreateDebugTexture: no view or bindless slot for the "
+                "fallback texture");
     delete t;
     return nullptr;
   }
-  s.texture_descriptor_set->setTexture(slot, t->texture,
-                                       plume::RenderTextureLayout::SHADER_READ,
-                                       t->textureView.get());
-  t->SetDescriptorIndex(slot);
 
-  plume::RenderTextureBarrier to_rt(t->texture,
-                                    plume::RenderTextureLayout::COLOR_WRITE);
-  s.command_list->barriers(plume::RenderBarrierStage::GRAPHICS, &to_rt, 1);
-  if (plume::RenderFramebuffer *fb = GetOrCreateFramebuffer(s, t, nullptr)) {
-    s.command_list->setFramebuffer(fb);
-    s.command_list->clearColor(0, plume::RenderColor(1.0f, 1.0f, 1.0f, 1.0f));
-    s.command_list->setFramebuffer(nullptr);
-  }
-  plume::RenderTextureBarrier to_read(t->texture,
-                                      plume::RenderTextureLayout::SHADER_READ);
-  s.command_list->barriers(plume::RenderBarrierStage::GRAPHICS, &to_read, 1);
-  t->SetLayout(plume::RenderTextureLayout::SHADER_READ);
+  s.command_list->SetTargets(target, {});
+  s.command_list->ClearColor({1.0f, 1.0f, 1.0f, 1.0f});
+  s.command_list->ClearTargets();
+  s.command_list->Transition(*t, kStateShaderRead);
+  s.draw_framebuffer_bound = false;
 
   s.debug_texture = t;
   return s.debug_texture;
@@ -165,111 +156,146 @@ Video::IndexPattern Video::TriangleFanPattern(u32 vertexCount) {
   return {PatternIndexBuffer(), kFanPatternStart, triangles * 3};
 }
 
-std::unique_ptr<plume::RenderBuffer>
-CreateHostBuffer(plume::RenderDevice *device,
-                 const plume::RenderBufferDesc &desc, const char *tag) {
+NRIPtr<nri::Buffer> CreateHostBuffer(const nri::BufferDesc &desc,
+                                     nri::MemoryLocation location,
+                                     const char *tag) {
+  nri::Device *device = Video::HostDevice();
   if (!device) {
-    REXBD_ERROR("CreateHostBuffer({}): no host device", tag ? tag : "?");
+    REXBD_ERROR("CreateHostBuffer({}): no host device", tag);
     return nullptr;
   }
-  auto buffer = device->createBuffer(desc);
-  // plume returns a non-null wrapper even when the allocation failed, so probe
-  // the backend handle. GPU_UPLOAD makes that reachable: DEVICE_LOCAL and
-  // HOST_VISIBLE are requiredFlags, so unlike UPLOAD it has no fallback heap.
-  if (!buffer
-#if defined(REBLUE_D3D12)
-      || static_cast<plume::D3D12Buffer *>(buffer.get())->d3d == nullptr
-#else
-      || static_cast<plume::VulkanBuffer *>(buffer.get())->vk == VK_NULL_HANDLE
-#endif
-  ) {
-    REXBD_ERROR(
-        "CreateHostBuffer({}) failed: backend resource null (size={} bytes)",
-        tag ? tag : "?", desc.size);
-    // A whole-device failure (driver reset/TDR/sleep) nulls every create, so
-    // turn that into an explicit device-lost dialog instead of a silent
-    // cascade.
-    CheckDeviceRemoved(tag ? tag : "buffer");
+  // The NRI heap macros expand to a null memory object with the location as the
+  // offset.
+  nri::Buffer *buffer = nullptr;
+  const nri::Result result = NRIInterface::Get().CreatePlacedBuffer(
+      *device, nullptr, static_cast<u64>(location), desc, buffer);
+  if (result != nri::Result::SUCCESS) {
+    LogCreateFailure("buffer", tag, result);
     return nullptr;
   }
-  return buffer;
+  SetName(buffer, tag);
+  return NRIPtr<nri::Buffer>(buffer);
 }
 
-std::unique_ptr<plume::RenderTexture>
-CreateHostTexture(plume::RenderDevice *device,
-                  const plume::RenderTextureDesc &desc, std::string_view tag) {
-  const std::string name(tag.empty() ? "?" : tag);
+NRIPtr<nri::Texture> CreateHostTexture(const nri::TextureDesc &desc,
+                                       std::string_view tag) {
+  nri::Device *device = Video::HostDevice();
   if (!device) {
-    REXBD_ERROR("CreateHostTexture({}): no host device", name);
+    REXBD_ERROR("CreateHostTexture({}): no host device", tag);
     return nullptr;
   }
-  auto texture = device->createTexture(desc);
-  if (!texture
-#if defined(REBLUE_D3D12)
-      || static_cast<plume::D3D12Texture *>(texture.get())->d3d == nullptr
-#else
-      ||
-      static_cast<plume::VulkanTexture *>(texture.get())->vk == VK_NULL_HANDLE
-#endif
-  ) {
-    REXBD_ERROR(
-        "CreateHostTexture({}) failed: backend resource null ({}x{} fmt={})",
-        name, desc.width, desc.height, static_cast<u32>(desc.format));
-    CheckDeviceRemoved(tag.empty() ? "texture" : name.c_str());
+  const auto &nri = NRIInterface::Get();
+  nri::TextureDesc cleared = desc;
+  const bool depth =
+      (desc.usage & nri::TextureUsageBits::DEPTH_STENCIL_ATTACHMENT) != 0;
+  const bool color =
+      (desc.usage & nri::TextureUsageBits::COLOR_ATTACHMENT) != 0;
+  if (depth)
+    cleared.optimizedClearValue.depthStencil = {1.0f, 0};
+  else if (color)
+    cleared.optimizedClearValue.color.f = {0.0f, 0.0f, 0.0f, 0.0f};
+
+  // Legacy D3D12 barriers cannot discard, and a suballocated attachment needs a
+  // discard or a clear of each subresource before its first use.
+  const bool committed =
+      !g_vulkan && (depth || color) && (desc.mipNum > 1 || desc.layerNum > 1) &&
+      !nri.GetDeviceDesc(*device).features.enhancedBarriers;
+
+  nri::Texture *texture = nullptr;
+  const nri::Result result =
+      committed
+          ? nri.CreateCommittedTexture(*device, nri::MemoryLocation::DEVICE,
+                                       0.0f, cleared, texture)
+          : nri.CreatePlacedTexture(*device, NriDeviceHeap, cleared, texture);
+  if (result != nri::Result::SUCCESS) {
+    REXBD_ERROR("CreateHostTexture({}): {}x{} fmt={}", tag, desc.width,
+                desc.height, static_cast<u32>(desc.format));
+    LogCreateFailure("texture", tag, result);
     return nullptr;
   }
-  texture->setName(name);
-  return texture;
+  SetName(texture, tag);
+  return NRIPtr<nri::Texture>(texture);
 }
 
-std::unique_ptr<plume::RenderPipeline>
-CreateHostGraphicsPipeline(plume::RenderDevice *device,
-                           const plume::RenderGraphicsPipelineDesc &desc,
+NRIPtr<nri::Descriptor> CreateHostTextureView(const nri::TextureViewDesc &desc,
+                                              const char *tag) {
+  nri::Descriptor *view = nullptr;
+  const nri::Result result = NRIInterface::Get().CreateTextureView(desc, view);
+  if (result != nri::Result::SUCCESS) {
+    LogCreateFailure("texture view", tag, result);
+    return nullptr;
+  }
+  SetName(view, tag);
+  return NRIPtr<nri::Descriptor>(view);
+}
+
+NRIPtr<nri::Descriptor> CreateHostBufferView(const nri::BufferViewDesc &desc,
+                                             const char *tag) {
+  nri::Descriptor *view = nullptr;
+  const nri::Result result = NRIInterface::Get().CreateBufferView(desc, view);
+  if (result != nri::Result::SUCCESS) {
+    LogCreateFailure("buffer view", tag, result);
+    return nullptr;
+  }
+  SetName(view, tag);
+  return NRIPtr<nri::Descriptor>(view);
+}
+
+NRIPtr<nri::Fence> CreateHostFence(u64 initial, const char *tag) {
+  nri::Device *device = Video::HostDevice();
+  if (!device) {
+    REXBD_ERROR("CreateHostFence({}): no host device", tag);
+    return nullptr;
+  }
+  nri::Fence *fence = nullptr;
+  const nri::Result result = NRIInterface::Get().CreateFence(
+      *device, {.initialValue = initial}, fence);
+  if (result != nri::Result::SUCCESS) {
+    LogCreateFailure("fence", tag, result);
+    return nullptr;
+  }
+  SetName(fence, tag);
+  return NRIPtr<nri::Fence>(fence);
+}
+
+NRIPtr<nri::Pipeline>
+CreateHostGraphicsPipeline(const nri::GraphicsPipelineDesc &desc,
                            std::string_view tag) {
-  const std::string name(tag.empty() ? "?" : tag);
+  nri::Device *device = Video::HostDevice();
   if (!device) {
-    REXBD_ERROR("CreateHostGraphicsPipeline({}): no host device", name);
+    REXBD_ERROR("CreateHostGraphicsPipeline({}): no host device", tag);
     return nullptr;
   }
-  auto pipeline = device->createGraphicsPipeline(desc);
-  // Both backends fail soft: a failed
-  // vkCreateGraphicsPipelines/CreatePipelineState still hands back a live
-  // wrapper holding a null pipeline, which only faults later at bind time.
-  if (!pipeline
-#if defined(REBLUE_D3D12)
-      || static_cast<plume::D3D12GraphicsPipeline *>(pipeline.get())->d3d ==
-             nullptr
-#else
-      || static_cast<plume::VulkanGraphicsPipeline *>(pipeline.get())->vk ==
-             VK_NULL_HANDLE
-#endif
-  ) {
-    REXBD_ERROR("CreateHostGraphicsPipeline({}) failed: backend pipeline null",
-             name);
-    CheckDeviceRemoved(tag.empty() ? "pipeline" : name.c_str());
+  nri::Pipeline *pipeline = nullptr;
+  const nri::Result result = CreatePipelineWithCache(*device, desc, pipeline);
+  if (result != nri::Result::SUCCESS) {
+    LogCreateFailure("pipeline", tag, result);
     return nullptr;
   }
-  pipeline->setName(name);
-  return pipeline;
+  SetName(pipeline, tag);
+  return NRIPtr<nri::Pipeline>(pipeline);
 }
 
-plume::RenderHeapType GeometryHeapType(plume::RenderDevice *device,
-                                       GeometryClass cls) {
-  // plume reports gpuUploadHeap as plain UMA on Vulkan, so this branch is
-  // APU-only there. On D3D12 it also covers ReBAR discrete.
-  const bool gpu_upload =
-      device != nullptr && device->getCapabilities().gpuUploadHeap;
-  return gpu_upload && cls == GeometryClass::Static
-             ? plume::RenderHeapType::GPU_UPLOAD
-             : plume::RenderHeapType::UPLOAD;
+nri::MemoryLocation GeometryMemory(GeometryClass cls) {
+  const nri::Device *device = Video::HostDevice();
+  if (!device || cls != GeometryClass::Static)
+    return nri::MemoryLocation::HOST_UPLOAD;
+  // Without resizable BAR, Vulkan reports a window of about 256 MB as the
+  // device upload heap, which is too small for the static geometry.
+  const nri::DeviceDesc &desc = NRIInterface::Get().GetDeviceDesc(*device);
+  const bool device_upload =
+      desc.adapterDesc.architecture == nri::Architecture::INTEGRATED ||
+      (desc.memory.deviceUploadHeapSize != 0 &&
+       desc.memory.deviceUploadHeapSize >= desc.adapterDesc.videoMemorySize / 2);
+  return device_upload ? nri::MemoryLocation::DEVICE_UPLOAD
+                       : nri::MemoryLocation::HOST_UPLOAD;
 }
 
 u32 ComputeTexturePitch(const GuestTexture *tex) {
-  // X360 texture pitch alignment is 0x100. RenderFormatSize is the per-texel
-  // (uncompressed) byte size, and UNKNOWN -> 0, which the callers treat as
-  // "skip this texture".
+  // X360 texture pitch alignment is 0x100. The stride of UNKNOWN is 0, which
+  // the callers treat as "skip this texture".
   constexpr u32 kPitchAlignment = 0x100u;
-  const u32 texel = plume::RenderFormatSize(tex->format);
+  const u32 texel = FormatStride(tex->format);
   return rex::RoundUpPow2(tex->width * texel, kPitchAlignment);
 }
 

@@ -10,11 +10,12 @@
  */
 #pragma once
 
-#include <rex/types.h>
 #include <type_traits>
 
-#include <plume_render_interface.h>
 #include <rex/platform.h>
+#include <rex/types.h>
+
+#include "gpu/nri_interface.h"
 
 namespace bd::gpu {
 
@@ -32,39 +33,36 @@ REX_PACKED_STRUCT(PipelineState, {
   bool zWriteEnable = true;
   bool stencilEnable = false;
   bool stencilTwoSided = false;
-  plume::RenderBlend srcBlend = plume::RenderBlend::ONE;
-  plume::RenderBlend destBlend = plume::RenderBlend::ZERO;
-  plume::RenderCullMode cullMode = plume::RenderCullMode::NONE;
-  plume::RenderFillMode fillMode = plume::RenderFillMode::SOLID;
-  plume::RenderFrontFace frontFace = plume::RenderFrontFace::CLOCKWISE;
-  plume::RenderComparisonFunction zFunc = plume::RenderComparisonFunction::LESS;
-  plume::RenderComparisonFunction stencilFunc =
-      plume::RenderComparisonFunction::ALWAYS;
-  plume::RenderStencilOp stencilFail = plume::RenderStencilOp::KEEP;
-  plume::RenderStencilOp stencilZFail = plume::RenderStencilOp::KEEP;
-  plume::RenderStencilOp stencilPass = plume::RenderStencilOp::KEEP;
-  plume::RenderComparisonFunction stencilFuncCCW =
-      plume::RenderComparisonFunction::ALWAYS;
-  plume::RenderStencilOp stencilFailCCW = plume::RenderStencilOp::KEEP;
-  plume::RenderStencilOp stencilZFailCCW = plume::RenderStencilOp::KEEP;
-  plume::RenderStencilOp stencilPassCCW = plume::RenderStencilOp::KEEP;
+  nri::BlendFactor srcBlend = nri::BlendFactor::ONE;
+  nri::BlendFactor destBlend = nri::BlendFactor::ZERO;
+  nri::CullMode cullMode = nri::CullMode::NONE;
+  nri::FillMode fillMode = nri::FillMode::SOLID;
+  bool frontCounterClockwise = false;
+  nri::CompareOp zFunc = nri::CompareOp::LESS;
+  nri::CompareOp stencilFunc = nri::CompareOp::ALWAYS;
+  nri::StencilOp stencilFail = nri::StencilOp::KEEP;
+  nri::StencilOp stencilZFail = nri::StencilOp::KEEP;
+  nri::StencilOp stencilPass = nri::StencilOp::KEEP;
+  nri::CompareOp stencilFuncCCW = nri::CompareOp::ALWAYS;
+  nri::StencilOp stencilFailCCW = nri::StencilOp::KEEP;
+  nri::StencilOp stencilZFailCCW = nri::StencilOp::KEEP;
+  nri::StencilOp stencilPassCCW = nri::StencilOp::KEEP;
   u8 stencilMask = 0xFFu;
   u8 stencilWriteMask = 0xFFu;
   u8 stencilRef = 0;
   bool alphaBlendEnable = false;
-  plume::RenderBlendOperation blendOp = plume::RenderBlendOperation::ADD;
+  nri::BlendOp blendOp = nri::BlendOp::ADD;
   float slopeScaledDepthBias = 0.0f;
   i32 depthBias = 0;
-  plume::RenderBlend srcBlendAlpha = plume::RenderBlend::ONE;
-  plume::RenderBlend destBlendAlpha = plume::RenderBlend::ZERO;
-  plume::RenderBlendOperation blendOpAlpha = plume::RenderBlendOperation::ADD;
-  u32 colorWriteEnable = static_cast<u32>(plume::RenderColorWriteEnable::ALL);
-  plume::RenderPrimitiveTopology primitiveTopology =
-      plume::RenderPrimitiveTopology::TRIANGLE_LIST;
+  nri::BlendFactor srcBlendAlpha = nri::BlendFactor::ONE;
+  nri::BlendFactor destBlendAlpha = nri::BlendFactor::ZERO;
+  nri::BlendOp blendOpAlpha = nri::BlendOp::ADD;
+  u32 colorWriteEnable = static_cast<u32>(nri::ColorWriteBits::RGBA);
+  nri::Topology primitiveTopology = nri::Topology::TRIANGLE_LIST;
   u8 vertexStrides[16]{};
-  plume::RenderFormat renderTargetFormat{};
-  plume::RenderFormat depthStencilFormat{};
-  plume::RenderSampleCounts sampleCount = plume::RenderSampleCount::COUNT_1;
+  nri::Format renderTargetFormat{};
+  nri::Format depthStencilFormat{};
+  nri::Sample_t sampleCount = 1;
   bool enableAlphaToCoverage = false;
   // Selects the pixel shader that discards on the alpha test.
   bool alphaTest = false;

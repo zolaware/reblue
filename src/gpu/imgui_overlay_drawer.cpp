@@ -7,23 +7,23 @@
  */
 #include "gpu/imgui_overlay_drawer.h"
 
+#include <array>
 #include <cmath>
+#include <cstddef>
 #include <cstring>
-#include <span>
+#include <utility>
 #include <vector>
 
 #include <imgui.h>
 
+#include <rex/assert.h>
 #include <rex/math.h>
-
-#include <plume_render_interface.h>
-#include <plume_render_interface_builders.h>
 
 #include "core/logging.h"
 #include "gpu/backend.h"
-#include "gpu/bindless_allocator.h"
 #include "gpu/constant_buffers.h"
 #include "gpu/device.h"
+#include "gpu/nri_interface.h"
 #include "gpu/texture_upload.h"
 
 #if defined(REBLUE_D3D12)
@@ -37,18 +37,81 @@
 namespace bd::gpu {
 
 namespace {
-const plume::RenderInputSlot
-    kImGuiInputSlot(0, sizeof(ImDrawVert),
-                    plume::RenderInputSlotClassification::PER_VERTEX_DATA);
+
+// Matches PushConstants in imgui_vs.hlsl and imgui_ps.hlsl.
+struct OverlayConstants {
+  f32 scale[2];
+  f32 translate[2];
+  u32 textureSlot;
+  u32 samplerSlot;
+};
+REX_STATIC_ASSERT_SIZE(OverlayConstants, 24);
+
+constexpr u32 kDefaultSamplerSlot = 0;
+
+NRIPtr<nri::Pipeline> BuildOverlayPipeline(const nri::PipelineLayout &layout,
+                                           nri::Format format) {
+  const std::array attributes{
+      nri::VertexAttributeDesc{.d3d = {"POSITION", 0},
+                               .vk = {0},
+                               .offset = offsetof(ImDrawVert, pos),
+                               .format = nri::Format::RG32_SFLOAT},
+      nri::VertexAttributeDesc{.d3d = {"TEXCOORD", 0},
+                               .vk = {1},
+                               .offset = offsetof(ImDrawVert, uv),
+                               .format = nri::Format::RG32_SFLOAT},
+      nri::VertexAttributeDesc{.d3d = {"COLOR", 0},
+                               .vk = {2},
+                               .offset = offsetof(ImDrawVert, col),
+                               .format = nri::Format::RGBA8_UNORM}};
+  const nri::VertexStreamDesc stream{
+      .bindingSlot = 0,
+      .stepRate = nri::VertexStreamStepRate::PER_VERTEX,
+      .stride = sizeof(ImDrawVert)};
+  const nri::VertexInputDesc input{
+      .attributes = attributes.data(),
+      .attributeNum = static_cast<u8>(attributes.size()),
+      .streams = &stream,
+      .streamNum = 1};
+  const std::array shaders{
+      nri::ShaderDesc{.stage = nri::StageBits::VERTEX_SHADER,
+                      .bytecode = REBLUE_BLOB_SYMBOL(imgui_vs),
+                      .size = sizeof(REBLUE_BLOB_SYMBOL(imgui_vs)),
+                      .entryPointName = "main"},
+      nri::ShaderDesc{.stage = nri::StageBits::FRAGMENT_SHADER,
+                      .bytecode = REBLUE_BLOB_SYMBOL(imgui_ps),
+                      .size = sizeof(REBLUE_BLOB_SYMBOL(imgui_ps)),
+                      .entryPointName = "main"}};
+  const nri::ColorAttachmentDesc output{
+      .format = format,
+      .colorBlend = {nri::BlendFactor::SRC_ALPHA,
+                     nri::BlendFactor::ONE_MINUS_SRC_ALPHA, nri::BlendOp::ADD},
+      .alphaBlend = {nri::BlendFactor::ONE,
+                     nri::BlendFactor::ONE_MINUS_SRC_ALPHA, nri::BlendOp::ADD},
+      .colorWriteMask = nri::ColorWriteBits::RGBA,
+      .blendEnabled = true};
+
+  nri::GraphicsPipelineDesc desc{};
+  desc.pipelineLayout = &layout;
+  desc.vertexInput = &input;
+  desc.inputAssembly.topology = nri::Topology::TRIANGLE_LIST;
+  desc.rasterization.fillMode = nri::FillMode::SOLID;
+  desc.rasterization.cullMode = nri::CullMode::NONE;
+  desc.outputMerger.colors = &output;
+  desc.outputMerger.colorNum = 1;
+  desc.shaders = shaders.data();
+  desc.shaderNum = static_cast<u32>(shaders.size());
+  return CreateHostGraphicsPipeline(desc, "imgui-overlay");
+}
+
 } // namespace
 
-PlumeImmediateTexture::PlumeImmediateTexture(
-    u32 tex_slot, std::unique_ptr<plume::RenderTexture> texture,
-    std::unique_ptr<plume::RenderTextureView> view)
+ImmediateTexture::ImmediateTexture(u32 tex_slot, NRIPtr<nri::Texture> texture,
+                                   NRIPtr<nri::Descriptor> view)
     : tex_slot_(tex_slot), texture_(std::move(texture)),
       view_(std::move(view)) {}
 
-PlumeImmediateTexture::~PlumeImmediateTexture() {
+ImmediateTexture::~ImmediateTexture() {
   // Outside the overlay pass nothing is parked holding the video state lock, so
   // the locking park is safe. The slot's null rewrite is fence-deferred, so the
   // image and view must stay alive until the same boundary: park them, don't
@@ -60,7 +123,7 @@ PlumeImmediateTexture::~PlumeImmediateTexture() {
   Video::ParkTextureUntilFence(std::move(view_));
 }
 
-void PlumeImmediateTexture::Retire() {
+void ImmediateTexture::Retire() {
   // The parked Present holds the video state lock for the UI thread, so the
   // locking park would deadlock against it.
   const u32 slot = tex_slot_;
@@ -73,50 +136,52 @@ void PlumeImmediateTexture::Retire() {
 ImGuiOverlayDrawer::ImGuiOverlayDrawer() = default;
 ImGuiOverlayDrawer::~ImGuiOverlayDrawer() = default;
 
-bool ImGuiOverlayDrawer::UploadRGBA8Texture(
-    u32 w, u32 h, const u8 *rgba,
-    std::unique_ptr<plume::RenderTexture> &out_tex,
-    std::unique_ptr<plume::RenderTextureView> &out_view, u32 &out_slot) {
-  plume::RenderDevice *device = Video::HostDevice();
-  plume::RenderCommandList *cmd = Video::CommandList();
-  if (!device || !cmd)
+bool ImGuiOverlayDrawer::UploadRGBA8Texture(u32 w, u32 h, const u8 *rgba,
+                                            NRIPtr<nri::Texture> &out_tex,
+                                            NRIPtr<nri::Descriptor> &out_view,
+                                            u32 &out_slot) {
+  nri::TextureDesc desc{};
+  desc.type = nri::TextureType::TEXTURE_2D;
+  desc.usage = nri::TextureUsageBits::SHADER_RESOURCE;
+  desc.format = nri::Format::RGBA8_UNORM;
+  desc.width = static_cast<nri::Dim_t>(w);
+  desc.height = static_cast<nri::Dim_t>(h);
+  desc.depth = 1;
+  desc.mipNum = 1;
+  desc.layerNum = 1;
+  desc.sampleNum = 1;
+  NRIPtr<nri::Texture> tex = CreateHostTexture(desc, "imgui-overlay");
+  if (!tex)
     return false;
 
-  const plume::RenderTextureDesc desc = plume::RenderTextureDesc::Texture2D(
-      w, h, 1, plume::RenderFormat::R8G8B8A8_UNORM);
-  std::unique_ptr<plume::RenderTexture> tex =
-      CreateHostTexture(device, desc, "imgui-overlay");
-  if (!tex) {
-    REXBD_WARN("ImGui overlay: createTexture failed ({}x{})", w, h);
+  nri::TextureViewDesc view_desc{};
+  view_desc.texture = tex.get();
+  view_desc.type = nri::TextureView::TEXTURE;
+  view_desc.format = desc.format;
+  view_desc.mipNum = 1;
+  view_desc.layerNum = 1;
+  view_desc.sliceNum = 1;
+  NRIPtr<nri::Descriptor> view =
+      CreateHostTextureView(view_desc, "imgui-overlay");
+  if (!view)
     return false;
-  }
-
-  plume::RenderTextureViewDesc view_desc =
-      plume::RenderTextureViewDesc::Texture2D(
-          plume::RenderFormat::R8G8B8A8_UNORM);
-  view_desc.mipLevels = 1;
-  std::unique_ptr<plume::RenderTextureView> view =
-      tex->createTextureView(view_desc);
-  if (!view) {
-    REXBD_WARN("ImGui overlay: createTextureView failed ({}x{})", w, h);
-    return false;
-  }
 
   // Upload before allocating the bindless slot so a failure can't leak a slot.
-  // D3D12 placed footprint row pitch must be 256-aligned, so pad short rows up.
-  constexpr u32 kRowPitchAlign = 256; // D3D12_TEXTURE_DATA_PITCH_ALIGNMENT
+  // D3D12_TEXTURE_DATA_PITCH_ALIGNMENT and the placement alignment.
+  constexpr u32 kRowPitchAlign = 256;
+  constexpr u32 kPlacementAlign = 512;
   const u32 bytes_per_row = w * 4;
   const u32 row_pitch = rex::RoundUpPow2(bytes_per_row, kRowPitchAlign);
   ConstantAllocation up;
   if (row_pitch == bytes_per_row) {
-    up = UploadHostBytes(rgba, row_pitch * h, 0x200);
+    up = UploadHostBytes(rgba, row_pitch * h, kPlacementAlign);
   } else {
     std::vector<u8> padded(static_cast<size_t>(row_pitch) * h, 0);
     for (u32 y = 0; y < h; ++y) {
       std::memcpy(padded.data() + static_cast<size_t>(y) * row_pitch,
                   rgba + static_cast<size_t>(y) * bytes_per_row, bytes_per_row);
     }
-    up = UploadHostBytes(padded.data(), row_pitch * h, 0x200);
+    up = UploadHostBytes(padded.data(), row_pitch * h, kPlacementAlign);
   }
   if (!up.memory) {
     REXBD_WARN("ImGui overlay: pixel upload allocation failed ({}x{})", w, h);
@@ -128,15 +193,20 @@ bool ImGuiOverlayDrawer::UploadRGBA8Texture(
     REXBD_ERROR("ImGui overlay: bindless texture slot pool exhausted");
     return false;
   }
-  bd::gpu::state().texture_descriptor_set->setTexture(
-      slot, tex.get(), plume::RenderTextureLayout::SHADER_READ, view.get());
+  const nri::Descriptor *const descriptor = view.get();
+  const nri::UpdateDescriptorRangeDesc update{
+      .descriptorSet = state().texture_descriptor_set,
+      .rangeIndex = 0,
+      .baseDescriptor = slot,
+      .descriptors = &descriptor,
+      .descriptorNum = 1};
+  NRIInterface::Get().UpdateDescriptorRanges(&update, 1);
 
-  const BufferToTextureCopy copy{
-      plume::RenderTextureCopyLocation::Subresource(tex.get(), 0),
-      plume::RenderTextureCopyLocation::PlacedFootprint(
-          up.ref.ref, plume::RenderFormat::R8G8B8A8_UNORM, w, h, 1,
-          row_pitch / 4, up.ref.offset)};
-  CopyBufferToTextureLocked(cmd, tex.get(), std::span(&copy, 1));
+  nri::AccessLayoutStage tex_state = kStateUndefined;
+  cmd_->Transition(tex.get(), tex_state, kStateCopyDestination);
+  cmd_->UploadTexture(tex.get(), {}, up.ref.buffer,
+                      UploadLayout(up.ref.offset, row_pitch, h));
+  cmd_->Transition(tex.get(), tex_state, kStateShaderRead);
 
   out_tex = std::move(tex);
   out_view = std::move(view);
@@ -145,121 +215,37 @@ bool ImGuiOverlayDrawer::UploadRGBA8Texture(
 }
 
 bool ImGuiOverlayDrawer::TryInitDeviceResources() {
-  if (resources_ready_)
-    return true;
-  plume::RenderDevice *device = Video::HostDevice();
-  if (!device)
+  const auto &s = state();
+  if (!s.pipeline_layout || s.swap_chain.format == nri::Format::UNKNOWN)
     return false;
 
-  vs_ = device->createShader(REBLUE_SHADER_BLOB(imgui_vs), "main",
-                             kHostShaderFormat);
-  ps_ = device->createShader(REBLUE_SHADER_BLOB(imgui_ps), "main",
-                             kHostShaderFormat);
-  if (!vs_ || !ps_) {
-    REXBD_ERROR("ImGui overlay: createShader failed");
-    return false;
-  }
-  vs_->setName("imgui_vs");
-  ps_->setName("imgui_ps");
-
-  // Own layout (reblue's shared layout lacks the VERTEX ortho push constant
-  // b0,space2). Never .create() the set builders: that exhausts plume's single
-  // global heap.
-  plume::RenderDescriptorSetBuilder tex_b;
-  tex_b.begin();
-  tex_b.addTexture(0, kBindlessTextureCount);
-  tex_b.end(true, kBindlessTextureCount);
-
-  plume::RenderDescriptorSetBuilder samp_b;
-  samp_b.begin();
-  samp_b.addSampler(0, kBindlessSamplerCount);
-  samp_b.end(true, kBindlessSamplerCount);
-
-  plume::RenderPipelineLayoutBuilder lb;
-  lb.begin(false, true);
-  lb.addDescriptorSet(tex_b);
-  lb.addDescriptorSet(samp_b);
-#if defined(REBLUE_D3D12)
-  // D3D12: two independent root constant parameters (D3D12CommandList::set*
-  // PushConstants asserts range.offset == 0 for every range, so neither can
-  // take a nonzero offset here).
-  lb.addPushConstant(0, 2, sizeof(float) * 4,
-                     plume::RenderShaderStageFlag::VERTEX); // Ortho b0,space2
-  lb.addPushConstant(1, 2, sizeof(u32) * 2,
-                     plume::RenderShaderStageFlag::PIXEL); // Slots b1,space2
-#else
-  // Vulkan: both ImGui HLSL cbuffers compile to push_constant blocks, which
-  // share one address space per pipeline.
-  // Ortho takes [0,16) and Slots [16,24), and the HLSL side matches via
-  // [[vk::offset(16)]] on Slots' first member.
-  lb.addPushConstant(0, 2, sizeof(float) * 4,
-                     plume::RenderShaderStageFlag::VERTEX,
-                     /*offset=*/0); // Ortho b0,space2, bytes [0,16)
-  lb.addPushConstant(1, 2, sizeof(u32) * 2, plume::RenderShaderStageFlag::PIXEL,
-                     /*offset=*/sizeof(float) *
-                         4); // Slots b1,space2, bytes [16,24)
-#endif
-  lb.end();
-  layout_ = lb.create(device);
-  if (!layout_) {
-    REXBD_ERROR("ImGui overlay: pipeline layout create failed");
-    return false;
-  }
-
-  plume::RenderGraphicsPipelineDesc pd;
-  pd.pipelineLayout = layout_.get();
-  pd.vertexShader = vs_.get();
-  pd.pixelShader = ps_.get();
-  pd.depthEnabled = false;
-  pd.depthWriteEnabled = false;
-  pd.primitiveTopology = plume::RenderPrimitiveTopology::TRIANGLE_LIST;
-  pd.cullMode = plume::RenderCullMode::NONE;
-  pd.renderTargetCount = 1;
-  pd.renderTargetFormat[0] = plume::RenderFormat::B8G8R8A8_UNORM;
-  pd.renderTargetBlend[0] = plume::RenderBlendDesc::AlphaBlend();
-  pd.depthTargetFormat = plume::RenderFormat::UNKNOWN;
-  // Vertex input: pos.f2@0, uv.f2@8, color RGBA8@16, stride 20, one slot.
-  const plume::RenderInputElement elems[] = {
-      plume::RenderInputElement("POSITION", 0, 0,
-                                plume::RenderFormat::R32G32_FLOAT, 0, 0),
-      plume::RenderInputElement("TEXCOORD", 0, 1,
-                                plume::RenderFormat::R32G32_FLOAT, 0, 8),
-      plume::RenderInputElement("COLOR", 0, 2,
-                                plume::RenderFormat::R8G8B8A8_UNORM, 0, 16),
-  };
-  pd.inputSlots = &kImGuiInputSlot;
-  pd.inputSlotsCount = 1;
-  pd.inputElements = elems;
-  pd.inputElementsCount = 3;
-  pipeline_ = CreateHostGraphicsPipeline(device, pd, "imgui-overlay");
-  if (!pipeline_) {
-    REXBD_ERROR("ImGui overlay: pipeline create failed");
-    return false;
+  // The format changes only when the swap chain is rebuilt, and the GPU is idle
+  // then, so no list in flight uses the pipeline this replaces.
+  if (!pipeline_ || pipeline_format_ != s.swap_chain.format) {
+    pipeline_ = BuildOverlayPipeline(*s.pipeline_layout, s.swap_chain.format);
+    if (!pipeline_)
+      return false;
+    pipeline_format_ = s.swap_chain.format;
   }
 
   // 1x1 white for null texture (solid color) draws.
-  static const u8 kWhite[4] = {0xFF, 0xFF, 0xFF, 0xFF};
-  if (!UploadRGBA8Texture(1, 1, kWhite, white_texture_, white_view_,
-                          white_slot_)) {
+  static constexpr u8 kWhite[4] = {0xFF, 0xFF, 0xFF, 0xFF};
+  if (!white_texture_ && !UploadRGBA8Texture(1, 1, kWhite, white_texture_,
+                                             white_view_, white_slot_)) {
     REXBD_ERROR("ImGui overlay: white texture upload failed");
     return false;
   }
-
-  resources_ready_ = true;
   return true;
 }
 
-void ImGuiOverlayDrawer::SetTarget(plume::RenderCommandList *cmd,
-                                   plume::RenderFramebuffer *fb, u32 width,
-                                   u32 height) {
-  cmd_ = cmd;
-  fb_ = fb;
+void ImGuiOverlayDrawer::SetTarget(CommandList &cmd, u32 width, u32 height) {
+  cmd_ = &cmd;
   rt_w_ = width;
   rt_h_ = height;
 }
 
 void ImGuiOverlayDrawer::RetireTexture(ImTextureData &texture) {
-  auto *old = static_cast<PlumeImmediateTexture *>(texture.BackendUserData);
+  auto *old = static_cast<ImmediateTexture *>(texture.BackendUserData);
   if (!old)
     return;
   old->Retire();
@@ -295,8 +281,8 @@ void ImGuiOverlayDrawer::UpdateTexture(ImTextureData &texture) {
     std::memcpy(rgba.data(), src, rgba.size());
   }
 
-  std::unique_ptr<plume::RenderTexture> tex;
-  std::unique_ptr<plume::RenderTextureView> view;
+  NRIPtr<nri::Texture> tex;
+  NRIPtr<nri::Descriptor> view;
   u32 slot = 0;
   if (!UploadRGBA8Texture(w, h, rgba.data(), tex, view, slot)) {
     REXBD_WARN("ImGui overlay: texture upload failed ({}x{})", w, h);
@@ -304,7 +290,7 @@ void ImGuiOverlayDrawer::UpdateTexture(ImTextureData &texture) {
   }
   RetireTexture(texture);
   texture.BackendUserData =
-      new PlumeImmediateTexture(slot, std::move(tex), std::move(view));
+      new ImmediateTexture(slot, std::move(tex), std::move(view));
   texture.SetTexID(static_cast<ImTextureID>(slot));
   texture.SetStatus(ImTextureStatus_OK);
 }
@@ -325,29 +311,17 @@ void ImGuiOverlayDrawer::RenderOverlays(ImDrawData &draw_data) {
   if (!(disp_w > 0.0f) || !(disp_h > 0.0f) || !rt_w_ || !rt_h_)
     return;
 
-  cmd_->setFramebuffer(fb_);
-  plume::RenderViewport vp(0.0f, 0.0f, static_cast<float>(rt_w_),
-                           static_cast<float>(rt_h_), 0.0f, 1.0f);
-  cmd_->setViewports(&vp, 1);
-  // Bind our layout before the sets: BeginCommandList leaves reblue's main
-  // layout active and sets bind against whatever layout is current.
-  cmd_->setGraphicsPipelineLayout(layout_.get());
-  cmd_->setPipeline(pipeline_.get());
-  cmd_->setGraphicsDescriptorSet(bd::gpu::state().texture_descriptor_set.get(),
-                                 0);
-  cmd_->setGraphicsDescriptorSet(bd::gpu::state().sampler_descriptor_set.get(),
-                                 1);
+  cmd_->SetViewport({0.0f, 0.0f, static_cast<f32>(rt_w_),
+                     static_cast<f32>(rt_h_), 0.0f, 1.0f});
+  cmd_->SetPipeline(*pipeline_);
 
-  // Ortho projection push constant (b0,space2, VERTEX range 0), y flipped.
-  struct Ortho {
-    float scale[2];
-    float translate[2];
-  } ortho;
-  ortho.scale[0] = 2.0f / disp_w;
-  ortho.scale[1] = -2.0f / disp_h;
-  ortho.translate[0] = -1.0f - draw_data.DisplayPos.x * ortho.scale[0];
-  ortho.translate[1] = 1.0f - draw_data.DisplayPos.y * ortho.scale[1];
-  cmd_->setGraphicsPushConstants(0, &ortho, 0, sizeof(ortho));
+  // Pixel space to clip space, y flipped.
+  OverlayConstants constants{};
+  constants.scale[0] = 2.0f / disp_w;
+  constants.scale[1] = -2.0f / disp_h;
+  constants.translate[0] = -1.0f - draw_data.DisplayPos.x * constants.scale[0];
+  constants.translate[1] = 1.0f - draw_data.DisplayPos.y * constants.scale[1];
+  constants.samplerSlot = kDefaultSamplerSlot;
 
   const float scale_x = static_cast<float>(rt_w_) / disp_w;
   const float scale_y = static_cast<float>(rt_h_) / disp_h;
@@ -361,13 +335,13 @@ void ImGuiOverlayDrawer::RenderOverlays(ImDrawData &draw_data) {
     ConstantAllocation ia = UploadHostBytes(list->IdxBuffer.Data, ibytes, 4);
     if (!va.memory || !ia.memory)
       continue;
-    const plume::RenderVertexBufferView vbv(va.ref, va.size);
-    cmd_->setVertexBuffers(0, &vbv, 1, &kImGuiInputSlot);
-    const plume::RenderIndexBufferView ibv(
-        ia.ref, ia.size,
-        sizeof(ImDrawIdx) == 2 ? plume::RenderFormat::R16_UINT
-                               : plume::RenderFormat::R32_UINT);
-    cmd_->setIndexBuffer(&ibv);
+    const nri::VertexBufferDesc vertices{.buffer = va.ref.buffer,
+                                         .offset = va.ref.offset,
+                                         .stride = sizeof(ImDrawVert)};
+    cmd_->SetVertexBuffers(0, {&vertices, 1});
+    cmd_->SetIndexBuffer(ia.ref, sizeof(ImDrawIdx) == sizeof(u16)
+                                     ? nri::IndexType::UINT16
+                                     : nri::IndexType::UINT32);
 
     for (const ImDrawCmd &pcmd : list->CmdBuffer) {
       if (pcmd.UserCallback || pcmd.ElemCount == 0)
@@ -386,17 +360,20 @@ void ImGuiOverlayDrawer::RenderOverlays(ImDrawData &draw_data) {
           static_cast<float>(rt_h_));
       if (x1 <= x0 || y1 <= y0)
         continue;
-      plume::RenderRect rc(i32(x0), i32(y0), i32(std::ceil(x1)),
-                           i32(std::ceil(y1)));
-      cmd_->setScissors(&rc, 1);
+      const i32 left = static_cast<i32>(x0);
+      const i32 top = static_cast<i32>(y0);
+      const i32 right = static_cast<i32>(std::ceil(x1));
+      const i32 bottom = static_cast<i32>(std::ceil(y1));
+      cmd_->SetScissor({static_cast<i16>(left), static_cast<i16>(top),
+                        static_cast<nri::Dim_t>(right - left),
+                        static_cast<nri::Dim_t>(bottom - top)});
 
-      u32 slots[2] = {white_slot_, 0};
-      if (const ImTextureID id = pcmd.GetTexID())
-        slots[0] = static_cast<u32>(id);
-      cmd_->setGraphicsPushConstants(1, slots, 0, sizeof(slots));
-
-      cmd_->drawIndexedInstanced(pcmd.ElemCount, 1, pcmd.IdxOffset,
-                                 static_cast<i32>(pcmd.VtxOffset), 0);
+      const ImTextureID id = pcmd.GetTexID();
+      constants.textureSlot = id ? static_cast<u32>(id) : white_slot_;
+      cmd_->SetRootConstants(kRootConstantsIndex, &constants, sizeof(constants),
+                             kHostConstantsOffset);
+      cmd_->DrawIndexed({pcmd.ElemCount, 1, pcmd.IdxOffset,
+                         static_cast<i32>(pcmd.VtxOffset), 0});
     }
   }
   cmd_ = nullptr;

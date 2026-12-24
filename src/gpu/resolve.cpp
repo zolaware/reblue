@@ -16,11 +16,11 @@
 #include <memory>
 #include <mutex>
 #include <string>
+#include <string_view>
+#include <utility>
 #include <vector>
 
-#include <plume_render_interface.h>
 #include <rex/platform/perf.h>
-
 
 #include "core/cvar_table.h"
 #include "core/logging.h"
@@ -29,6 +29,7 @@
 #include "gpu/d3d.h"
 #include "gpu/format.h"
 #include "gpu/host_resource_heap.h"
+#include "gpu/nri_interface.h"
 #include "gpu/output.h"
 
 namespace bd::gpu {
@@ -43,22 +44,84 @@ GuestTexture *ResolveSourceForFlagsLocked(VideoState &s, u32 flags) {
   return s.back_buffer_surface;
 }
 
-void SetFullViewport(VideoState &s, const GuestTexture *dst) {
-  s.command_list->setViewports(
-      plume::RenderViewport(0.0f, 0.0f, static_cast<float>(dst->hostWidth),
-                            static_cast<float>(dst->hostHeight)));
-  s.command_list->setScissors(plume::RenderRect(
-      0, 0, static_cast<i32>(dst->hostWidth),
-      static_cast<i32>(dst->hostHeight)));
+// Draws one triangle over the whole of target and leaves nothing bound.
+void DrawFullscreenLocked(VideoState &s, GuestTexture &target,
+                          const nri::Pipeline &pipeline, const void *constants,
+                          u32 constants_size) {
+  auto &cmd = *s.command_list;
+  const Attachment attachment = target.Target();
+  if (IsDepthFormat(target.format))
+    cmd.SetTargets({}, attachment);
+  else
+    cmd.SetTargets(attachment, {});
+  cmd.SetViewport({.width = static_cast<f32>(target.hostWidth),
+                   .height = static_cast<f32>(target.hostHeight),
+                   .depthMax = 1.0f});
+  cmd.SetScissor({.width = static_cast<nri::Dim_t>(target.hostWidth),
+                  .height = static_cast<nri::Dim_t>(target.hostHeight)});
+  cmd.SetPipeline(pipeline);
+  cmd.SetRootConstants(kRootConstantsIndex, constants, constants_size,
+                       kHostConstantsOffset);
+  cmd.Draw({.vertexNum = 3, .instanceNum = 1});
+  cmd.ClearTargets();
+
+  s.current_pso = nullptr;
+  s.dirtyStates.pipelineState = true;
+  s.draw_framebuffer_bound = false;
+}
+
+// Clears every mip level and layer, depth to 1 and stencil to 0, and leaves the
+// texture readable by shaders.
+void ClearTargetLocked(VideoState &s, GuestTexture &t,
+                       const nri::Color32f &color) {
+  const nri::TextureDesc &desc = NRIInterface::Get().GetTextureDesc(*t.texture);
+  const bool depth = IsDepthFormat(t.format);
+  auto &cmd = *s.command_list;
+  s.draw_framebuffer_bound = false;
+  for (nri::Dim_t layer = 0; layer < desc.layerNum; ++layer) {
+    for (nri::Dim_t mip = 0; mip < desc.mipNum; ++mip) {
+      Attachment target = t.Target();
+      NRIPtr<nri::Descriptor> view;
+      if (layer || mip) {
+        view = CreateHostTextureView(
+            {.texture = t.texture,
+             .type = depth ? nri::TextureView::DEPTH_STENCIL_ATTACHMENT
+                           : nri::TextureView::COLOR_ATTACHMENT,
+             .format = t.format,
+             .mipOffset = mip,
+             .mipNum = 1,
+             .layerOffset = layer,
+             .layerNum = 1},
+            "clear-target");
+        target.view = view.get();
+      }
+      if (!target.view)
+        continue;
+      if (depth) {
+        cmd.SetTargets({}, target);
+        cmd.ClearDepthStencil(1.0f, u8{0});
+      } else {
+        cmd.SetTargets(target, {});
+        cmd.ClearColor(color);
+      }
+      cmd.ClearTargets();
+      Video::ParkTextureUntilFenceLocked(std::move(view));
+    }
+  }
+  cmd.Transition(t, kStateShaderRead);
+}
+
+bool HasOneSubresource(const GuestTexture &t) {
+  return t.mipLevels <= 1 && t.viewDimension != TextureDimension::kCube &&
+         t.viewDimension != TextureDimension::k3D;
 }
 
 bool CanAliasResolveLocked(const GuestTexture *src, const GuestTexture *dst) {
   return src && dst && src != dst && src->texture && dst->texture &&
-         src->sampleCount == plume::RenderSampleCount::COUNT_1 &&
+         src->sampleCount == 1 &&
          src->hostWidth == dst->hostWidth && src->hostHeight == dst->hostHeight &&
          src->format == dst->format && dst->resolveExpScale == 1.0f &&
-         dst->viewDimension !=
-             plume::RenderTextureViewDimension::TEXTURE_CUBE &&
+         dst->viewDimension != TextureDimension::kCube &&
          dst->mipLevels <= 1 && src->descriptorIndex != kInvalidDescriptorIndex;
 }
 
@@ -77,7 +140,7 @@ void DetachSourceSurfaceLocked(VideoState &s, GuestTexture *texture) {
 
 GuestTexture *SampledTexture(const VideoState &s, GuestTexture *tex) {
   if (tex && tex->sourceSurface && tex->sourceSurface->texture &&
-      tex->sourceSurface->sampleCount == plume::RenderSampleCount::COUNT_1 &&
+      tex->sourceSurface->sampleCount == 1 &&
       tex->sourceSurface != s.render_target &&
       tex->sourceSurface != s.depth_stencil &&
       tex->sourceSurface->descriptorIndex != kInvalidDescriptorIndex) {
@@ -95,7 +158,7 @@ bool CopySurfaceToTextureLocked(VideoState &s, GuestTexture *src,
   }
   if (!s.ready)
     return false;
-  if (dst->sampleCount != plume::RenderSampleCount::COUNT_1) {
+  if (dst->sampleCount != 1) {
     REXBD_WARN_FIRST(8, "{}: MSAA destination {}x{} rejected (resolve targets must be "
                         "single-sample)",
                      reason, dst->width, dst->height);
@@ -108,42 +171,38 @@ bool CopySurfaceToTextureLocked(VideoState &s, GuestTexture *src,
 
   s.draw_framebuffer_bound = false;
 
-  // A source BD never drew reads uninitialized memory, and a cube face copy
-  // covers one subresource of the destination.
+  // A source BD never drew reads uninitialized memory. The copy covers the
+  // whole of a destination that has one subresource.
   InitializeTargetLocked(s, src);
-  InitializeTargetLocked(s, dst);
+  if (!HasOneSubresource(*dst))
+    InitializeTargetLocked(s, dst);
 
   const bool dims_match =
       src->hostWidth == dst->hostWidth && src->hostHeight == dst->hostHeight;
   const bool format_match = src->format == dst->format;
   const float resolve_scale = dst->resolveExpScale;
   const bool needs_scale = (resolve_scale != 1.0f);
-  const bool dst_is_cube =
-      dst->viewDimension == plume::RenderTextureViewDimension::TEXTURE_CUBE;
+  const bool dst_is_cube = dst->viewDimension == TextureDimension::kCube;
 
   if (dims_match && format_match && !needs_scale &&
-      src->sampleCount == plume::RenderSampleCount::COUNT_1) {
-    plume::RenderTextureBarrier pre[2] = {
-        plume::RenderTextureBarrier(src->texture,
-                                    plume::RenderTextureLayout::COPY_SOURCE),
-        plume::RenderTextureBarrier(dst->texture,
-                                    plume::RenderTextureLayout::COPY_DEST),
-    };
-    s.command_list->barriers(plume::RenderBarrierStage::COPY, pre,
-                             std::size(pre));
-    src->SetLayout(plume::RenderTextureLayout::COPY_SOURCE);
-    dst->SetLayout(plume::RenderTextureLayout::COPY_DEST);
-    if (dst_is_cube) {
-      s.command_list->copyTextureRegion(
-          plume::RenderTextureCopyLocation::Subresource(
-              dst->texture, dst->resolveLevel, dst->resolveFace),
-          plume::RenderTextureCopyLocation::Subresource(src->texture, 0, 0));
+      src->sampleCount == 1) {
+    s.command_list->Transition(*src, kStateCopySource);
+    s.command_list->Transition(*dst, kStateCopyDestination);
+    if (HasOneSubresource(*src) && HasOneSubresource(*dst)) {
+      s.command_list->CopyTexture(dst->texture, src->texture);
     } else {
-      s.command_list->copyTexture(dst->texture, src->texture);
+      const nri::TextureRegionDesc src_region{};
+      nri::TextureRegionDesc dst_region{};
+      if (dst_is_cube) {
+        dst_region.mipOffset = static_cast<nri::Dim_t>(dst->resolveLevel);
+        dst_region.layerOffset = static_cast<nri::Dim_t>(dst->resolveFace);
+      }
+      s.command_list->CopyTexture(dst->texture, src->texture, &dst_region,
+                                  &src_region);
     }
   } else if (dst_is_cube) {
     REXBD_WARN_FIRST(8, "{}: cube resolve dst needs convert/scale (src={}x{} fmt={} "
-                        "dst fmt={} scale={}), no per-face RTV, skipping",
+                        "dst fmt={} scale={}), no per-face target, skipping",
                      reason, src->width, src->height, static_cast<int>(src->format),
                      static_cast<int>(dst->format), resolve_scale);
     return false;
@@ -168,33 +227,11 @@ bool CopySurfaceToTextureLocked(VideoState &s, GuestTexture *src,
       return false;
     }
 
-    plume::RenderFramebuffer *dst_fb =
-        depth_dst ? GetOrCreateFramebuffer(s, nullptr, dst)
-                  : GetOrCreateFramebuffer(s, dst, nullptr);
-    if (!dst_fb)
+    if (!dst->Target())
       return false;
 
-    const plume::RenderTextureLayout dst_write_layout =
-        depth_dst ? plume::RenderTextureLayout::DEPTH_WRITE
-                  : plume::RenderTextureLayout::COLOR_WRITE;
-    const bool discard_dst =
-        (dst->layout == plume::RenderTextureLayout::UNKNOWN);
-    plume::RenderTextureBarrier pre[2] = {
-        plume::RenderTextureBarrier(src->texture,
-                                    plume::RenderTextureLayout::SHADER_READ),
-        plume::RenderTextureBarrier(dst->texture, dst_write_layout),
-    };
-    s.command_list->barriers(plume::RenderBarrierStage::GRAPHICS, pre,
-                             std::size(pre));
-    src->SetLayout(plume::RenderTextureLayout::SHADER_READ);
-    dst->SetLayout(dst_write_layout);
-    if (discard_dst)
-      s.command_list->discardTexture(dst->texture);
-
-    s.command_list->setFramebuffer(dst_fb);
-    SetFullViewport(s, dst);
-    plume::RenderPipeline *pipeline = nullptr;
-    if (src->sampleCount != plume::RenderSampleCount::COUNT_1) {
+    const nri::Pipeline *pipeline = nullptr;
+    if (src->sampleCount != 1) {
       pipeline = GetOrCreateResolveMSAAPipeline(s, dst->format,
                                                 src->sampleCount, depth_dst);
     } else if (depth_dst) {
@@ -203,15 +240,13 @@ bool CopySurfaceToTextureLocked(VideoState &s, GuestTexture *src,
       pipeline = GetOrCreateResolvePipeline(s, dst->format);
     }
     if (!pipeline) {
-      REXBD_ERROR_FIRST(8, "{}: createGraphicsPipeline failed for dst format {}", reason,
+      REXBD_ERROR_FIRST(8, "{}: no pipeline for dst format {}", reason,
                         static_cast<int>(dst->format));
       return false;
     }
-    s.command_list->setPipeline(pipeline);
-    const u32 descriptor_index = src->descriptorIndex;
 
     u32 box_ratio = 0u;
-    if (!depth_dst && src->sampleCount == plume::RenderSampleCount::COUNT_1 &&
+    if (!depth_dst && src->sampleCount == 1 &&
         dst->hostWidth != 0u && dst->hostHeight != 0u &&
         src->hostWidth > dst->hostWidth && src->hostHeight > dst->hostHeight &&
         (src->hostWidth % dst->hostWidth) == 0u &&
@@ -221,90 +256,28 @@ bool CopySurfaceToTextureLocked(VideoState &s, GuestTexture *src,
     }
     float box_param = static_cast<float>(box_ratio);
     if (box_ratio == 0u && area_filter && !depth_dst &&
-        src->sampleCount == plume::RenderSampleCount::COUNT_1)
+        src->sampleCount == 1)
       box_param = kAreaFilterParam;
 
-    const CopyPushConstants push{descriptor_index, 0u,
+    const CopyPushConstants push{src->descriptorIndex, 0u,
                                  depth_dst ? 1.0f : resolve_scale, box_param};
-    s.command_list->setGraphicsPushConstants(kCopyPushConstantRangeIndex, &push,
-                                             kCopyPushConstantByteOffset,
-                                             sizeof(push));
-    s.command_list->drawInstanced(3, 1, 0, 0);
-
-    s.command_list->setFramebuffer(nullptr);
-    s.current_pso = nullptr;
-    s.dirtyStates.pipelineState = true;
-    s.draw_framebuffer_bound = false;
+    s.command_list->Transition(*src, kStateShaderRead);
+    DrawFullscreenLocked(s, *dst, *pipeline, &push, sizeof(push));
   }
 
-  plume::RenderTextureBarrier post(dst->texture,
-                                   plume::RenderTextureLayout::SHADER_READ);
-  s.command_list->barriers(plume::RenderBarrierStage::GRAPHICS, &post, 1);
-  dst->SetLayout(plume::RenderTextureLayout::SHADER_READ);
+  s.command_list->Transition(*dst, kStateShaderRead);
   return true;
 }
-
-namespace {
-
-bool ClearColorTargetLocked(VideoState &s, GuestTexture *dst,
-                            plume::RenderColor color) {
-  if (!dst || !dst->texture || !s.ready)
-    return false;
-  if (IsDepthFormat(dst->format) ||
-      dst->sampleCount != plume::RenderSampleCount::COUNT_1)
-    return false;
-  BeginCommandList(s);
-  if (!s.command_list_open)
-    return false;
-  s.draw_framebuffer_bound = false;
-
-  plume::RenderFramebuffer *dst_fb = GetOrCreateFramebuffer(s, dst, nullptr);
-  if (!dst_fb)
-    return false;
-
-  plume::RenderTextureBarrier pre(dst->texture,
-                                  plume::RenderTextureLayout::COLOR_WRITE);
-  s.command_list->barriers(plume::RenderBarrierStage::GRAPHICS, &pre, 1);
-  dst->SetLayout(plume::RenderTextureLayout::COLOR_WRITE);
-  s.command_list->setFramebuffer(dst_fb);
-  SetFullViewport(s, dst);
-  s.command_list->clearColor(0, color);
-  s.command_list->setFramebuffer(nullptr);
-  s.draw_framebuffer_bound = false;
-
-  plume::RenderTextureBarrier post(dst->texture,
-                                   plume::RenderTextureLayout::SHADER_READ);
-  s.command_list->barriers(plume::RenderBarrierStage::GRAPHICS, &post, 1);
-  dst->SetLayout(plume::RenderTextureLayout::SHADER_READ);
-  return true;
-}
-
-} // namespace
 
 void InitializeTargetLocked(VideoState &s, GuestTexture *t) {
-  if (!t || !t->texture || t->layout != plume::RenderTextureLayout::UNKNOWN)
-    return;
-  const bool depth = IsDepthFormat(t->format);
-  // Mirrors the flag choice at creation: color cubes are never render targets.
-  if (!depth &&
-      (!IsRenderTargetCapable(t->format) ||
-       t->viewDimension == plume::RenderTextureViewDimension::TEXTURE_CUBE))
+  if (!t || !t->texture || !t->fresh || !t->Target())
     return;
   BeginCommandList(s);
   if (!s.command_list_open)
     return;
-  const plume::RenderTextureLayout write_layout =
-      depth ? plume::RenderTextureLayout::DEPTH_WRITE
-            : plume::RenderTextureLayout::COLOR_WRITE;
-  plume::RenderTextureBarrier b(t->texture, write_layout);
-  s.command_list->barriers(plume::RenderBarrierStage::GRAPHICS, &b, 1);
-  s.command_list->discardTexture(t->texture);
-  t->SetLayout(write_layout);
-  // The discard satisfies D3D12 but leaves heap garbage. A target read before
-  // BD ever wrote it should read zero, as it did from a zeroed heap.
-  if (!depth && t->sampleCount == plume::RenderSampleCount::COUNT_1 &&
-      t->viewDimension == plume::RenderTextureViewDimension::TEXTURE_2D)
-    ClearColorTargetLocked(s, t, ArgbToRenderColor(0));
+  // A color target read before BD ever wrote it reads zero, as it did from a
+  // zeroed heap.
+  ClearTargetLocked(s, *t, {});
 }
 
 void Video::ClearTexture(GuestTexture *texture, u32 color_argb) {
@@ -312,14 +285,20 @@ void Video::ClearTexture(GuestTexture *texture, u32 color_argb) {
     return;
   auto &s = state();
   std::lock_guard lock(s.mutex);
-  ClearColorTargetLocked(s, texture, ArgbToRenderColor(color_argb));
+  if (!s.ready || IsDepthFormat(texture->format) || texture->sampleCount != 1 ||
+      !texture->Target())
+    return;
+  BeginCommandList(s);
+  if (!s.command_list_open)
+    return;
+  ClearTargetLocked(s, *texture, ArgbToColor(color_argb));
 }
 
 bool MaterializeOutboundLocked(VideoState &s, GuestTexture *source,
                                bool aliasable_only) {
   if (!source || source->destinationTextures.empty())
     return false;
-  if (source->layout == plume::RenderTextureLayout::UNKNOWN) {
+  if (source->fresh) {
     std::vector<GuestTexture *> destinations(source->destinationTextures.begin(),
                                              source->destinationTextures.end());
     for (GuestTexture *dst : destinations) {
@@ -344,9 +323,9 @@ bool MaterializeOutboundLocked(VideoState &s, GuestTexture *source,
         source->hostWidth == dst->hostWidth &&
         source->hostHeight == dst->hostHeight &&
         source->format == dst->format &&
-        source->sampleCount == plume::RenderSampleCount::COUNT_1 &&
+        source->sampleCount == 1 &&
         dst->resolveExpScale == 1.0f &&
-        dst->viewDimension != plume::RenderTextureViewDimension::TEXTURE_CUBE;
+        dst->viewDimension != TextureDimension::kCube;
     if (aliasable_only && !one_to_one)
       continue;
     if (CopySurfaceToTextureLocked(s, source, dst, "Materialize")) {
@@ -360,7 +339,7 @@ bool MaterializeOutboundLocked(VideoState &s, GuestTexture *source,
 void MaterializeInboundLocked(VideoState &s, GuestTexture *dst) {
   if (!dst || !dst->sourceSurface || dst->sourceSurface == dst)
     return;
-  if (dst->sourceSurface->layout == plume::RenderTextureLayout::UNKNOWN) {
+  if (dst->sourceSurface->fresh) {
     DetachSourceSurfaceLocked(s, dst);
     return;
   }
@@ -398,8 +377,10 @@ void Video::TrackResolveSource(u32 flags, GuestTexture *dst, u32 level,
   dst->resolveExpScale = static_cast<float>(std::ldexp(1.0, exp_bias));
   if (s.events_enabled.load(std::memory_order_relaxed) &&
       !s.open_events.empty() && !dst->roleNamed) {
-    dst->texture->setName(s.open_events.front() +
-                          ((flags & kResolveDepthStencil) ? " depth" : " color"));
+    const std::string name =
+        s.open_events.front() +
+        ((flags & kResolveDepthStencil) ? " depth" : " color");
+    NRIInterface::Get().SetDebugName(dst->texture, name.c_str());
     dst->roleNamed = true;
   }
   GuestTexture *src = ResolveSourceForFlagsLocked(s, flags);
@@ -467,6 +448,36 @@ constexpr f32 kPrefilterMinStep = 1.25f;
 constexpr f32 kPrefilterMaxStep = 16.0f;
 constexpr f32 kZeroTapLength = 1.0e-3f;
 
+// A sampled color target that a host pass writes and a later one reads. nullptr
+// on failure.
+std::unique_ptr<GuestTexture> CreateScratchLocked(VideoState &s, u32 width,
+                                                  u32 height,
+                                                  nri::Format format,
+                                                  std::string_view tag) {
+  auto t = std::make_unique<GuestTexture>(ResourceType::RenderTarget);
+  t->SetSize(width, height);
+  t->format = format;
+  t->SetViewDimension(TextureDimension::k2D);
+  t->textureHolder =
+      CreateHostTexture(HostTextureDesc(format, width, height), tag);
+  if (!t->textureHolder)
+    return nullptr;
+  t->SetTexture(t->textureHolder.get());
+  if (BindTextureSRVLocked(s, t.get()) == kInvalidDescriptorIndex)
+    return nullptr;
+  return t;
+}
+
+void RetireScratchLocked(VideoState &s, std::unique_ptr<GuestTexture> &t) {
+  if (!t)
+    return;
+  RetireTextureBindingsLocked(s, t.get());
+  Video::ParkTextureUntilFenceLocked(std::move(t->textureHolder));
+  Video::ParkTextureUntilFenceLocked(std::move(t->textureView));
+  Video::ParkTextureUntilFenceLocked(std::move(t->attachmentView));
+  t.reset();
+}
+
 // Every size a pass asked for, until the render size moves. Past the cap the
 // whole set is dropped, which bounds what live quality changes leave behind.
 constexpr size_t kMaxBlurScratch = 32;
@@ -484,16 +495,13 @@ BlurScratch &blur_scratch() {
 
 void RetireBlurScratchLocked(VideoState &s) {
   auto &cache = blur_scratch();
-  for (auto &t : cache.textures) {
-    RetireTextureBindingsLocked(s, t.get());
-    Video::ParkTextureUntilFenceLocked(std::move(t->textureHolder));
-    Video::ParkTextureUntilFenceLocked(std::move(t->textureView));
-  }
+  for (auto &t : cache.textures)
+    RetireScratchLocked(s, t);
   cache.textures.clear();
 }
 
 GuestTexture *GetOrCreateBlurScratchLocked(VideoState &s, u32 width, u32 height,
-                                           plume::RenderFormat format) {
+                                           nri::Format format) {
   auto &cache = blur_scratch();
   const u32 generation = Output::Generation();
   if (generation != cache.generation) {
@@ -507,19 +515,8 @@ GuestTexture *GetOrCreateBlurScratchLocked(VideoState &s, u32 width, u32 height,
   if (cache.textures.size() >= kMaxBlurScratch)
     RetireBlurScratchLocked(s);
 
-  auto t = std::make_unique<GuestTexture>(ResourceType::RenderTarget);
-  t->SetSize(width, height);
-  t->format = format;
-  t->mipLevels = 1;
-  t->SetViewDimension(plume::RenderTextureViewDimension::TEXTURE_2D);
-
-  const plume::RenderTextureDesc desc =
-      plume::RenderTextureDesc::ColorTarget(width, height, format);
-  t->textureHolder = CreateHostTexture(s.device.get(), desc, "blur-prefilter");
-  if (!t->textureHolder)
-    return nullptr;
-  t->SetTexture(t->textureHolder.get());
-  if (BindTextureSRVLocked(s, t.get()) == kInvalidDescriptorIndex)
+  auto t = CreateScratchLocked(s, width, height, format, "blur-prefilter");
+  if (!t)
     return nullptr;
   return cache.textures.emplace_back(std::move(t)).get();
 }
@@ -553,10 +550,10 @@ bool Video::PrefilterBlurSourceLocked(u32 device_guest) {
   GuestTexture *bound = s.textures[0];
   GuestTexture *src = SampledTexture(s, bound);
   if (!src || !src->texture || src->descriptorIndex == kInvalidDescriptorIndex ||
-      src->sampleCount != plume::RenderSampleCount::COUNT_1 ||
+      src->sampleCount != 1 ||
       src->mipLevels > 1 || !IsRenderTargetCapable(src->format) ||
-      (src->viewDimension != plume::RenderTextureViewDimension::TEXTURE_2D &&
-       src->viewDimension != plume::RenderTextureViewDimension::UNKNOWN))
+      (src->viewDimension != TextureDimension::k2D &&
+       src->viewDimension != TextureDimension::kUnknown))
     return false;
   GuestTexture *rt = nullptr;
   GuestTexture *ds = nullptr;
@@ -634,42 +631,13 @@ AOScratch &ao_scratch() {
   return a;
 }
 
-void RetireAOTargetLocked(VideoState &s, std::unique_ptr<GuestTexture> &t) {
-  if (!t)
-    return;
-  RetireTextureBindingsLocked(s, t.get());
-  Video::ParkTextureUntilFenceLocked(std::move(t->textureHolder));
-  Video::ParkTextureUntilFenceLocked(std::move(t->textureView));
-  t.reset();
-}
-
-std::unique_ptr<GuestTexture> CreateAOTargetLocked(VideoState &s, u32 width,
-                                                   u32 height,
-                                                   std::string_view tag) {
-  auto t = std::make_unique<GuestTexture>(ResourceType::RenderTarget);
-  t->SetSize(width, height);
-  t->format = kAOFormat;
-  t->mipLevels = 1;
-  t->SetViewDimension(plume::RenderTextureViewDimension::TEXTURE_2D);
-
-  const plume::RenderTextureDesc desc =
-      plume::RenderTextureDesc::ColorTarget(width, height, kAOFormat);
-  t->textureHolder = CreateHostTexture(s.device.get(), desc, tag);
-  if (!t->textureHolder)
-    return nullptr;
-  t->SetTexture(t->textureHolder.get());
-  if (BindTextureSRVLocked(s, t.get()) == kInvalidDescriptorIndex)
-    return nullptr;
-  return t;
-}
-
 bool GetOrCreateAOScratchLocked(VideoState &s, u32 width, u32 height) {
   auto &cache = ao_scratch();
   const u32 generation = Output::Generation();
   if (generation != cache.generation || width != cache.width ||
       height != cache.height) {
-    RetireAOTargetLocked(s, cache.occlusion);
-    RetireAOTargetLocked(s, cache.blur);
+    RetireScratchLocked(s, cache.occlusion);
+    RetireScratchLocked(s, cache.blur);
     cache.width = width;
     cache.height = height;
     cache.generation = generation;
@@ -679,36 +647,12 @@ bool GetOrCreateAOScratchLocked(VideoState &s, u32 width, u32 height) {
   if (cache.failed)
     return false;
   if (!cache.occlusion)
-    cache.occlusion = CreateAOTargetLocked(s, width, height, "ao-occlusion");
+    cache.occlusion =
+        CreateScratchLocked(s, width, height, kAOFormat, "ao-occlusion");
   if (!cache.blur)
-    cache.blur = CreateAOTargetLocked(s, width, height, "ao-blur");
+    cache.blur = CreateScratchLocked(s, width, height, kAOFormat, "ao-blur");
   cache.failed = !cache.occlusion || !cache.blur;
   return !cache.failed;
-}
-
-void DrawAOPassLocked(VideoState &s, plume::RenderFramebuffer *fb,
-                      const GuestTexture *target,
-                      plume::RenderPipeline *pipeline,
-                      const AOPushConstants &push) {
-  s.command_list->setFramebuffer(fb);
-  SetFullViewport(s, target);
-  s.command_list->setPipeline(pipeline);
-  s.command_list->setGraphicsPushConstants(kCopyPushConstantRangeIndex, &push,
-                                           kCopyPushConstantByteOffset,
-                                           sizeof(push));
-  s.command_list->drawInstanced(3, 1, 0, 0);
-
-  s.command_list->setFramebuffer(nullptr);
-  s.current_pso = nullptr;
-  s.dirtyStates.pipelineState = true;
-  s.draw_framebuffer_bound = false;
-}
-
-void TransitionLocked(VideoState &s, GuestTexture *t,
-                      plume::RenderTextureLayout layout) {
-  plume::RenderTextureBarrier b(t->texture, layout);
-  s.command_list->barriers(plume::RenderBarrierStage::GRAPHICS, &b, 1);
-  t->SetLayout(layout);
 }
 
 } // namespace
@@ -748,14 +692,14 @@ void Video::DrawAmbientOcclusion(u32 depth_texture_va, const f32 *projection) {
           ? depth->sourceSurface
           : depth;
   if (!depth_src->texture ||
-      depth_src->sampleCount != plume::RenderSampleCount::COUNT_1 ||
-      depth_src->layout == plume::RenderTextureLayout::UNKNOWN)
+      depth_src->sampleCount != 1 ||
+      depth_src->fresh)
     return;
   GuestTexture *rt = nullptr;
   GuestTexture *ds = nullptr;
   ResolveEffectiveTargets(s, rt, ds);
   if (!rt || !rt->texture || IsDepthFormat(rt->format) ||
-      rt->layout == plume::RenderTextureLayout::UNKNOWN || rt == depth_src)
+      rt->fresh || rt == depth_src)
     return;
 
   BeginCommandList(s);
@@ -786,23 +730,19 @@ void Video::DrawAmbientOcclusion(u32 depth_texture_va, const f32 *projection) {
   const bool gtao = settings.gtao.Get();
   if (gtao && ao_scratch().gtao_failed)
     return;
-  plume::RenderPipeline *occlusion_pipeline =
+  const nri::Pipeline *occlusion_pipeline =
       GetOrCreateAOOcclusionPipeline(s, gtao);
   if (gtao && !occlusion_pipeline) {
     ao_scratch().gtao_failed = true;
     REXBD_WARN_FIRST(1, "ambient occlusion: GTAO pipeline unavailable");
     return;
   }
-  plume::RenderPipeline *blur_pipeline = GetOrCreateAOBlurPipeline(s);
-  plume::RenderPipeline *composite_pipeline =
+  const nri::Pipeline *blur_pipeline = GetOrCreateAOBlurPipeline(s);
+  const nri::Pipeline *composite_pipeline =
       GetOrCreateAOCompositePipeline(s, rt->format, rt->sampleCount, view);
-  plume::RenderFramebuffer *occlusion_fb =
-      GetOrCreateFramebuffer(s, occlusion, nullptr);
-  plume::RenderFramebuffer *blur_fb = GetOrCreateFramebuffer(s, blur, nullptr);
-  plume::RenderFramebuffer *rt_fb = GetOrCreateFramebuffer(s, rt, nullptr);
   if (!occlusion_pipeline || !blur_pipeline || !composite_pipeline ||
-      !occlusion_fb || !blur_fb || !rt_fb) {
-    REXBD_WARN_FIRST(1, "ambient occlusion: pipeline or framebuffer for fmt={} "
+      !occlusion->Target() || !blur->Target() || !rt->Target()) {
+    REXBD_WARN_FIRST(1, "ambient occlusion: pipeline or target for fmt={} "
                         "samples={} unavailable",
                      static_cast<u32>(rt->format),
                      static_cast<u32>(rt->sampleCount));
@@ -833,47 +773,28 @@ void Video::DrawAmbientOcclusion(u32 depth_texture_va, const f32 *projection) {
       std::max(static_cast<f32>(settings.fade_end.Get()),
                fade_start + kMinFadeBand);
 
-  const bool discard_occlusion =
-      occlusion->layout == plume::RenderTextureLayout::UNKNOWN;
-  plume::RenderTextureBarrier pre[2] = {
-      plume::RenderTextureBarrier(depth_src->texture,
-                                  plume::RenderTextureLayout::SHADER_READ),
-      plume::RenderTextureBarrier(occlusion->texture,
-                                  plume::RenderTextureLayout::COLOR_WRITE),
-  };
-  s.command_list->barriers(plume::RenderBarrierStage::GRAPHICS, pre,
-                           std::size(pre));
-  depth_src->SetLayout(plume::RenderTextureLayout::SHADER_READ);
-  occlusion->SetLayout(plume::RenderTextureLayout::COLOR_WRITE);
-  if (discard_occlusion)
-    s.command_list->discardTexture(occlusion->texture);
-  DrawAOPassLocked(s, occlusion_fb, occlusion, occlusion_pipeline, push);
-  TransitionLocked(s, occlusion, plume::RenderTextureLayout::SHADER_READ);
+  auto &cmd = *s.command_list;
+  cmd.Transition(*depth_src, kStateShaderRead);
+  DrawFullscreenLocked(s, *occlusion, *occlusion_pipeline, &push, sizeof(push));
 
-  const bool discard_blur = blur->layout == plume::RenderTextureLayout::UNKNOWN;
-  TransitionLocked(s, blur, plume::RenderTextureLayout::COLOR_WRITE);
-  if (discard_blur)
-    s.command_list->discardTexture(blur->texture);
+  cmd.Transition(*occlusion, kStateShaderRead);
   push.occlusionDescriptorIndex = occlusion->descriptorIndex;
-  DrawAOPassLocked(s, blur_fb, blur, blur_pipeline, push);
-  TransitionLocked(s, blur, plume::RenderTextureLayout::SHADER_READ);
+  DrawFullscreenLocked(s, *blur, *blur_pipeline, &push, sizeof(push));
 
   // Blur a second time, back into the occlusion target. Two small blurs cross
   // the polygon edges of a round shape, where one wide blur would stop.
-  TransitionLocked(s, occlusion, plume::RenderTextureLayout::COLOR_WRITE);
+  cmd.Transition(*blur, kStateShaderRead);
   push.occlusionDescriptorIndex = blur->descriptorIndex;
   push.flags |= kAOFlagSecondBlur;
-  DrawAOPassLocked(s, occlusion_fb, occlusion, blur_pipeline, push);
-  TransitionLocked(s, occlusion, plume::RenderTextureLayout::SHADER_READ);
+  DrawFullscreenLocked(s, *occlusion, *blur_pipeline, &push, sizeof(push));
 
   // A draw onto the target pays its pending resolve links first, as the
   // engine's own draws do in BindDrawFramebufferLocked.
   MaterializeInboundLocked(s, rt);
   MaterializeOutboundLocked(s, rt);
-  if (rt->layout != plume::RenderTextureLayout::COLOR_WRITE)
-    TransitionLocked(s, rt, plume::RenderTextureLayout::COLOR_WRITE);
+  cmd.Transition(*occlusion, kStateShaderRead);
   push.occlusionDescriptorIndex = occlusion->descriptorIndex;
-  DrawAOPassLocked(s, rt_fb, rt, composite_pipeline, push);
+  DrawFullscreenLocked(s, *rt, *composite_pipeline, &push, sizeof(push));
 }
 
 } // namespace bd::gpu

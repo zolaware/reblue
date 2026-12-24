@@ -11,19 +11,14 @@
  */
 #include "gpu/device.h"
 
-#include <memory>
 #include <mutex>
-
-#include <plume_render_interface.h>
-#include <rex/platform/perf.h>
-#include <rex/memory.h>
-#include <rex/kernel/title_runtime.h>
-
+#include <utility>
 
 #include "core/logging.h"
+#include "core/mem.h"
 #include "gpu/frame.h"
 #include "gpu/host_resource_heap.h"
-#include "core/mem.h"
+#include "gpu/nri_interface.h"
 
 namespace bd::gpu {
 
@@ -83,6 +78,9 @@ void ParkTextureGPUObjects(GuestTexture *tex) {
   if (tex->textureView) {
     Video::ParkTextureUntilFence(std::move(tex->textureView));
   }
+  if (tex->attachmentView) {
+    Video::ParkTextureUntilFence(std::move(tex->attachmentView));
+  }
   if (tex->companion2D)
     ParkTextureGPUObjects(tex->companion2D.get());
   if (tex->companionCube)
@@ -129,27 +127,26 @@ void DestroyResourceNow(u32 guest_va, ResourceType type) {
   }
 }
 
-void Video::ParkTextureUntilFence(std::unique_ptr<plume::RenderTexture> tex) {
+void Video::ParkTextureUntilFence(NRIPtr<nri::Texture> tex) {
   std::lock_guard lock(state().mutex);
   ParkTextureUntilFenceLocked(std::move(tex));
 }
 
-void Video::ParkTextureUntilFence(
-    std::unique_ptr<plume::RenderTextureView> view) {
+void Video::ParkTextureUntilFence(NRIPtr<nri::Descriptor> view) {
   std::lock_guard lock(state().mutex);
   ParkTextureUntilFenceLocked(std::move(view));
 }
 
-void Video::ParkTextureUntilFenceLocked(
-    std::unique_ptr<plume::RenderTexture> tex) {
+void Video::ParkTextureUntilFenceLocked(NRIPtr<nri::Texture> tex) {
   if (!tex)
     return;
   auto &s = state();
+  if (s.command_list)
+    s.command_list->RemoveTarget(tex.get());
   s.texture_graveyard[Video::RetireSlot("texture")].push_back(std::move(tex));
 }
 
-void Video::ParkTextureUntilFenceLocked(
-    std::unique_ptr<plume::RenderTextureView> view) {
+void Video::ParkTextureUntilFenceLocked(NRIPtr<nri::Descriptor> view) {
   if (!view)
     return;
   auto &s = state();
@@ -157,7 +154,7 @@ void Video::ParkTextureUntilFenceLocked(
       std::move(view));
 }
 
-void Video::ParkBufferUntilFence(std::unique_ptr<plume::RenderBuffer> buffer) {
+void Video::ParkBufferUntilFence(NRIPtr<nri::Buffer> buffer) {
   if (!buffer)
     return;
   auto &s = state();
@@ -165,41 +162,7 @@ void Video::ParkBufferUntilFence(std::unique_ptr<plume::RenderBuffer> buffer) {
   s.buffer_graveyard[Video::RetireSlot("buffer")].push_back(std::move(buffer));
 }
 
-std::vector<std::unique_ptr<plume::RenderFramebuffer>>
-RemoveTextureFramebuffersLocked(VideoState &s, GuestTexture *dead) {
-  std::vector<std::unique_ptr<plume::RenderFramebuffer>> retired;
-  if (!dead->framebufferAttached)
-    return retired;
-
-  REX_PROFILE_SCOPE("FbCacheInvalidate");
-  const plume::RenderTexture *dead_texture = dead->texture;
-  for (auto it = s.framebuffer_owners.begin();
-       it != s.framebuffer_owners.end();) {
-    GuestTexture *owner = *it;
-    if (owner == dead) {
-      for (auto &entry : owner->framebuffers)
-        retired.push_back(std::move(entry.second));
-      owner->framebuffers.clear();
-    } else if (dead_texture) {
-      if (auto entry = owner->framebuffers.extract(dead_texture); !entry.empty())
-        retired.push_back(std::move(entry.mapped()));
-    }
-    if (owner->framebuffers.empty())
-      it = s.framebuffer_owners.erase(it);
-    else
-      ++it;
-  }
-  return retired;
-}
-
 void RetireTextureBindingsLocked(VideoState &s, GuestTexture *dead) {
-  auto framebuffers = RemoveTextureFramebuffersLocked(s, dead);
-  if (!framebuffers.empty()) {
-    auto &graveyard =
-        s.framebuffer_graveyard[Video::RetireSlot("framebuffer")];
-    for (auto &fb : framebuffers)
-      graveyard.push_back(std::move(fb));
-  }
   ReleaseTextureSRVLocked(s, dead);
   if (dead->companion2D) {
     ReleaseTextureSRVLocked(s, dead->companion2D.get());

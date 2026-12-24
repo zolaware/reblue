@@ -12,10 +12,9 @@
 
 #include <mutex>
 
-#include <plume_render_interface.h>
-
 #include "core/logging.h"
 #include "gpu/bindless_allocator.h"
+#include "gpu/format.h"
 
 namespace bd::gpu {
 
@@ -26,6 +25,16 @@ u32 AllocateSlot(VideoState &s) {
 }
 
 namespace {
+
+void WriteSlot(VideoState &s, u32 slot, nri::Descriptor *view) {
+  const nri::UpdateDescriptorRangeDesc update{
+      .descriptorSet = s.texture_descriptor_set,
+      .rangeIndex = 0,
+      .baseDescriptor = slot,
+      .descriptors = &view,
+      .descriptorNum = 1};
+  NRIInterface::Get().UpdateDescriptorRanges(&update, 1);
+}
 
 // Park a bindless slot for fence-deferred null+free. Descriptors are
 // dereferenced at GPU execution time: the other in-flight command list can
@@ -48,10 +57,7 @@ void ParkDescriptorSlotLocked(VideoState &s, u32 slot, u32 null_index) {
 void DrainDescriptorSlotsLocked(VideoState &s, u32 slot) {
   for (const auto &d : s.descriptor_graveyard[slot]) {
     if (s.texture_descriptor_set) {
-      s.texture_descriptor_set->setTexture(
-          d.slot, s.null_textures[d.null_index].get(),
-          plume::RenderTextureLayout::SHADER_READ,
-          s.null_texture_views[d.null_index].get());
+      WriteSlot(s, d.slot, s.null_texture_views[d.null_index].get());
     }
     BindlessFreeSlot(s.descriptor_slot_used, d.slot,
                      kNullTextureDescriptorCount);
@@ -70,10 +76,10 @@ void ReleaseTextureSRVLocked(VideoState &s, GuestTexture *tex) {
   tex->SetDescriptorIndex(kInvalidDescriptorIndex);
   u32 null_index = kNullTexture2DDescriptorIndex;
   switch (tex->viewDimension) {
-  case plume::RenderTextureViewDimension::TEXTURE_3D:
+  case TextureDimension::k3D:
     null_index = kNullTexture3DDescriptorIndex;
     break;
-  case plume::RenderTextureViewDimension::TEXTURE_CUBE:
+  case TextureDimension::kCube:
     null_index = kNullTextureCubeDescriptorIndex;
     break;
   default:
@@ -89,15 +95,20 @@ u32 BindTextureSRVLocked(VideoState &s, GuestTexture *tex) {
   if (tex->descriptorIndex != kInvalidDescriptorIndex) {
     return tex->descriptorIndex;
   }
-  if (!tex->textureView && tex->format != plume::RenderFormat::UNKNOWN) {
-    plume::RenderTextureViewDesc view_desc;
-    view_desc.format = tex->format;
-    view_desc.dimension =
-        tex->viewDimension != plume::RenderTextureViewDimension::UNKNOWN
-            ? tex->viewDimension
-            : plume::RenderTextureViewDimension::TEXTURE_2D;
-    view_desc.mipLevels = tex->mipLevels ? tex->mipLevels : 1;
-    tex->textureView = tex->texture->createTextureView(view_desc);
+  if (!tex->textureView && tex->format != nri::Format::UNKNOWN) {
+    const bool cube = tex->viewDimension == TextureDimension::kCube;
+    tex->textureView = CreateHostTextureView(
+        {.texture = tex->texture,
+         .type = cube ? nri::TextureView::TEXTURE_CUBE
+                      : nri::TextureView::TEXTURE,
+         .format = tex->format,
+         .mipNum =
+             static_cast<nri::Dim_t>(tex->mipLevels ? tex->mipLevels : 1),
+         .layerNum = static_cast<nri::Dim_t>(cube ? 6 : 1),
+         .sliceNum = nri::REMAINING,
+         .planes = IsDepthFormat(tex->format) ? nri::PlaneBits::DEPTH
+                                              : nri::PlaneBits::ALL},
+        "texture-srv");
   }
   if (!tex->textureView) {
     return kInvalidDescriptorIndex;
@@ -108,9 +119,7 @@ u32 BindTextureSRVLocked(VideoState &s, GuestTexture *tex) {
              kBindlessTextureCount);
     return kInvalidDescriptorIndex;
   }
-  s.texture_descriptor_set->setTexture(slot, tex->texture,
-                                       plume::RenderTextureLayout::SHADER_READ,
-                                       tex->textureView.get());
+  WriteSlot(s, slot, tex->textureView.get());
   tex->SetDescriptorIndex(slot);
   return slot;
 }

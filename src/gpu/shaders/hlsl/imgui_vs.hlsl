@@ -1,4 +1,4 @@
-// ImGui overlay vertex shader: pixel-space -> NDC via per-frame ortho root constant (b0, space2).
+// ImGui overlay vertex shader: pixel space to NDC.
 struct VS_IN {
   float2 pos : POSITION;
   float2 uv  : TEXCOORD0;
@@ -11,28 +11,22 @@ struct VS_OUT {
   float2 uv  : TEXCOORD0;
 };
 
-// The pipeline layout declares this block as a push-constant range, and dxc
-// would otherwise map a plain cbuffer to a descriptor. vk::push_constant only
-// attaches to a ConstantBuffer<T> struct, so the SPIR-V and DXIL branches
-// differ.
+// Same block as imgui_ps.hlsl and OverlayConstants.
+struct PushConstants {
 #ifdef __spirv__
-struct OrthoData {
-  float2 uScale;
-  float2 uTranslate;
-};
-[[vk::push_constant]] ConstantBuffer<OrthoData> gOrtho : register(b0, space2);
-#define uScale gOrtho.uScale
-#define uTranslate gOrtho.uTranslate
-#else
-cbuffer Ortho : register(b0, space2) {
-  float2 uScale;
-  float2 uTranslate;
-};
+  // Vulkan: the host block follows the constant buffer addresses.
+  [[vk::offset(24)]]
 #endif
+  float2 uScale;
+  float2 uTranslate;
+  uint uTexSlot;
+  uint uSampSlot;
+};
+[[vk::push_constant]] ConstantBuffer<PushConstants> g_PushConstants : register(b3, space4);
 
 VS_OUT main(VS_IN i) {
   VS_OUT o;
-  o.pos = float4(i.pos * uScale + uTranslate, 0.0, 1.0);
+  o.pos = float4(i.pos * g_PushConstants.uScale + g_PushConstants.uTranslate, 0.0, 1.0);
   o.col = i.col;
   o.uv  = i.uv;
   return o;

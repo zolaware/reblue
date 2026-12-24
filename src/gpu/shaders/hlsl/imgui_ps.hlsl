@@ -1,25 +1,20 @@
 // ImGui overlay pixel shader (bindless). reblue_compile_shader passes -all-resources-bound
 // + HV 2021 so the unbounded arrays compile under SM6.0.
 Texture2D    gTextures[] : register(t0, space0);
-SamplerState gSamplers[] : register(s0, space1);
+SamplerState gSamplers[] : register(s0, space3);
 
-// See the vertex shader's Ortho block for why this needs vk::push_constant. The
-// pipeline layout places this pixel range after the vertex range's 16 bytes in
-// the shared push-constant space, and vk::offset(16) matches that placement.
+// Same block as imgui_vs.hlsl and OverlayConstants.
+struct PushConstants {
 #ifdef __spirv__
-struct SlotsData {
-  [[vk::offset(16)]] uint uTexSlot;
-  uint uSampSlot;
-};
-[[vk::push_constant]] ConstantBuffer<SlotsData> gSlots : register(b1, space2);
-#define uTexSlot gSlots.uTexSlot
-#define uSampSlot gSlots.uSampSlot
-#else
-cbuffer Slots : register(b1, space2) {
+  // Vulkan: the host block follows the constant buffer addresses.
+  [[vk::offset(24)]]
+#endif
+  float2 uScale;
+  float2 uTranslate;
   uint uTexSlot;
   uint uSampSlot;
 };
-#endif
+[[vk::push_constant]] ConstantBuffer<PushConstants> g_PushConstants : register(b3, space4);
 
 struct PS_IN {
   float4 pos : SV_Position;
@@ -28,8 +23,8 @@ struct PS_IN {
 };
 
 float4 main(PS_IN i) : SV_Target {
-  // uTexSlot/uSampSlot uniform per draw (push constant) -> no NonUniformResourceIndex.
+  // uTexSlot/uSampSlot are uniform per draw, so no NonUniformResourceIndex.
   // LOD 0: ImGui textures are single-mip.
-  float4 texel = gTextures[uTexSlot].SampleLevel(gSamplers[uSampSlot], i.uv, 0.0);
+  float4 texel = gTextures[g_PushConstants.uTexSlot].SampleLevel(gSamplers[g_PushConstants.uSampSlot], i.uv, 0.0);
   return texel * i.col;
 }

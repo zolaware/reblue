@@ -1,7 +1,7 @@
 /**
  * @file    gpu/shaders/guest_shaders.cpp
  * @brief   Turning a guest shader into a host one: cache lookup, DXIL/SPIR-V
- *          decompression, and host shader creation.
+ *          decompression, and the shader descriptions pipelines are built from.
  *
  * @copyright Copyright (c) 2026 Tom Clay <tomc@tctechstuff.com>
  *            All rights reserved.
@@ -11,12 +11,12 @@
 #include "gpu/device.h"
 
 #include <algorithm>
-#include <format>
 #include <memory>
 #include <mutex>
+#include <span>
+#include <utility>
 #include <vector>
 
-#include <plume_render_interface.h>
 #include <rex/hash.h>
 #include <zstd.h>
 
@@ -46,8 +46,8 @@ ShaderCacheEntry *FindShaderCacheEntry(u64 hash) {
   return (result != end && result->hash == hash) ? result : nullptr;
 }
 
-// Guards GuestShader::shaders lookups+inserts only. createShader runs unlocked
-// so precache workers build in parallel.
+// Guards GuestShader::shaders and bytecode lookups+inserts only. Decoding runs
+// unlocked so precache workers build in parallel.
 std::mutex g_shader_mutex;
 
 const u8 *DecompressCache(std::once_flag &once, std::unique_ptr<u8[]> &out,
@@ -109,26 +109,25 @@ bool BloomMaskClampBlob(u64 hash, const void *&blob, size_t &size) {
   }
 }
 
-std::unique_ptr<plume::RenderShader>
-NameGuestShader(std::unique_ptr<plume::RenderShader> sh, const GuestShader *gs,
-                u64 hash, u32 variant) {
-  if (sh) {
-    sh->setName(std::format(
-        "{} {:016X}{}", gs->type == ResourceType::PixelShader ? "ps" : "vs",
-        hash, variant ? " alpha test" : ""));
-  }
-  return sh;
-}
-
-// Publishes the first shader built for gs, a concurrent builder's copy is
-// dropped before any caller can observe it.
-plume::RenderShader *PublishShader(GuestShader *gs, u32 variant,
-                                   std::unique_ptr<plume::RenderShader> sh) {
+// Publishes the first bytecode built for gs, a concurrent builder's copy is
+// dropped before any caller can observe it. 'owned' backs 'blob' unless the
+// blob lives for the whole process.
+const nri::ShaderDesc *PublishShader(GuestShader *gs, u32 variant,
+                                     const void *blob, size_t size,
+                                     std::vector<u8> owned = {}) {
   std::lock_guard lock(g_shader_mutex);
-  auto &slot = gs->shaders[variant];
-  if (!slot)
-    slot = std::move(sh);
-  return slot.get();
+  auto &shader = gs->shaders[variant];
+  if (!shader.bytecode) {
+    // Moving a vector keeps its storage, so 'blob' stays valid.
+    gs->bytecode[variant] = std::move(owned);
+    shader = {.stage = gs->type == ResourceType::PixelShader
+                           ? nri::StageBits::FRAGMENT_SHADER
+                           : nri::StageBits::VERTEX_SHADER,
+              .bytecode = blob,
+              .size = size,
+              .entryPointName = "main"};
+  }
+  return &shader;
 }
 
 } // namespace
@@ -157,13 +156,13 @@ GuestShader *CreateShader(const be_u32 *function, ResourceType type) {
   return shader;
 }
 
-plume::RenderShader *GetOrCreateShader(GuestShader *gs, bool alphaTest) {
+const nri::ShaderDesc *GetOrCreateShader(GuestShader *gs, bool alphaTest) {
   if (!gs)
     return nullptr;
   // hcg*ShaderCreateByHlsl path: shader populated directly, no cache entry.
   const ShaderCacheEntry *entry = gs->shaderCacheEntry;
   if (!entry)
-    return gs->shaders[0].get();
+    return gs->shaders[0].bytecode ? &gs->shaders[0] : nullptr;
 
   const void *blob = nullptr;
   size_t size = 0;
@@ -173,13 +172,9 @@ plume::RenderShader *GetOrCreateShader(GuestShader *gs, bool alphaTest) {
       alphaTest && !clamp && gs->type == ResourceType::PixelShader ? 1 : 0;
   {
     std::lock_guard lock(g_shader_mutex);
-    if (gs->shaders[variant])
-      return gs->shaders[variant].get();
+    if (gs->shaders[variant].bytecode)
+      return &gs->shaders[variant];
   }
-
-  auto *device = Video::HostDevice();
-  if (!device)
-    return nullptr;
 
 #if defined(REBLUE_D3D12)
   if (!clamp) {
@@ -189,6 +184,7 @@ plume::RenderShader *GetOrCreateShader(GuestShader *gs, bool alphaTest) {
     blob = cache + entry->dxil[variant].offset;
     size = entry->dxil[variant].size;
   }
+  return PublishShader(gs, variant, blob, size);
 #else
   std::vector<u8> spirv;
   if (!clamp) {
@@ -207,13 +203,8 @@ plume::RenderShader *GetOrCreateShader(GuestShader *gs, bool alphaTest) {
     blob = spirv.data();
     size = spirv.size();
   }
+  return PublishShader(gs, variant, blob, size, std::move(spirv));
 #endif
-
-  return PublishShader(
-      gs, variant,
-      NameGuestShader(
-          device->createShader(blob, size, "main", kHostShaderFormat), gs,
-          entry->hash, variant));
 }
 
 GuestShader *FindGuestShaderByHash(u64 hash) {

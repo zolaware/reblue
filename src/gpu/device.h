@@ -22,8 +22,9 @@
 #include <unordered_set>
 #include <vector>
 
-#include <plume_render_interface.h>
+#include "gpu/nri_interface.h"
 
+#include "gpu/command_list.h"
 #include "gpu/deferred_destroy.h"
 #include "gpu/occlusion.h"
 #include "gpu/output.h"
@@ -35,25 +36,29 @@ namespace bd::gpu {
 
 inline constexpr u32 kOpaqueBlackArgb = 0xFF000000u;
 
-// plume's createBuffer/createTexture hand back a non-null wrapper around a null
-// backend resource on failure. Use these rather than device->create* directly.
-std::unique_ptr<plume::RenderBuffer>
-CreateHostBuffer(plume::RenderDevice *device,
-                 const plume::RenderBufferDesc &desc, const char *tag);
-std::unique_ptr<plume::RenderTexture>
-CreateHostTexture(plume::RenderDevice *device,
-                  const plume::RenderTextureDesc &desc, std::string_view tag);
-// Same false-safety for graphics pipelines, where binding the null-backed
-// wrapper derefs inside SetPipelineState. Routes device loss to
-// CheckDeviceRemoved. Every host createGraphicsPipeline call goes through this.
-std::unique_ptr<plume::RenderPipeline>
-CreateHostGraphicsPipeline(plume::RenderDevice *device,
-                           const plume::RenderGraphicsPipelineDesc &desc,
+// Null on failure, with the error logged and a lost device reported through
+// CheckDeviceRemoved. The memory is suballocated.
+NRIPtr<nri::Buffer> CreateHostBuffer(const nri::BufferDesc &desc,
+                                     nri::MemoryLocation location,
+                                     const char *tag);
+NRIPtr<nri::Texture> CreateHostTexture(const nri::TextureDesc &desc,
+                                       std::string_view tag);
+NRIPtr<nri::Descriptor> CreateHostTextureView(const nri::TextureViewDesc &desc,
+                                              const char *tag);
+NRIPtr<nri::Descriptor> CreateHostBufferView(const nri::BufferViewDesc &desc,
+                                             const char *tag);
+// Takes nri::SWAPCHAIN_SEMAPHORE for a swap chain semaphore.
+NRIPtr<nri::Fence> CreateHostFence(u64 initial, const char *tag);
+// Any thread.
+NRIPtr<nri::Pipeline>
+CreateHostGraphicsPipeline(const nri::GraphicsPipelineDesc &desc,
                            std::string_view tag);
 
 // Device removal makes every later create* and map() fail, which otherwise
 // cascades into a silent null resource deref. Safe before device creation.
 bool CheckDeviceRemoved(const char *context);
+// True and reported when the result is DEVICE_LOST.
+bool ReportDeviceLostResult(nri::Result result, const char *context);
 
 // True once a device-removed event has been reported. Render/present paths gate
 // on it to stop recording against a dead device, and to not race the fatal
@@ -64,8 +69,7 @@ bool DeviceIsLost();
 // floor on discrete AMD: GPU_UPLOAD makes the per-unlock CPU byte swap
 // catastrophically slow, UPLOAD makes the GPU re-read every fetch over PCIe.
 enum class GeometryClass { Static, Dynamic };
-plume::RenderHeapType GeometryHeapType(plume::RenderDevice *device,
-                                       GeometryClass cls);
+nri::MemoryLocation GeometryMemory(GeometryClass cls);
 
 // Guest global g_currentRenderPassId at 0x82777474 (set by bdBeginRenderPass).
 // Recorded alongside each PSO so the load-time predictor learns per-pass state.
@@ -76,22 +80,49 @@ u32 CurrentRenderPassId();
 // hides the swap hook stall. One would block on the GPU between every frame.
 constexpr u32 kNumFrames = 2;
 
+// One image of the swap chain, tracked like a guest texture.
+struct SwapChainImage {
+  nri::Texture *texture = nullptr;
+  NRIPtr<nri::Descriptor> view;
+  // Signaled by the submit that renders the image, waited on by its present.
+  // Per image because it stays in use until the image is acquired again.
+  NRIPtr<nri::Fence> release;
+  nri::AccessLayoutStage state = kStateUndefined;
+
+  Attachment Target() { return {texture, view.get(), &state}; }
+};
+
+struct SwapChain {
+  // Declared first, so the images' views are destroyed before it.
+  NRIPtr<nri::SwapChain> chain;
+  std::vector<SwapChainImage> images;
+  // UNORM. The surface can offer only the sRGB format of the same layout, and
+  // the gamma pass writes encoded values.
+  nri::Format format = nri::Format::UNKNOWN;
+  u32 width = 0;
+  u32 height = 0;
+  // The window size it was built for. A Vulkan surface can pick another size.
+  u32 requested_width = 0;
+  u32 requested_height = 0;
+  bool vsync = false;
+};
+
 struct VideoState {
-  // 'interface' is a Windows.h macro (#define interface struct).
-  std::unique_ptr<plume::RenderInterface> render_iface;
-  std::unique_ptr<plume::RenderDevice> device;
-  std::unique_ptr<plume::RenderCommandQueue> queue;
+  // Released, never destroyed, by Shutdown.
+  NRIPtr<nri::Device> device;
+  nri::Queue *queue = nullptr;
   // command_list is a NON-owning alias to command_lists[frame], repointed on
   // every advance so intra-frame s.command_list-> sites are unchanged. frame is
   // read on guest threads (QueueResourceDestroy) so it is atomic.
-  std::unique_ptr<plume::RenderCommandList> command_lists[kNumFrames];
-  std::unique_ptr<plume::RenderCommandFence> fences[kNumFrames];
-  std::unique_ptr<plume::RenderCommandSemaphore> acquire_semaphores[kNumFrames];
-  // Sized to the swapchain image count, not kNumFrames, and indexed by
-  // acquired image: a binary semaphore may not be resignaled while outstanding,
-  // and re-acquiring the image is the only point that proves it is not.
-  std::vector<std::unique_ptr<plume::RenderCommandSemaphore>> render_semaphores;
-  plume::RenderCommandList *command_list = nullptr;
+  CommandList command_lists[kNumFrames];
+  CommandList *command_list = nullptr;
+  // See CommandList::Init.
+  NRIPtr<nri::Buffer> zero_buffer;
+  // Timeline of every submit. A slot is idle once the fence reaches its value.
+  NRIPtr<nri::Fence> frame_fence;
+  u64 last_submitted_value = 0;
+  u64 slot_fence_value[kNumFrames] = {};
+  NRIPtr<nri::Fence> acquire_semaphores[kNumFrames];
   std::atomic<u32> frame{0};
   u32 next_frame = 1 % kNumFrames;
   // The slot between 'frame advanced onto it' and 'its DrainSlot cleared its
@@ -100,27 +131,13 @@ struct VideoState {
   std::atomic<i32> reclaiming_slot{-1};
   // Per-slot history mirrors index by this.
   u32 recording_slot() const { return frame.load(std::memory_order_relaxed); }
-  std::unique_ptr<plume::RenderSwapChain> swap_chain;
 
-  std::vector<std::unique_ptr<plume::RenderFramebuffer>> framebuffers;
+  nri::Window window{};
+  SwapChain swap_chain;
 
-  // Every host pipeline shares slots 0..2 as the texture descriptor set
-  // (spaces 0,1,2 for Texture2D/Texture3D/TextureCube[], one physical set) and
-  // slot 3 as the sampler descriptor set (space 3). D3D12 roots are in space4.
-  // Root 0 is VS float constants (b0), 1 PS float constants (b1),
-  // 2 SharedConstants (b2), 3 the occlusion counter UAV (u0). Push 0 is
-  // the 64 byte helper block (b3), PIXEL stage. Copy and resolve
-  // passes write CopyPushConstants into its first 16 bytes, the ambient
-  // occlusion passes AOPushConstants into all of it.
-
-  // Vulkan push 0 is bytes [0,88), VERTEX|PIXEL. [0,24) holds the VS/PS/Shared
-  // constant buffer device addresses that the guest shaders' push constant
-  // block reads via vk::RawBufferLoad, and [24,88) is the helper block. Slot 4
-  // is the occlusion counter UAV (per-frame set, bound only for the occlusion
-  // count draw).
-  // The immutable sampler must outlive the layout and its descriptor set.
-  std::unique_ptr<plume::RenderSampler> shadow_sampler;
-  std::unique_ptr<plume::RenderDescriptorSet> shadow_sampler_set;
+  // The one layout every pipeline uses, see gpu/backend.h for its slots. The
+  // shadow comparison sampler is part of it.
+  NRIPtr<nri::PipelineLayout> pipeline_layout;
   bool shadow_comparison_supported = false;
   // The near sun map the view being drawn samples, set by
   // Video::SetSunShadowNear. A null texture means the view has none.
@@ -130,84 +147,60 @@ struct VideoState {
     f32 depth[2]{};
     f32 band = 0.0f;
   } sun_shadow_near;
-  std::unique_ptr<plume::RenderPipelineLayout> pipeline_layout;
-  std::unique_ptr<plume::RenderPipeline> gamma_correction_pipeline;
-  std::unique_ptr<plume::RenderShader> gamma_correction_ps;
+  NRIPtr<nri::Pipeline> gamma_correction_pipeline;
   // Exponent of the guest's scanout gamma ramp, captured by the
   // bdBuildGammaRampLUT hook: BD uploads ramp(x) = x^((2-sub)*mul/2) via
   // SetGammaRamp, default settings give x^0.5. Applied at present.
   float guest_gamma = 0.5f;
 
   // Per slot, so a pipelined frame cannot clobber an in-flight copy.
-  std::unique_ptr<plume::RenderShader> occlusion_count_ps;
-  // Vulkan stand-in for the D3D12 root UAV (main layout set 4). Unconditional
-  // so VideoState has one layout for both backends.
-  std::unique_ptr<plume::RenderDescriptorSet>
-      occlusion_descriptor_set[kNumFrames];
-  std::unique_ptr<plume::RenderBuffer> occlusion_counter[kNumFrames];
-  std::unique_ptr<plume::RenderBuffer> occlusion_readback[kNumFrames];
-  std::unique_ptr<plume::RenderBuffer> occlusion_zero; // UploadBuffer 4B (=0)
+  NRIPtr<nri::Buffer> occlusion_counter[kNumFrames];
+  NRIPtr<nri::Descriptor> occlusion_counter_view[kNumFrames];
+  NRIPtr<nri::Buffer> occlusion_readback[kNumFrames];
   bool occlusion_counting = false; // between D3DQuery_Issue BEGIN and END
   bool occlusion_result_pending[kNumFrames] =
       {}; // per-slot: counter->readback copy in flight
   u32 occlusion_last_count = kOcclusionFullCount; // default = visible
   // Keyed by destination depth format.
-  std::unordered_map<plume::RenderFormat,
-                     std::unique_ptr<plume::RenderPipeline>>
+  std::unordered_map<nri::Format, NRIPtr<nri::Pipeline>>
       copy_depth_pipelines_by_format;
-  std::unique_ptr<plume::RenderShader> copy_vs;
-  std::unique_ptr<plume::RenderShader> copy_color_ps;
-  std::unique_ptr<plume::RenderShader> copy_depth_ps;
-
-  // Indexed by tier: [0]=2x, [1]=4x, [2]=8x.
-  std::unique_ptr<plume::RenderShader> resolve_msaa_color_ps[3];
-  std::unique_ptr<plume::RenderShader> resolve_msaa_depth_ps[3];
   // Keyed by MsaaResolveKey(dst format, tier, depth).
-  std::unordered_map<u64, std::unique_ptr<plume::RenderPipeline>>
-      resolve_msaa_pipelines;
-
+  std::unordered_map<u64, NRIPtr<nri::Pipeline>> resolve_msaa_pipelines;
   // Keyed by destination RT format (resolve destinations often differ from the
   // back buffer). Built on demand by ResolveRtToTexture.
-  std::unordered_map<plume::RenderFormat,
-                     std::unique_ptr<plume::RenderPipeline>>
+  std::unordered_map<nri::Format, NRIPtr<nri::Pipeline>>
       resolve_pipelines_by_format;
-
-  std::unique_ptr<plume::RenderShader> ao_occlusion_ps;
-  std::unique_ptr<plume::RenderShader> gtao_occlusion_ps;
-  std::unique_ptr<plume::RenderShader> ao_blur_ps;
-  std::unique_ptr<plume::RenderShader> ao_composite_ps;
-  std::unique_ptr<plume::RenderPipeline> ao_occlusion_pipeline;
-  std::unique_ptr<plume::RenderPipeline> gtao_occlusion_pipeline;
-  std::unique_ptr<plume::RenderPipeline> ao_blur_pipeline;
+  NRIPtr<nri::Pipeline> ao_occlusion_pipeline;
+  NRIPtr<nri::Pipeline> gtao_occlusion_pipeline;
+  NRIPtr<nri::Pipeline> ao_blur_pipeline;
   // Keyed by AOCompositeKey(target format, sample count, view).
-  std::unordered_map<u64, std::unique_ptr<plume::RenderPipeline>>
-      ao_composite_pipelines;
+  std::unordered_map<u64, NRIPtr<nri::Pipeline>> ao_composite_pipelines;
 
   std::string backend_info;
 
-  plume::RenderSampleCounts supported_sample_mask =
-      plume::RenderSampleCount::COUNT_1;
+  // Bit N set means N samples per pixel work for color and depth targets.
+  u32 supported_sample_mask = 1;
 
+  NRIPtr<nri::DescriptorPool> descriptor_pool;
   // Slots 0..2 are valid null Texture2D/3D/Cube descriptors, and real
   // allocation starts after kNullTextureDescriptorCount.
-  std::unique_ptr<plume::RenderDescriptorSet> texture_descriptor_set;
+  nri::DescriptorSet *texture_descriptor_set = nullptr;
   std::vector<bool> descriptor_slot_used;
-  std::unique_ptr<plume::RenderTexture>
-      null_textures[kNullTextureDescriptorCount];
-  std::unique_ptr<plume::RenderTextureView>
-      null_texture_views[kNullTextureDescriptorCount];
-  bool null_texture_barriers_submitted = false;
+  NRIPtr<nri::Texture> null_textures[kNullTextureDescriptorCount];
+  NRIPtr<nri::Descriptor> null_texture_views[kNullTextureDescriptorCount];
+  nri::AccessLayoutStage null_texture_states[kNullTextureDescriptorCount] = {
+      kStateUndefined, kStateUndefined, kStateUndefined};
 
   // Slot 0 holds a default linear-clamp sampler used by every draw.
-  std::unique_ptr<plume::RenderDescriptorSet> sampler_descriptor_set;
+  nri::DescriptorSet *sampler_descriptor_set = nullptr;
   std::vector<bool> sampler_descriptor_used;
-  std::unique_ptr<plume::RenderSampler> default_sampler;
-  std::unique_ptr<plume::RenderSampler> point_sampler;
+  NRIPtr<nri::Descriptor> default_sampler;
+  NRIPtr<nri::Descriptor> point_sampler;
 
   Video::OverlayDrawHook overlay_draw_hook;
 
-  plume::RenderViewport viewport{0.0f, 0.0f, kDesignCanvasWidth,
-                                 kDesignCanvasHeight, 0.0f, 1.0f};
+  nri::Viewport viewport{0.0f, 0.0f, kDesignCanvasWidth, kDesignCanvasHeight,
+                         0.0f, 1.0f};
   bool design_canvas_drain = false;
   PipelineState pipelineState{};
   DirtyStates dirtyStates{true};
@@ -218,7 +211,7 @@ struct VideoState {
   // Last PSO bound to the open list, so FlushRenderState can skip lookup +
   // setPipeline when pipelineState is clean. Reset in BeginCommandList (list
   // begin drops the bound pipeline).
-  plume::RenderPipeline *current_pso = nullptr;
+  const nri::Pipeline *current_pso = nullptr;
 
   std::mutex mutex;
   bool ready = false;
@@ -237,7 +230,7 @@ struct VideoState {
   std::atomic<bool> events_enabled{false};
   std::vector<std::string> open_events;
   bool command_list_submitted[kNumFrames] =
-      {}; // per-slot: submitted, fence not yet awaited at reuse
+      {}; // per-slot: submitted, fence value not yet awaited at reuse
 
   bool draw_framebuffer_bound = false;
   // What the last sampled texture transition walk ran against.
@@ -251,7 +244,7 @@ struct VideoState {
   bool frame_present_committed = false;
 
   // Set by Video::RequestResize from the UI thread, consumed by Present at the
-  // frame boundary alongside the swap chain's own needsResize poll.
+  // frame boundary alongside its own window size check.
   std::atomic<bool> resize_requested{false};
 
   // Shadows the engine's guest device intent so draws have a coherent pipeline
@@ -283,15 +276,9 @@ struct VideoState {
   GuestVertexDeclaration *vertex_declaration = nullptr;
   GuestBuffer *index_buffer = nullptr;
 
-  plume::RenderVertexBufferView vertex_views[16]{};
-  plume::RenderInputSlot input_slots[16]{};
-  plume::RenderIndexBufferView index_view{plume::RenderBufferReference{}, 0,
-                                          plume::RenderFormat::R16_UINT};
-
-  // Every GuestTexture holding entries in its per-(rt,ds) framebuffer cache.
-  // NotifyTextureDestroyed walks this on any texture free (a framebuffer keyed
-  // by a depth pointer outlives the surface otherwise).
-  std::unordered_set<GuestTexture *> framebuffer_owners;
+  nri::VertexBufferDesc vertex_views[16]{};
+  BufferRef index_view;
+  nri::IndexType index_type = nri::IndexType::UINT16;
 
   // Textures PromoteForGPUWrite accepted, rescaled by ApplyHostScaleChange.
   // Guarded by promoted_mutex, never by mutex.
@@ -307,20 +294,15 @@ struct VideoState {
 
   // Cleared in DrainSlot on the slot's fence, which on a single queue also
   // covers the other slot's earlier submission.
-  std::vector<std::unique_ptr<plume::RenderFramebuffer>>
-      framebuffer_graveyard[kNumFrames];
-  std::vector<std::unique_ptr<plume::RenderTexture>>
-      texture_graveyard[kNumFrames];
-  std::vector<std::unique_ptr<plume::RenderTextureView>>
-      texture_view_graveyard[kNumFrames];
+  std::vector<NRIPtr<nri::Texture>> texture_graveyard[kNumFrames];
+  std::vector<NRIPtr<nri::Descriptor>> texture_view_graveyard[kNumFrames];
 
-  // Host-owned VB/IB plume objects released while this slot recorded, held one
+  // Host-owned vertex and index buffers released while this slot recorded, held one
   // extra cycle for the same reason as texture_graveyard. Physical and
   // block-shared buffers use their own graveyard.
-  std::vector<std::unique_ptr<plume::RenderBuffer>>
-      buffer_graveyard[kNumFrames];
+  std::vector<NRIPtr<nri::Buffer>> buffer_graveyard[kNumFrames];
 
-  std::vector<std::unique_ptr<plume::RenderTexture>> texture_free_backlog;
+  std::vector<NRIPtr<nri::Texture>> texture_free_backlog;
 
   // The null rewrite must not happen at release: descriptors are read at GPU
   // execution, and the other in-flight list holds draws whose SharedConstants
@@ -346,32 +328,32 @@ VideoState &state();
 
 bool BuildPipelineLayout(VideoState &s);
 bool BuildCopyPipeline(VideoState &s);
-bool BuildFramebuffers(VideoState &s);
-bool BuildPresentSemaphores(VideoState &s);
+// Waits for the GPU, then replaces the swap chain and its semaphores. Leaves no
+// images while the window has no area. The open command list must not use an
+// image. False on an error.
+bool BuildSwapChain(VideoState &s, u32 width, u32 height, bool vsync);
 u32 AllocateSlot(VideoState &s);
 u32 BindTextureSRVLocked(VideoState &s, GuestTexture *tex);
 void ReleaseTextureSRVLocked(VideoState &s, GuestTexture *tex);
-std::vector<std::unique_ptr<plume::RenderFramebuffer>>
-RemoveTextureFramebuffersLocked(VideoState &s, GuestTexture *texture);
 void RetireTextureBindingsLocked(VideoState &s, GuestTexture *dead);
 // Null-rewrite and free every slot parked in descriptor_graveyard[slot].
 // Callable only once that slot's fence has been awaited (DrainSlot entry).
 void DrainDescriptorSlotsLocked(VideoState &s, u32 slot);
-plume::RenderPipeline *GetOrCreateCopyDepthPipeline(VideoState &s,
-                                                    plume::RenderFormat fmt);
-plume::RenderPipeline *GetOrCreateResolvePipeline(VideoState &s,
-                                                  plume::RenderFormat format);
-plume::RenderPipeline *
-GetOrCreateResolveMSAAPipeline(VideoState &s, plume::RenderFormat dst_format,
-                               plume::RenderSampleCounts src_samples,
+const nri::Pipeline *GetOrCreateCopyDepthPipeline(VideoState &s,
+                                                  nri::Format fmt);
+const nri::Pipeline *GetOrCreateResolvePipeline(VideoState &s,
+                                                nri::Format format);
+const nri::Pipeline *
+GetOrCreateResolveMSAAPipeline(VideoState &s, nri::Format dst_format,
+                               nri::Sample_t src_samples,
                                bool depth);
-plume::RenderPipeline *GetOrCreateAOOcclusionPipeline(VideoState &s, bool gtao);
-plume::RenderPipeline *GetOrCreateAOBlurPipeline(VideoState &s);
+const nri::Pipeline *GetOrCreateAOOcclusionPipeline(VideoState &s, bool gtao);
+const nri::Pipeline *GetOrCreateAOBlurPipeline(VideoState &s);
 // With view set, the composite writes the occlusion term in place of the
 // scene instead of multiplying the scene by it.
-plume::RenderPipeline *
-GetOrCreateAOCompositePipeline(VideoState &s, plume::RenderFormat format,
-                               plume::RenderSampleCounts samples, bool view);
+const nri::Pipeline *
+GetOrCreateAOCompositePipeline(VideoState &s, nri::Format format,
+                               nri::Sample_t samples, bool view);
 bool DiagShouldLog(u64 site, const GuestTexture *t, u32 *n_out);
 void DestroyResourceNow(u32 guest_va, ResourceType type);
 // Each sets a hook file's state to its value before the first title launch.
@@ -380,6 +362,6 @@ void ResetBlitShaders();
 void ResetSurfaceLevels();
 void ResetBeginVertices();
 void ParkTextureGPUObjects(GuestTexture *tex);
-plume::RenderColor ArgbToRenderColor(u32 argb);
+nri::Color32f ArgbToColor(u32 argb);
 
 } // namespace bd::gpu

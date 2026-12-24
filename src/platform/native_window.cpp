@@ -7,31 +7,48 @@
  */
 #include "platform/native_window.h"
 
-#include <rex/platform.h>
+#include <cstdint>
+#include <string>
 
+#include <rex/platform.h>
+#include <rex/platform/file.h>
+#include <rex/platform/native_window.h>
+#include <rex/platform/process.h>
+#include <rex/types.h>
+#include <rex/ui/window.h>
+
+#if REX_PLATFORM_WIN32
+#include "core/windows_lean.h"
+#else
+#include <SDL3/SDL_video.h>
+#endif
 #if REX_PLATFORM_MAC
 #include <unistd.h>
-
-#include <string>
 #endif
 
-#include <rex/platform/native_window.h>
-
 #include "core/logging.h"
-#include <rex/platform/file.h>
-#include <rex/platform/process.h>
 
 namespace bd::platform {
 
 #if REX_PLATFORM_WIN32
 
-std::optional<plume::RenderWindow>
-ToRenderWindow(const rex::NativeWindow &native) {
+std::optional<nri::Window> ToNRIWindow(const rex::NativeWindow &native) {
   if (native.type != rex::NativeWindow::Type::kWin32 || !native.window) {
     REXBD_ERROR("Window has no native HWND yet");
     return std::nullopt;
   }
-  return static_cast<plume::RenderWindow>(native.window);
+  nri::Window out{};
+  out.windows.hwnd = native.window;
+  return out;
+}
+
+rex::ui::WindowSize WindowPixelSize(const rex::NativeWindow &native) {
+  // The client area of a minimized window is empty.
+  RECT rect{};
+  if (!GetClientRect(static_cast<HWND>(native.window), &rect))
+    return {};
+  return {static_cast<u32>(rect.right - rect.left),
+          static_cast<u32>(rect.bottom - rect.top)};
 }
 
 #elif REX_PLATFORM_MAC
@@ -113,31 +130,47 @@ ReexecWithMoltenVK(int /*argc*/, char **argv) {
 
 } // namespace
 
-std::optional<plume::RenderWindow>
-ToRenderWindow(const rex::NativeWindow &native) {
-  if (native.type != rex::NativeWindow::Type::kCocoa || !native.window ||
-      !native.layer) {
-    REXBD_ERROR(
-        "Window exposed no NSWindow/CAMetalLayer for the Metal surface");
+std::optional<nri::Window> ToNRIWindow(const rex::NativeWindow &native) {
+  if (native.type != rex::NativeWindow::Type::kCocoa || !native.layer) {
+    REXBD_ERROR("Window exposed no CAMetalLayer for the Metal surface");
     return std::nullopt;
   }
-  plume::RenderWindow out{};
-  out.window = native.window;
-  out.view = native.layer;
+  nri::Window out{};
+  out.metal.caMetalLayer = native.layer;
   return out;
 }
 
 #else
 
-std::optional<plume::RenderWindow>
-ToRenderWindow(const rex::NativeWindow &native) {
-  plume::RenderWindow out{};
-  out = static_cast<SDL_Window *>(native.sdl);
-  if (!out) {
-    REXBD_ERROR("No SDL window available for the Vulkan surface");
-    return std::nullopt;
+std::optional<nri::Window> ToNRIWindow(const rex::NativeWindow &native) {
+  nri::Window out{};
+  if (native.type == rex::NativeWindow::Type::kWayland && native.window &&
+      native.display) {
+    out.wayland.display = native.display;
+    out.wayland.surface = native.window;
+    return out;
   }
-  return out;
+  if (native.type == rex::NativeWindow::Type::kX11 && native.window &&
+      native.display) {
+    out.x11.dpy = native.display;
+    out.x11.window = reinterpret_cast<uintptr_t>(native.window);
+    return out;
+  }
+  REXBD_ERROR("Window exposed no X11 or Wayland handles for the Vulkan surface");
+  return std::nullopt;
+}
+
+#endif
+
+#if !REX_PLATFORM_WIN32
+
+rex::ui::WindowSize WindowPixelSize(const rex::NativeWindow &native) {
+  int width = 0;
+  int height = 0;
+  if (!SDL_GetWindowSizeInPixels(static_cast<SDL_Window *>(native.sdl), &width,
+                                 &height))
+    return {};
+  return {static_cast<u32>(width), static_cast<u32>(height)};
 }
 
 #endif

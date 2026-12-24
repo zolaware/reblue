@@ -14,13 +14,9 @@
 #include <mutex>
 #include <unordered_set>
 
-#include <rex/ppc/hook.h>
 #include <rex/memory.h>
-#include <rex/memory/endian.h>
-#include <rex/kernel/title_runtime.h>
+#include <rex/ppc/hook.h>
 #include <rex/types.h>
-
-#include <plume_render_interface.h>
 
 #include "core/logging.h"
 #include "core/mem.h"
@@ -30,6 +26,7 @@
 #include "gpu/host_resource_heap.h"
 #include "gpu/hooks/tweaks.h"
 #include "gpu/native_texture_mirror.h"
+#include "gpu/nri_interface.h"
 #include "gpu/output.h"
 #include "gpu/physical_buffers.h"
 #include "gpu/surface_registry.h"
@@ -62,12 +59,11 @@ bd::gpu::GuestTexture *D3DDevice_CreateSurface_hook(u32 width, u32 height,
                                                     u32 format,
                                                     u32 multi_sample,
                                                     u32 params_va) {
-  const plume::RenderSampleCounts msaa_count =
+  const nri::Sample_t msaa_count =
       (multi_sample != 0 && IsFullFrameScene(width, height) &&
-       bd::gpu::Video::CvarMSAASampleCount() !=
-           plume::RenderSampleCount::COUNT_1)
+       bd::gpu::Video::CvarMSAASampleCount() != 1)
           ? bd::gpu::Video::CvarMSAASampleCount()
-          : plume::RenderSampleCount::COUNT_1;
+          : 1;
 
   return bd::gpu::SurfaceRegistry::Get(width, height, format,
                                        static_cast<u32>(msaa_count));
@@ -82,16 +78,16 @@ bd::gpu::GuestTexture *D3DDevice_CreateTexture_hook(u32 width, u32 height,
                                                     u32 /*pool*/,
                                                     u32 d3d_type) {
   // d3d_type: 0x11=D3DRTYPE_VOLUMETEXTURE -> 3D, 0x12=D3DRTYPE_CUBETEXTURE ->
-  // cube (Texture type, 2D dimension + arraySize 6 + CUBE flag), else plain 2D.
+  // cube (Texture type, 2D dimension + 6 layers), else plain 2D.
   const bool exempt = bd::gpu::SurfaceRegistry::TakeExemption(width, height);
   const bool is_volume = (d3d_type == bd::gpu::kGetTypeVolumeTexture);
   const bool is_cube = (d3d_type == bd::gpu::kGetTypeCubeTexture);
   const auto rtype = is_volume ? bd::gpu::ResourceType::VolumeTexture
                                : bd::gpu::ResourceType::Texture;
   const auto view_dimension =
-      is_volume ? plume::RenderTextureViewDimension::TEXTURE_3D
-      : is_cube ? plume::RenderTextureViewDimension::TEXTURE_CUBE
-                : plume::RenderTextureViewDimension::TEXTURE_2D;
+      is_volume ? bd::gpu::TextureDimension::k3D
+      : is_cube ? bd::gpu::TextureDimension::kCube
+                : bd::gpu::TextureDimension::k2D;
   auto *texture =
       bd::gpu::HostResourceHeap::Alloc<bd::gpu::GuestTexture>(rtype);
   if (!texture) {
@@ -102,63 +98,45 @@ bd::gpu::GuestTexture *D3DDevice_CreateTexture_hook(u32 width, u32 height,
   bd::gpu::InitResourceHeader(texture->x360.as_texture.resource,
                               bd::gpu::D3DResourceType::kTexture);
 
-  const plume::RenderFormat plume_format = bd::gpu::ConvertGuestFormat(format);
+  const nri::Format host_format = bd::gpu::ConvertGuestFormat(format);
+  const bool is_depth = bd::gpu::IsDepthFormat(host_format);
   texture->SetSize(width, height);
   texture->scaleExempt = exempt;
-  // BD binds CreateTexture(usage=0) textures as render targets
-  // (R16G16B16A16_UNORM HDR intermediates), so allow RENDER_TARGET on every
-  // non-depth texture. IsRenderTargetCapable excludes formats D3D12 rejects
-  // (block-compressed etc).
-  plume::RenderTextureFlags flags = plume::RenderTextureFlag::NONE;
-  if (is_cube) {
-    flags = plume::RenderTextureFlag::CUBE;
-    if (bd::gpu::IsDepthFormat(plume_format)) {
-      flags |= plume::RenderTextureFlag::DEPTH_TARGET;
-    }
-  } else if (bd::gpu::IsDepthFormat(plume_format)) {
-    flags = plume::RenderTextureFlag::DEPTH_TARGET;
-  } else if (bd::gpu::IsRenderTargetCapable(plume_format)) {
-    flags = plume::RenderTextureFlag::RENDER_TARGET;
-  }
-  // Guest cube creation passes depth=6, but host faces ride arraySize instead.
-  const plume::RenderTextureDesc desc = plume::RenderTextureDesc::Texture(
-      is_volume ? plume::RenderTextureDimension::TEXTURE_3D
-                : plume::RenderTextureDimension::TEXTURE_2D,
-      texture->hostWidth, texture->hostHeight, is_volume ? depth : 1, levels,
-      is_cube ? 6 : 1, plume_format, flags);
-
-  // Set before the SRV block: BindTextureSRV reads viewDimension to pick the
-  // SRV dimension. A cube must be TEXTURE_CUBE here or it builds a degenerate
-  // 2D SRV.
+  texture->depth = depth;
+  texture->mipLevels = levels;
+  texture->format = host_format;
+  texture->guestFormat = format;
   texture->SetViewDimension(view_dimension);
 
-  auto *device = bd::gpu::Video::HostDevice();
-  if (device) {
-    texture->textureHolder =
-        bd::gpu::CreateHostTexture(
-            device, desc,
-            std::format("texture {}x{}", texture->hostWidth,
-                        texture->hostHeight));
+  // BD binds CreateTexture(usage=0) textures as render targets
+  // (R16G16B16A16_UNORM HDR intermediates), so every format that supports it
+  // gets the attachment usage.
+  nri::TextureDesc desc = bd::gpu::HostTextureDesc(
+      host_format, texture->hostWidth, texture->hostHeight);
+  desc.mipNum = static_cast<nri::Dim_t>(std::max(levels, 1u));
+  if (is_volume) {
+    desc.type = nri::TextureType::TEXTURE_3D;
+    desc.usage = nri::TextureUsageBits::SHADER_RESOURCE;
+    desc.depth = static_cast<nri::Dim_t>(std::max(depth, 1u));
+  } else if (is_cube) {
+    // Guest cube creation passes depth=6. A resolve writes one face at a time,
+    // and InitializeTargetLocked clears the others.
+    desc.layerNum = 6;
+  }
+
+  if (bd::gpu::Video::HostDevice()) {
+    texture->textureHolder = bd::gpu::CreateHostTexture(
+        desc, std::format("texture {}x{}", texture->hostWidth,
+                          texture->hostHeight));
     texture->SetTexture(texture->textureHolder.get());
-    // Sampleable view + bindless registration for 2D non-depth textures.
     // Without a descriptorIndex the copy_color path in Present can't sample an
-    // RT and falls back to clear-only (black). Bindless set is Texture2D-only.
-    if (texture->texture &&
-        (is_volume || !bd::gpu::IsDepthFormat(plume_format))) {
-      plume::RenderTextureViewDesc view_desc =
-          plume::RenderTextureViewDesc::Texture2D(plume_format);
-      view_desc.dimension = view_dimension;
-      view_desc.mipLevels = levels;
-      texture->textureView = texture->texture->createTextureView(view_desc);
+    // RT and falls back to clear-only (black). A depth texture gets its
+    // descriptor from the first resolve that samples it.
+    if (texture->texture && (is_volume || !is_depth))
       bd::gpu::Video::BindTextureSRV(texture);
-    }
   } else {
     REXBD_ERROR("CreateTexture fired before Video host device exists");
   }
-  texture->depth = depth;
-  texture->mipLevels = levels;
-  texture->format = plume_format;
-  texture->guestFormat = format;
   (void)usage;
   return texture;
 }
@@ -233,11 +211,11 @@ bd::gpu::GuestBuffer *D3DDevice_CreateIndexBuffer_hook(u32 length,
                               bd::gpu::D3DResourceType::kIndexBuffer);
   b->x360.as_index_buffer.FetchLo = b->guestMirrorVa;
   b->x360.as_index_buffer.FetchHi = length;
-  // The engine creates "untyped" IBs with format=0 (D3DFMT_UNKNOWN), pinning
-  // the real format later via SetIndices. Skip ConvertGuestFormat on 0 to avoid
-  // a spurious "unknown format" error.
-  b->format = (format == 0) ? plume::RenderFormat::UNKNOWN
-                            : bd::gpu::ConvertGuestFormat(format);
+  // The engine also creates "untyped" IBs with format=0 (D3DFMT_UNKNOWN), which
+  // draw as 16-bit.
+  b->indexType = format == u32(bd::gpu::D3DFormat::kIndex32)
+                     ? nri::IndexType::UINT32
+                     : nri::IndexType::UINT16;
   return b;
 }
 
@@ -253,25 +231,23 @@ u32 D3DIndexBuffer_Lock_hook(u32 buffer, u32 offset_to_lock, u32 size_to_lock,
                           bd::gpu::ResourceType::IndexBuffer);
 }
 
-// (Re)allocate the host RenderBuffer to match the mirror size, then byte swap
-// the mirror into the upload heap. stride_bytes is 2 or 4: VBs are always
+// Allocate the host buffer to match the mirror size, then byte swap the mirror
+// into it. stride_bytes is 2 or 4: VBs are always
 // 4 (engine writes BE dwords), IBs track their own format.
 void UnlockGuestBuffer(bd::gpu::GuestBuffer *b, u32 stride_bytes) {
   if (!b || !b->guestMirrorVa || b->dataSize == 0)
     return;
-  auto *device = bd::gpu::Video::HostDevice();
-  if (!device)
+  if (!bd::gpu::Video::HostDevice())
     return;
 
   const bool is_index = b->type == bd::gpu::ResourceType::IndexBuffer;
   if (!b->buffer) {
-    const plume::RenderHeapType heap =
-        bd::gpu::GeometryHeapType(device, bd::gpu::GeometryClass::Dynamic);
-    plume::RenderBufferDesc desc =
-        is_index ? plume::RenderBufferDesc::IndexBuffer(b->dataSize, heap)
-                 : plume::RenderBufferDesc::VertexBuffer(b->dataSize, heap);
-    b->buffer = bd::gpu::CreateHostBuffer(device, desc,
-                                          is_index ? "host-ib" : "host-vb");
+    b->buffer = bd::gpu::CreateHostBuffer(
+        {.size = b->dataSize,
+         .usage = is_index ? nri::BufferUsageBits::INDEX
+                           : nri::BufferUsageBits::VERTEX},
+        bd::gpu::GeometryMemory(bd::gpu::GeometryClass::Dynamic),
+        is_index ? "host-ib" : "host-vb");
     if (!b->buffer)
       return;
   }
@@ -280,7 +256,8 @@ void UnlockGuestBuffer(bd::gpu::GuestBuffer *b, u32 stride_bytes) {
   if (!mirror)
     return;
 
-  void *mapped = b->buffer->map();
+  const auto &nri = bd::gpu::NRIInterface::Get();
+  void *mapped = nri.MapBuffer(*b->buffer, 0, nri::WHOLE_SIZE);
   if (!mapped) {
     REXBD_ERROR("UnlockGuestBuffer: map failed (size={}, {})", b->dataSize,
              is_index ? "index" : "vertex");
@@ -288,7 +265,7 @@ void UnlockGuestBuffer(bd::gpu::GuestBuffer *b, u32 stride_bytes) {
   }
 
   bd::gpu::SwapCopy(mapped, mirror, b->dataSize, stride_bytes);
-  b->buffer->unmap();
+  nri.UnmapBuffer(*b->buffer);
 }
 
 u32 D3DVertexBuffer_Unlock_hook(u32 buffer) {
@@ -411,9 +388,9 @@ u32 D3DResource_GetType_hook(u32 res_guest) {
   // g_native_mirrors but not HostResourceHeap). Resolve and check dimension.
   auto *tex = bd::gpu::ResolveGuestTexture(res_guest);
   if (tex) {
-    if (tex->viewDimension == plume::RenderTextureViewDimension::TEXTURE_3D)
+    if (tex->viewDimension == bd::gpu::TextureDimension::k3D)
       return bd::gpu::kGetTypeVolumeTexture;
-    if (tex->viewDimension == plume::RenderTextureViewDimension::TEXTURE_CUBE)
+    if (tex->viewDimension == bd::gpu::TextureDimension::kCube)
       return bd::gpu::kGetTypeCubeTexture;
     return u32(bd::gpu::D3DResourceType::kTexture);
   }

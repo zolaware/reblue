@@ -8,14 +8,11 @@
  * @license   BSD 3-Clause License
  *            See LICENSE file in the project root for full license text.
  */
-#include <cstring>
 #include <mutex>
 
-#include <rex/ppc/hook.h>
 #include <rex/kernel/title_runtime.h>
+#include <rex/ppc/hook.h>
 #include <rex/types.h>
-
-#include <plume_render_interface.h>
 
 #include "core/logging.h"
 #include "core/mem.h"
@@ -86,32 +83,21 @@ u32 FindEmptyHcgSlot(u32 base, u32 end) {
 
 bd::gpu::GuestShader *
 GetOrCreateBlitShader(bd::gpu::ResourceType type, const void *blob,
-                             size_t blob_size,
-                             bd::gpu::GuestShader **cache_slot) {
+                      size_t blob_size, bd::gpu::GuestShader **cache_slot) {
   if (*cache_slot)
     return *cache_slot;
-  auto *device = bd::gpu::Video::HostDevice();
-  if (!device) {
-    REXBD_ERROR("hcg*ShaderCreateByHlsl_hook: host device not ready");
-    return nullptr;
-  }
   auto *shader = bd::gpu::HostResourceHeap::Alloc<bd::gpu::GuestShader>(type);
   if (!shader) {
     REXBD_ERROR("hcg*ShaderCreateByHlsl_hook: shader allocation failed (type={})",
              static_cast<u32>(type));
     return nullptr;
   }
-  shader->shaders[0] =
-      device->createShader(blob, blob_size, "main", bd::gpu::kHostShaderFormat);
-  if (!shader->shaders[0]) {
-    REXBD_ERROR("hcg*ShaderCreateByHlsl_hook: createShader failed (type={})",
-             static_cast<u32>(type));
-    bd::gpu::HostResourceHeap::Free(shader);
-    return nullptr;
-  }
-  shader->shaders[0]->setName(type == bd::gpu::ResourceType::VertexShader
-                                  ? "bd_2d_blit_vs"
-                                  : "bd_2d_blit_ps");
+  shader->shaders[0] = {.stage = type == bd::gpu::ResourceType::PixelShader
+                                     ? nri::StageBits::FRAGMENT_SHADER
+                                     : nri::StageBits::VERTEX_SHADER,
+                        .bytecode = blob,
+                        .size = blob_size,
+                        .entryPointName = "main"};
   *cache_slot = shader;
   return shader;
 }
@@ -120,8 +106,7 @@ u32 HcgCreateByHlslImpl(bd::gpu::ResourceType type, const void *blob,
                         size_t blob_size, bd::gpu::GuestShader **cache_slot,
                         u32 table_base, u32 table_end) {
   std::lock_guard lock(g_blitShaderMutex);
-  auto *shader =
-      GetOrCreateBlitShader(type, blob, blob_size, cache_slot);
+  auto *shader = GetOrCreateBlitShader(type, blob, blob_size, cache_slot);
   if (!shader)
     return 0;
   const u32 slot_va = FindEmptyHcgSlot(table_base, table_end);

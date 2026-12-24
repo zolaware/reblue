@@ -1,8 +1,8 @@
 /**
  * @file    gpu/device.cpp
- * @brief   Starting the host device. The plume interface, the swap chain and
- *          its framebuffers, the back buffer placeholder, and the device
- *          accessors.
+ * @brief   Starting the host device. The adapter choice, the NRI device and
+ *          its queue, the per-frame objects, the back buffer placeholder,
+ *          and the device accessors.
  *
  * @copyright Copyright (c) 2026 Tom Clay <tomc@tctechstuff.com>
  *            All rights reserved.
@@ -11,58 +11,67 @@
  */
 #include "gpu/device.h"
 
-#include <algorithm>
-#include <atomic>
 #include <chrono>
+#include <cstring>
 #include <format>
-#include <memory>
+#include <iterator>
 #include <mutex>
+#include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <unordered_map>
-#include <vector>
+#include <utility>
 
-#include <plume_render_interface.h>
-#include <plume_render_interface_builders.h>
-#if defined(REBLUE_D3D12)
-#include <plume_d3d12.h>
-#else
-#include <plume_vulkan.h>
-#endif
-#include <rex/kernel/title_runtime.h>
 #include <rex/kernel/memory_view.h>
-#include <rex/platform.h>
+#include <rex/kernel/title_runtime.h>
 #include <rex/platform/native_window.h>
+#if defined(REBLUE_D3D12)
+#include "core/windows_lean.h"
 
-#include "gpu/gpu_profiling.h"
+#include <d3d12.h>
+#endif
 
+#include "core/cvar_table.h"
 #include "core/logging.h"
 #include "core/mem.h"
+#include "gpu/backend.h"
 #include "gpu/bindless_allocator.h"
 #include "gpu/constant_buffers.h"
-#include "gpu/dred.h"
 #include "gpu/format.h"
 #include "gpu/frame.h"
+#include "gpu/gpu_profiling.h"
 #include "gpu/host_heap.h"
 #include "gpu/host_resource_heap.h"
 #include "gpu/output.h"
 #include "gpu/pipeline/pso_recorder.h"
 #include "gpu/pipeline/vulkan_pipeline_cache.h"
-#include "core/cvar_table.h"
 #include "gpu/settings.h"
 #include "platform/platform.h"
 
-namespace plume {
 #if defined(REBLUE_D3D12)
-extern std::unique_ptr<RenderInterface> CreateD3D12Interface();
-#else
-extern std::unique_ptr<RenderInterface> CreateVulkanInterface();
+// Read by d3d12.dll, which then loads D3D12Core.dll from this folder.
+extern "C" {
+__declspec(dllexport) extern const UINT D3D12SDKVersion =
+    REBLUE_AGILITY_SDK_VERSION;
+__declspec(dllexport) extern const char *D3D12SDKPath = ".\\D3D12\\";
+}
 #endif
-} // namespace plume
 
 namespace bd::gpu {
 
 namespace {
+
+constexpr nri::GraphicsAPI kGraphicsAPI =
+    g_vulkan ? nri::GraphicsAPI::VK : nri::GraphicsAPI::D3D12;
+constexpr u32 kMaxAdapters = 32;
+constexpr u64 kZeroBufferSize = 4096;
+
+#if defined(NDEBUG)
+constexpr bool kDebugLayers = false;
+#else
+constexpr bool kDebugLayers = true;
+#endif
 
 float ChannelFromArgb(u32 argb, int shift) {
   return static_cast<float>((argb >> shift) & 0xFF) / 255.0f;
@@ -77,110 +86,206 @@ void GuestBackBufferDims(u32 &w, u32 &h) {
   h = static_cast<u32>(kDesignCanvasHeight);
 }
 
-// Caller ensures the old back buffer is idle.
+// The old back buffer must be idle.
 bool CreateBackBufferTexture(VideoState &s, GuestTexture *bb, u32 w, u32 h) {
   float scale_x = 1.0f;
   float scale_y = 1.0f;
   Output::HostScale(scale_x, scale_y);
 
-  const plume::RenderTextureDesc desc = plume::RenderTextureDesc::ColorTarget(
-      GuestTexture::HostExtent(w, scale_x),
-      GuestTexture::HostExtent(h, scale_y),
-      plume::RenderFormat::B8G8R8A8_UNORM);
-  auto texture = CreateHostTexture(s.device.get(), desc, "backbuffer-rt");
+  const nri::TextureDesc desc = HostTextureDesc(
+      nri::Format::BGRA8_UNORM, GuestTexture::HostExtent(w, scale_x),
+      GuestTexture::HostExtent(h, scale_y));
+  auto texture = CreateHostTexture(desc, "backbuffer-rt");
   if (!texture)
     return false;
-
-  plume::RenderTextureViewDesc view_desc =
-      plume::RenderTextureViewDesc::Texture2D(desc.format);
-  view_desc.mipLevels = 1;
-  auto view = texture->createTextureView(view_desc);
-  if (!view
-#if !defined(REBLUE_D3D12)
-      || static_cast<plume::VulkanTextureView *>(view.get())->vk == VK_NULL_HANDLE
-      || static_cast<plume::VulkanTexture *>(texture.get())->imageView ==
-             VK_NULL_HANDLE
-#endif
-  ) {
-    REXBD_ERROR("Back-buffer texture view creation failed for {}x{}",
-                desc.width, desc.height);
+  auto view = CreateHostTextureView({.texture = texture.get(),
+                                     .type = nri::TextureView::TEXTURE,
+                                     .format = desc.format,
+                                     .mipNum = 1,
+                                     .layerNum = 1},
+                                    "backbuffer-rt");
+  if (!view)
     return false;
-  }
 
-  RemoveTextureFramebuffersLocked(s, bb);
   if (bb->descriptorIndex != kInvalidDescriptorIndex) {
-    s.texture_descriptor_set->setTexture(
-        bb->descriptorIndex, texture.get(),
-        plume::RenderTextureLayout::SHADER_READ, view.get());
+    nri::Descriptor *const descriptor = view.get();
+    const nri::UpdateDescriptorRangeDesc update{
+        .descriptorSet = s.texture_descriptor_set,
+        .baseDescriptor = bb->descriptorIndex,
+        .descriptors = &descriptor,
+        .descriptorNum = 1};
+    NRIInterface::Get().UpdateDescriptorRanges(&update, 1);
   }
-  // Destroy the view while its texture is alive.
+  // Destroy the views while their texture is alive.
   bb->textureView.reset();
+  bb->attachmentView.reset();
   bb->textureHolder = std::move(texture);
   bb->SetTexture(bb->textureHolder.get());
   bb->textureView = std::move(view);
   bb->SetScale(scale_x, scale_y);
   bb->SetSize(w, h);
   bb->format = desc.format;
-  bb->mipLevels = desc.mipLevels;
-  bb->SetViewDimension(view_desc.dimension);
-  bb->SetLayout(plume::RenderTextureLayout::UNKNOWN);
+  bb->mipLevels = desc.mipNum;
+  bb->SetViewDimension(TextureDimension::k2D);
+  bb->state = kStateUndefined;
+  bb->fresh = true;
   return true;
 }
 
-// D3D12 has no single version number, so the highest feature level the device
-// accepts stands in for one. plume probes shader model 6.0 alone, so its
-// cached shaderModel says nothing.
-std::string DescribeBackend(plume::RenderDevice *device) {
+void NRI_CALL OnNRIMessage(nri::Message type, const char * /*file*/,
+                           uint32_t /*line*/, const char *message,
+                           void * /*userArg*/) {
+  // Device loss diagnostics arrive as INFO with this tag.
+  if (std::string_view(message).find("[DeviceLost]") != std::string_view::npos) {
+    REXBD_CRITICAL("{}", message);
+    return;
+  }
+  switch (type) {
+  case nri::Message::ERROR:
+    REXBD_ERROR("{}", message);
+    break;
+  case nri::Message::WARNING:
+    REXBD_WARN("{}", message);
+    break;
+  default:
+    REXBD_DEBUG("{}", message);
+    break;
+  }
+}
+
+// NRI's default aborts the process on any failed call.
+void NRI_CALL OnNRIAbort(void * /*userArg*/) {}
+
+// D3D12 takes the hardware adapter with the most video memory. Vulkan takes the
+// best device type, discrete before integrated before virtual before software.
+const nri::AdapterDesc *
+SelectAdapter(std::span<const nri::AdapterDesc> adapters) {
+  const nri::AdapterDesc *best = nullptr;
+  for (const nri::AdapterDesc &adapter : adapters) {
+    if (g_vulkan) {
+      if (!best || adapter.architecture > best->architecture)
+        best = &adapter;
+      continue;
+    }
+    if (adapter.architecture == nri::Architecture::SOFTWARE ||
+        adapter.architecture == nri::Architecture::VIRTUAL)
+      continue;
+    if (!best || adapter.videoMemorySize > best->videoMemorySize)
+      best = &adapter;
+  }
+  return best;
+}
+
+bool CreateDevice(VideoState &s) {
+  nri::AdapterDesc adapters[kMaxAdapters]{};
+  u32 count = kMaxAdapters;
+  const nri::AdapterDesc *adapter = nullptr;
+  if (nri::nriEnumerateAdapters(adapters, count, kGraphicsAPI) ==
+      nri::Result::SUCCESS)
+    adapter = SelectAdapter({adapters, count});
+  if (!adapter) {
+    REXBD_ERROR("No graphics adapter supports {}", Video::BackendName());
+    return false;
+  }
+
+  const nri::QueueFamilyDesc queue_family{
+      .queueNum = 1, .queueType = nri::QueueType::GRAPHICS};
+  nri::DeviceCreationDesc desc{};
+  desc.graphicsAPI = kGraphicsAPI;
+  desc.deviceLostInfoLevel = nri::DeviceLostInfoLevel::VERBOSE;
+  desc.adapterDesc = adapter;
+  desc.callbackInterface.MessageCallback = OnNRIMessage;
+  desc.callbackInterface.AbortExecution = OnNRIAbort;
+  desc.queueFamilies = &queue_family;
+  desc.queueFamilyNum = 1;
+  desc.enableNRIValidation = kDebugLayers;
+  desc.enableGraphicsAPIValidation = kDebugLayers;
+  desc.disableD3D12BreakOnError = true;
+
+  nri::Device *device = nullptr;
+  if (const nri::Result result = nri::nriCreateDevice(desc, device);
+      result != nri::Result::SUCCESS) {
+    REXBD_ERROR("Creating a {} device on {} failed with result {}. {}",
+                Video::BackendName(), adapter->name, static_cast<i32>(result),
+                g_vulkan ? "The driver must support Vulkan 1.2 and "
+                           "synchronization2"
+                         : "The driver must support D3D12 feature level 11_0");
+    return false;
+  }
+  if (!NRIInterface::Get().Load(*device) ||
+      NRIInterface::Get().GetQueue(*device, nri::QueueType::GRAPHICS, 0,
+                                   s.queue) != nri::Result::SUCCESS) {
+    REXBD_ERROR("The {} device has no usable interface or graphics queue",
+                Video::BackendName());
+    nri::nriDestroyDevice(device);
+    return false;
+  }
+  s.device.reset(device);
+  return true;
+}
+
 #if defined(REBLUE_D3D12)
-  auto *dev = static_cast<plume::D3D12Device *>(device);
+ID3D12Device *NativeDevice(const nri::Device &device) {
+  return static_cast<ID3D12Device *>(
+      NRIInterface::Get().GetDeviceNativeObject(&device));
+}
+#endif
+
+// D3D12 has no single version number, so the highest feature level the device
+// accepts stands in for one. NRI does not expose the Vulkan device version, so
+// that backend gives the driver version.
+std::string DescribeBackend(const nri::Device &device) {
+#if defined(REBLUE_D3D12)
   static const D3D_FEATURE_LEVEL kLevels[] = {
       D3D_FEATURE_LEVEL_12_2, D3D_FEATURE_LEVEL_12_1, D3D_FEATURE_LEVEL_12_0,
       D3D_FEATURE_LEVEL_11_1, D3D_FEATURE_LEVEL_11_0};
   D3D12_FEATURE_DATA_FEATURE_LEVELS levels = {};
   levels.NumFeatureLevels = static_cast<u32>(std::size(kLevels));
   levels.pFeatureLevelsRequested = kLevels;
-  if (dev && dev->d3d &&
-      dev->d3d->CheckFeatureSupport(D3D12_FEATURE_FEATURE_LEVELS, &levels,
-                                    sizeof(levels)) >= 0) {
+  if (NativeDevice(device)->CheckFeatureSupport(
+          D3D12_FEATURE_FEATURE_LEVELS, &levels, sizeof(levels)) >= 0) {
     const u32 fl = static_cast<u32>(levels.MaxSupportedFeatureLevel);
     return std::format("D3D12 {}_{}", (fl >> 12) & 0xF, (fl >> 8) & 0xF);
   }
   return "D3D12";
 #else
-  auto *dev = static_cast<plume::VulkanDevice *>(device);
-  if (!dev)
-    return "Vulkan";
-#if REX_PLATFORM_MAC
-  const u32 drv = dev->physicalDeviceProperties.driverVersion;
-  const u32 mvk_major = drv / 10000, mvk_minor = (drv / 100) % 100,
-            mvk_patch = drv % 100;
-  if (mvk_major >= 1 && mvk_major <= 9)
-    return std::format("MoltenVK {}.{}.{}", mvk_major, mvk_minor, mvk_patch);
-#endif
-  // The physical device's own version, not the 1.2 plume asks the instance for:
-  // this is the number a driver bug report needs.
-  const u32 v = dev->physicalDeviceProperties.apiVersion;
-  return std::format("Vulkan {}.{}.{}", VK_API_VERSION_MAJOR(v),
-                     VK_API_VERSION_MINOR(v), VK_API_VERSION_PATCH(v));
+  const nri::AdapterDesc &adapter =
+      NRIInterface::Get().GetDeviceDesc(device).adapterDesc;
+  const u32 drv = adapter.driverVersion;
+  const u32 mvk_major = drv / 10000;
+  if (g_mvk && mvk_major >= 1 && mvk_major <= 9) {
+    return std::format("MoltenVK {}.{}.{}", mvk_major, (drv / 100) % 100,
+                       drv % 100);
+  }
+  // NVIDIA packs 10.8.8.6 bits, the others mostly use VK_MAKE_API_VERSION.
+  if (adapter.vendor == nri::Vendor::NVIDIA)
+    return std::format("Vulkan, driver {}.{:02}", drv >> 22, (drv >> 14) & 0xFF);
+  return std::format("Vulkan, driver {}.{}.{}", drv >> 22, (drv >> 12) & 0x3FF,
+                     drv & 0xFFF);
 #endif
 }
 
 #if defined(REBLUE_D3D12)
-// Adds to the filter plume pushes. Without the debug layer the device has no
-// info queue and this does nothing.
-void DenyDebugMessages(plume::RenderDevice *device) {
-  auto *dev = static_cast<plume::D3D12Device *>(device);
+// Adds to the filter NRI pushes. Without the debug layer the device has no info
+// queue and this does nothing.
+void DenyDebugMessages(const nri::Device &device) {
   ID3D12InfoQueue *queue = nullptr;
-  if (!dev || !dev->d3d ||
-      FAILED(dev->d3d->QueryInterface(IID_PPV_ARGS(&queue))))
+  if (FAILED(NativeDevice(device)->QueryInterface(IID_PPV_ARGS(&queue))))
     return;
+  D3D12_MESSAGE_SEVERITY severities[] = {D3D12_MESSAGE_SEVERITY_INFO};
   D3D12_MESSAGE_ID ids[] = {
-      // A guest pixel shader that writes depth in a pass with no depth target.
+      D3D12_MESSAGE_ID_COMMAND_LIST_DRAW_VERTEX_BUFFER_NOT_SET,
+      D3D12_MESSAGE_ID_DRAW_EMPTY_SCISSOR_RECTANGLE,
+      // Suballocated buffers share a heap.
+      D3D12_MESSAGE_ID_HEAP_ADDRESS_RANGE_INTERSECTS_MULTIPLE_BUFFERS,
+      // A guest pixel shader that writes color or depth in a pass without that
+      // target.
+      D3D12_MESSAGE_ID_CREATEGRAPHICSPIPELINESTATE_RENDERTARGETVIEW_NOT_SET,
       D3D12_MESSAGE_ID_CREATEGRAPHICSPIPELINESTATE_DEPTHSTENCILVIEW_NOT_SET,
-      // Buffers start in COMMON whatever initial state plume asks for.
-      D3D12_MESSAGE_ID_CREATERESOURCE_STATE_IGNORED,
   };
   D3D12_INFO_QUEUE_FILTER filter = {};
+  filter.DenyList.NumSeverities = static_cast<UINT>(std::size(severities));
+  filter.DenyList.pSeverityList = severities;
   filter.DenyList.NumIDs = static_cast<UINT>(std::size(ids));
   filter.DenyList.pIDList = ids;
   queue->AddStorageFilterEntries(&filter);
@@ -188,92 +293,107 @@ void DenyDebugMessages(plume::RenderDevice *device) {
 }
 #endif
 
-bool SupportsShadowComparison(plume::RenderDevice *device) {
+bool SupportsShadowComparison(const nri::Device &device) {
 #if defined(REBLUE_D3D12)
   D3D12_FEATURE_DATA_FORMAT_SUPPORT support{};
   support.Format = DXGI_FORMAT_R32_FLOAT_X8X24_TYPELESS;
-  auto *dev = static_cast<plume::D3D12Device *>(device);
-  return SUCCEEDED(dev->d3d->CheckFeatureSupport(D3D12_FEATURE_FORMAT_SUPPORT,
-                                                &support, sizeof(support))) &&
+  return SUCCEEDED(NativeDevice(device)->CheckFeatureSupport(
+             D3D12_FEATURE_FORMAT_SUPPORT, &support, sizeof(support))) &&
          (support.Support1 & D3D12_FORMAT_SUPPORT1_SHADER_SAMPLE_COMPARISON);
 #else
-  const auto *dev = static_cast<plume::VulkanDevice *>(device);
-  VkFormatProperties props{};
-  vkGetPhysicalDeviceFormatProperties(dev->physicalDevice,
-                                      VK_FORMAT_D32_SFLOAT_S8_UINT, &props);
-  constexpr auto required = VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT |
-                            VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT;
-  return (props.optimalTilingFeatures & required) == required;
+  // NRI reports sampling support but not linear filtering.
+  return (NRIInterface::Get().GetFormatSupport(device, kDepthStencilFormat) &
+          nri::FormatSupportBits::TEXTURE) != 0;
 #endif
+}
+
+// Bit N set means N samples per pixel.
+u32 SampleCounts(const nri::Device &device, nri::Format format) {
+  const nri::FormatSupportBits support =
+      NRIInterface::Get().GetFormatSupport(device, format);
+  u32 mask = 1;
+  if (support & nri::FormatSupportBits::MULTISAMPLE_2X)
+    mask |= 2;
+  if (support & nri::FormatSupportBits::MULTISAMPLE_4X)
+    mask |= 4;
+  if (support & nri::FormatSupportBits::MULTISAMPLE_8X)
+    mask |= 8;
+  return mask;
+}
+
+bool CreateFrameObjects(VideoState &s) {
+  const auto &nri = NRIInterface::Get();
+  s.zero_buffer = CreateHostBuffer(
+      {.size = kZeroBufferSize, .usage = nri::BufferUsageBits::VERTEX},
+      nri::MemoryLocation::HOST_UPLOAD, "zero-buffer");
+  if (!s.zero_buffer)
+    return false;
+  void *zero = nri.MapBuffer(*s.zero_buffer, 0, nri::WHOLE_SIZE);
+  if (!zero) {
+    REXBD_ERROR("Mapping the zero buffer failed");
+    return false;
+  }
+  std::memset(zero, 0, kZeroBufferSize);
+  nri.UnmapBuffer(*s.zero_buffer);
+
+  // The names identify the queue and the lists in device loss diagnostics.
+  nri.SetDebugName(s.queue, "reblue direct queue");
+  for (u32 i = 0; i < kNumFrames; ++i) {
+    if (!s.command_lists[i].Init(*s.queue, *s.zero_buffer)) {
+      REXBD_ERROR("Creating the command list of frame slot {} failed", i);
+      return false;
+    }
+    nri.SetDebugName(s.command_lists[i].Buffer(),
+                     std::format("reblue frame list {}", i).c_str());
+  }
+  s.command_list = &s.command_lists[0];
+
+  s.frame_fence = CreateHostFence(0, "frame");
+  if (!s.frame_fence)
+    return false;
+
+  // One texture set and one sampler set, allocated by BuildPipelineLayout.
+  nri::DescriptorPool *pool = nullptr;
+  if (nri.CreateDescriptorPool(
+          *s.device,
+          {.descriptorSetMaxNum = 2,
+           .samplerMaxNum = kBindlessSamplerCount,
+           .textureMaxNum = kBindlessTextureCount,
+           .flags = nri::DescriptorPoolBits::ALLOW_UPDATE_AFTER_SET},
+          pool) != nri::Result::SUCCESS) {
+    REXBD_ERROR("Creating the descriptor pool failed");
+    return false;
+  }
+  s.descriptor_pool.reset(pool);
+  return true;
 }
 
 } // namespace
 
-plume::RenderColor ArgbToRenderColor(u32 argb) {
-  return plume::RenderColor(ChannelFromArgb(argb, 16), ChannelFromArgb(argb, 8),
-                            ChannelFromArgb(argb, 0),
-                            ChannelFromArgb(argb, 24));
+nri::Color32f ArgbToColor(u32 argb) {
+  return {ChannelFromArgb(argb, 16), ChannelFromArgb(argb, 8),
+          ChannelFromArgb(argb, 0), ChannelFromArgb(argb, 24)};
 }
 
-bool BuildFramebuffers(VideoState &s) {
-  s.framebuffers.clear();
-  const u32 count = s.swap_chain->getTextureCount();
-  s.framebuffers.reserve(count);
-  for (u32 i = 0; i < count; ++i) {
-    plume::RenderTexture *tex = s.swap_chain->getTexture(i);
-    const plume::RenderTexture *color_attachments[1] = {tex};
-    plume::RenderFramebufferDesc desc(color_attachments, 1);
-    auto fb = s.device->createFramebuffer(desc);
-    if (!fb) {
-      REXBD_ERROR("Plume createFramebuffer failed for back buffer {}", i);
-      s.framebuffers.clear(); // never leave a partial set, Present's empty()
-                              // gate is all-or-nothing
-      return false;
-    }
-    s.framebuffers.push_back(std::move(fb));
-  }
-  return true;
-}
-
-// Rebuilt alongside BuildFramebuffers, because a resize can change the
-// surface's negotiated image count. See render_semaphores for why this is not
-// sized to kNumFrames.
-bool BuildPresentSemaphores(VideoState &s) {
-  s.render_semaphores.clear();
-  const u32 count = s.swap_chain->getTextureCount();
-  s.render_semaphores.reserve(count);
-  for (u32 i = 0; i < count; ++i) {
-    auto sem = s.device->createCommandSemaphore();
-    if (!sem) {
-      REXBD_ERROR("Plume createCommandSemaphore failed for present semaphore {}",
-               i);
-      s.render_semaphores.clear();
-      return false;
-    }
-    s.render_semaphores.push_back(std::move(sem));
-  }
-  return true;
-}
-
-plume::RenderSampleCounts Video::CvarMSAASampleCount() {
+nri::Sample_t Video::CvarMSAASampleCount() {
   auto &s = state();
-  plume::RenderSampleCounts requested;
+  nri::Sample_t requested;
   switch (bd::cvars::Get().msaa.Get()) {
   case 2:
-    requested = plume::RenderSampleCount::COUNT_2;
+    requested = 2;
     break;
   case 4:
-    requested = plume::RenderSampleCount::COUNT_4;
+    requested = 4;
     break;
   case 8:
-    requested = plume::RenderSampleCount::COUNT_8;
+    requested = 8;
     break;
   default:
-    return plume::RenderSampleCount::COUNT_1;
+    return 1;
   }
   // Power-of-two bitmask: a level is supported iff its bit is set in the mask.
   if ((s.supported_sample_mask & requested) == 0)
-    return plume::RenderSampleCount::COUNT_1;
+    return 1;
   return requested;
 }
 
@@ -307,7 +427,7 @@ bool DiagShouldLog(u64 site, const GuestTexture *t, u32 *n_out) {
   return false;
 }
 
-// Never destroyed: globals that own plume objects free them during static
+// Never destroyed: globals that own NRI objects free them during static
 // teardown, so the device must outlive every one of them.
 VideoState &state() {
   static VideoState &s = *new VideoState;
@@ -324,105 +444,50 @@ bool Video::CreateHostDevice(const rex::NativeWindow &window, u32 window_w,
 
   if (!s.device) { // pre-Runtime path: no guest memory required
     Output::Init(window_w, window_h);
-    const std::optional<plume::RenderWindow> render_window =
-        bd::platform::ToRenderWindow(window);
-    if (!render_window) {
+    const std::optional<nri::Window> native_window =
+        bd::platform::ToNRIWindow(window);
+    if (!native_window)
       return false;
-    }
+    s.window = *native_window;
 
-    for (u32 i = 0; i < std::size(s.input_slots); ++i) {
-      s.input_slots[i].index = i;
-    }
-
+    if (!CreateDevice(s))
+      return false;
 #if defined(REBLUE_D3D12)
-    s.render_iface = plume::CreateD3D12Interface();
-    if (!s.render_iface) {
-      REXBD_ERROR("Plume CreateD3D12Interface failed");
-      return false;
-    }
-    // After the interface, before the device: asking earlier can bind the
-    // process-wide settings to the system runtime rather than the Agility
-    // D3D12Core.dll that ends up owning the device.
-    const bool dred_armed = EnableDred();
+    DenyDebugMessages(*s.device);
 #else
-    s.render_iface = plume::CreateVulkanInterface();
-    if (!s.render_iface) {
-      REXBD_ERROR("Plume CreateVulkanInterface failed");
-      return false;
-    }
+    InitVulkanCache(*s.device);
 #endif
-    s.device = s.render_iface->createDevice();
-    if (!s.device) {
-      REXBD_ERROR("Plume RenderInterface::createDevice failed");
-      return false;
-    }
-#if defined(REBLUE_D3D12)
-    DenyDebugMessages(s.device.get());
-#else
-    InitVulkanCache(s.device.get());
-#endif
-    s.backend_info = DescribeBackend(s.device.get());
-    // bd_msaa is clamped to the color/depth intersection. Everything
-    // shader-resolves, so no hardware resolve capability is needed.
-    s.shadow_comparison_supported = SupportsShadowComparison(s.device.get());
+    s.backend_info = DescribeBackend(*s.device);
+    s.shadow_comparison_supported = SupportsShadowComparison(*s.device);
     if (!s.shadow_comparison_supported)
       REXBD_WARN("Sun shadow comparison unavailable, using manual PCF");
-    const auto color_counts =
-        s.device->getSampleCountsSupported(kSceneColorFormat);
-    const auto depth_counts =
-        s.device->getSampleCountsSupported(kDepthStencilFormat);
+    // NRI marks every depth biased pipeline as dynamic without checking this.
+    if (!NRIInterface::Get()
+             .GetDeviceDesc(*s.device)
+             .features.dynamicDepthBias)
+      REXBD_WARN("Dynamic depth bias unavailable, shadow pipelines can fail");
+    // bd_msaa is clamped to the color/depth intersection. Everything
+    // shader-resolves, so no hardware resolve capability is needed.
+    const u32 color_counts = SampleCounts(*s.device, kSceneColorFormat);
+    const u32 depth_counts = SampleCounts(*s.device, kDepthStencilFormat);
     s.supported_sample_mask = color_counts & depth_counts;
 
-    s.queue =
-        s.device->createCommandQueue(plume::RenderCommandListType::DIRECT);
-    // Each list owns its allocator, so begin() resets independently. present()
-    // waits the render semaphore, so the swapchain never scans out an
-    // unfinished back buffer.
-    for (u32 i = 0; i < kNumFrames; ++i) {
-      s.command_lists[i] = s.queue->createCommandList();
-      s.fences[i] = s.device->createCommandFence();
-      s.acquire_semaphores[i] = s.device->createCommandSemaphore();
-    }
-    s.command_list = s.command_lists[0].get(); // recording alias -> slot 0
-    [[maybe_unused]] const bool dred_breadcrumbs = PrepareDredObjects();
+    REXBD_INFO("GPU caps: {} on {} | scene RGBA16F D32S8 | MSAA color=0x{:X} "
+               "depth=0x{:X} usable=0x{:X} | geometry GPU_UPLOAD {}",
+               s.backend_info,
+               NRIInterface::Get().GetDeviceDesc(*s.device).adapterDesc.name,
+               color_counts, depth_counts, s.supported_sample_mask,
+               GeometryMemory(GeometryClass::Static) ==
+                       nri::MemoryLocation::DEVICE_UPLOAD
+                   ? "on"
+                   : "unsupported");
 
-    const bool upload_caps = s.device->getCapabilities().gpuUploadHeap;
-    std::string caps = std::format(
-        "GPU caps: {} on {} | scene RGBA16F D32S8 | MSAA color=0x{:X} depth=0x{:X} "
-        "usable=0x{:X} | geometry GPU_UPLOAD {}",
-        s.backend_info, s.device->getDescription().name,
-        color_counts, depth_counts, s.supported_sample_mask,
-        upload_caps ? "on" : "unsupported");
-#if defined(REBLUE_D3D12)
-    const char *dred_state = !dred_armed        ? "off"
-                             : dred_breadcrumbs ? "on"
-                                                : "armed, no breadcrumb writes";
-    caps += std::format(" | DRED {}", dred_state);
-#endif
-    REXBD_INFO("{}", caps);
+    if (!CreateFrameObjects(s))
+      return false;
 
-    // kNumFrames + 1: a flip model swapchain needs one back buffer beyond the
-    // frames in flight so acquiring N+1 never waits on scanout.
-    plume::RenderSwapChainDesc desc(*render_window,
-                                    plume::RenderFormat::B8G8R8A8_UNORM,
-                                    kNumFrames + 1, false, kNumFrames);
-    s.swap_chain = s.queue->createSwapChain(desc);
-#if !defined(REBLUE_D3D12)
-    // plume's VulkanSwapChain defers VkSwapchain creation to resize(), so a
-    // fresh swapchain is always empty until the first resize. The D3D12 backend
-    // creates its swapchain in the constructor, so this stays Vulkan-only.
-    if (s.swap_chain) {
-      s.swap_chain->resize();
-    }
-#endif
-    if (!s.swap_chain || s.swap_chain->isEmpty()) {
-      REXBD_ERROR("Plume createSwapChain failed");
-      return false;
-    }
-    if (!BuildFramebuffers(s)) {
-      return false;
-    }
-    if (!BuildPresentSemaphores(s)) {
+    const rex::ui::WindowSize size = bd::platform::WindowPixelSize(window);
+    if (!BuildSwapChain(s, size.width_px, size.height_px, IsVsyncEnabled())) {
+      REXBD_ERROR("Creating the swap chain failed");
       return false;
     }
     if (!BuildPipelineLayout(s)) {
@@ -465,18 +530,12 @@ bool Video::CreateHostDevice(const rex::NativeWindow &window, u32 window_w,
       return false;
     }
 
-    // Inline SRV register (BindTextureSRV would re-take the held s.mutex) so
-    // the per-Present blit can sample this back buffer.
-    const u32 slot = AllocateSlot(s);
-    if (slot == kInvalidDescriptorIndex) {
-      REXBD_ERROR("Back-buffer SRV bind failed: bindless heap full");
+    // The per-Present blit samples this back buffer.
+    if (BindTextureSRVLocked(s, bb) == kInvalidDescriptorIndex) {
+      REXBD_ERROR("Back-buffer SRV bind failed");
       HostResourceHeap::Free(bb);
       return false;
     }
-    s.texture_descriptor_set->setTexture(
-        slot, bb->texture, plume::RenderTextureLayout::SHADER_READ,
-        bb->textureView.get());
-    bb->SetDescriptorIndex(slot);
 
     s.back_buffer_surface = bb;
   }
@@ -485,14 +544,13 @@ bool Video::CreateHostDevice(const rex::NativeWindow &window, u32 window_w,
   s.viewport.height = static_cast<float>(s.back_buffer_surface->height);
   s.dirtyStates.viewport = true;
 #if defined(REXGLUE_ENABLE_PROFILING) && defined(REBLUE_D3D12)
-  InitGPUProfiler(static_cast<plume::D3D12Device *>(s.device.get())->d3d,
-                  static_cast<plume::D3D12CommandQueue *>(s.queue.get())->d3d);
+  InitGPUProfiler(*s.device, *s.queue);
 #endif
   s.ready = true;
-  REXBD_DEBUG("Plume backend ready: {}x{} ({} buffers, {} bindless slots)",
-           static_cast<u32>(s.viewport.width),
+  REXBD_DEBUG("{} backend ready: {}x{} ({} buffers, {} bindless slots)",
+           BackendName(), static_cast<u32>(s.viewport.width),
            static_cast<u32>(s.viewport.height),
-           static_cast<u32>(s.framebuffers.size()), kBindlessTextureCount);
+           s.swap_chain.images.size(), kBindlessTextureCount);
 
   // Background-precompile the static PSO cache. Entries whose shaders/decls do
   // not exist yet are deferred until CreateShader/CreateVertexDeclaration.
@@ -533,17 +591,11 @@ void Video::SetOverlayDrawHook(OverlayDrawHook hook) {
   state().overlay_draw_hook = std::move(hook);
 }
 
-plume::RenderDevice *Video::HostDevice() { return state().device.get(); }
+nri::Device *Video::HostDevice() { return state().device.get(); }
 
-u32 Video::OutputWidth() {
-  auto &s = state();
-  return s.swap_chain ? s.swap_chain->getWidth() : 0;
-}
+u32 Video::OutputWidth() { return state().swap_chain.width; }
 
-u32 Video::OutputHeight() {
-  auto &s = state();
-  return s.swap_chain ? s.swap_chain->getHeight() : 0;
-}
+u32 Video::OutputHeight() { return state().swap_chain.height; }
 
 const char *Video::BackendName() {
 #if defined(REBLUE_D3D12)
@@ -553,7 +605,7 @@ const char *Video::BackendName() {
 #endif
 }
 
-plume::RenderPipelineLayout *Video::MainPipelineLayout() {
+const nri::PipelineLayout *Video::MainPipelineLayout() {
   return state().pipeline_layout.get();
 }
 

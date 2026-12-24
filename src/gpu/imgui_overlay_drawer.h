@@ -1,6 +1,6 @@
 /**
  * @file    gpu/imgui_overlay_drawer.h
- * @brief   Plume-backed IOverlayRenderer for the overlays and dialogs.
+ * @brief   The IOverlayRenderer for the overlays and dialogs.
  *
  * @copyright Copyright (c) 2026 Tom Clay <tomc@tctechstuff.com>
  *            All rights reserved.
@@ -15,28 +15,18 @@
 
 #include <rex/overlay_renderer.h>
 
+#include "gpu/command_list.h"
+
 struct ImDrawData;
 struct ImTextureData;
 
-// Plume declares these as 'struct'. Match the tag or clang-cl flags a mismatch.
-namespace plume {
-struct RenderCommandList;
-struct RenderFramebuffer;
-struct RenderTexture;
-struct RenderTextureView;
-struct RenderPipelineLayout;
-struct RenderPipeline;
-struct RenderShader;
-} // namespace plume
-
 namespace bd::gpu {
 
-class PlumeImmediateTexture final {
+class ImmediateTexture final {
 public:
-  PlumeImmediateTexture(u32 tex_slot,
-                        std::unique_ptr<plume::RenderTexture> texture,
-                        std::unique_ptr<plume::RenderTextureView> view);
-  ~PlumeImmediateTexture();
+  ImmediateTexture(u32 tex_slot, NRIPtr<nri::Texture> texture,
+                   NRIPtr<nri::Descriptor> view);
+  ~ImmediateTexture();
 
   // Parks the image, view and slot without taking the video state lock. Only
   // for the overlay pass, where Present is parked holding it. The destructor
@@ -45,8 +35,8 @@ public:
 
 private:
   u32 tex_slot_;
-  std::unique_ptr<plume::RenderTexture> texture_;
-  std::unique_ptr<plume::RenderTextureView> view_;
+  NRIPtr<nri::Texture> texture_;
+  NRIPtr<nri::Descriptor> view_;
 };
 
 // Binds the device lazily because it exists before reblue's device.
@@ -55,9 +45,9 @@ public:
   ImGuiOverlayDrawer();
   ~ImGuiOverlayDrawer() override;
 
-  // The command list and framebuffer the next RenderOverlays draws into.
-  void SetTarget(plume::RenderCommandList *cmd, plume::RenderFramebuffer *fb,
-                 u32 width, u32 height);
+  // The list the next RenderOverlays draws into. Its bound target is the back
+  // buffer.
+  void SetTarget(CommandList &cmd, u32 width, u32 height);
 
   void RenderOverlays(ImDrawData &draw_data) override;
 
@@ -66,27 +56,24 @@ private:
 
   void UpdateTexture(ImTextureData &texture);
 
-  // Only valid inside the overlay pass, see PlumeImmediateTexture::Retire.
+  // Only valid inside the overlay pass, see ImmediateTexture::Retire.
   void RetireTexture(ImTextureData &texture);
 
   // Requires an open Present command list.
   bool UploadRGBA8Texture(u32 w, u32 h, const u8 *rgba,
-                          std::unique_ptr<plume::RenderTexture> &out_tex,
-                          std::unique_ptr<plume::RenderTextureView> &out_view,
+                          NRIPtr<nri::Texture> &out_tex,
+                          NRIPtr<nri::Descriptor> &out_view,
                           u32 &out_slot);
 
-  bool resources_ready_ = false;
   u32 rt_w_ = 0;
   u32 rt_h_ = 0;
-  plume::RenderCommandList *cmd_ = nullptr;
-  plume::RenderFramebuffer *fb_ = nullptr;
+  CommandList *cmd_ = nullptr;
 
-  std::unique_ptr<plume::RenderPipelineLayout> layout_;
-  std::unique_ptr<plume::RenderPipeline> pipeline_;
-  std::unique_ptr<plume::RenderShader> vs_;
-  std::unique_ptr<plume::RenderShader> ps_;
-  std::unique_ptr<plume::RenderTexture> white_texture_;
-  std::unique_ptr<plume::RenderTextureView> white_view_;
+  NRIPtr<nri::Pipeline> pipeline_;
+  // The swap chain format pipeline_ was built for.
+  nri::Format pipeline_format_ = nri::Format::UNKNOWN;
+  NRIPtr<nri::Texture> white_texture_;
+  NRIPtr<nri::Descriptor> white_view_;
   u32 white_slot_ = 0;
 };
 

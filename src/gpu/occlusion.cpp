@@ -8,20 +8,83 @@
  * @license   BSD 3-Clause License
  *            See LICENSE file in the project root for full license text.
  */
-#include "core/cvar_table.h"
-#include "gpu/frame.h"
+#include "gpu/occlusion.h"
 
 #include <algorithm>
 #include <mutex>
+#include <utility>
 
-#include <plume_render_interface.h>
-
+#include "core/cvar_table.h"
 #include "core/logging.h"
+#include "gpu/backend.h"
+#include "gpu/frame.h"
 #include "gpu/hooks/tweaks.h"
-#include "gpu/occlusion.h"
+#include "gpu/nri_interface.h"
 #include "gpu/output.h"
 
+#if defined(REBLUE_D3D12)
+#include "src/gpu/shaders/hlsl/pfx_occlusion_count_ps.hlsl.dxil.h"
+#else
+#include "src/gpu/shaders/hlsl/pfx_occlusion_count_ps.hlsl.spirv.h"
+#endif
+
 namespace bd::gpu {
+
+namespace {
+
+constexpr u64 kCounterSize = sizeof(u32);
+
+constexpr nri::AccessStage kCounterClear{nri::AccessBits::COPY_DESTINATION,
+                                         nri::StageBits::COPY};
+constexpr nri::AccessStage kCounterDraw{
+    nri::AccessBits::SHADER_RESOURCE_STORAGE, nri::StageBits::FRAGMENT_SHADER};
+constexpr nri::AccessStage kCounterRead{nri::AccessBits::COPY_SOURCE,
+                                        nri::StageBits::COPY};
+
+// The last access of each slot's counter. It carries over from frame to frame.
+nri::AccessStage g_counterAccess[kNumFrames];
+
+void MoveCounter(VideoState &s, u32 slot, const nri::AccessStage &after) {
+  s.command_list->Transition(s.occlusion_counter[slot].get(),
+                             g_counterAccess[slot], after);
+  g_counterAccess[slot] = after;
+}
+
+// Creates the slot's counter and readback buffer on first use.
+bool CreateSlotBuffers(VideoState &s, u32 slot) {
+  if (s.occlusion_counter_view[slot] && s.occlusion_readback[slot])
+    return true;
+
+  nri::BufferDesc counter{};
+  counter.size = kCounterSize;
+  counter.usage = nri::BufferUsageBits::SHADER_RESOURCE_STORAGE;
+  counter.byteAddress = true;
+  auto buffer = CreateHostBuffer(counter, nri::MemoryLocation::DEVICE,
+                                 "occlusion-counter");
+  if (!buffer)
+    return false;
+
+  nri::BufferViewDesc view{};
+  view.buffer = buffer.get();
+  view.type = nri::BufferView::STORAGE_BYTE_ADDRESS_BUFFER;
+  view.size = kCounterSize;
+  auto counter_view = CreateHostBufferView(view, "occlusion-counter");
+
+  nri::BufferDesc readback{};
+  readback.size = kCounterSize;
+  auto readback_buffer = CreateHostBuffer(
+      readback, nri::MemoryLocation::HOST_READBACK, "occlusion-readback");
+  if (!counter_view || !readback_buffer)
+    return false;
+
+  s.occlusion_counter[slot] = std::move(buffer);
+  s.occlusion_counter_view[slot] = std::move(counter_view);
+  s.occlusion_readback[slot] = std::move(readback_buffer);
+  g_counterAccess[slot] = {nri::AccessBits::NONE, nri::StageBits::NONE};
+  return true;
+}
+
+} // namespace
 
 void Occlusion::Begin() {
   auto &s = state();
@@ -34,45 +97,8 @@ void Occlusion::Begin() {
 
   const u32 slot = s.frame.load(std::memory_order_relaxed);
 
-  // Lazily create this slot's counter (UAV) + readback target, and a single
-  // shared zero source used to clear the counter each frame.
-  if (!s.occlusion_counter[slot]) {
-    // STORAGE drives the Vulkan storage buffer usage bit, and the D3D12 backend
-    // does not read it.
-    s.occlusion_counter[slot] =
-        CreateHostBuffer(s.device.get(),
-                         plume::RenderBufferDesc::DefaultBuffer(
-                             4, plume::RenderBufferFlag::UNORDERED_ACCESS |
-                                    plume::RenderBufferFlag::STORAGE),
-                         "occlusion-counter");
-    s.occlusion_readback[slot] = CreateHostBuffer(
-        s.device.get(), plume::RenderBufferDesc::ReadbackBuffer(4),
-        "occlusion-readback");
-#if !defined(REBLUE_D3D12)
-    // Safe to update: the set has never been bound before this point.
-    if (s.occlusion_counter[slot] && s.occlusion_descriptor_set[slot]) {
-      s.occlusion_descriptor_set[slot]->setBuffer(
-          0, s.occlusion_counter[slot].get(), 4);
-    }
-#endif
-  }
-  if (!s.occlusion_zero) {
-    s.occlusion_zero = CreateHostBuffer(
-        s.device.get(), plume::RenderBufferDesc::UploadBuffer(4),
-        "occlusion-zero");
-    if (s.occlusion_zero) {
-      if (void *zero = s.occlusion_zero->map()) {
-        *static_cast<u32 *>(zero) = 0u;
-        s.occlusion_zero->unmap();
-      } else {
-        s.occlusion_zero.reset();
-      }
-    }
-  }
-  if (!s.occlusion_counter[slot] || !s.occlusion_readback[slot] ||
-      !s.occlusion_zero) {
+  if (!CreateSlotBuffers(s, slot))
     return;
-  }
 
   // Read back this slot's last count: its counter->readback copy executed the
   // previous time this slot recorded, and that frame's fence was awaited before
@@ -81,12 +107,12 @@ void Occlusion::Begin() {
   // from clobbering an in-flight copy. All on the render thread.
   if (s.occlusion_result_pending[slot]) {
     s.occlusion_result_pending[slot] = false;
-    // map() yields null if the readback resource never allocated or the device
-    // was removed, so keep the last count (fail visible) rather than deref
-    // null.
-    if (void *mapped = s.occlusion_readback[slot]->map()) {
+    // The map fails on a lost device. The last count keeps the sun visible.
+    const auto &nri = NRIInterface::Get();
+    nri::Buffer &readback = *s.occlusion_readback[slot];
+    if (const void *mapped = nri.MapBuffer(readback, 0, nri::WHOLE_SIZE)) {
       const u32 count = *static_cast<const u32 *>(mapped);
-      s.occlusion_readback[slot]->unmap();
+      nri.UnmapBuffer(readback);
       // The query draws into the host-scaled scene target, so the host scale
       // multiplies the count along with supersampling and MSAA.
       const f32 ss = SceneRenderScale();
@@ -105,23 +131,17 @@ void Occlusion::Begin() {
                  normalized, count, oversample, kOcclusionFullCount, slot);
         }
     } else {
-      REXBD_ERROR("occlusion readback map() null (slot {}), keeping count {}",
+      REXBD_ERROR("occlusion readback map failed (slot {}), keeping count {}",
                slot, s.occlusion_last_count);
     }
   }
 
-  // Clear the counter to 0 before the sun quad draws.
-  s.command_list->barriers(
-      plume::RenderBarrierStage::COPY,
-      plume::RenderBufferBarrier(s.occlusion_counter[slot].get(),
-                                 plume::RenderBufferAccess::WRITE));
-  s.command_list->copyBufferRegion(s.occlusion_counter[slot]->at(0),
-                                   s.occlusion_zero->at(0), 4);
-  s.command_list->barriers(
-      plume::RenderBarrierStage::GRAPHICS,
-      plume::RenderBufferBarrier(s.occlusion_counter[slot].get(),
-                                 plume::RenderBufferAccess::READ |
-                                     plume::RenderBufferAccess::WRITE));
+  MoveCounter(s, slot, kCounterClear);
+  s.command_list->ZeroBuffer({s.occlusion_counter[slot].get(), 0},
+                             kCounterSize);
+  MoveCounter(s, slot, kCounterDraw);
+  s.command_list->SetRootDescriptor(kOcclusionCounterRoot,
+                                    s.occlusion_counter_view[slot].get(), 0);
 
   s.occlusion_counting = true;
   Video::SetDirtyValue(s.dirtyStates.pipelineState, s.pipelineState.occlusionCounting,
@@ -141,19 +161,20 @@ void Occlusion::End() {
   }
   // Copy the counted samples into this slot's readback buffer, mapped the next
   // time this slot records (Begin).
-  s.command_list->barriers(
-      plume::RenderBarrierStage::COPY,
-      plume::RenderBufferBarrier(s.occlusion_counter[slot].get(),
-                                 plume::RenderBufferAccess::READ));
-  s.command_list->copyBufferRegion(s.occlusion_readback[slot]->at(0),
-                                   s.occlusion_counter[slot]->at(0), 4);
+  MoveCounter(s, slot, kCounterRead);
+  s.command_list->CopyBuffer({s.occlusion_readback[slot].get(), 0},
+                             {s.occlusion_counter[slot].get(), 0},
+                             kCounterSize);
   s.occlusion_result_pending[slot] = true;
 }
 
 u32 Occlusion::Count() { return state().occlusion_last_count; }
 
-plume::RenderShader *Occlusion::CountPS() {
-  return state().occlusion_count_ps.get();
+nri::ShaderDesc Occlusion::CountPS() {
+  return {.stage = nri::StageBits::FRAGMENT_SHADER,
+          .bytecode = REBLUE_BLOB_SYMBOL(pfx_occlusion_count_ps),
+          .size = sizeof(REBLUE_BLOB_SYMBOL(pfx_occlusion_count_ps)),
+          .entryPointName = "main"};
 }
 
 } // namespace bd::gpu

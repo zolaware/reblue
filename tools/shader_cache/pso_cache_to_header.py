@@ -12,43 +12,40 @@ import csv
 import sys
 from pathlib import Path
 
-# plume enum value -> name (small, stable enums). RenderFormat is large/varied,
-# so it is emitted as static_cast<plume::RenderFormat>(N) instead.
+# NRI enum value -> name (small, stable enums). Format is large, so an unlisted
+# value is emitted as static_cast<nri::Format>(N) instead.
 ENUMS = {
-    "RenderBlend": {1: "ZERO", 2: "ONE", 3: "SRC_COLOR", 4: "INV_SRC_COLOR",
-                    5: "SRC_ALPHA", 6: "INV_SRC_ALPHA", 7: "DEST_ALPHA",
-                    8: "INV_DEST_ALPHA", 9: "DEST_COLOR", 10: "INV_DEST_COLOR",
-                    11: "SRC_ALPHA_SAT", 12: "BLEND_FACTOR",
-                    13: "INV_BLEND_FACTOR", 14: "SRC1_COLOR",
-                    15: "INV_SRC1_COLOR", 16: "SRC1_ALPHA", 17: "INV_SRC1_ALPHA"},
-    "RenderBlendOperation": {1: "ADD", 2: "SUBTRACT", 3: "REV_SUBTRACT",
-                             4: "MIN", 5: "MAX"},
-    "RenderCullMode": {0: "UNKNOWN", 1: "NONE", 2: "FRONT", 3: "BACK"},
-    "RenderFillMode": {0: "UNKNOWN", 1: "SOLID", 2: "WIREFRAME"},
-    "RenderFrontFace": {0: "UNKNOWN", 1: "CLOCKWISE", 2: "COUNTER_CLOCKWISE"},
-    "RenderComparisonFunction": {0: "UNKNOWN", 1: "NEVER", 2: "LESS", 3: "EQUAL",
-                                 4: "LESS_EQUAL", 5: "GREATER", 6: "NOT_EQUAL",
-                                 7: "GREATER_EQUAL", 8: "ALWAYS"},
-    "RenderStencilOp": {0: "UNKNOWN", 1: "KEEP", 2: "ZERO", 3: "REPLACE",
-                        4: "INCREMENT_AND_CLAMP", 5: "DECREMENT_AND_CLAMP",
-                        6: "INVERT", 7: "INCREMENT_AND_WRAP",
-                        8: "DECREMENT_AND_WRAP"},
-    "RenderPrimitiveTopology": {0: "UNKNOWN", 1: "POINT_LIST", 2: "LINE_LIST",
-                                3: "LINE_STRIP", 4: "TRIANGLE_LIST",
-                                5: "TRIANGLE_STRIP"},
+    "BlendFactor": {0: "ZERO", 1: "ONE", 2: "SRC_COLOR",
+                    3: "ONE_MINUS_SRC_COLOR", 4: "DST_COLOR",
+                    5: "ONE_MINUS_DST_COLOR", 6: "SRC_ALPHA",
+                    7: "ONE_MINUS_SRC_ALPHA", 8: "DST_ALPHA",
+                    9: "ONE_MINUS_DST_ALPHA", 10: "CONSTANT_COLOR",
+                    11: "ONE_MINUS_CONSTANT_COLOR", 12: "CONSTANT_ALPHA",
+                    13: "ONE_MINUS_CONSTANT_ALPHA", 14: "SRC_ALPHA_SATURATE"},
+    "BlendOp": {0: "ADD", 1: "SUBTRACT", 2: "REVERSE_SUBTRACT", 3: "MIN",
+                4: "MAX"},
+    "CullMode": {0: "NONE", 1: "FRONT", 2: "BACK"},
+    "FillMode": {0: "SOLID", 1: "WIREFRAME"},
+    "CompareOp": {0: "NONE", 1: "ALWAYS", 2: "NEVER", 3: "EQUAL",
+                  4: "NOT_EQUAL", 5: "LESS", 6: "LESS_EQUAL", 7: "GREATER",
+                  8: "GREATER_EQUAL"},
+    "StencilOp": {0: "KEEP", 1: "ZERO", 2: "REPLACE", 3: "INCREMENT_AND_CLAMP",
+                  4: "DECREMENT_AND_CLAMP", 5: "INVERT",
+                  6: "INCREMENT_AND_WRAP", 7: "DECREMENT_AND_WRAP"},
+    "Topology": {0: "POINT_LIST", 1: "LINE_LIST", 2: "LINE_STRIP",
+                 3: "TRIANGLE_LIST", 4: "TRIANGLE_STRIP"},
     # Common formats BD actually targets; anything else falls back to a cast.
-    "RenderFormat": {0: "UNKNOWN", 2: "R32G32B32A32_FLOAT",
-                     10: "R16G16B16A16_FLOAT", 11: "R16G16B16A16_UNORM",
-                     16: "R32G32_FLOAT", 20: "R8G8B8A8_UNORM",
-                     24: "B8G8R8A8_UNORM", 26: "R16G16_FLOAT",
-                     27: "R16G16_UNORM", 32: "D32_FLOAT", 33: "D32_FLOAT_S8_UINT",
-                     34: "R32_FLOAT"},
+    "Format": {0: "UNKNOWN", 1: "R8_UNORM", 9: "BGRA8_UNORM",
+               11: "RGBA8_UNORM", 21: "RG16_UNORM", 25: "RG16_SFLOAT",
+               26: "RGBA16_UNORM", 30: "RGBA16_SFLOAT", 33: "R32_SFLOAT",
+               36: "RG32_SFLOAT", 42: "RGBA32_SFLOAT", 106: "D32_SFLOAT",
+               108: "D32_SFLOAT_S8_UINT"},
 }
 
 
 def enum(kind, value):
     name = ENUMS.get(kind, {}).get(value)
-    return f"plume::{kind}::{name}" if name else f"static_cast<plume::{kind}>({value})"
+    return f"nri::{kind}::{name}" if name else f"static_cast<nri::{kind}>({value})"
 
 
 # (csv column, cpp field, kind, default). kind drives formatting + the
@@ -59,35 +56,35 @@ FIELDS = [
     ("zWriteEnable", "zWriteEnable", "bool", 1),
     ("stencilEnable", "stencilEnable", "bool", 0),
     ("stencilTwoSided", "stencilTwoSided", "bool", 0),
-    ("srcBlend", "srcBlend", "RenderBlend", 2),
-    ("destBlend", "destBlend", "RenderBlend", 1),
-    ("cullMode", "cullMode", "RenderCullMode", 1),
-    ("fillMode", "fillMode", "RenderFillMode", 1),
-    ("frontFace", "frontFace", "RenderFrontFace", 1),
-    ("zFunc", "zFunc", "RenderComparisonFunction", 2),
-    ("stencilFunc", "stencilFunc", "RenderComparisonFunction", 8),
-    ("stencilFail", "stencilFail", "RenderStencilOp", 1),
-    ("stencilZFail", "stencilZFail", "RenderStencilOp", 1),
-    ("stencilPass", "stencilPass", "RenderStencilOp", 1),
-    ("stencilFuncCCW", "stencilFuncCCW", "RenderComparisonFunction", 8),
-    ("stencilFailCCW", "stencilFailCCW", "RenderStencilOp", 1),
-    ("stencilZFailCCW", "stencilZFailCCW", "RenderStencilOp", 1),
-    ("stencilPassCCW", "stencilPassCCW", "RenderStencilOp", 1),
+    ("srcBlend", "srcBlend", "BlendFactor", 1),
+    ("destBlend", "destBlend", "BlendFactor", 0),
+    ("cullMode", "cullMode", "CullMode", 0),
+    ("fillMode", "fillMode", "FillMode", 0),
+    ("frontCounterClockwise", "frontCounterClockwise", "bool", 0),
+    ("zFunc", "zFunc", "CompareOp", 5),
+    ("stencilFunc", "stencilFunc", "CompareOp", 1),
+    ("stencilFail", "stencilFail", "StencilOp", 0),
+    ("stencilZFail", "stencilZFail", "StencilOp", 0),
+    ("stencilPass", "stencilPass", "StencilOp", 0),
+    ("stencilFuncCCW", "stencilFuncCCW", "CompareOp", 1),
+    ("stencilFailCCW", "stencilFailCCW", "StencilOp", 0),
+    ("stencilZFailCCW", "stencilZFailCCW", "StencilOp", 0),
+    ("stencilPassCCW", "stencilPassCCW", "StencilOp", 0),
     ("stencilMask", "stencilMask", "hex", 255),
     ("stencilWriteMask", "stencilWriteMask", "hex", 255),
     ("stencilRef", "stencilRef", "int", 0),
     ("alphaBlendEnable", "alphaBlendEnable", "bool", 0),
-    ("blendOp", "blendOp", "RenderBlendOperation", 1),
+    ("blendOp", "blendOp", "BlendOp", 0),
     ("slopeScaledDepthBias", "slopeScaledDepthBias", "float", 0.0),
     ("depthBias", "depthBias", "int", 0),
-    ("srcBlendAlpha", "srcBlendAlpha", "RenderBlend", 2),
-    ("destBlendAlpha", "destBlendAlpha", "RenderBlend", 1),
-    ("blendOpAlpha", "blendOpAlpha", "RenderBlendOperation", 1),
+    ("srcBlendAlpha", "srcBlendAlpha", "BlendFactor", 1),
+    ("destBlendAlpha", "destBlendAlpha", "BlendFactor", 0),
+    ("blendOpAlpha", "blendOpAlpha", "BlendOp", 0),
     ("colorWriteEnable", "colorWriteEnable", "hex", 15),
-    ("primitiveTopology", "primitiveTopology", "RenderPrimitiveTopology", 4),
+    ("primitiveTopology", "primitiveTopology", "Topology", 3),
     ("vertexStrides", "vertexStrides", "strides", None),
-    ("renderTargetFormat", "renderTargetFormat", "RenderFormat", 0),
-    ("depthStencilFormat", "depthStencilFormat", "RenderFormat", 0),
+    ("renderTargetFormat", "renderTargetFormat", "Format", 0),
+    ("depthStencilFormat", "depthStencilFormat", "Format", 0),
     ("sampleCount", "sampleCount", "int", 1),
     ("enableAlphaToCoverage", "enableAlphaToCoverage", "bool", 0),
     ("alphaTest", "alphaTest", "bool", 0),
@@ -201,7 +198,10 @@ def main():
     seen = {}
     for path in csv_files:
         with open(path, newline="") as fh:
-            for row in csv.DictReader(fh):
+            rows = csv.DictReader(fh)
+            if "frontCounterClockwise" not in (rows.fieldnames or []):
+                sys.exit(f"error: {path} predates the NRI enum values")
+            for row in rows:
                 if not row.get("vsHash"):
                     continue
                 if int(row["vsHash"], 16) == 0:

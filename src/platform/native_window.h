@@ -1,6 +1,6 @@
 /**
  * @file    platform/native_window.h
- * @brief   Build a plume::RenderWindow swapchain target from the app window.
+ * @brief   The app window as the swap chain target NRI takes.
  *
  * @copyright Copyright (c) 2026 Tom Clay <tomc@tctechstuff.com>
  *            All rights reserved.
@@ -11,8 +11,11 @@
 
 #include <optional>
 
-#include <plume_render_interface.h>
+#include <NRI.h>
+
+#include <Extensions/NRISwapChain.h>
 #include <rex/platform/native_window.h>
+#include <rex/ui/window.h>
 
 namespace rex {
 struct NativeWindow;
@@ -20,7 +23,10 @@ struct NativeWindow;
 
 namespace bd::platform {
 
-std::optional<plume::RenderWindow>
-ToRenderWindow(const rex::NativeWindow &native);
+// Empty when the window system has not created the native window yet.
+std::optional<nri::Window> ToNRIWindow(const rex::NativeWindow &native);
+
+// The drawable size. 0 by 0 while the window is minimized.
+rex::ui::WindowSize WindowPixelSize(const rex::NativeWindow &native);
 
 } // namespace bd::platform

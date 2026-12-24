@@ -2,7 +2,7 @@
  * @file    gpu/hooks/device.cpp
  * @brief   Device lifecycle and per-frame device calls:
  *          Direct3D_CreateDevice, which allocates and seeds the guest
- *          D3DDevice struct while plume owns the real swapchain,
+ *          D3DDevice struct while NRI holds the real swapchain,
  *          Reset/SetResolution, Clear, Swap, the gamma ramp, the occlusion
  *          query, and the no-op stubs for device calls the host renderer does
  *          not model.
@@ -173,7 +173,7 @@ constexpr u32 kPresentParamsConfigDword = 17;
 // D3DDevice_Reset / SetResolution: mirror what
 // D3D::InitializePresentationParameters writes into the device struct so
 // downstream code sees a populated device, but skip
-// the PM4 path + surface allocations (Plume owns the swapchain).
+// the PM4 path + surface allocations (NRI holds the swapchain).
 u32 D3DDevice_SetResolution_hook(rex::memory::MappedPtr<bd::gpu::D3DDevice> device,
                                  MappedU32 params) {
   if (!device || !params)

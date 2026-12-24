@@ -10,11 +10,9 @@
  */
 #include <cstring>
 
-#include <rex/ppc/hook.h>
 #include <rex/kernel/title_runtime.h>
+#include <rex/ppc/hook.h>
 #include <rex/types.h>
-
-#include <plume_render_interface.h>
 
 #include "core/logging.h"
 #include "core/mem.h"
@@ -54,9 +52,9 @@ void D3DDevice_SetViewport_hook(
   bd::gpu::Video::SetDirtyValue<float>(s.dirtyStates.viewport,
                                        s.viewport.height, fh);
   bd::gpu::Video::SetDirtyValue<float>(s.dirtyStates.viewport,
-                                       s.viewport.minDepth, fmin);
+                                       s.viewport.depthMin, fmin);
   bd::gpu::Video::SetDirtyValue<float>(s.dirtyStates.viewport,
-                                       s.viewport.maxDepth, fmax);
+                                       s.viewport.depthMax, fmax);
 
   s.dirtyStates.scissorRect =
       s.dirtyStates.scissorRect || s.dirtyStates.viewport;
@@ -95,19 +93,18 @@ void D3DDevice_SetRenderTarget_hook(
   bd::gpu::Video::PromoteForGPUWrite(surface);
   auto &s = bd::gpu::state();
 
-  // FlushRenderState bakes the new RT's format into the PSO, so the cached
-  // framebuffer holding the old RTV has to go with it.
+  // FlushRenderState bakes the new RT's format into the PSO, so the bound
+  // targets have to change with it.
   if (s.render_target != surface)
     s.draw_framebuffer_bound = false;
 
   s.render_target = surface;
-  bd::gpu::Video::SetDirtyValue<plume::RenderFormat>(
+  bd::gpu::Video::SetDirtyValue<nri::Format>(
       s.dirtyStates.pipelineState, s.pipelineState.renderTargetFormat,
-      surface != nullptr ? surface->format : plume::RenderFormat::UNKNOWN);
-  bd::gpu::Video::SetDirtyValue<plume::RenderSampleCounts>(
+      surface != nullptr ? surface->format : nri::Format::UNKNOWN);
+  bd::gpu::Video::SetDirtyValue<nri::Sample_t>(
       s.dirtyStates.pipelineState, s.pipelineState.sampleCount,
-      surface != nullptr ? surface->sampleCount
-                         : plume::RenderSampleCount::COUNT_1);
+      surface != nullptr ? surface->sampleCount : nri::Sample_t{1});
   // Alpha test mode tied to sample count.
   bd::gpu::Video::SetAlphaTestMode(s.pipelineState.alphaTest);
 
@@ -140,9 +137,9 @@ void D3DDevice_SetDepthStencilSurface_hook(
     s.draw_framebuffer_bound = false;
 
   s.depth_stencil = surface;
-  bd::gpu::Video::SetDirtyValue<plume::RenderFormat>(
+  bd::gpu::Video::SetDirtyValue<nri::Format>(
       s.dirtyStates.pipelineState, s.pipelineState.depthStencilFormat,
-      surface != nullptr ? surface->format : plume::RenderFormat::UNKNOWN);
+      surface != nullptr ? surface->format : nri::Format::UNKNOWN);
 
   // Remember the most recent real depth surface for the enhanced DOF
   // downsample. BD rebinds the 1280 DOF depth here just before the post chain,
@@ -207,14 +204,11 @@ void D3DDevice_SetStreamSource_hook(u32 /*device*/, u32 stream,
     buf =
         ResolveGuestBufferVa(buffer_guest, bd::gpu::ResourceType::VertexBuffer);
   }
-  if (buf && buf->hasBuffer()) {
-    auto ref = buf->bufferRef(offset);
-    const u32 bound_size = offset < buf->dataSize ? buf->dataSize - offset : 0;
-    bd::gpu::Video::SetVertexStream(stream, ref, bound_size, stride);
-  } else {
-    bd::gpu::Video::SetVertexStream(stream, plume::RenderBufferReference{}, 0,
-                                    0);
-  }
+  // An offset past the end reads zero, as an empty slot does.
+  if (buf && buf->hasBuffer() && offset < buf->dataSize)
+    bd::gpu::Video::SetVertexStream(stream, buf->bufferRef(offset), stride);
+  else
+    bd::gpu::Video::SetVertexStream(stream, {}, 0);
 }
 
 void D3DDevice_SetIndices_hook(u32 /*device*/, u32 indices_guest) {

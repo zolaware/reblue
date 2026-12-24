@@ -104,7 +104,6 @@ GuestVertexDeclaration *CreateVertexDeclaration(GuestVertexElement *elements) {
   }
   decl->hash = hash;
 
-  std::vector<plume::RenderInputElement> input_elements;
   for (auto *e = elements; !is_end(*e); ++e) {
     const D3DDeclType type = decl_type_of(*e);
     const auto usage = static_cast<D3DDeclUsage>(e->usage);
@@ -114,8 +113,8 @@ GuestVertexDeclaration *CreateVertexDeclaration(GuestVertexElement *elements) {
     if (location == kNoLocation)
       continue;
 
-    const plume::RenderFormat format = ConvertDeclType(type);
-    if (format == plume::RenderFormat::UNKNOWN) {
+    const nri::Format format = ConvertDeclType(type);
+    if (format == nri::Format::UNKNOWN) {
       REXBD_ERROR("CreateVertexDeclaration: unsupported type 0x{:X} for {}{} "
                   "(hash=0x{:X})",
                   u32(type), ConvertDeclUsage(usage), usage_index, hash);
@@ -123,9 +122,13 @@ GuestVertexDeclaration *CreateVertexDeclaration(GuestVertexElement *elements) {
     }
 
     decl->vertexInputTypes[location] = u32(type);
-    input_elements.push_back(
-        plume::RenderInputElement(ConvertDeclUsage(usage), usage_index,
-                                  location, format, e->stream, e->offset));
+    decl->attributes.push_back(
+        {.d3d = {.semanticName = ConvertDeclUsage(usage),
+                 .semanticIndex = usage_index},
+         .vk = {.location = location},
+         .offset = e->offset,
+         .format = format,
+         .streamIndex = e->stream});
   }
 
   // Every input the shaders can declare needs an element: D3D12 wants one per
@@ -134,17 +137,14 @@ GuestVertexDeclaration *CreateVertexDeclaration(GuestVertexElement *elements) {
   // decodeVertexInput ignores the value.
   for (const auto &loc : kLocations) {
     if (decl->vertexInputTypes[loc.location] == 0) {
-      input_elements.push_back(plume::RenderInputElement(
-          ConvertDeclUsage(loc.usage), loc.usageIndex, loc.location,
-          plume::RenderFormat::R32_UINT, 15, 0));
+      decl->attributes.push_back(
+          {.d3d = {.semanticName = ConvertDeclUsage(loc.usage),
+                   .semanticIndex = loc.usageIndex},
+           .vk = {.location = loc.location},
+           .format = nri::Format::R32_UINT,
+           .streamIndex = 15});
     }
   }
-
-  decl->inputElements =
-      std::make_unique<plume::RenderInputElement[]>(input_elements.size());
-  std::copy(input_elements.begin(), input_elements.end(),
-            decl->inputElements.get());
-  decl->inputElementCount = static_cast<u32>(input_elements.size());
 
   decl->vertexElements =
       std::make_unique<GuestVertexElement[]>(element_count + 1);

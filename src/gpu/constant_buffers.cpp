@@ -12,17 +12,17 @@
 #include <cstddef>
 #include <cstring>
 #include <iterator>
-#include <memory>
+#include <utility>
 #include <vector>
 
-#include <plume_render_interface_builders.h>
-#include <rex/math.h>
-#include <rex/platform/perf.h>
 #include <rex/kernel/title_runtime.h>
+#include <rex/math.h>
 #include <rex/memory/endian.h>
 #include <rex/platform.h>
+#include <rex/platform/perf.h>
 #include <rex/types.h>
 
+#include "core/cvar_table.h"
 #include "core/logging.h"
 #include "core/mem.h"
 #include "gpu/d3d.h"
@@ -32,7 +32,6 @@
 #include "gpu/host_resource_heap.h"
 #include "gpu/hooks/tweaks.h"
 #include "gpu/sampler_cache.h"
-#include "core/cvar_table.h"
 #include "gpu/settings.h"
 #include "gpu/shaders/shader_cache.h"
 
@@ -54,7 +53,10 @@ constexpr u32 kConstantRegisterCount = 256;
 constexpr u32 kConstantBlockBytes = kConstantRegisterCount * 16;
 
 struct UploadChunk {
-  std::unique_ptr<plume::RenderBuffer> buffer;
+  NRIPtr<nri::Buffer> buffer;
+  // Covers one alignment step, so a root descriptor offset can reach every
+  // aligned position in the chunk.
+  NRIPtr<nri::Descriptor> view;
   u8 *mapped = nullptr;
   u64 gpuBase = 0;
 };
@@ -139,29 +141,32 @@ void RecomputeShadowPcfScale(UploadState &s) {
 }
 
 bool CreateChunk(UploadChunk &chunk) {
-  auto *device = bd::gpu::Video::HostDevice();
-  if (!device)
+  UploadChunk created;
+  created.buffer = CreateHostBuffer({.size = kUploadChunkSize,
+                                     .usage = nri::BufferUsageBits::CONSTANT |
+                                              nri::BufferUsageBits::VERTEX |
+                                              nri::BufferUsageBits::INDEX},
+                                    nri::MemoryLocation::HOST_UPLOAD,
+                                    "cb-upload-chunk");
+  if (!created.buffer)
     return false;
-  chunk.buffer = bd::gpu::CreateHostBuffer(
-      device,
-      plume::RenderBufferDesc::UploadBuffer(
-          kUploadChunkSize, plume::RenderBufferFlag::CONSTANT |
-                                plume::RenderBufferFlag::VERTEX |
-                                plume::RenderBufferFlag::INDEX |
-                                plume::RenderBufferFlag::DEVICE_ADDRESSABLE),
-      "cb-upload-chunk");
-  if (!chunk.buffer) {
-    REXBD_ERROR("constant_buffers: createBuffer({} MiB chunk) failed",
-             kUploadChunkSize / (1024 * 1024));
+  created.view =
+      CreateHostBufferView({.buffer = created.buffer.get(),
+                            .type = nri::BufferView::CONSTANT_BUFFER,
+                            .size = kCBVAlignment},
+                           "cb-upload-chunk");
+  if (!created.view)
+    return false;
+  const auto &nri = NRIInterface::Get();
+  created.mapped = static_cast<u8 *>(
+      nri.MapBuffer(*created.buffer, 0, nri::WHOLE_SIZE));
+  if (!created.mapped) {
+    REXBD_ERROR("constant_buffers: mapping a {} MiB chunk failed",
+                kUploadChunkSize / (1024 * 1024));
     return false;
   }
-  chunk.mapped = reinterpret_cast<u8 *>(chunk.buffer->map());
-  if (!chunk.mapped) {
-    REXBD_ERROR("constant_buffers: RenderBuffer::map() returned null");
-    chunk.buffer.reset();
-    return false;
-  }
-  chunk.gpuBase = chunk.buffer->getDeviceAddress();
+  created.gpuBase = nri.GetBufferDeviceAddress(*created.buffer);
+  chunk = std::move(created);
   return true;
 }
 
@@ -196,7 +201,8 @@ ConstantAllocation Allocate(UploadState &s, u32 size, u32 alignment) {
   up.chunkOffset = off + size;
   ConstantAllocation a;
   a.memory = chunk.mapped + off;
-  a.ref = plume::RenderBufferReference(chunk.buffer.get(), off);
+  a.ref = {chunk.buffer.get(), off};
+  a.view = chunk.view.get();
   a.gpuAddress = chunk.gpuBase + off;
   a.size = size;
   return a;
@@ -342,7 +348,7 @@ void TextureSlotCache::Recompute(const VideoState &vs, u32 i) {
   const GuestTexture *tex = SampledTexture(vs, bound_texture);
   if (tex && tex->descriptorIndex != kInvalidDescriptorIndex) {
     switch (tex->viewDimension) {
-    case plume::RenderTextureViewDimension::TEXTURE_3D:
+    case TextureDimension::k3D:
       texture3D[i] = tex->descriptorIndex;
       // X360: a 2D fetch on a 3D resource reads slice 0, so publish the
       // volume as its slice-0 2D view too so tfetch2D samples the base layer.
@@ -351,15 +357,14 @@ void TextureSlotCache::Recompute(const VideoState &vs, u32 i) {
         texture2D[i] = tex->companion2D->descriptorIndex;
       }
       break;
-    case plume::RenderTextureViewDimension::TEXTURE_CUBE:
+    case TextureDimension::kCube:
       textureCube[i] = tex->descriptorIndex;
       break;
-    case plume::RenderTextureViewDimension::TEXTURE_2D:
-    case plume::RenderTextureViewDimension::UNKNOWN:
-    default:
+    case TextureDimension::k2D:
+    case TextureDimension::kUnknown:
       texture2D[i] = tex->descriptorIndex;
-      if (vs.shadow_comparison_supported && tex->format == kDepthStencilFormat &&
-          tex->sampleCount == plume::RenderSampleCount::COUNT_1)
+      if (vs.shadow_comparison_supported &&
+          tex->format == kDepthStencilFormat && tex->sampleCount == 1)
         comparisonSlots |= bit;
       // BD static reflection cubes bind as a 2D atlas yet the water/glass
       // shader cube-fetches the slot, so publish the sliced TextureCube
@@ -371,7 +376,7 @@ void TextureSlotCache::Recompute(const VideoState &vs, u32 i) {
       break;
     }
     sampledSlots |= bit;
-    if (tex->viewDimension == plume::RenderTextureViewDimension::TEXTURE_3D)
+    if (tex->viewDimension == TextureDimension::k3D)
       clamp3DSlots |= bit;
   }
 
@@ -490,7 +495,7 @@ ConstantAllocation UploadSharedConstants(u32 device_guest) {
         // wraps a z=0 fetch's second tap to the tip slice and halves density,
         // so force CLAMP to keep both taps on the dense base slice.
         if (clamp3d) {
-          desc.addressW = plume::RenderTextureAddressMode::CLAMP;
+          desc.addressModes.w = nri::AddressMode::CLAMP_TO_EDGE;
         }
         const u32 resolved = ResolveSlotLocked(desc);
         std::memcpy(sc.fc, &fc_be, sizeof(sc.fc));

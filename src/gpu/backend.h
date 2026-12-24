@@ -17,8 +17,6 @@
 
 #include <rex/types.h>
 
-#include <plume_render_interface.h>
-
 namespace bd::gpu {
 
 // REBLUE_D3D12 builds are D3D12 only, every other build Vulkan only. g_vulkan
@@ -26,13 +24,9 @@ namespace bd::gpu {
 // only the active backend's host-shader blobs (see cmake/shaders.cmake).
 #if defined(REBLUE_D3D12)
 inline constexpr bool g_vulkan = false;
-inline constexpr plume::RenderShaderFormat kHostShaderFormat =
-    plume::RenderShaderFormat::DXIL;
 #define REBLUE_BLOB_SYMBOL(name) g_##name##_dxil
 #else
 inline constexpr bool g_vulkan = true;
-inline constexpr plume::RenderShaderFormat kHostShaderFormat =
-    plume::RenderShaderFormat::SPIRV;
 #define REBLUE_BLOB_SYMBOL(name) g_##name##_spirv
 #endif
 
@@ -48,18 +42,30 @@ inline constexpr bool g_mvk = false;
 #define REBLUE_SHADER_BLOB(name)                                               \
   REBLUE_BLOB_SYMBOL(name), sizeof(REBLUE_BLOB_SYMBOL(name))
 
-// One shared VERTEX|PIXEL push constant range, since VUID 00292 lets a stage
-// appear in only one: guest addresses at [0,24), helper block at [24,88).
-// The copy passes write the first 16 bytes of the helper block, the ambient
-// occlusion passes all of it.
-#if defined(REBLUE_D3D12)
-inline constexpr u32 kCopyPushConstantRangeIndex = 0;
-inline constexpr u32 kCopyPushConstantByteOffset = 0;
-#else
-inline constexpr u32 kGuestPushConstantRangeIndex = 0;
-inline constexpr u32 kCopyPushConstantRangeIndex = 0;
-inline constexpr u32 kCopyPushConstantByteOffset = 24;
-inline constexpr u32 kOcclusionDescriptorSetIndex = 4;
-#endif
+// Descriptor sets of the one pipeline layout, all bound for the whole list.
+// Sets 0 to 2 are the same bindless texture set, seen as Texture2D, Texture3D
+// and TextureCube.
+inline constexpr u32 kTextureSetCount = 3;
+inline constexpr u32 kSamplerSetIndex = 3;
+inline constexpr u32 kDescriptorSetCount = 4;
+inline constexpr u32 kRootSpace = 4;
+
+// Root constant block of the host passes, 64 bytes, pixel and vertex. D3D12
+// has it alone in b3. Vulkan has one push constant range with the three guest
+// constant buffer addresses at [0,24) and this block at [24,88). The copy
+// passes write its first 16 bytes, the ambient occlusion passes all of it.
+inline constexpr u32 kRootConstantsIndex = 0;
+inline constexpr u32 kHostConstantsOffset = g_vulkan ? 24 : 0;
+
+// Guest constant blocks: vertex, pixel, shared. D3D12 binds them as root
+// descriptors b0 to b2, Vulkan pushes their addresses.
+enum : u32 {
+  kVertexConstantsRoot = 0,
+  kPixelConstantsRoot = 1,
+  kSharedConstantsRoot = 2,
+};
+// The occlusion counter follows the constant buffers on D3D12 and stands alone
+// on Vulkan.
+inline constexpr u32 kOcclusionCounterRoot = g_vulkan ? 0 : 3;
 
 } // namespace bd::gpu

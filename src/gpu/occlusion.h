@@ -9,7 +9,7 @@
  */
 #pragma once
 
-#include <plume_render_interface.h>
+#include "gpu/nri_interface.h"
 #include <rex/types.h>
 
 namespace bd::gpu {
@@ -26,7 +26,7 @@ public:
   static u32 Count();
 
   // The counting PS the pipeline cache swaps in while a query is open.
-  static plume::RenderShader *CountPS();
+  static nri::ShaderDesc CountPS();
 };
 
 } // namespace bd::gpu

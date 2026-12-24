@@ -10,15 +10,19 @@
  */
 #pragma once
 
-namespace plume {
-struct RenderDevice;
-}
+#include "gpu/nri_interface.h"
 
 namespace bd::gpu {
 
-// Loads the saved cache into the device and starts the periodic saver. Call
-// after device creation and before any pipeline is compiled.
-void InitVulkanCache(plume::RenderDevice *device);
+// Loads the saved cache and starts the periodic saver. Call after device
+// creation and before any pipeline is compiled.
+void InitVulkanCache(nri::Device &device);
+
+// Builds a pipeline through the cache, or without one before InitVulkanCache.
+// Any thread. The saver reads the cache data only between builds.
+nri::Result CreatePipelineWithCache(nri::Device &device,
+                                    nri::GraphicsPipelineDesc desc,
+                                    nri::Pipeline *&pipeline);
 
 // Stops the saver and writes a final save if the cache grew.
 void ShutdownVulkanCache();

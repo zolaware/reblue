@@ -66,7 +66,7 @@ u64 ResidualKey(PipelineState s, u64 vsHash, u64 psHash, u64 declHash) {
   s.vertexShader = reinterpret_cast<GuestShader *>(vsHash);
   s.pixelShader = reinterpret_cast<GuestShader *>(psHash);
   s.vertexDeclaration = reinterpret_cast<GuestVertexDeclaration *>(declHash);
-  s.sampleCount = plume::RenderSampleCount::COUNT_1;
+  s.sampleCount = 1;
   s.enableAlphaToCoverage = false;
   return HashPipelineState(s);
 }
@@ -157,7 +157,8 @@ std::jthread g_writer;
 constexpr const char *kCSVHeader =
     "vsHash,psHash,declHash,renderPassId,builtMiss,instancing,zEnable,"
     "zWriteEnable,stencilEnable,stencilTwoSided,srcBlend,destBlend,cullMode,"
-    "fillMode,frontFace,zFunc,stencilFunc,stencilFail,stencilZFail,stencilPass,"
+    "fillMode,frontCounterClockwise,zFunc,stencilFunc,stencilFail,"
+    "stencilZFail,stencilPass,"
     "stencilFuncCCW,stencilFailCCW,stencilZFailCCW,stencilPassCCW,stencilMask,"
     "stencilWriteMask,stencilRef,alphaBlendEnable,blendOp,slopeScaledDepthBias,"
     "depthBias,srcBlendAlpha,destBlendAlpha,blendOpAlpha,colorWriteEnable,"
@@ -188,7 +189,7 @@ std::string CsvRow(const Entry &e) {
   en(s.destBlend);
   en(s.cullMode);
   en(s.fillMode);
-  en(s.frontFace);
+  bl(s.frontCounterClockwise);
   en(s.zFunc);
   en(s.stencilFunc);
   en(s.stencilFail);
@@ -313,7 +314,7 @@ void CaptureMiss(const PipelineState &state, u32 renderPassId, u64 vsHash,
                  u64 psHash, u64 declHash) {
   // A debug wireframe session would otherwise bake a wireframe twin of every
   // scene PSO into the shipped precache, which no normal run ever binds.
-  if (state.fillMode != plume::RenderFillMode::SOLID)
+  if (state.fillMode != nri::FillMode::SOLID)
     return;
   Entry e;
   e.vsHash = vsHash;

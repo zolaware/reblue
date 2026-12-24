@@ -3,7 +3,7 @@
  * @brief   Shader constant upload path.
  *
  *   VS f4 constants at device+0x700, PS f4 at device+0x1700, SharedConstants
- *   bound through the main RenderPipelineLayout's three root descriptors
+ *   bound through the main pipeline layout's three root descriptors
  *   (b0/b1/b2, space4).
  *
  * @copyright Copyright (c) 2026 Tom Clay <tomc@tctechstuff.com>
@@ -17,7 +17,7 @@
 #include <cstddef>
 #include <rex/types.h>
 
-#include <plume_render_interface.h>
+#include "gpu/command_list.h"
 
 namespace bd::gpu {
 
@@ -77,7 +77,9 @@ static_assert(offsetof(SharedConstants, fetchScaleX) == 0x164);
 // memory stays valid until ResetFrame().
 struct ConstantAllocation {
   u8 *memory = nullptr;
-  plume::RenderBufferReference ref{};
+  BufferRef ref{};
+  // D3D12: a constant buffer view of the chunk, bound with ref.offset.
+  nri::Descriptor *view = nullptr;
   u64 gpuAddress = 0;
   u32 size = 0;
 };

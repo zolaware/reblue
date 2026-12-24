@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.25)
+cmake_minimum_required(VERSION 3.30)
 project(reblue VERSION 1.6.1 LANGUAGES C CXX)
 
 include(CMakeDependentOption)
@@ -213,7 +213,7 @@ foreach(target IN LISTS REBLUE_MODULE_TARGETS REBLUE_TARGETS)
 
     # Named for their headers: an OBJECT library links nothing itself.
     target_link_libraries(${target} PRIVATE
-        plume
+        NRI
         reblue_thirdparty
         SDL3::SDL3
         xxHash::xxhash
@@ -320,15 +320,15 @@ if(APPLE)
         MACOSX_BUNDLE_SHORT_VERSION_STRING "${reblue_VERSION}"
         MACOSX_BUNDLE_BUNDLE_VERSION "${reblue_VERSION}")
 
-    # The SDK stages the Vulkan loader and its ICD manifest. volk opens
-    # libvulkan.dylib before libMoltenVK.dylib, so the bundle answers both
-    # names with MoltenVK and needs neither.
+    # The SDK stages the Vulkan loader and its ICD manifest. NRI opens
+    # libvulkan.1.dylib, so the bundle answers that name with MoltenVK and needs
+    # neither.
     add_custom_command(TARGET reblue POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E rm -rf
                 "$<TARGET_FILE_DIR:reblue>/vulkan/lib/libvulkan.1.dylib"
                 "$<TARGET_FILE_DIR:reblue>/vulkan/share"
         COMMAND ${CMAKE_COMMAND} -E create_symlink libMoltenVK.dylib
-                "$<TARGET_FILE_DIR:reblue>/vulkan/lib/libvulkan.dylib"
+                "$<TARGET_FILE_DIR:reblue>/vulkan/lib/libvulkan.1.dylib"
         VERBATIM)
 endif()
 
@@ -339,24 +339,21 @@ if(TARGET reblue_vk AND TARGET reblue)
 endif()
 
 foreach(target IN LISTS REBLUE_D3D12_TARGETS)
-    target_compile_definitions(${target} PRIVATE REBLUE_D3D12)
+    target_compile_definitions(${target} PRIVATE REBLUE_D3D12
+        REBLUE_AGILITY_SDK_VERSION=${REBLUE_AGILITY_SDK_VERSION})
     target_link_libraries(${target} PRIVATE d3d12 dxgi)
-    if(PLUME_D3D12_AGILITY_SDK_ENABLED)
-        find_package(directx-headers CONFIG REQUIRED)
-        target_link_libraries(${target} PRIVATE Microsoft::DirectX-Headers)
-    endif()
+    # The profiler and the device loss report use native D3D12 objects.
+    target_include_directories(${target} SYSTEM PRIVATE
+        "${agilitysdk_SOURCE_DIR}/build/native/include")
 endforeach()
 
 foreach(target IN LISTS REBLUE_VULKAN_TARGETS)
     if(WIN32)
-        # plume builds VK_KHR_win32_surface straight off the HWND and reaches
-        # vulkan-1.dll through volk, so this backend needs no extra libraries. The
-        # D3D12 and Vulkan exes coexist in one install, so rename this one.
+        # NRI loads vulkan-1.dll itself, so this backend needs no extra
+        # libraries. The D3D12 and Vulkan exes coexist in one install, so rename
+        # this one.
         set_target_properties(${target} PROPERTIES OUTPUT_NAME reblue_vk)
     elseif(APPLE)
-        # plume builds VK_EXT_metal_surface straight off the CAMetalLayer and
-        # reaches libMoltenVK/libvulkan through volk, so no find_package(Vulkan)
-        # or X11 here either.
         target_compile_definitions(${target} PRIVATE REBLUE_MVK)
         target_link_libraries(${target} PRIVATE
             "-framework Cocoa"
@@ -366,11 +363,6 @@ foreach(target IN LISTS REBLUE_VULKAN_TARGETS)
             "-framework IOKit"
             "-framework IOSurface"
             "-framework CoreGraphics")
-    else()
-        # plume builds the surface through SDL3, which dlopen's the X11 or Wayland
-        # client libraries itself, so nothing here links a window system.
-        find_package(Vulkan REQUIRED)
-        target_link_libraries(${target} PRIVATE Vulkan::Vulkan)
     endif()
 endforeach()
 
@@ -410,11 +402,15 @@ if(REBLUE_VULKAN_EXE)
     list(APPEND reblue_program_files "$<TARGET_FILE_NAME:reblue_vk>")
 endif()
 if(REBLUE_D3D12_TARGETS)
+    set(reblue_agility_arch x64)
+    if(CMAKE_SYSTEM_PROCESSOR MATCHES "ARM64|aarch64|arm64")
+        set(reblue_agility_arch arm64)
+    endif()
     # The Agility loader (D3D12SDKPath = ".\\D3D12\\") picks D3D12Core.dll up
     # from there before the system d3d12.dll.
     reblue_stage_files(TARGETS ${REBLUE_D3D12_TARGETS} LIST reblue_program_files
         DESTINATION D3D12
-        FILES "${VCPKG_INSTALLED_DIR}/${VCPKG_TARGET_TRIPLET}/bin/D3D12Core.dll")
+        FILES "${agilitysdk_SOURCE_DIR}/build/native/bin/${reblue_agility_arch}/D3D12Core.dll")
 endif()
 
 set(reblue_program_files_cxx "")

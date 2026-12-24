@@ -184,10 +184,9 @@ void EnqueueResolved(const PipelineState &state, TokenPtr token,
 } // namespace
 
 std::optional<PipelineState> SceneMSAATwin(const PipelineState &state,
-                                           plume::RenderSampleCounts msaa) {
-  if (msaa == plume::RenderSampleCount::COUNT_1 ||
-      state.renderTargetFormat != kSceneColorFormat ||
-      !plume::RenderFormatIsStencil(state.depthStencilFormat))
+                                           nri::Sample_t msaa) {
+  if (msaa == 1 || state.renderTargetFormat != kSceneColorFormat ||
+      !HasStencil(state.depthStencilFormat))
     return std::nullopt;
   PipelineState twin = state;
   twin.sampleCount = msaa;
