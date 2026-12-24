@@ -26,6 +26,8 @@
 #include "engine/graphics/tick_step.h"
 #include "engine/script/script.h"
 #include "engine/script/script_window.h"
+#include "engine/state_layout.h"
+#include "gpu/output.h"
 
 namespace bd::engine {
 
@@ -36,13 +38,15 @@ REX_GUEST_GLOBAL(be_u32, kBattleXscaFade, 0x82DC9990); // BattleXscaFadeTask
 namespace {
 
 constexpr u32 kTalkViewId = 8;
-constexpr u16 kChangeRect = 1;
+constexpr u16 kChangeRect = 1; // or the corners of an outlined window
 constexpr u16 kChangeColor = 8;
 constexpr u16 kChangeViewSize = 0x10;
 constexpr f32 kFrostAlpha = 128.0f;
 // The text box steps its fade by a tenth. Its first closing tick covers two of
 // them here, and anything further is a cut.
 constexpr f32 kMaxFadeStep = 0.25f;
+// BattleCameraTask's own window, the slanted close-up of the acting character.
+constexpr u32 kBattleCloseUp = 0x98;
 
 struct CloseUpRect {
   be_f32 x;
@@ -68,7 +72,9 @@ struct FreeDfsTask_t {
   /* 0x224 */ be_u32 hidden;
   /* 0x228 */ u8 _pad228[0x04];
   /* 0x22C */ CloseUpQuad quad;
-  /* 0x240 */ u8 _pad240[0x2C4 - 0x240];
+  /* 0x240 */ u8 _pad240[0x250 - 0x240];
+  /* 0x250 */ CloseUpOutline outline;
+  /* 0x2A0 */ u8 _pad2A0[0x2C4 - 0x2A0];
   /* 0x2C4 */ be_u32 active;
   /* 0x2C8 */ be_u32 dying;
   /* 0x2CC */ be_u16 changes; // what Draw still has to hand to the camera view
@@ -82,6 +88,7 @@ static_assert(offsetof(FreeDfsTask_t, viewWidth) == 0x1EC);
 static_assert(offsetof(FreeDfsTask_t, viewHeight) == 0x1F0);
 static_assert(offsetof(FreeDfsTask_t, hidden) == 0x224);
 static_assert(offsetof(FreeDfsTask_t, quad) == 0x22C);
+static_assert(offsetof(FreeDfsTask_t, outline) == 0x250);
 static_assert(offsetof(FreeDfsTask_t, active) == 0x2C4);
 static_assert(offsetof(FreeDfsTask_t, dying) == 0x2C8);
 static_assert(offsetof(FreeDfsTask_t, changes) == 0x2CC);
@@ -125,15 +132,70 @@ f32 NextAlpha(const BattleXscaFadeTask_t &dissolve) {
              : 0.0f;
 }
 
-// What a window moves in one tick: its alpha.
-using WindowStep = TickStep<1>;
+bool IsBattleCloseUp(u32 task) {
+  return mem::try_field<u32>(mem::global_load(addr::kBattleCameraCtl),
+                             kBattleCloseUp) == task;
+}
+
+// What a window moves in one tick: its alpha, then the four corners when it is
+// outlined.
+using WindowStep = TickStep<9>;
 
 WindowStep::Values ValuesOf(const FreeDfsTask_t &window) {
-  return {AlphaOf(window.quad.color)};
+  if (!window.outlined)
+    return {AlphaOf(window.quad.color)};
+  const auto &p = window.outline.points;
+  return {AlphaOf(p[0].color), p[0].x, p[0].y, p[1].x, p[1].y,
+          p[2].x,              p[2].y, p[3].x, p[3].y};
+}
+
+// The part of the picture each corner shows. The picture covers the box around
+// the corners, as far as that lies on the canvas.
+void FitPicture(CloseUpOutline &outline) {
+  f32 left = gpu::kDesignCanvasWidth;
+  f32 top = gpu::kDesignCanvasHeight;
+  f32 right = 0.0f;
+  f32 bottom = 0.0f;
+  for (const BdPrim2DVertex &p : outline.points) {
+    left = std::min(left, f32(p.x));
+    top = std::min(top, f32(p.y));
+    right = std::max(right, f32(p.x));
+    bottom = std::max(bottom, f32(p.y));
+  }
+  left = std::max(left, 0.0f);
+  top = std::max(top, 0.0f);
+  right = std::min(right, gpu::kDesignCanvasWidth);
+  bottom = std::min(bottom, gpu::kDesignCanvasHeight);
+  if (right <= left || bottom <= top)
+    return;
+  for (BdPrim2DVertex &p : outline.points) {
+    p.u = (p.x - left) / (right - left);
+    p.v = (p.y - top) / (bottom - top);
+  }
 }
 
 void Show(FreeDfsTask_t &window, const WindowStep::Values &values) {
-  window.quad.color = WithAlpha(window.quad.color, values[0]);
+  if (!window.outlined) {
+    window.quad.color = WithAlpha(window.quad.color, values[0]);
+    return;
+  }
+  for (size_t i = 0; i < 4; ++i) {
+    BdPrim2DVertex &p = window.outline.points[i];
+    p.x = values[1 + i * 2];
+    p.y = values[2 + i * 2];
+    p.color = WithAlpha(p.color, values[0]);
+  }
+  FitPicture(window.outline);
+}
+
+// The game renders the picture at the size of the box around the corners, which
+// sharpens it in steps while the window grows. Render it at its open size until
+// the window outgrows that, and then at full size. Both shapes in cam_fix.csv
+// open to 420 x 420, which the game rounds up to 512 x 432.
+void HoldViewSize(FreeDfsTask_t &window) {
+  const bool fits = window.viewWidth <= 512.0f && window.viewHeight <= 432.0f;
+  window.viewWidth = fits ? 512.0f : gpu::kDesignCanvasWidth;
+  window.viewHeight = fits ? 432.0f : gpu::kDesignCanvasHeight;
 }
 
 // On the first draw of a tick, while the window still has its changes pending.
@@ -256,8 +318,10 @@ public:
     if (!window || window->hidden)
       return;
     const BattleXscaFadeTask_t *dissolve = DissolveOf(task);
-    if (!dissolve)
+    if (!dissolve && !IsBattleCloseUp(task))
       return;
+    if (window->outlined && (window->changes & kChangeViewSize))
+      HoldViewSize(*window);
     WindowStep &step = g_host->windows.At(window->base.taskUID);
     // The camera view keeps what the last draw gave it, so the step of the last
     // tick still has to reach its end.
@@ -268,14 +332,19 @@ public:
       return;
     window_ = window;
     quad_ = window->quad;
+    outline_ = window->outline;
     Show(*window, step.Now());
-    // Only the color: its rectangle has another depth than the camera view.
-    window->changes = window->changes | kChangeColor;
+    // The corners carry their color along. A dissolve hands over only
+    // that, since its rectangle has another depth than the camera view.
+    window->changes =
+        window->changes | (window->outlined ? kChangeRect : kChangeColor);
   }
 
   ~WindowLoan() {
-    if (window_)
-      window_->quad = quad_;
+    if (!window_)
+      return;
+    window_->quad = quad_;
+    window_->outline = outline_;
   }
 
   WindowLoan(const WindowLoan &) = delete;
@@ -284,6 +353,7 @@ public:
 private:
   FreeDfsTask_t *window_ = nullptr; // null when it is drawn as it is
   CloseUpQuad quad_;
+  CloseUpOutline outline_;
 };
 
 } // namespace
