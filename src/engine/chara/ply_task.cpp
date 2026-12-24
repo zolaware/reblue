@@ -22,7 +22,6 @@ namespace {
 
 constexpr f32 kBlinkAlpha = 0.5f;
 constexpr u64 kBlinkWindowTicks = 2;
-constexpr f32 kAmbientStep = 0.1f;
 
 struct BlinkState {
   u64 tick = 0;
@@ -126,24 +125,6 @@ void PlyTask::HoldBlinkAlpha() {
   }
 }
 
-void PlyTask::RampAmbient() {
-  Player chara = Chara();
-  if (!chara)
-    return;
-  const f32 green = chara.Ambient(1);
-  if (green >= 1.0f)
-    return;
-  const f32 next = green + kAmbientStep * f32(FrameDelta() / kTickSeconds);
-  if (next >= 1.0f) {
-    chara.SetAmbient(0, 1.0f);
-    chara.SetAmbient(1, 1.0f);
-    chara.SetAmbient(2, 1.0f);
-  } else {
-    chara.SetAmbient(1, next);
-    chara.SetAmbient(2, next);
-  }
-}
-
 void PlyTask::FlushBlinkWindow() {
   const u64 tick = TickCount();
   auto &window = g_host->blinkWindow;
@@ -168,14 +149,14 @@ void PlyTask::DetachTitle() { g_host.reset(); }
 
 } // namespace bd::engine
 
-REX_MIDASM_BRANCH(bdPlayerAmbientRampGateHook, (u32 plyTask)) {
-  if (!bd::engine::InterpolationActive())
-    return false;
-  bd::engine::PlyTask(plyTask).RampAmbient();
-  return true;
+// Every draw takes a party member's green and blue back towards white by 0.1,
+// after the red flash of damage or in a dark room, whose lighting sets the
+// color again on every tick.
+REX_MIDASM_BRANCH(bdPlayerAmbientRampGateHook, ()) {
+  return !bd::engine::TickDue();
 }
 REX_MIDASM_AT(bdPlayerAmbientRampGateHook, kbdPlayerAmbientRampGateHook, before,
-              kbdPlayerAmbientRampGateHook_Target, r31);
+              kbdPlayerAmbientRampGateHook_Target);
 
 REX_DETOUR(PlyTask__Draw, void, (u32 task)) {
   bd::engine::PlyTask(bd::engine::InterpolationActive() ? task : 0)

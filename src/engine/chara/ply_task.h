@@ -43,9 +43,6 @@ public:
   // at half alpha until the tick ends, so every frame of that tick shows it.
   void HoldBlinkAlpha();
 
-  // Steps the ambient fade in by the frame's share of a tick.
-  void RampAmbient();
-
   // Restores the alpha a blink hold replaced, once per tick.
   static void FlushBlinkWindow();
 

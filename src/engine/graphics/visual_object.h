@@ -57,8 +57,6 @@ struct DoubleBuffer_t {
 static_assert(offsetof(DoubleBuffer_t, slots) == 0x04);
 REX_STATIC_ASSERT_SIZE(DoubleBuffer_t, 0x20);
 
-inline constexpr u32 kVisualAmbientChannels = 3;
-
 // The engine takes boneStack, the bone matrix double buffer, by address.
 struct VisualObject_t {
   /* 0x0000 */ u8 _pad0000[0x740];
@@ -77,9 +75,7 @@ struct VisualObject_t {
   /* 0x0954 */ be_f32 matrix[16];
   /* 0x0994 */ u8 _pad0994[0xA48 - 0x994];
   /* 0x0A48 */ DoubleBuffer_t boneStack;
-  /* 0x0A68 */ u8 unk_0xA68[0xB4C - 0xA68];
-  /* 0x0B4C */ be_f32 ambient[kVisualAmbientChannels];
-  /* 0x0B58 */ u8 unk_0xB58[0xB78 - 0xB58];
+  /* 0x0A68 */ u8 unk_0xA68[0xB78 - 0xA68];
   /* 0x0B78 */ be_u32 optModels[2];
   /* 0x0B80 */ u8 unk_0xB80[0xBB8 - 0xB80];
   /* 0x0BB8 */ be_i32 baseTechnique;
@@ -100,7 +96,6 @@ static_assert(offsetof(VisualObject_t, animCursorRate) == 0x76C);
 static_assert(offsetof(VisualObject_t, anim) == 0x780);
 static_assert(offsetof(VisualObject_t, matrix) == 0x954);
 static_assert(offsetof(VisualObject_t, boneStack) == 0xA48);
-static_assert(offsetof(VisualObject_t, ambient) == 0xB4C);
 static_assert(offsetof(VisualObject_t, optModels) == 0xB78);
 static_assert(offsetof(VisualObject_t, baseTechnique) == 0xBB8);
 static_assert(offsetof(VisualObject_t, diffuse) == 0xBBC);

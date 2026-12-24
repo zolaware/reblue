@@ -489,9 +489,6 @@ public:
   Vec3 Position() const;
   Vec3 Rotation() const;
 
-  // Channel 0..2.
-  f32 Ambient(u32 channel) const;
-  bool SetAmbient(u32 channel, f32 v);
   f32 Alpha() const;
   bool SetAlpha(f32 v);
   u32 AlphaDirty() const;

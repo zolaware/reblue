@@ -316,23 +316,6 @@ Vec3 Chara::Rotation() const {
   return v;
 }
 
-f32 Chara::Ambient(u32 channel) const {
-  if (channel >= kVisualAmbientChannels)
-    return 0.0f;
-  const auto *self = Self<Chara_t>();
-  return self ? static_cast<f32>(self->charaVO.base.ambient[channel]) : 0.0f;
-}
-
-bool Chara::SetAmbient(u32 channel, f32 v) {
-  if (channel >= kVisualAmbientChannels)
-    return false;
-  auto *self = Self<Chara_t>();
-  if (!self)
-    return false;
-  self->charaVO.base.ambient[channel] = v;
-  return true;
-}
-
 f32 Chara::Alpha() const {
   const auto *self = Self<Chara_t>();
   return self ? static_cast<f32>(self->charaVO.base.alpha) : 0.0f;
