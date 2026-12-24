@@ -49,7 +49,7 @@ void BindListState(VideoState &s, u32 slot) {
   }
   s.dirtyStates = DirtyStates(true);
   s.current_pso = nullptr;
-  InvalidateSharedBinding();
+  InvalidateConstantBindings();
 }
 
 } // namespace

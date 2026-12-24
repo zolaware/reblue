@@ -93,7 +93,8 @@ void ResetFrame(u32 slot);
 
 // Uploads VS/PS float constants from guest device+0x700 / device+0x1700. Only
 // the 4-register groups set in 'groups' are swapped again from the guest, so
-// every write the engine makes has to reach its pending mask.
+// every write the engine makes has to reach its pending mask. size == 0 means
+// the block bound on this command list already holds these constants.
 ConstantAllocation UploadVSConstants(u32 device_guest, u64 groups);
 ConstantAllocation UploadPSConstants(u32 device_guest, u64 groups);
 
@@ -103,9 +104,9 @@ ConstantAllocation UploadPSConstants(u32 device_guest, u64 groups);
 // this command list and the caller can skip the upload + root rebind.
 ConstantAllocation UploadSharedConstants(u32 device_guest);
 
-// Root bindings do not survive begin(), so this drops the 'shared CB still
-// bound' reuse gate. Call on every command list reset.
-void InvalidateSharedBinding();
+// Root bindings do not survive begin(), so the next upload of each constant
+// block binds again. Call on every command list reset.
+void InvalidateConstantBindings();
 
 // The next upload rereads each constant block in full.
 void ResetConstantShadows();

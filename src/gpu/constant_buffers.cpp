@@ -111,12 +111,16 @@ struct TextureSlotCache {
 struct ConstantShadow {
   alignas(16) u8 bytes[kConstantBlockBytes];
   bool valid = false;
+  // The block bound on the open command list holds these bytes.
+  bool bound = false;
 };
 
 struct UploadState {
   FrameUpload frames[kNumFrames];
   ConstantShadow vsShadow;
   ConstantShadow psShadow;
+  // The last pixel block uploaded went through PinScreenUVScaleReg.
+  bool psPinned = false;
   u32 cursor = 0;
   SharedConstants shared{};
   SharedConstants lastUploaded{};
@@ -215,17 +219,20 @@ ConstantAllocation Allocate(UploadState &s, u32 size, u32 alignment) {
 // strict IEEE (NaN*0=NaN), so a NaN constant propagates and blackens the
 // post-fx composite. No BD shader reinterprets a float constant register as
 // int, so the flush cannot corrupt int-encoded data. Branchless (cmov) and
-// fused into the byte swap so it adds no extra memory pass.
-void CopyByteSwap32FlushNaN(u8 *dst, u32 guest_va, u32 size) {
+// fused into the byte swap so it adds no extra memory pass. Returns whether dst
+// changed.
+bool CopyByteSwap32FlushNaN(u8 *dst, u32 guest_va, u32 size) {
   const auto *src = bd::mem::at<const u32>(guest_va);
   if (!src) {
     std::memset(dst, 0, size);
-    return;
+    return true;
   }
   const u32 count = size / sizeof(u32);
   auto *out = reinterpret_cast<u32 *>(dst);
   u32 i = 0;
+  u32 changed = 0;
 #if defined(REX_ARCH_AMD64)
+  __m128i changed_bits = _mm_setzero_si128();
   const __m128i abs_mask = _mm_set1_epi32(0x7FFFFFFF);
   const __m128i inf_bits = _mm_set1_epi32(0x7F800000);
   for (; i + 4 <= count; i += 4) {
@@ -236,14 +243,23 @@ void CopyByteSwap32FlushNaN(u8 *dst, u32 guest_va, u32 size) {
     const __m128i is_nan =
         _mm_cmpgt_epi32(_mm_and_si128(v, abs_mask), inf_bits);
     v = _mm_andnot_si128(is_nan, v);
-    _mm_storeu_si128(reinterpret_cast<__m128i *>(out + i), v);
+    auto *lane = reinterpret_cast<__m128i *>(out + i);
+    changed_bits =
+        _mm_or_si128(changed_bits, _mm_xor_si128(v, _mm_loadu_si128(lane)));
+    _mm_storeu_si128(lane, v);
   }
+  if (_mm_movemask_epi8(_mm_cmpeq_epi8(changed_bits, _mm_setzero_si128())) !=
+      0xFFFF)
+    changed = 1;
 #endif
   for (; i < count; ++i) {
     const u32 v = rex::byte_swap(src[i]);
     // NaN iff exponent all-1 and mantissa != 0, i.e. |bits| > +Inf bits.
-    out[i] = (v & 0x7FFFFFFFu) > 0x7F800000u ? 0u : v;
+    const u32 flushed = (v & 0x7FFFFFFFu) > 0x7F800000u ? 0u : v;
+    changed |= flushed ^ out[i];
+    out[i] = flushed;
   }
+  return changed != 0;
 }
 
 } // namespace
@@ -261,7 +277,7 @@ bool TryInit() {
   for (auto &slot : s.samplerSlots)
     slot.valid = false;
   s.textureSlots.valid = false;
-  s.sharedBound = false;
+  InvalidateConstantBindings();
   RecomputeShadowPcfScale(s);
   s.ready = true;
   return true;
@@ -278,7 +294,12 @@ void ResetFrame(u32 slot) {
   RecomputeShadowPcfScale(s);
 }
 
-void InvalidateSharedBinding() { upload_state().sharedBound = false; }
+void InvalidateConstantBindings() {
+  auto &s = upload_state();
+  s.vsShadow.bound = false;
+  s.psShadow.bound = false;
+  s.sharedBound = false;
+}
 
 void ResetConstantShadows() {
   auto &s = upload_state();
@@ -287,7 +308,7 @@ void ResetConstantShadows() {
   for (auto &slot : s.samplerSlots)
     slot.valid = false;
   s.textureSlots.valid = false;
-  s.sharedBound = false;
+  InvalidateConstantBindings();
 }
 
 namespace {
@@ -302,13 +323,15 @@ namespace {
 // writers, and this catches blur draws they miss.
 constexpr u32 kScreenUVScaleRegByteOffset = 50 * 16;
 constexpr u64 kBDBlurPSHash = 0xD94E164866C3B9BCull;
-void PinScreenUVScaleReg(u8 *block) {
+bool NeedsScreenUVScalePin() {
   const auto *ps = bd::gpu::state().pipelineState.pixelShader;
-  if (bd::gpu::ShaderHash(ps) == kBDBlurPSHash) {
-    auto *reg = reinterpret_cast<float *>(block + kScreenUVScaleRegByteOffset);
-    reg[0] = 0.5f;
-    reg[1] = 0.5f;
-  }
+  return bd::gpu::ShaderHash(ps) == kBDBlurPSHash;
+}
+
+void PinScreenUVScaleReg(u8 *block) {
+  auto *reg = reinterpret_cast<float *>(block + kScreenUVScaleRegByteOffset);
+  reg[0] = 0.5f;
+  reg[1] = 0.5f;
 }
 
 // The pending masks hold one bit per 4-register group, c0 to c3 in the top bit.
@@ -323,12 +346,14 @@ void RefreshShadow(ConstantShadow &shadow, u32 block_guest, u64 groups) {
   if (!shadow.valid) {
     CopyByteSwap32FlushNaN(shadow.bytes, block_guest, kConstantBlockBytes);
     shadow.valid = true;
+    shadow.bound = false;
     return;
   }
   while (groups) {
     const u32 group = static_cast<u32>(std::countl_zero(groups));
-    CopyByteSwap32FlushNaN(shadow.bytes + group * kGroupBytes,
-                           block_guest + group * kGroupBytes, kGroupBytes);
+    if (CopyByteSwap32FlushNaN(shadow.bytes + group * kGroupBytes,
+                               block_guest + group * kGroupBytes, kGroupBytes))
+      shadow.bound = false;
     groups &= ~(1ull << (63 - group));
   }
 }
@@ -397,10 +422,13 @@ ConstantAllocation UploadVSConstants(u32 device_guest, u64 groups) {
     return {};
   RefreshShadow(s.vsShadow,
                 device_guest + offsetof(D3DDevice, vsFloatConstants), groups);
+  if (s.vsShadow.bound)
+    return {};
   auto alloc = Allocate(s, kConstantBlockBytes, kCBVAlignment);
   if (!alloc.memory)
     return {};
   std::memcpy(alloc.memory, s.vsShadow.bytes, kConstantBlockBytes);
+  s.vsShadow.bound = true;
   return alloc;
 }
 
@@ -411,11 +439,17 @@ ConstantAllocation UploadPSConstants(u32 device_guest, u64 groups) {
     return {};
   RefreshShadow(s.psShadow,
                 device_guest + offsetof(D3DDevice, psFloatConstants), groups);
+  const bool pin = NeedsScreenUVScalePin();
+  if (s.psShadow.bound && s.psPinned == pin)
+    return {};
   auto alloc = Allocate(s, kConstantBlockBytes, kCBVAlignment);
   if (!alloc.memory)
     return {};
   std::memcpy(alloc.memory, s.psShadow.bytes, kConstantBlockBytes);
-  PinScreenUVScaleReg(alloc.memory);
+  if (pin)
+    PinScreenUVScaleReg(alloc.memory);
+  s.psShadow.bound = true;
+  s.psPinned = pin;
   return alloc;
 }
 
