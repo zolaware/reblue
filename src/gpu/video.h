@@ -215,8 +215,6 @@ public:
 
   static plume::RenderDevice *HostDevice();
 
-  static plume::RenderFormat DepthStencilFormat();
-
   static plume::RenderFormat SceneColorFormat();
 
   // Live swapchain dimensions, or 0 if no swapchain yet.

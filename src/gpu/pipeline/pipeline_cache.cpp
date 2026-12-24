@@ -86,15 +86,8 @@ void SanitizePipelineState(PipelineState &state) {
     state.stencilEnable = false;
   }
 
-  if (state.depthStencilFormat == plume::RenderFormat::D32_FLOAT_S8_UINT) {
-    state.depthStencilFormat = Video::DepthStencilFormat();
-  }
   if (state.renderTargetFormat == plume::RenderFormat::R16G16B16A16_FLOAT) {
     state.renderTargetFormat = Video::SceneColorFormat();
-  }
-
-  if (!plume::RenderFormatIsStencil(state.depthStencilFormat)) {
-    state.stencilEnable = false;
   }
 
   if (!state.zEnable) {

@@ -27,6 +27,7 @@
 #include "core/mem.h"
 #include "gpu/d3d.h"
 #include "gpu/device.h"
+#include "gpu/format.h"
 #include "gpu/frame.h"
 #include "gpu/host_resource_heap.h"
 #include "gpu/hooks/tweaks.h"
@@ -357,7 +358,7 @@ void TextureSlotCache::Recompute(const VideoState &vs, u32 i) {
     case plume::RenderTextureViewDimension::UNKNOWN:
     default:
       texture2D[i] = tex->descriptorIndex;
-      if (vs.shadow_comparison_supported && tex->format == vs.depth_stencil_format &&
+      if (vs.shadow_comparison_supported && tex->format == kDepthStencilFormat &&
           tex->sampleCount == plume::RenderSampleCount::COUNT_1)
         comparisonSlots |= bit;
       // BD static reflection cubes bind as a 2D atlas yet the water/glass

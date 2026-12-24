@@ -38,7 +38,7 @@ static const uint  kFlagSecondBlur     = 2u;
 static const uint  kPointSampler    = 1u;
 static const float kFarDepth        = 0.999999;
 static const float kWeightEpsilon   = 1e-4;
-// Device depth error the filters allow for: four steps of a 24 bit depth buffer.
+// Device depth error the filters allow for: four float steps below 1.0.
 static const float kDepthError      = 4.0 / 16777216.0;
 // Moves a uv on a texel edge into one texel before the floor.
 static const float kTexelSnapBias   = 0.25;

@@ -113,6 +113,10 @@ plume::RenderFormat ConvertGuestFormat(u32 guest_format);
 // Whitelist of RT-capable formats ConvertGuestFormat emits.
 bool IsRenderTargetCapable(plume::RenderFormat format);
 
+// D24S8 and D24FS8 surfaces.
+inline constexpr plume::RenderFormat kDepthStencilFormat =
+    plume::RenderFormat::D32_FLOAT_S8_UINT;
+
 inline bool IsDepthFormat(plume::RenderFormat format) {
   return plume::RenderFormatIsDepth(format);
 }

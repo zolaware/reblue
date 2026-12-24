@@ -184,7 +184,7 @@ plume::RenderFormat ConvertGuestFormat(u32 guest_format) {
     return Video::SceneColorFormat();
   case D3DFormat::kD24FS8:
   case D3DFormat::kD24S8:
-    return Video::DepthStencilFormat();
+    return kDepthStencilFormat;
   case D3DFormat::kR32F:
     return plume::RenderFormat::R32_FLOAT;
   case D3DFormat::kG16R16F:

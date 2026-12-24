@@ -151,8 +151,7 @@ struct VideoState {
   bool occlusion_result_pending[kNumFrames] =
       {}; // per-slot: counter->readback copy in flight
   u32 occlusion_last_count = kOcclusionFullCount; // default = visible
-  // Keyed by destination depth format, so D32_FLOAT and D32_FLOAT_S8_UINT both
-  // work without a PSO/DSV mismatch.
+  // Keyed by destination depth format.
   std::unordered_map<plume::RenderFormat,
                      std::unique_ptr<plume::RenderPipeline>>
       copy_depth_pipelines_by_format;
@@ -186,8 +185,6 @@ struct VideoState {
 
   std::string backend_info;
 
-  plume::RenderFormat depth_stencil_format =
-      plume::RenderFormat::D32_FLOAT_S8_UINT;
   plume::RenderFormat scene_color_format =
       plume::RenderFormat::R16G16B16A16_FLOAT;
 

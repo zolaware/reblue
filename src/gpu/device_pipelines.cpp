@@ -405,9 +405,7 @@ bool BuildCopyPipeline(VideoState &s) {
     return false;
   }
 
-  // Depth resolve PSOs are built lazily per dst depth format by
-  // GetOrCreateCopyDepthPipeline: D3D12 requires the PSO depthStencilFormat to
-  // match the bound DSV exactly, so one init-time PSO cannot cover all formats.
+  // GetOrCreateCopyDepthPipeline builds the depth resolve PSOs on first use.
   return true;
 }
 

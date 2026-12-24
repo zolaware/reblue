@@ -59,8 +59,6 @@ u64 HashFromPtr(const void *p) {
 }
 
 plume::RenderFormat CapturedFormat(plume::RenderFormat format) {
-  if (plume::RenderFormatIsStencil(format))
-    return plume::RenderFormat::D32_FLOAT_S8_UINT;
   if (format == plume::RenderFormat::R11G11B10_FLOAT)
     return plume::RenderFormat::R16G16B16A16_FLOAT;
   return format;
@@ -77,7 +75,6 @@ u64 ResidualKey(PipelineState s, u64 vsHash, u64 psHash, u64 declHash) {
   s.sampleCount = plume::RenderSampleCount::COUNT_1;
   s.enableAlphaToCoverage = false;
   s.renderTargetFormat = CapturedFormat(s.renderTargetFormat);
-  s.depthStencilFormat = CapturedFormat(s.depthStencilFormat);
   return HashPipelineState(s);
 }
 
@@ -230,7 +227,7 @@ std::string CsvRow(const Entry &e) {
     c.push_back(std::move(strides));
   }
   en(CapturedFormat(s.renderTargetFormat));
-  en(CapturedFormat(s.depthStencilFormat));
+  en(s.depthStencilFormat);
   u(static_cast<u32>(s.sampleCount));
   bl(s.enableAlphaToCoverage);
   u(s.specConstants);

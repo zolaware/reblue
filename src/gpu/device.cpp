@@ -41,6 +41,7 @@
 #include "gpu/bindless_allocator.h"
 #include "gpu/constant_buffers.h"
 #include "gpu/dred.h"
+#include "gpu/format.h"
 #include "gpu/frame.h"
 #include "gpu/host_heap.h"
 #include "gpu/host_resource_heap.h"
@@ -189,19 +190,15 @@ void DenyDebugMessages(plume::RenderDevice *device) {
 }
 #endif
 
-bool SupportsShadowComparison(plume::RenderDevice *device,
-                              [[maybe_unused]] plume::RenderFormat format) {
+bool SupportsShadowComparison(plume::RenderDevice *device) {
 #if defined(REBLUE_D3D12)
   D3D12_FEATURE_DATA_FORMAT_SUPPORT support{};
-  support.Format = format == plume::RenderFormat::D24_UNORM_S8_UINT
-                       ? DXGI_FORMAT_R24_UNORM_X8_TYPELESS
-                       : DXGI_FORMAT_R32_FLOAT_X8X24_TYPELESS;
+  support.Format = DXGI_FORMAT_R32_FLOAT_X8X24_TYPELESS;
   auto *dev = static_cast<plume::D3D12Device *>(device);
   return SUCCEEDED(dev->d3d->CheckFeatureSupport(D3D12_FEATURE_FORMAT_SUPPORT,
                                                 &support, sizeof(support))) &&
          (support.Support1 & D3D12_FORMAT_SUPPORT1_SHADER_SAMPLE_COMPARISON);
 #else
-  // PickDepthStencilFormat takes D32 on Vulkan.
   const auto *dev = static_cast<plume::VulkanDevice *>(device);
   VkFormatProperties props{};
   vkGetPhysicalDeviceFormatProperties(dev->physicalDevice,
@@ -210,21 +207,6 @@ bool SupportsShadowComparison(plume::RenderDevice *device,
                             VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT;
   return (props.optimalTilingFeatures & required) == required;
 #endif
-}
-
-plume::RenderFormat
-PickDepthStencilFormat([[maybe_unused]] plume::RenderDevice *device) {
-#if defined(REBLUE_D3D12)
-  const auto vendor = device->getDescription().vendor;
-  if ((vendor == plume::RenderDeviceVendor::NVIDIA ||
-       vendor == plume::RenderDeviceVendor::INTEL) &&
-      (device->getSampleCountsSupported(
-           plume::RenderFormat::D24_UNORM_S8_UINT) &
-       plume::RenderSampleCount::COUNT_1)) {
-    return plume::RenderFormat::D24_UNORM_S8_UINT;
-  }
-#endif
-  return plume::RenderFormat::D32_FLOAT_S8_UINT;
 }
 
 } // namespace
@@ -384,16 +366,14 @@ bool Video::CreateHostDevice(const rex::NativeWindow &window, u32 window_w,
     s.backend_info = DescribeBackend(s.device.get());
     // bd_msaa is clamped to the color/depth intersection. Everything
     // shader-resolves, so no hardware resolve capability is needed.
-    s.depth_stencil_format = PickDepthStencilFormat(s.device.get());
-    s.shadow_comparison_supported =
-        SupportsShadowComparison(s.device.get(), s.depth_stencil_format);
+    s.shadow_comparison_supported = SupportsShadowComparison(s.device.get());
     if (!s.shadow_comparison_supported)
       REXBD_WARN("Sun shadow comparison unavailable, using manual PCF");
     s.scene_color_format = plume::RenderFormat::R16G16B16A16_FLOAT;
     const auto color_counts =
         s.device->getSampleCountsSupported(s.scene_color_format);
     const auto depth_counts =
-        s.device->getSampleCountsSupported(s.depth_stencil_format);
+        s.device->getSampleCountsSupported(kDepthStencilFormat);
     s.supported_sample_mask = color_counts & depth_counts;
 
     s.queue =
@@ -411,15 +391,12 @@ bool Video::CreateHostDevice(const rex::NativeWindow &window, u32 window_w,
 
     const bool upload_caps = s.device->getCapabilities().gpuUploadHeap;
     std::string caps = std::format(
-        "GPU caps: {} on {} | scene {} {} | MSAA color=0x{:X} depth=0x{:X} "
+        "GPU caps: {} on {} | scene {} D32S8 | MSAA color=0x{:X} depth=0x{:X} "
         "usable=0x{:X} | geometry GPU_UPLOAD {}",
         s.backend_info, s.device->getDescription().name,
         s.scene_color_format == plume::RenderFormat::R11G11B10_FLOAT
             ? "R11G11B10"
             : "RGBA16F",
-        s.depth_stencil_format == plume::RenderFormat::D24_UNORM_S8_UINT
-            ? "D24S8"
-            : "D32S8",
         color_counts, depth_counts, s.supported_sample_mask,
         upload_caps ? "on" : "unsupported");
 #if defined(REBLUE_D3D12)
@@ -563,10 +540,6 @@ void Video::SetOverlayDrawHook(OverlayDrawHook hook) {
 }
 
 plume::RenderDevice *Video::HostDevice() { return state().device.get(); }
-
-plume::RenderFormat Video::DepthStencilFormat() {
-  return state().depth_stencil_format;
-}
 
 plume::RenderFormat Video::SceneColorFormat() {
   return state().scene_color_format;
