@@ -9,6 +9,7 @@
 #include "gpu/native_texture.h"
 
 #include <algorithm>
+#include <atomic>
 #include <cstring>
 #include <memory>
 #include <mutex>
@@ -31,6 +32,7 @@
 #include "gpu/d3d.h"
 #include "gpu/device.h"
 #include "gpu/host_resource_heap.h"
+#include "gpu/lookup_cache.h"
 #include "gpu/texture_upload.h"
 
 namespace bd::gpu {
@@ -41,6 +43,8 @@ namespace xe = rex::xenos;
 
 std::mutex g_mirror_mutex;
 std::unordered_map<u32, std::unique_ptr<GuestTexture>> g_native_mirrors;
+std::atomic<u32> g_mirror_generation{1};
+thread_local LookupCache<GuestTexture> t_mirror_cache;
 
 // Asset name per live mirror, normalized to a lowercased basename, so the
 // engine can find the loaded instance of a texture it serves and rewrite it.
@@ -407,6 +411,7 @@ GuestTexture *GetOrCreateNativeMirror(u32 guest_va, u32 name_va) {
     g_pending_native_destroy[Video::RetireSlot("native mirror")].push_back(
         std::move(it->second));
     g_native_mirrors.erase(it);
+    g_mirror_generation.fetch_add(1, std::memory_order_release);
   }
 
   xe::TextureFetch fetch;
@@ -551,13 +556,18 @@ GuestTexture *ResolveGuestTexture(u32 guest_va) {
   // Pure lookup, since mirrors are built eagerly at alloc time. Building on
   // demand would mis-decode arbitrary bytes as a fetch constant and overread
   // small allocations.
-  {
-    std::lock_guard<std::mutex> lock(g_mirror_mutex);
-    auto it = g_native_mirrors.find(guest_va);
-    if (it != g_native_mirrors.end())
-      return it->second.get();
-  }
-  return nullptr;
+  if (auto *cached = t_mirror_cache.Find(
+          guest_va, g_mirror_generation.load(std::memory_order_acquire)))
+    return cached;
+  std::lock_guard<std::mutex> lock(g_mirror_mutex);
+  auto it = g_native_mirrors.find(guest_va);
+  if (it == g_native_mirrors.end())
+    return nullptr;
+  GuestTexture *mirror = it->second.get();
+  t_mirror_cache.Set(guest_va,
+                     g_mirror_generation.load(std::memory_order_relaxed),
+                     mirror);
+  return mirror;
 }
 
 void EvictNativeTexture(u32 guest_va) {
@@ -573,6 +583,7 @@ void EvictNativeTexture(u32 guest_va) {
       std::move(it->second));
   g_native_mirrors.erase(it);
   g_native_names.erase(guest_va);
+  g_mirror_generation.fetch_add(1, std::memory_order_release);
 }
 
 void EvictAllNativeTextures() {
@@ -585,6 +596,7 @@ void EvictAllNativeTextures() {
   }
   g_native_mirrors.clear();
   g_native_names.clear();
+  g_mirror_generation.fetch_add(1, std::memory_order_release);
 }
 
 std::vector<NativeTexture> NativeTexture::Named(std::string_view name) {
