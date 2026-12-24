@@ -8,9 +8,12 @@
  *            See LICENSE file in the project root for full license text.
  */
 #include <array>
+#include <cmath>
 #include <cstddef>
 
+#include <rex/ppc/context.h>
 #include <rex/ppc/hook.h>
+#include <rex/ppc/midasm.h>
 #include <rex/types.h>
 
 #include "core/mem.h"
@@ -18,6 +21,8 @@
 #include "engine/d2anime/anime_var_step.h"
 #include "engine/graphics/frame_clock.h"
 #include "engine/graphics/tick_step.h"
+#include "engine/hud/design_canvas.h"
+#include "gpu/output.h"
 
 namespace bd::engine {
 
@@ -57,6 +62,29 @@ static_assert(offsetof(PartyPanelRow_t, spPulseTicks) == 0x0BC);
 static_assert(offsetof(PartyPanelRow_t, varBag) == 0x140);
 static_assert(offsetof(PartyPanelRow_t, flashTicks) == 0x150);
 REX_STATIC_ASSERT_SIZE(PartyPanelRow_t, 0x160);
+
+struct StatusIconTex_t {
+  /* 0x00 */ u8 _pad00[0x20];
+  /* 0x20 */ be_u32 ticks; // also picks the icon, so it stays whole
+};
+static_assert(offsetof(StatusIconTex_t, ticks) == 0x20);
+
+// One icon's turn, and one full bob.
+constexpr u32 kIconTicks = 50;
+
+u32 IconPhase(u32 icons) {
+  const auto *self = mem::at<const StatusIconTex_t>(icons);
+  return self ? self->ticks % kIconTicks : 0;
+}
+
+// The engine's own blink and bob curves.
+f32 IconAlphaAt(u32 phase) {
+  if (phase < 10)
+    return phase * 25.0f;
+  return phase < 40 ? 255.0f : (kIconTicks - phase) * 25.0f;
+}
+
+f64 IconBobAt(f64 phase) { return std::sin(phase * 0.04 * 3.14159265) * 5.0; }
 
 enum class CardPart { Position, Bar, Gauge, Flash, Pulse };
 
@@ -181,3 +209,31 @@ REX_DETOUR(StatusIconTex__DrawIcon, void, (u32 icons, u32 icon, u32 pos)) {
   const bd::engine::DrawLoan<1> loan({&at->y}, *step);
   original(icons, icon, pos);
 }
+
+// Phase 0 already shows the next icon, so its alpha stays at zero.
+REX_MIDASM_HOOK(bdStatusAilmentIconBlinkHook,
+                (PPCRegister &alpha, u32 icons)) {
+  const u32 phase = bd::engine::IconPhase(icons);
+  if (!phase || !bd::engine::InterpolationActive())
+    return;
+  alpha.u64 = static_cast<u32>(std::lerp(bd::engine::IconAlphaAt(phase - 1),
+                                         bd::engine::IconAlphaAt(phase),
+                                         bd::engine::Alpha()));
+}
+REX_MIDASM_AT(bdStatusAilmentIconBlinkHook, kbdStatusAilmentIconBlinkHook,
+              before, r9, r29);
+
+// The engine cuts the bob to whole pixels of the design canvas, which keeps the
+// icon sharp. The blended bob keeps to those of the output.
+REX_MIDASM_HOOK(bdStatusAilmentIconBobHook, (PPCRegister &bob, u32 icons)) {
+  if (!bd::engine::InterpolationActive())
+    return;
+  f32 scaleX = 1.0f;
+  f32 scaleY = 1.0f;
+  bd::gpu::Output::HostScale(scaleX, scaleY);
+  scaleY *= bd::engine::DesignCanvas::ScaleY();
+  const f64 phase = bd::engine::IconPhase(icons) - 1.0 + bd::engine::Alpha();
+  bob.f64 = std::round(bd::engine::IconBobAt(phase) * scaleY) / scaleY;
+}
+REX_MIDASM_AT(bdStatusAilmentIconBobHook, kbdStatusAilmentIconBobHook, before,
+              f0, r29);
