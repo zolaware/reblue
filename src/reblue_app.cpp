@@ -426,6 +426,7 @@ rex::Result<void> ReblueApp::OnConfigure(rex::SettingsRegistry &settings) {
 }
 
 rex::Result<void> ReblueApp::OnTitleLaunch(rex::kernel::TitleRuntime &title) {
+  bd::mem::AttachTitle(title);
   bd::engine::Game::Get().AttachTitle();
   title.GetDebugOutput().SetCategory(rex::log::engine);
 
@@ -557,6 +558,7 @@ void ReblueApp::OnTitleUnload(rex::kernel::TitleRuntime &) {
   bd::vfs::VFS::Get().ResetPendingReads();
   bd::engine::LuaMods::Get().Reset();
   bd::engine::Game::Get().DetachTitle();
+  bd::mem::DetachTitle();
   relaunch_ = true;
 }
 

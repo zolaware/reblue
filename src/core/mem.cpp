@@ -34,6 +34,12 @@ std::optional<rex::kernel::MemoryView> view() {
   return mem->GetView();
 }
 
+void AttachTitle(rex::kernel::TitleRuntime &title) {
+  g_membase.store(title.GetMembase().GetBase(), std::memory_order_release);
+}
+
+void DetachTitle() { g_membase.store(nullptr, std::memory_order_release); }
+
 u32 SystemAlloc(u32 size, u32 alignment) {
   rex::kernel::GuestMemory *mem = REX_GUEST_MEMORY();
   if (!mem)

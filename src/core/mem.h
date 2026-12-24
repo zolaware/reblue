@@ -12,6 +12,7 @@
  */
 #pragma once
 
+#include <atomic>
 #include <cstddef>
 #include <optional>
 #include <string>
@@ -21,6 +22,7 @@
 #include <rex/kernel/memory_view.h>
 #include <rex/kernel/title_runtime.h>
 #include <rex/kernel/types/memory.h>
+#include <rex/memory/mapped_ptr.h>
 #include <rex/types.h>
 
 namespace rex::kernel {
@@ -36,6 +38,14 @@ namespace mem {
 
 std::optional<rex::kernel::MemoryView> view();
 
+// The host base of the title's memory, null while no title is attached. The
+// unchecked accessors read it on every access, where view() costs an SDK call.
+inline std::atomic<u8 *> g_membase{nullptr};
+
+// From the title's launch to its unload, while its memory is mapped.
+void AttachTitle(rex::kernel::TitleRuntime &title);
+void DetachTitle();
+
 // System heap blocks, which the title never allocates from. Zero on failure.
 u32 SystemAlloc(u32 size, u32 alignment);
 void SystemFree(u32 address);
@@ -48,19 +58,19 @@ u32 TitleAlloc(u32 bytes);
 void TitleFree(u32 address);
 
 // T is the type as stored in memory, a be<> scalar for byte-swapped fields.
-// at() swaps nothing itself. Null when the kernel is down or va is 0.
+// at() swaps nothing itself. Null when no title is attached or va is 0.
 template <typename T> inline T *at(u32 va) {
-  const std::optional<rex::kernel::MemoryView> v = view();
-  if (!v || !va)
+  u8 *base = g_membase.load(std::memory_order_relaxed);
+  if (!base || !va)
     return nullptr;
-  return v->template TranslateVirtual<T *>(va);
+  return rex::memory::GuestPtr<T *>(base, va);
 }
 
 // The address of a host pointer inside the address space. Zero when host is
-// null or the kernel is down.
+// null or no title is attached.
 inline u32 va_of(const void *host) {
-  const std::optional<rex::kernel::MemoryView> v = view();
-  return v && host ? v->HostToGuestVirtual(host) : 0;
+  const u8 *base = g_membase.load(std::memory_order_relaxed);
+  return base ? rex::memory::HostPtrToGuest(base, host) : 0;
 }
 
 // Scalar read through be<T>, so multi-byte types come back host-order.
@@ -153,21 +163,15 @@ inline bool global_store(rex::kernel::GuestGlobal<rex::BE<T>, Address> global,
 }
 
 template <typename T, u32 Address>
-inline T global_load_fast(rex::kernel::GuestGlobal<rex::BE<T>, Address> global,
+inline T global_load_fast(rex::kernel::GuestGlobal<rex::BE<T>, Address>,
                           T fallback = T{}) {
-  const auto v = view();
-  return v ? static_cast<T>(*global.GetHost(*v)) : fallback;
+  return load<T>(Address, fallback);
 }
 
 template <typename T, u32 Address>
 inline bool
-global_store_fast(rex::kernel::GuestGlobal<rex::BE<T>, Address> global,
-                  T value) {
-  const auto v = view();
-  if (!v)
-    return false;
-  *global.GetHost(*v) = value;
-  return true;
+global_store_fast(rex::kernel::GuestGlobal<rex::BE<T>, Address>, T value) {
+  return store<T>(Address, value);
 }
 
 // Element index of a guest vector of scalars in host order. The fallback comes
