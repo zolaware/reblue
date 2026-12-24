@@ -16,6 +16,7 @@
 
 #include "core/logging.h"
 #include "core/mem.h"
+#include "engine/graphics/interp_track.h"
 #include "engine/graphics/visual_object.h"
 
 REX_IMPORT(__imp__PartsLocate__Create, PartsLocateCreate,
@@ -43,13 +44,15 @@ static_assert(offsetof(MapTask_t, loadState) == 0x9E0);
 static_assert(offsetof(MapTask_t, partsHead) == 0x1274);
 
 struct PartsLocate_t {
-  /* 0x000 */ u8 _pad000[0x70];
+  /* 0x000 */ u8 _pad000[0x6C];
+  /* 0x06C */ be_u32 type;
   /* 0x070 */ be_u32 next;
   /* 0x074 */ u8 _pad074[0x04];
   /* 0x078 */ be_u32 visible;
   /* 0x07C */ u8 _pad07C[0x94 - 0x7C];
   /* 0x094 */ be_u32 inner;
 };
+static_assert(offsetof(PartsLocate_t, type) == 0x6C);
 static_assert(offsetof(PartsLocate_t, next) == 0x70);
 static_assert(offsetof(PartsLocate_t, visible) == 0x78);
 static_assert(offsetof(PartsLocate_t, inner) == 0x94);
@@ -63,11 +66,30 @@ struct PartsModel_t {
 static_assert(offsetof(PartsModel_t, visualObject) == 0x850);
 static_assert(offsetof(PartsModel_t, mapBounds) == 0x868);
 
+// PartsDlt. The light blends while blendFrame is below blendFrames.
+struct PartsDefaultLight_t {
+  /* 0x000 */ u8 _pad000[0x8B8];
+  /* 0x8B8 */ be_f32 ambient[3];
+  /* 0x8C4 */ u8 _pad8C4[0x8C8 - 0x8C4];
+  /* 0x8C8 */ be_f32 diffuse[3];
+  /* 0x8D4 */ u8 _pad8D4[0x8F8 - 0x8D4];
+  /* 0x8F8 */ be_f32 direction[2];
+  /* 0x900 */ u8 _pad900[0xB6C - 0x900];
+  /* 0xB6C */ be_i32 blendFrame;
+  /* 0xB70 */ be_i32 blendFrames;
+};
+static_assert(offsetof(PartsDefaultLight_t, ambient) == 0x8B8);
+static_assert(offsetof(PartsDefaultLight_t, diffuse) == 0x8C8);
+static_assert(offsetof(PartsDefaultLight_t, direction) == 0x8F8);
+static_assert(offsetof(PartsDefaultLight_t, blendFrame) == 0xB6C);
+static_assert(offsetof(PartsDefaultLight_t, blendFrames) == 0xB70);
+
 constexpr size_t kMatrixFloats = 16;
 
 static_assert(sizeof(VisualObject_t::matrix) / sizeof(be_f32) == kMatrixFloats);
 
 constexpr u32 kPartTypeModel = 0;
+constexpr u32 kPartTypeDefaultLight = 9;
 constexpr u32 kNoFlag = 0;
 constexpr u32 kNoSecondText = 0;
 constexpr u32 kMapLoadedState = 4;
@@ -210,6 +232,40 @@ bool MapTask::Lists(const PartsLocate &part) const {
     node = NextOf(node);
   }
   return false;
+}
+
+u32 MapTask::DefaultLight() const {
+  const auto *self = Self<const MapTask_t>();
+  u32 node = self ? static_cast<u32>(self->partsHead) : 0;
+  for (u32 n = 0; node && n < kMaxPartsWalk; ++n) {
+    const auto *part = mem::try_at<const PartsLocate_t>(node);
+    if (!part)
+      return 0;
+    if (static_cast<u32>(part->type) == kPartTypeDefaultLight)
+      return part->inner;
+    node = part->next;
+  }
+  return 0;
+}
+
+std::optional<AreaLight> MapTask::BlendingLight() const {
+  const auto *light = mem::try_at<const PartsDefaultLight_t>(DefaultLight());
+  if (!light || i32(light->blendFrame) >= i32(light->blendFrames))
+    return std::nullopt;
+  AreaLight out;
+  ReadFloats(light->ambient, out.ambient, 3);
+  ReadFloats(light->diffuse, out.diffuse, 3);
+  ReadFloats(light->direction, out.direction, 2);
+  return out;
+}
+
+void MapTask::SetLight(const AreaLight &in) {
+  auto *light = mem::try_at<PartsDefaultLight_t>(DefaultLight());
+  if (!light)
+    return;
+  WriteFloats(light->ambient, in.ambient, 3);
+  WriteFloats(light->diffuse, in.diffuse, 3);
+  WriteFloats(light->direction, in.direction, 2);
 }
 
 PartsLocate MapTask::AddModel(const std::string &enginePath,

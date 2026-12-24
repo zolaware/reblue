@@ -11,6 +11,7 @@
 #pragma once
 
 #include <array>
+#include <optional>
 #include <string>
 
 #include <rex/types.h>
@@ -20,6 +21,14 @@
 namespace bd::engine {
 
 using ModelMatrix = std::array<f32, 16>;
+
+// The parts of the map's default light that a blend between two areas of the
+// map writes. The direction is pitch and yaw in radians.
+struct AreaLight {
+  f32 ambient[3];
+  f32 diffuse[3];
+  f32 direction[2];
+};
 
 class PartsLocate : public Task {
 public:
@@ -61,6 +70,12 @@ public:
   // Whether the part is on the map's parts list.
   bool Lists(const PartsLocate &part) const;
 
+  // The default light while the map blends it to the light of another area,
+  // which its update does once per tick. Empty when no blend runs.
+  std::optional<AreaLight> BlendingLight() const;
+
+  void SetLight(const AreaLight &light);
+
   // Takes a path in the engine's own spelling, as ModelPath returns it, and
   // the name the part is known by. The engine loads, draws and frees the part
   // with the map. Empty with the reason in why when it was refused.
@@ -75,6 +90,9 @@ public:
   // why for a path the engine must not be given.
   static bool ModelPath(const std::string &in, std::string &out,
                         std::string &why);
+
+private:
+  u32 DefaultLight() const;
 };
 
 } // namespace bd::engine

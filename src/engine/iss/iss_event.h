@@ -214,6 +214,15 @@ static_assert(offsetof(IssObject_t, initRotCursor) == 0xC30);
 static_assert(offsetof(IssObject_t, itemPackRequest) == 0xC50);
 REX_STATIC_ASSERT_SIZE(IssObject_t, 0xC60);
 
+struct IssMap_t {
+  /* 0x000 */ IssCommonTask_t base;
+  /* 0x088 */ u8 unk_0x088[0x90 - 0x88];
+  /* 0x090 */ be_u32 map;
+  /* 0x094 */ u8 unk_0x094[0x2F8 - 0x94];
+};
+static_assert(offsetof(IssMap_t, map) == 0x90);
+REX_STATIC_ASSERT_SIZE(IssMap_t, 0x2F8);
+
 inline constexpr int kIssCameraKeyFloats = 16;
 
 // current holds the leading floats of the issCameraKey the path sampled last.

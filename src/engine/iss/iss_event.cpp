@@ -30,6 +30,7 @@
 #include "engine/game/game.h"
 #include "engine/graphics/frame_clock.h"
 #include "engine/graphics/interp_track.h"
+#include "engine/map/map_task.h"
 #include "reblue_addresses.h"
 
 namespace bd::engine {
@@ -592,9 +593,17 @@ REX_DETOUR(issCamera__Update, void,
   }
 }
 
-REX_DETOUR(issMap__Update, void, (u32 map)) {
-  bd::engine::EvtSpeedRemainder z(map);
+// Sets the scene's light. On a tick the map's blend to the light of another
+// area runs later and replaces it, so between ticks the blended light stays.
+REX_DETOUR(issMap__Update, void,
+           (rex::memory::MappedPtr<bd::engine::IssMap_t> map)) {
+  bd::engine::EvtSpeedRemainder z(map.GetGuestAddress());
+  bd::engine::MapTask stage(
+      bd::engine::g_host->hostDrive && map ? u32(map->map) : 0u);
+  const auto light = stage.BlendingLight();
   original(map);
+  if (light)
+    stage.SetLight(*light);
 }
 
 REX_DETOUR(issSprite__Update, void, (u32 sprite)) {
