@@ -65,10 +65,11 @@ void SetBufferStructLocked(u32 struct_va, bd::gpu::GuestBuffer *buf) {
   g_bufferStructGeneration.fetch_add(1, std::memory_order_release);
 }
 
-// Parked rather than freed inline: a prior frame's command list may still
-// reference them. DrainBufferGraveyard frees them post-fence.
-std::vector<bd::gpu::NRIPtr<nri::Buffer>>
-    g_physicalBufferGraveyard[bd::gpu::kNumFrames];
+// Takes s.mutex, so the caller must not hold g_physicalBuffersMutex.
+void RetireBuffer(NRIPtr<nri::Buffer> buffer) {
+  Video::ScrubBufferBindings(buffer.get());
+  Video::ParkBufferUntilFence(std::move(buffer));
+}
 
 // One entry per live XPhysical geometry block, living exactly as long as the
 // model. Each owns one host buffer plus the per-mesh views into it, keyed
@@ -149,14 +150,12 @@ bd::gpu::NRIPtr<nri::Buffer> CreatePhysicalHostBuffer(u32 base_va, u32 size,
   return buffer;
 }
 
-bd::gpu::GuestBuffer *RegisterPhysicalBufferOnce(u32 base_va, u32 size,
-                                                 bd::gpu::ResourceType rtype,
-                                                 nri::IndexType index_type) {
-  if (!base_va || !size)
-    return nullptr;
-  std::lock_guard lock(g_physicalBuffersMutex);
-  if (!bd::gpu::Video::HostDevice()) {
-    REXBD_ERROR_FIRST(8, "RegisterPhysicalBufferOnce: HostDevice null (base_va {:#010x})",
+GuestBuffer *GetOrCreatePhysicalBufferLocked(u32 base_va, u32 size,
+                                             ResourceType rtype,
+                                             nri::IndexType index_type,
+                                             NRIPtr<nri::Buffer> &retired) {
+  if (!Video::HostDevice()) {
+    REXBD_ERROR_FIRST(8, "physical buffer: HostDevice null (base_va {:#010x})",
                       base_va);
     return nullptr;
   }
@@ -173,14 +172,13 @@ bd::gpu::GuestBuffer *RegisterPhysicalBufferOnce(u32 base_va, u32 size,
 
     auto fresh = CreatePhysicalHostBuffer(base_va, size, is_index, element_size);
     if (!fresh) {
-      REXBD_WARN("RegisterPhysicalBufferOnce: refresh failed for base_va {:#010x} "
+      REXBD_WARN("physical buffer: refresh failed for base_va {:#010x} "
               "(size {}), serving stale buffer",
               base_va, size);
       cached->indexType = index_type;
       return cached; // keep stale rather than crash
     }
-    g_physicalBufferGraveyard[bd::gpu::Video::RetireSlot()].push_back(
-        std::move(cached->buffer));
+    retired = std::move(cached->buffer);
     g_physUploadBytes += size;
     g_physUploadBytes -= cached->dataSize;
     cached->buffer = std::move(fresh);
@@ -208,6 +206,22 @@ bd::gpu::GuestBuffer *RegisterPhysicalBufferOnce(u32 base_va, u32 size,
   g_physUploadBytes += size;
   NotePhysicalGrowth();
   return raw;
+}
+
+GuestBuffer *RegisterPhysicalBufferOnce(u32 base_va, u32 size,
+                                        ResourceType rtype,
+                                        nri::IndexType index_type) {
+  if (!base_va || !size)
+    return nullptr;
+  NRIPtr<nri::Buffer> retired;
+  GuestBuffer *buffer = nullptr;
+  {
+    std::lock_guard lock(g_physicalBuffersMutex);
+    buffer = GetOrCreatePhysicalBufferLocked(base_va, size, rtype, index_type,
+                                             retired);
+  }
+  RetireBuffer(std::move(retired));
+  return buffer;
 }
 
 // Overwriting a prior entry is intended: the engine reuses a struct slot when
@@ -354,12 +368,9 @@ void EvictPhysicalBlock(u32 block_base, u32 block_size) {
   if (!block_base || !block_size)
     return;
   const u32 block_end = block_base + block_size;
-  // Scrubbed after the registry lock drops, since ScrubBufferBindings takes
-  // s.mutex.
-  std::vector<nri::Buffer *> scrub;
+  std::vector<NRIPtr<nri::Buffer>> retired;
   {
     std::lock_guard lock(g_physicalBuffersMutex);
-    const u32 slot = bd::gpu::Video::RetireSlot();
     u32 evicted = 0;
     u64 freed_bytes = 0;
     for (auto it = g_physicalBuffers.begin(); it != g_physicalBuffers.end();) {
@@ -378,10 +389,8 @@ void EvictPhysicalBlock(u32 block_base, u32 block_size) {
           ++sit;
       }
       freed_bytes += gb->dataSize;
-      if (gb->buffer) {
-        scrub.push_back(gb->buffer.get());
-        g_physicalBufferGraveyard[slot].push_back(std::move(gb->buffer));
-      }
+      if (gb->buffer)
+        retired.push_back(std::move(gb->buffer));
       it = g_physicalBuffers.erase(it);
       ++evicted;
     }
@@ -402,8 +411,7 @@ void EvictPhysicalBlock(u32 block_base, u32 block_size) {
         }
         freed_bytes += block.size;
         block_buffers = 1;
-        scrub.push_back(block_buf);
-        g_physicalBufferGraveyard[slot].push_back(std::move(block.buffer));
+        retired.push_back(std::move(block.buffer));
       }
       g_physicalBlocks.erase(ait);
     }
@@ -419,9 +427,9 @@ void EvictPhysicalBlock(u32 block_base, u32 block_size) {
                               ? g_physUploadBytes - freed_bytes
                               : 0;
     }
-  } // release g_physicalBuffersMutex before taking s.mutex in the scrub
-  for (auto *b : scrub)
-    bd::gpu::Video::ScrubBufferBindings(b);
+  }
+  for (NRIPtr<nri::Buffer> &buffer : retired)
+    RetireBuffer(std::move(buffer));
 }
 
 } // namespace
@@ -495,28 +503,12 @@ GuestBuffer *ResolveGuestBufferVa(u32 va, ResourceType rtype) {
   return AdoptPhysicalBuffer(va, rtype);
 }
 
-void DrainBufferGraveyard(u32 slot) {
-  std::vector<NRIPtr<nri::Buffer>> dead;
-  {
-    std::lock_guard lock(g_physicalBuffersMutex);
-    dead.swap(g_physicalBufferGraveyard[slot]);
-  }
-  // Outside the registry lock. The refresh path replaces the host buffer
-  // without touching the draw state views, and BeginCommandList force-dirties
-  // every stream, so the next flush would re-bind through the freed object.
-  for (auto &b : dead)
-    bd::gpu::Video::ScrubBufferBindings(b.get());
-  dead.clear();
-}
-
 void ResetPhysicalBuffers() {
   std::lock_guard lock(g_physicalBuffersMutex);
   g_physicalBufferStructs.clear();
   g_physicalBuffers.clear();
   g_physicalBlocks.clear();
   g_bufferStructGeneration.fetch_add(1, std::memory_order_release);
-  for (auto &graveyard : g_physicalBufferGraveyard)
-    graveyard.clear();
   g_physLiveCount = 0;
   g_physUploadBytes = 0;
 }

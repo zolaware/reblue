@@ -302,9 +302,8 @@ struct VideoState {
   std::vector<NRIPtr<nri::Texture>> texture_graveyard[kNumFrames];
   std::vector<NRIPtr<nri::Descriptor>> texture_view_graveyard[kNumFrames];
 
-  // Host-owned vertex and index buffers released while this slot recorded, held one
-  // extra cycle for the same reason as texture_graveyard. Physical and
-  // block-shared buffers use their own graveyard.
+  // Vertex and index buffers released while this slot recorded, held one extra
+  // cycle for the same reason as texture_graveyard.
   std::vector<NRIPtr<nri::Buffer>> buffer_graveyard[kNumFrames];
 
   std::vector<NRIPtr<nri::Texture>> texture_free_backlog;

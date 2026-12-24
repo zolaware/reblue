@@ -29,7 +29,6 @@
 #include "gpu/host_resource_heap.h"
 #include "gpu/native_texture_mirror.h"
 #include "gpu/nri_interface.h"
-#include "gpu/physical_buffers.h"
 #include "gpu/reflection_visibility.h"
 #include "gpu/surface_registry.h"
 
@@ -196,10 +195,6 @@ void DrainSlot(VideoState &s, u32 slot) {
   {
     REX_PROFILE_SCOPE("DrainNativeMirrors");
     DrainEvictedMirrors(slot);
-  }
-  {
-    REX_PROFILE_SCOPE("DrainPhysGraveyard");
-    DrainBufferGraveyard(slot);
   }
   s.reclaiming_slot.store(-1, std::memory_order_release);
 }

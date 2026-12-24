@@ -33,10 +33,6 @@ GuestBuffer *ResolveGuestBufferVa(u32 va, ResourceType rtype);
 
 void SwapCopy(void *dst, const void *src, u32 size, u32 element_size);
 
-// Free the host buffers retired by the registry's stale-reuse refresh. Runs
-// from the per-slot post-fence drain, so no in-flight list references them.
-void DrainBufferGraveyard(u32 slot);
-
 // Frees every physical buffer and block. Only while the GPU is idle.
 void ResetPhysicalBuffers();
 
