@@ -116,13 +116,8 @@ function(reblue_backend_sources)
     reblue_add_sources(REBLUE_TARGETS ${ARGN})
 endfunction()
 
-# For sources that only compile against the D3D12 backend.
-function(reblue_d3d12_sources)
-    reblue_add_sources(REBLUE_D3D12_TARGETS ${ARGN})
-endfunction()
-
 # The include directories and profiling define every reblue target compiles
-# with. shader_common.h is the one source of the SPEC_CONSTANT_* values, shared
+# with. shader_common.h is the one source of the vertex input locations, shared
 # with the recompiler and the host HLSL.
 function(reblue_apply_includes_and_profiling target)
     target_include_directories(${target} PRIVATE

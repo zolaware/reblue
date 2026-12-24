@@ -23,7 +23,6 @@
 #include "gpu/device.h"
 #include "gpu/occlusion.h"
 #include "gpu/shaders/shader_cache.h"
-#include "gpu/shaders/shader_constants.h"
 
 namespace bd::gpu {
 
@@ -140,8 +139,7 @@ std::unique_ptr<plume::RenderPipeline> Build(const PipelineState &state) {
   if (!state.vertexShader || !state.vertexDeclaration)
     return nullptr;
 
-  const u32 specConstants = state.alphaTest ? kSpecConstantAlphaTest : 0;
-  auto *vs = GetOrLinkShader(state.vertexShader, specConstants);
+  auto *vs = GetOrCreateShader(state.vertexShader, false);
   if (!vs)
     return nullptr;
   // Sun occlusion count draw swaps the guest PS for the counter PS, whose
@@ -153,7 +151,7 @@ std::unique_ptr<plume::RenderPipeline> Build(const PipelineState &state) {
       return nullptr;
   } else {
     ps = state.pixelShader
-             ? GetOrLinkShader(state.pixelShader, specConstants)
+             ? GetOrCreateShader(state.pixelShader, state.alphaTest)
              : nullptr;
     if (state.pixelShader && !ps)
       return nullptr;
@@ -248,36 +246,7 @@ std::unique_ptr<plume::RenderPipeline> Build(const PipelineState &state) {
   desc.inputSlots = inputSlots;
   desc.inputSlotsCount = inputSlotCount;
 
-#if defined(REBLUE_D3D12)
-  // Spec constants are baked by the DXC linker in GetOrLinkShader, not the PSO.
-  desc.specConstants = nullptr;
-  desc.specConstantsCount = 0;
-
   return CreateHostGraphicsPipeline(device, desc, name);
-#else
-  // SPIR-V keeps g_SpecConstants as Vulkan specialization constant id 0
-  // as the recompiler emits it, so supply the masked value per pipeline. The
-  // PSO key already hashes state.alphaTest, so distinct values get
-  // distinct pipelines.
-  u32 specMask = 0;
-  if (state.vertexShader && state.vertexShader->shaderCacheEntry) {
-    specMask |= state.vertexShader->shaderCacheEntry->specConstantsMask;
-  }
-  if (state.pixelShader && state.pixelShader->shaderCacheEntry) {
-    specMask |= state.pixelShader->shaderCacheEntry->specConstantsMask;
-  }
-  const u32 specValue = specConstants & specMask;
-  plume::RenderSpecConstant specConstant(0, specValue);
-  if (specValue != 0) {
-    desc.specConstants = &specConstant;
-    desc.specConstantsCount = 1;
-  } else {
-    desc.specConstants = nullptr;
-    desc.specConstantsCount = 0;
-  }
-
-  return CreateHostGraphicsPipeline(device, desc, name);
-#endif
 }
 
 } // namespace

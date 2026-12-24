@@ -21,7 +21,9 @@
 #include "gpu/format.h"
 #include "gpu/host_resource_heap.h"
 #include "gpu/pipeline/pso_recorder.h"
-#include "gpu/shaders/shader_constants.h"
+
+#define SHADER_COMMON_HOST
+#include <shader_common.h>
 
 namespace bd::gpu {
 

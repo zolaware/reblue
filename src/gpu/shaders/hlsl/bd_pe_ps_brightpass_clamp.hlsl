@@ -1,5 +1,5 @@
 // bd_pe_ps_brightpass (0xFFDBD782126EB6E8) from the XenosRecomp shader cache,
-// with the bright-mask export clamp reblue swaps in at shader link time.
+// with the bright-mask export clamp reblue swaps in when it creates the shader.
 // Shared plumbing lives in bd_pe_ps_common.hlsli.
 
 #include "bd_pe_ps_common.hlsli"
@@ -51,6 +51,5 @@ void main(BD_PE_PS_PARAMS)
 	// blur, and unclamped FP16 lets BriMulti-scaled masks (up to ~59 on wc01)
 	// blur into giant white blobs.
 	oC0.xyz = min(oC0.xyz, 1.0);
-	[branch] if (g_SpecConstants() & SPEC_CONSTANT_ALPHA_TEST)	{		clip(oC0.w - g_AlphaThreshold);
-	}	return;
+	return;
 }

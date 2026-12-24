@@ -1,16 +1,11 @@
 // Shared scaffolding for the bd_pe_ps_*_clamp posteff shaders: XenosRecomp
 // helper library, the posteff SharedConstants descriptor-index layout, and the
 // generated entry-point boilerplate. Bindings must match the recompiled
-// shaders these replace at link time (b1/b2 space4, bindless heaps t0/s0).
+// shaders these replace (b1/b2 space4, bindless heaps t0/s0).
 
 #pragma once
 
 #include "thirdparty/XenosRecomp/XenosRecomp/shader_common.h"
-
-#ifndef __spirv__
-// Alpha test is never enabled on posteff quads.
-uint g_SpecConstants() { return 0u; }
-#endif
 
 #ifdef __spirv__
 

@@ -16,19 +16,11 @@ set(reblue_backend_only
     gpu/hooks/shader.cpp
     gpu/imgui_overlay_drawer.cpp
     gpu/occlusion.cpp
-    gpu/pipeline/pipeline_cache.cpp
     gpu/present.cpp
     gpu/resolve.cpp
     gpu/shaders/guest_shaders.cpp
     reblue_app.cpp
     reblue_app_setup.cpp)
-
-# The runtime DXC shader linker has no Vulkan counterpart.
-set(reblue_d3d12_only
-    gpu/shaders/dxc_link.cpp
-    gpu/shaders/dxc_link.h
-    gpu/shaders/shader_linker.cpp
-    gpu/shaders/shader_linker.h)
 
 set(reblue_installer_only
     installer/desktop_shortcut.cpp
@@ -52,12 +44,11 @@ set(reblue_windows_only
     platform/host_font.cpp)
 
 list(REMOVE_ITEM reblue_all
-     ${reblue_backend_only} ${reblue_d3d12_only} ${reblue_installer_only}
+     ${reblue_backend_only} ${reblue_installer_only}
      ${reblue_windows_only})
 
 reblue_sources(${reblue_all})
 reblue_backend_sources(${reblue_backend_only})
-reblue_d3d12_sources(${reblue_d3d12_only})
 if(REBLUE_BUILD_INSTALLER)
     reblue_sources(${reblue_installer_only})
 endif()

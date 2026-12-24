@@ -1,7 +1,7 @@
 /**
  * @file    gpu/shaders/guest_shaders.cpp
  * @brief   Turning a guest shader into a host one: cache lookup, DXIL/SPIR-V
- *          decompression, and spec constant linking.
+ *          decompression, and host shader creation.
  *
  * @copyright Copyright (c) 2026 Tom Clay <tomc@tctechstuff.com>
  *            All rights reserved.
@@ -27,12 +27,8 @@
 #include "gpu/shaders/shader_cache.h"
 
 #if defined(REBLUE_D3D12)
-#define MINIZ_HEADER_FILE_ONLY
-#include "gpu/shaders/linked_shader_cache.h"
-#include "gpu/shaders/shader_linker.h"
 #include "src/gpu/shaders/hlsl/bd_pe_ps_brightpass_clamp.hlsl.dxil.h"
 #include "src/gpu/shaders/hlsl/bd_pe_ps_ms_bright_clamp.hlsl.dxil.h"
-#include <miniz.h>
 #else
 #include "src/gpu/shaders/hlsl/bd_pe_ps_brightpass_clamp.hlsl.spirv.h"
 #include "src/gpu/shaders/hlsl/bd_pe_ps_ms_bright_clamp.hlsl.spirv.h"
@@ -50,9 +46,9 @@ ShaderCacheEntry *FindShaderCacheEntry(u64 hash) {
   return (result != end && result->hash == hash) ? result : nullptr;
 }
 
-// Guards GuestShader::shader / linkedShaders lookups+inserts only. DXC link
-// and createShader run unlocked so precache workers compile in parallel.
-std::mutex g_shader_link_mutex;
+// Guards GuestShader::shaders lookups+inserts only. createShader runs unlocked
+// so precache workers build in parallel.
+std::mutex g_shader_mutex;
 
 const u8 *DecompressCache(std::once_flag &once, std::unique_ptr<u8[]> &out,
                           const void *src, size_t src_size, size_t size,
@@ -79,46 +75,6 @@ const u8 *DxilCache() {
   return DecompressCache(g_dxil_cache_once, g_dxil_cache, g_compressedDxilCache,
                          g_dxilCacheCompressedSize,
                          g_dxilCacheDecompressedSize, "DXIL");
-}
-
-// Build-time pre-linked spec constant variants (reblue_prelink), miniz
-// (deflate) compressed, decompressed once on first spec shader resolve.
-std::once_flag g_linked_dxil_cache_once;
-std::unique_ptr<u8[]> g_linked_dxil_cache;
-
-const u8 *LinkedDxilCache() {
-  std::call_once(g_linked_dxil_cache_once, [] {
-    if (g_linkedShaderCacheEntryCount == 0)
-      return;
-    auto buf = std::make_unique<u8[]>(g_linkedDxilCacheDecompressedSize);
-    mz_ulong out_len = static_cast<mz_ulong>(g_linkedDxilCacheDecompressedSize);
-    if (mz_uncompress(buf.get(), &out_len, g_compressedLinkedDxilCache,
-                      static_cast<mz_ulong>(g_linkedDxilCacheCompressedSize)) !=
-            MZ_OK ||
-        out_len != g_linkedDxilCacheDecompressedSize) {
-      REXBD_ERROR("linked shader cache decompression failed");
-      return;
-    }
-    g_linked_dxil_cache = std::move(buf);
-    REXBD_DEBUG("linked shader cache: {} prelinked spec-constant variant(s)",
-             g_linkedShaderCacheEntryCount);
-  });
-  return g_linked_dxil_cache.get();
-}
-
-const LinkedShaderCacheEntry *FindLinkedShaderCacheEntry(u64 hash, u32 masked) {
-  const LinkedShaderCacheEntry *first = g_linkedShaderCacheEntries;
-  const LinkedShaderCacheEntry *end = first + g_linkedShaderCacheEntryCount;
-  const auto *it = std::lower_bound(
-      first, end, std::pair{hash, masked},
-      [](const LinkedShaderCacheEntry &lhs, const std::pair<u64, u32> &rhs) {
-        if (lhs.hash != rhs.first)
-          return lhs.hash < rhs.first;
-        return lhs.specConstants < rhs.second;
-      });
-  return (it != end && it->hash == hash && it->specConstants == masked)
-             ? it
-             : nullptr;
 }
 #else
 // The SPIR-V half of the same generated cache: ZSTD-compressed, per-entry
@@ -155,22 +111,24 @@ bool BloomMaskClampBlob(u64 hash, const void *&blob, size_t &size) {
 
 std::unique_ptr<plume::RenderShader>
 NameGuestShader(std::unique_ptr<plume::RenderShader> sh, const GuestShader *gs,
-                u64 hash) {
+                u64 hash, u32 variant) {
   if (sh) {
     sh->setName(std::format(
-        "{} {:016X}", gs->type == ResourceType::PixelShader ? "ps" : "vs", hash));
+        "{} {:016X}{}", gs->type == ResourceType::PixelShader ? "ps" : "vs",
+        hash, variant ? " alpha test" : ""));
   }
   return sh;
 }
 
 // Publishes the first shader built for gs, a concurrent builder's copy is
 // dropped before any caller can observe it.
-plume::RenderShader *PublishShader(GuestShader *gs,
+plume::RenderShader *PublishShader(GuestShader *gs, u32 variant,
                                    std::unique_ptr<plume::RenderShader> sh) {
-  std::lock_guard lock(g_shader_link_mutex);
-  if (!gs->shader)
-    gs->shader = std::move(sh);
-  return gs->shader.get();
+  std::lock_guard lock(g_shader_mutex);
+  auto &slot = gs->shaders[variant];
+  if (!slot)
+    slot = std::move(sh);
+  return slot.get();
 }
 
 } // namespace
@@ -199,102 +157,63 @@ GuestShader *CreateShader(const be_u32 *function, ResourceType type) {
   return shader;
 }
 
-plume::RenderShader *GetOrLinkShader(GuestShader *gs, u32 specConstants) {
+plume::RenderShader *GetOrCreateShader(GuestShader *gs, bool alphaTest) {
   if (!gs)
     return nullptr;
   // hcg*ShaderCreateByHlsl path: shader populated directly, no cache entry.
-  if (gs->shader)
-    return gs->shader.get();
   const ShaderCacheEntry *entry = gs->shaderCacheEntry;
   if (!entry)
-    return nullptr;
+    return gs->shaders[0].get();
+
+  const void *blob = nullptr;
+  size_t size = 0;
+  // The clamp shaders write an alpha of 1, so they have no alpha test version.
+  const bool clamp = BloomMaskClampBlob(entry->hash, blob, size);
+  const u32 variant =
+      alphaTest && !clamp && gs->type == ResourceType::PixelShader ? 1 : 0;
+  {
+    std::lock_guard lock(g_shader_mutex);
+    if (gs->shaders[variant])
+      return gs->shaders[variant].get();
+  }
+
   auto *device = Video::HostDevice();
   if (!device)
     return nullptr;
 
-  const void *clampBlob = nullptr;
-  size_t clampSize = 0;
-  if (BloomMaskClampBlob(entry->hash, clampBlob, clampSize)) {
-    return PublishShader(
-        gs, NameGuestShader(device->createShader(clampBlob, clampSize, "main",
-                                                 kHostShaderFormat),
-                            gs, entry->hash));
-  }
-
-#if !defined(REBLUE_D3D12)
-  // Vulkan: one decoded SPIR-V module serves every spec constant value. The
-  // XenosRecomp SPIR-V keeps g_SpecConstants as specialization constant id 0,
-  // supplied per pipeline by the pipeline cache, and no link step exists.
-  (void)specConstants;
-  const u8 *cache = SpirvCache();
-  if (!cache)
-    return nullptr;
-  const u8 *smol = cache + entry->spirvOffset;
-  std::vector<u8> spirv(smolv::GetDecodedBufferSize(smol, entry->spirvSize));
-  if (spirv.empty() ||
-      !smolv::Decode(smol, entry->spirvSize, spirv.data(), spirv.size())) {
-    REXBD_ERROR("GetOrLinkShader: SPIR-V decode failed (hash=0x{:016X})",
-             entry->hash);
-    return nullptr;
-  }
-  return PublishShader(
-      gs, NameGuestShader(device->createShader(spirv.data(), spirv.size(),
-                                               "main",
-                                               plume::RenderShaderFormat::SPIRV),
-                          gs, entry->hash));
-#else
-  const u8 *cache = DxilCache();
-  if (!cache)
-    return nullptr;
-
-  const u32 masked = specConstants & entry->specConstantsMask;
-  if (entry->specConstantsMask != 0) {
-    std::lock_guard lock(g_shader_link_mutex);
-    auto it = gs->linkedShaders.find(masked);
-    if (it != gs->linkedShaders.end())
-      return it->second.get();
-  }
-
-  // Miss: build outside the lock. DXC (per-call instances) and D3D12 shader
-  // creation are free-threaded, so precache workers link in parallel and a
-  // render thread miss waits only on its own build.
-  if (entry->specConstantsMask == 0) {
-    // The cache DXIL is already a complete vs/ps.
-    return PublishShader(
-        gs, NameGuestShader(
-                device->createShader(cache + entry->dxilOffset, entry->dxilSize,
-                                     "main", plume::RenderShaderFormat::DXIL),
-                gs, entry->hash));
-  }
-
-  // Spec constant shaders ship as DXIL libraries with an unresolved
-  // g_SpecConstants() export. reblue_prelink bakes every mask subset of every
-  // shipped shader, so the pre-linked lookup is the norm. The runtime DXC link
-  // below only covers a prelink/shader cache skew.
-  std::unique_ptr<plume::RenderShader> sh;
-  const LinkedShaderCacheEntry *pre =
-      FindLinkedShaderCacheEntry(entry->hash, masked);
-  const u8 *linkedCache = pre ? LinkedDxilCache() : nullptr;
-  if (pre && linkedCache) {
-    sh = device->createShader(linkedCache + pre->dxilOffset, pre->dxilSize,
-                              "main", plume::RenderShaderFormat::DXIL);
-  } else {
-    REXBD_WARN("GetOrLinkShader: no prelinked variant, runtime DXC link "
-            "(hash=0x{:016X} mask=0x{:X})",
-            entry->hash, masked);
-    std::vector<u8> linked =
-        LinkSpecConstant(cache + entry->dxilOffset, entry->dxilSize,
-                         gs->type == ResourceType::PixelShader, masked);
-    if (linked.empty())
+#if defined(REBLUE_D3D12)
+  if (!clamp) {
+    const u8 *cache = DxilCache();
+    if (!cache)
       return nullptr;
-    sh = device->createShader(linked.data(), linked.size(), "main",
-                              plume::RenderShaderFormat::DXIL);
+    blob = cache + entry->dxil[variant].offset;
+    size = entry->dxil[variant].size;
   }
-  sh = NameGuestShader(std::move(sh), gs, entry->hash);
-  std::lock_guard lock(g_shader_link_mutex);
-  auto [it, inserted] = gs->linkedShaders.try_emplace(masked, std::move(sh));
-  return it->second.get();
+#else
+  std::vector<u8> spirv;
+  if (!clamp) {
+    const u8 *cache = SpirvCache();
+    if (!cache)
+      return nullptr;
+    const u8 *smol = cache + entry->spirv[variant].offset;
+    const u32 smolSize = entry->spirv[variant].size;
+    spirv.resize(smolv::GetDecodedBufferSize(smol, smolSize));
+    if (spirv.empty() ||
+        !smolv::Decode(smol, smolSize, spirv.data(), spirv.size())) {
+      REXBD_ERROR("GetOrCreateShader: SPIR-V decode failed (hash=0x{:016X})",
+                  entry->hash);
+      return nullptr;
+    }
+    blob = spirv.data();
+    size = spirv.size();
+  }
 #endif
+
+  return PublishShader(
+      gs, variant,
+      NameGuestShader(
+          device->createShader(blob, size, "main", kHostShaderFormat), gs,
+          entry->hash, variant));
 }
 
 GuestShader *FindGuestShaderByHash(u64 hash) {

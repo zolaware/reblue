@@ -53,31 +53,3 @@ target_link_libraries(reblue_generated PRIVATE
     $<${REBLUE_PROFILING_ON}:rex::TracyClient>)
 rexglue_apply_target_settings(reblue_generated)
 add_dependencies(reblue_generated reblue_shader_cache_gen)
-
-# reblue_prelink DXC-links every specConstantsMask-subset variant of the shader
-# cache at build time, so the runtime never pays a DXC link for a shipped shader.
-if(REBLUE_D3D12_TARGETS)
-    add_executable(reblue_prelink
-        tools/prelink_shader_cache.cpp
-        src/gpu/shaders/dxc_link.cpp
-        "${REBLUE_GEN_DIR}/shader_cache.cpp"
-        thirdparty/miniz/miniz.cpp
-        thirdparty/zstd/zstddeclib.c)
-    add_dependencies(reblue_prelink reblue_shader_cache_gen)
-    target_include_directories(reblue_prelink PRIVATE src thirdparty/miniz thirdparty/zstd)
-    target_link_libraries(reblue_prelink PRIVATE Microsoft::DirectXShaderCompiler)
-    reblue_dxc_runtime_files(dxc_files)
-    reblue_stage_files(TARGETS reblue_prelink FILES ${dxc_files})
-
-    add_custom_command(
-        OUTPUT "${REBLUE_GEN_DIR}/linked_shader_cache.cpp"
-        COMMAND reblue_prelink "${REBLUE_GEN_DIR}/linked_shader_cache.cpp"
-        DEPENDS reblue_prelink
-        COMMENT "Pre-linking spec-constant shader variants"
-        VERBATIM)
-    set_source_files_properties("${REBLUE_GEN_DIR}/linked_shader_cache.cpp"
-        PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
-    foreach(target IN LISTS REBLUE_D3D12_TARGETS)
-        target_sources(${target} PRIVATE "${REBLUE_GEN_DIR}/linked_shader_cache.cpp")
-    endforeach()
-endif()

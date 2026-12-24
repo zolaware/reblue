@@ -101,17 +101,17 @@ GetOrCreateBlitShader(bd::gpu::ResourceType type, const void *blob,
              static_cast<u32>(type));
     return nullptr;
   }
-  shader->shader =
+  shader->shaders[0] =
       device->createShader(blob, blob_size, "main", bd::gpu::kHostShaderFormat);
-  if (!shader->shader) {
+  if (!shader->shaders[0]) {
     REXBD_ERROR("hcg*ShaderCreateByHlsl_hook: createShader failed (type={})",
              static_cast<u32>(type));
     bd::gpu::HostResourceHeap::Free(shader);
     return nullptr;
   }
-  shader->shader->setName(type == bd::gpu::ResourceType::VertexShader
-                              ? "bd_2d_blit_vs"
-                              : "bd_2d_blit_ps");
+  shader->shaders[0]->setName(type == bd::gpu::ResourceType::VertexShader
+                                  ? "bd_2d_blit_vs"
+                                  : "bd_2d_blit_ps");
   *cache_slot = shader;
   return shader;
 }

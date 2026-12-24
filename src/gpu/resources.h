@@ -240,11 +240,9 @@ struct GuestShader : rex::NonCopyable {
   ResourceType type = ResourceType::VertexShader;
   u32 selfVa = 0;
 
-  std::unique_ptr<plume::RenderShader> shader;
+  // Index 1 is a pixel shader that discards on the alpha test.
+  std::unique_ptr<plume::RenderShader> shaders[2];
   const ShaderCacheEntry *shaderCacheEntry = nullptr;
-  // Spec constant shaders link a distinct RenderShader per masked
-  // g_SpecConstants() value. 'shader' above is the mask-0 / hcg-HLSL variant.
-  std::unordered_map<u32, std::unique_ptr<plume::RenderShader>> linkedShaders;
 
   GuestShader() = default;
   explicit GuestShader(ResourceType t) : type(t) {}
@@ -299,10 +297,9 @@ u32 ComputeTexturePitch(const GuestTexture *tex);
 
 GuestShader *CreateShader(const be_u32 *function, ResourceType type);
 
-// Mask-0 cache / hcg-HLSL shaders return GuestShader::shader directly, and
-// spec constant ones are DXC-linked per masked value into linkedShaders.
-// nullptr on failure.
-plume::RenderShader *GetOrLinkShader(GuestShader *shader, u32 specConstants);
+// alphaTest selects the version of a pixel shader that discards on the alpha
+// test, and a vertex shader ignores it. nullptr on failure.
+plume::RenderShader *GetOrCreateShader(GuestShader *shader, bool alphaTest);
 
 // By microcode hash (== ShaderCacheEntry::hash). nullptr if not yet created.
 GuestShader *FindGuestShaderByHash(u64 hash);
