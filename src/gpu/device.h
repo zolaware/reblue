@@ -125,9 +125,9 @@ struct VideoState {
   NRIPtr<nri::Fence> acquire_semaphores[kNumFrames];
   std::atomic<u32> frame{0};
   u32 next_frame = 1 % kNumFrames;
-  // The slot between 'frame advanced onto it' and 'its DrainSlot cleared its
-  // graveyards', or -1. Retiring into it is unsafe (see Video::RetireSlot). The
-  // frame advances before the fence wait, so it stays open for the whole wait.
+  // The slot between 'frame advanced onto it' and the end of its DrainSlot, or
+  // -1. The frame advances before the fence wait, so it is set for the whole
+  // wait.
   std::atomic<i32> reclaiming_slot{-1};
   // Per-slot history mirrors index by this.
   u32 recording_slot() const { return frame.load(std::memory_order_relaxed); }
@@ -297,8 +297,8 @@ struct VideoState {
   // after that slot's fence is awaited at reuse. See DrainSlot.
   DeferredDestroyQueue deferred_destroy[kNumFrames];
 
-  // Cleared in DrainSlot on the slot's fence, which on a single queue also
-  // covers the other slot's earlier submission.
+  // Cleared on the slot's fence, which on a single queue also covers the other
+  // slot's earlier submission.
   std::vector<NRIPtr<nri::Texture>> texture_graveyard[kNumFrames];
   std::vector<NRIPtr<nri::Descriptor>> texture_view_graveyard[kNumFrames];
 
@@ -342,7 +342,7 @@ u32 BindTextureSRVLocked(VideoState &s, GuestTexture *tex);
 void ReleaseTextureSRVLocked(VideoState &s, GuestTexture *tex);
 void RetireTextureBindingsLocked(VideoState &s, GuestTexture *dead);
 // Null-rewrite and free every slot parked in descriptor_graveyard[slot].
-// Callable only once that slot's fence has been awaited (DrainSlot entry).
+// Callable only once that slot's fence has been awaited.
 void DrainDescriptorSlotsLocked(VideoState &s, u32 slot);
 const nri::Pipeline *GetOrCreateCopyDepthPipeline(VideoState &s,
                                                   nri::Format fmt);

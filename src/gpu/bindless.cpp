@@ -48,8 +48,7 @@ void ParkDescriptorSlotLocked(VideoState &s, u32 slot, u32 null_index) {
       slot >= s.descriptor_slot_used.size()) {
     return;
   }
-  s.descriptor_graveyard[Video::RetireSlot("descriptor slot")].push_back(
-      {slot, null_index});
+  s.descriptor_graveyard[s.recording_slot()].push_back({slot, null_index});
 }
 
 } // namespace

@@ -119,11 +119,10 @@ public:
 
   static void QueueResourceDestroy(u32 guest_va, ResourceType type);
 
-  // The frame slot currently being recorded (0..kNumFrames-1), refusing the
-  // slot Present is reclaiming: the same DrainSlot would free the object with
-  // no fence covering an in-flight list. Cross-file retire queues stamp
-  // entries with this so each drains on the matching slot's fence.
-  static u32 RetireSlot(const char *what);
+  // The slot whose fence covers every submitted use of an object retired
+  // without state().mutex: the slot being recorded, or the last submitted one
+  // while the recording slot is reclaimed.
+  static u32 RetireSlot();
 
   static void SetTexture(u32 index, GuestTexture *texture);
   static void SetVertexShader(GuestShader *shader);
@@ -275,8 +274,8 @@ public:
   static void DrawTriangleStrip(u32 device_guest, const void *vertices,
                                 u32 count, u32 stride);
 
-  // The other in-flight list may still reference it. Freed by DrainSlot. Takes
-  // state().mutex.
+  // The other in-flight list may still reference it. Freed when its slot is
+  // reused. Takes state().mutex.
   static void ParkTextureUntilFence(NRIPtr<nri::Texture> tex);
   static void ParkTextureUntilFence(NRIPtr<nri::Descriptor> view);
 
@@ -285,9 +284,7 @@ public:
   static void ParkTextureUntilFenceLocked(NRIPtr<nri::Texture> tex);
   static void ParkTextureUntilFenceLocked(NRIPtr<nri::Descriptor> view);
 
-  // Same one-extra-cycle deferral for an owned vertex or index buffer: DrainSlot
-  // only awaited the reused slot's fence, but the other in-flight list can
-  // still have it bound.
+  // The same for an owned vertex or index buffer.
   static void ParkBufferUntilFence(NRIPtr<nri::Buffer> buffer);
 
   // ALPHAREF feeds the SharedConstants cbuffer. Set by bdSetRenderState (arg

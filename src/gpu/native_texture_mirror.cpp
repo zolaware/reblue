@@ -408,7 +408,7 @@ GuestTexture *GetOrCreateNativeMirror(u32 guest_va, u32 name_va) {
     // the preload table path (hcgTextureListRelease) that we do not hook,
     // leaving this mirror stale. From NativeTexture::Replace it is the rewritten
     // payload wanting a fresh mirror. Either way, evict and rebuild.
-    g_pending_native_destroy[Video::RetireSlot("native mirror")].push_back(
+    g_pending_native_destroy[Video::RetireSlot()].push_back(
         std::move(it->second));
     g_native_mirrors.erase(it);
     g_mirror_generation.fetch_add(1, std::memory_order_release);
@@ -579,7 +579,7 @@ void EvictNativeTexture(u32 guest_va) {
     return;
   // Defer teardown to the post-fence drain, and remove from the registry now so
   // a same-VA re-alloc builds a fresh mirror.
-  g_pending_native_destroy[Video::RetireSlot("native mirror")].push_back(
+  g_pending_native_destroy[Video::RetireSlot()].push_back(
       std::move(it->second));
   g_native_mirrors.erase(it);
   g_native_names.erase(guest_va);
@@ -588,8 +588,7 @@ void EvictNativeTexture(u32 guest_va) {
 
 void EvictAllNativeTextures() {
   std::lock_guard<std::mutex> lock(g_mirror_mutex);
-  auto &pending =
-      g_pending_native_destroy[Video::RetireSlot("native mirror")];
+  auto &pending = g_pending_native_destroy[Video::RetireSlot()];
   for (auto &[va, tex] : g_native_mirrors) {
     tex->pendingDestroy = true;
     pending.push_back(std::move(tex));

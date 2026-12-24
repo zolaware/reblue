@@ -113,23 +113,16 @@ void Video::QueueResourceDestroy(u32 guest_va, ResourceType type) {
       return;
     }
   }
-  s.deferred_destroy[Video::RetireSlot("guest resource")].Queue(guest_va, type);
+  s.deferred_destroy[Video::RetireSlot()].Queue(guest_va, type);
 }
 
-u32 Video::RetireSlot(const char *what) {
-  auto &s = state();
-  const u32 slot = s.frame.load(std::memory_order_relaxed);
-  if (static_cast<i32>(slot) ==
-      s.reclaiming_slot.load(std::memory_order_relaxed)) {
-    static std::atomic<u32> s_hits{0};
-    const u32 n = s_hits.fetch_add(1, std::memory_order_relaxed);
-    if (n < 16 || (n & 0xFF) == 0) {
-      REXBD_WARN("retire-race #{} {} parked into slot {} while it is being "
-              "reclaimed, freed with no fence covering it",
-              n, what, slot);
-    }
-  }
-  return slot;
+u32 Video::RetireSlot() {
+  const auto &s = state();
+  const u32 slot = s.frame.load(std::memory_order_acquire);
+  const bool reclaiming =
+      s.reclaiming_slot.load(std::memory_order_relaxed) ==
+      static_cast<i32>(slot);
+  return reclaiming ? (slot + kNumFrames - 1) % kNumFrames : slot;
 }
 
 namespace {
@@ -165,19 +158,18 @@ void DrainTextureBacklog(VideoState &s) {
   batch.clear();
 }
 
+void ReleaseRetiredLocked(VideoState &s, u32 slot) {
+  s.texture_view_graveyard[slot].clear();
+  for (auto &tex : s.texture_graveyard[slot])
+    s.texture_free_backlog.push_back(std::move(tex));
+  s.texture_graveyard[slot].clear();
+  s.buffer_graveyard[slot].clear();
+  DrainDescriptorSlotsLocked(s, slot);
+}
+
 } // namespace
 
 void DrainSlot(VideoState &s, u32 slot) {
-  {
-    std::lock_guard lock(s.mutex);
-    s.texture_view_graveyard[slot].clear();
-    for (auto &tex : s.texture_graveyard[slot])
-      s.texture_free_backlog.push_back(std::move(tex));
-    s.texture_graveyard[slot].clear();
-    s.buffer_graveyard[slot].clear();
-    DrainDescriptorSlotsLocked(s, slot);
-    s.reclaiming_slot.store(-1, std::memory_order_relaxed);
-  }
   DrainTextureBacklog(s);
   SurfaceRegistry::Tick();
   auto dead = s.deferred_destroy[slot].Take();
@@ -209,18 +201,15 @@ void DrainSlot(VideoState &s, u32 slot) {
     REX_PROFILE_SCOPE("DrainPhysGraveyard");
     DrainBufferGraveyard(slot);
   }
+  s.reclaiming_slot.store(-1, std::memory_order_release);
 }
 
 void DrainAllSlots(VideoState &s) {
   for (u32 slot = 0; slot < kNumFrames; ++slot)
     DrainSlot(s, slot);
   std::lock_guard lock(s.mutex);
-  for (u32 slot = 0; slot < kNumFrames; ++slot) {
-    s.texture_view_graveyard[slot].clear();
-    s.texture_graveyard[slot].clear();
-    s.buffer_graveyard[slot].clear();
-    DrainDescriptorSlotsLocked(s, slot);
-  }
+  for (u32 slot = 0; slot < kNumFrames; ++slot)
+    ReleaseRetiredLocked(s, slot);
   s.texture_free_backlog.clear();
 }
 
@@ -263,7 +252,7 @@ void WaitForValue(VideoState &s, u64 value) {
 void AdvanceAndWaitReused(VideoState &s) {
   const u32 slot = s.next_frame;
   s.reclaiming_slot.store(static_cast<i32>(slot), std::memory_order_relaxed);
-  s.frame.store(slot, std::memory_order_relaxed);
+  s.frame.store(slot, std::memory_order_release);
   s.next_frame = (slot + 1) % kNumFrames;
   s.command_list = &s.command_lists[slot];
   if (s.command_list_submitted[slot]) {
@@ -278,6 +267,7 @@ void AdvanceAndWaitReused(VideoState &s) {
     }
 #endif
   }
+  ReleaseRetiredLocked(s, slot);
   ResetFrame(slot);
 }
 

@@ -179,8 +179,8 @@ bd::gpu::GuestBuffer *RegisterPhysicalBufferOnce(u32 base_va, u32 size,
       cached->indexType = index_type;
       return cached; // keep stale rather than crash
     }
-    g_physicalBufferGraveyard[bd::gpu::Video::RetireSlot("physical buffer")]
-        .push_back(std::move(cached->buffer));
+    g_physicalBufferGraveyard[bd::gpu::Video::RetireSlot()].push_back(
+        std::move(cached->buffer));
     g_physUploadBytes += size;
     g_physUploadBytes -= cached->dataSize;
     cached->buffer = std::move(fresh);
@@ -359,7 +359,7 @@ void EvictPhysicalBlock(u32 block_base, u32 block_size) {
   std::vector<nri::Buffer *> scrub;
   {
     std::lock_guard lock(g_physicalBuffersMutex);
-    const u32 slot = bd::gpu::Video::RetireSlot("geometry block");
+    const u32 slot = bd::gpu::Video::RetireSlot();
     u32 evicted = 0;
     u64 freed_bytes = 0;
     for (auto it = g_physicalBuffers.begin(); it != g_physicalBuffers.end();) {

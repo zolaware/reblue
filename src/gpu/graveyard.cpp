@@ -143,15 +143,14 @@ void Video::ParkTextureUntilFenceLocked(NRIPtr<nri::Texture> tex) {
   auto &s = state();
   if (s.command_list)
     s.command_list->RemoveTarget(tex.get());
-  s.texture_graveyard[Video::RetireSlot("texture")].push_back(std::move(tex));
+  s.texture_graveyard[s.recording_slot()].push_back(std::move(tex));
 }
 
 void Video::ParkTextureUntilFenceLocked(NRIPtr<nri::Descriptor> view) {
   if (!view)
     return;
   auto &s = state();
-  s.texture_view_graveyard[Video::RetireSlot("texture view")].push_back(
-      std::move(view));
+  s.texture_view_graveyard[s.recording_slot()].push_back(std::move(view));
 }
 
 void Video::ParkBufferUntilFence(NRIPtr<nri::Buffer> buffer) {
@@ -159,7 +158,7 @@ void Video::ParkBufferUntilFence(NRIPtr<nri::Buffer> buffer) {
     return;
   auto &s = state();
   std::lock_guard lock(s.mutex);
-  s.buffer_graveyard[Video::RetireSlot("buffer")].push_back(std::move(buffer));
+  s.buffer_graveyard[s.recording_slot()].push_back(std::move(buffer));
 }
 
 void RetireTextureBindingsLocked(VideoState &s, GuestTexture *dead) {
