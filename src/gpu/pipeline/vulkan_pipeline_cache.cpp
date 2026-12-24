@@ -12,30 +12,28 @@
 
 #include <chrono>
 #include <condition_variable>
-#include <cstring>
-#include <filesystem>
 #include <mutex>
 #include <shared_mutex>
 #include <span>
+#include <string_view>
 #include <thread>
+#include <utility>
 #include <vector>
 
-#include <rex/kernel/title_runtime.h>
-#include <rex/path_settings.h>
 #include <rex/platform/file.h>
 #include <rex/platform/thread.h>
 #include <rex/string/text.h>
 #include <rex/types.h>
 
-#include "core/cvar_table.h"
 #include "core/logging.h"
-#include "platform/platform.h"
+#include "gpu/pipeline/pipeline_cache.h"
 
 namespace bd::gpu {
 
 namespace {
 
 constexpr auto kSaveInterval = std::chrono::seconds(60);
+constexpr std::string_view kCacheFile = "vulkan_pipeline_cache.bin";
 
 // Shared by the builds, exclusive while the cache data is read.
 std::shared_mutex g_cacheMutex;
@@ -45,36 +43,6 @@ nri::PipelineCache *g_cache = nullptr;
 std::mutex g_mutex;
 size_t g_savedSize = 0;
 std::jthread *g_saver = nullptr;
-
-std::filesystem::path CacheFilePath() {
-  std::filesystem::path root = REX_PATHS().cache_root.Get();
-  if (root.empty())
-    root = rex::platform::GetUserFolder();
-  return root / "vulkan_pipeline_cache.bin";
-}
-
-// The first fields of VkPipelineCacheHeaderVersionOne. A 16-byte cache UUID
-// follows, which the driver checks along with the vendor.
-struct CacheHeader {
-  u32 headerSize;
-  u32 headerVersion;
-  u32 vendorId;
-  u32 deviceId;
-};
-constexpr u32 kCacheHeaderSize = sizeof(CacheHeader) + 16;
-constexpr u32 kCacheHeaderVersionOne = 1;
-
-bool HeaderMatches(const nri::Device &device, std::span<const u8> blob) {
-  if (blob.size() < kCacheHeaderSize)
-    return false;
-  CacheHeader header;
-  std::memcpy(&header, blob.data(), sizeof(header));
-  return header.headerSize >= kCacheHeaderSize &&
-         header.headerSize <= blob.size() &&
-         header.headerVersion == kCacheHeaderVersionOne &&
-         header.deviceId ==
-             NRIInterface::Get().GetDeviceDesc(device).adapterDesc.deviceId;
-}
 
 // Null when the driver refuses the data. An empty blob makes an empty cache.
 nri::PipelineCache *CreateCache(nri::Device &device, std::span<const u8> blob) {
@@ -117,7 +85,7 @@ void SaveIfGrown() {
   if (data.empty())
     return;
 
-  const auto path = CacheFilePath();
+  const auto path = CacheFilePath(kCacheFile);
   if (const auto written = rex::platform::WriteHostFile(path, data);
       !written) {
     REXBD_WARN("vulkan pipeline cache: not written: {}",
@@ -160,7 +128,7 @@ void StopSaver() {
 void InitVulkanCache(nri::Device &device) {
   StopSaver();
 
-  const auto path = CacheFilePath();
+  const auto path = CacheFilePath(kCacheFile);
   std::vector<u8> blob;
   if (auto bytes = rex::platform::ReadHostFile(path))
     blob = std::move(*bytes);
@@ -169,8 +137,7 @@ void InitVulkanCache(nri::Device &device) {
     REXBD_INFO("vulkan pipeline cache: none at {}",
                rex::string::PathToUTF8(path));
   } else {
-    if (HeaderMatches(device, blob))
-      cache = CreateCache(device, blob);
+    cache = CreateCache(device, blob);
     REXBD_INFO("vulkan pipeline cache: {} {} bytes from {}",
                cache ? "accepted" : "rejected", blob.size(),
                rex::string::PathToUTF8(path));

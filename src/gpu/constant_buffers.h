@@ -84,11 +84,10 @@ struct ConstantAllocation {
   u32 size = 0;
 };
 
-bool TryInit();
+void InitConstantBuffers();
 
 // Rewind a frame slot's upload chunks. Caller must have awaited that slot's
-// GPU fence
-// (DrainSlot), never while in flight.
+// GPU fence.
 void ResetFrame(u32 slot);
 
 // Uploads VS/PS float constants from guest device+0x700 / device+0x1700. Only

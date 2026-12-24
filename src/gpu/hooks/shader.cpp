@@ -92,12 +92,11 @@ GetOrCreateBlitShader(bd::gpu::ResourceType type, const void *blob,
              static_cast<u32>(type));
     return nullptr;
   }
-  shader->shaders[0] = {.stage = type == bd::gpu::ResourceType::PixelShader
-                                     ? nri::StageBits::FRAGMENT_SHADER
-                                     : nri::StageBits::VERTEX_SHADER,
-                        .bytecode = blob,
-                        .size = blob_size,
-                        .entryPointName = "main"};
+  shader->shaders[0] =
+      bd::gpu::ShaderStage(type == bd::gpu::ResourceType::PixelShader
+                               ? nri::StageBits::FRAGMENT_SHADER
+                               : nri::StageBits::VERTEX_SHADER,
+                           blob, blob_size);
   *cache_slot = shader;
   return shader;
 }

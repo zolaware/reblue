@@ -12,7 +12,7 @@
  * model can bind: the (VS, PS) pairs from the boot-built guest shader table,
  * and the vertex declarations and strides its meshes register. Crossing those
  * with the per-(family, column) state templates yields full pipelines,
- * enqueued on the pso_precache pool under the active load token.
+ * enqueued on the pso_precache pool.
  */
 #pragma once
 

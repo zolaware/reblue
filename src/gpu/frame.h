@@ -10,6 +10,7 @@
  */
 #pragma once
 
+#include <mutex>
 #include <string_view>
 
 #include <rex/types.h>
@@ -23,13 +24,12 @@ namespace bd::gpu {
 
 struct CopyPushConstants {
   u32 resourceDescriptorIndex;
-  u32 resourceDescriptorIndex2;
   float param0;
   float param1;
 };
 
 // Size of the helper push constant block both backends reserve. The copy
-// passes write CopyPushConstants into its first 16 bytes.
+// passes write CopyPushConstants into its first 12 bytes.
 inline constexpr u32 kCopyPushConstantBlockSize = 64;
 
 // Matches AOPushConstants in ao_common.hlsli.
@@ -62,11 +62,9 @@ inline constexpr u32 kAOParamStrength = 9;
 inline constexpr u32 kAOParamFadeStart = 10;
 inline constexpr u32 kAOParamFadeEnd = 11;
 
-void BeginCommandList(VideoState &s);
+bool BeginCommandList(VideoState &s);
 
-// Replay and close the group stack on a command list that is open. Every list
-// calls the second one immediately before end().
-void BeginOpenEventsLocked(VideoState &s);
+// Every open list calls this immediately before End().
 void EndOpenEventsLocked(VideoState &s);
 
 // A group for a host pass whose caller holds s.mutex.
@@ -80,19 +78,15 @@ private:
   bool pushed_ = false;
 };
 
-void DrainSlot(VideoState &s, u32 slot);
-
-// DrainSlot for every slot, then frees whatever that parked and the whole
-// texture backlog. Only while the GPU is idle.
+// Drains every slot, then frees whatever that parked and the whole texture
+// backlog. Only while the GPU is idle.
 void DrainAllSlots(VideoState &s);
 
-// Discards the queued destroys without running them, for after the title
-// memory they name is gone.
-void ResetPendingDestroys(VideoState &s);
+// Moves on to the next slot, waits for its fence, releases the lock and drains
+// the slot.
+void AdvanceFrame(VideoState &s, std::unique_lock<std::mutex> &lock);
 
-void AdvanceAndWaitReused(VideoState &s);
-
-void SubmitOpenListLocked(VideoState &s);
+bool SubmitOpenListLocked(VideoState &s, const SwapChainImage *image = nullptr);
 
 void WaitSubmittedLists(VideoState &s);
 
@@ -110,7 +104,7 @@ bool CopySurfaceToTextureLocked(VideoState &s, GuestTexture *src,
 // What a draw samples for a texture bound in a slot: its pending resolve source
 // while that still holds the content, else the texture itself.
 GuestTexture *SampledTexture(const VideoState &s, GuestTexture *tex);
-bool MaterializeOutboundLocked(VideoState &s, GuestTexture *source,
+void MaterializeOutboundLocked(VideoState &s, GuestTexture *source,
                                bool aliasable_only = false);
 void MaterializeInboundLocked(VideoState &s, GuestTexture *dst);
 void DetachSourceSurfaceLocked(VideoState &s, GuestTexture *texture);

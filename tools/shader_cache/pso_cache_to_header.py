@@ -86,13 +86,11 @@ FIELDS = [
     ("renderTargetFormat", "renderTargetFormat", "Format", 0),
     ("depthStencilFormat", "depthStencilFormat", "Format", 0),
     ("sampleCount", "sampleCount", "int", 1),
-    ("enableAlphaToCoverage", "enableAlphaToCoverage", "bool", 0),
     ("alphaTest", "alphaTest", "bool", 0),
-    # Hashed PS-swap variants. Absent from CSVs written before these columns
+    # Hashed PS-swap variant. Absent from CSVs written before this column
     # existed; a missing column reads as the default (false), matching the old
     # behavior of emitting only the normal-draw variant.
     ("occlusionCounting", "occlusionCounting", "bool", 0),
-    ("enhancedDOF", "enhancedDOF", "bool", 0),
 ]
 
 

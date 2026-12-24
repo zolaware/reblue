@@ -1,14 +1,13 @@
 #pragma once
 
+#define BINDLESS_TEXEL float
+#include "host_bindings.hlsli"
+
 // Matches AOPushConstants in gpu/frame.h. Scalars only, so the D3D and the
 // Vulkan layouts pack the same 16 dwords.
 struct AOPushConstants
 {
-#ifdef __spirv__
-    // Vulkan: block sits at [24,88) of the shared push range.
-    [[vk::offset(24)]]
-#endif
-    uint  DepthDescriptorIndex;
+    HOST_CONSTANTS_BEGIN uint DepthDescriptorIndex;
     uint  OcclusionDescriptorIndex;
     float ProjectionM11;
     float ProjectionM22;
@@ -26,10 +25,7 @@ struct AOPushConstants
     uint  Flags;
 };
 
-[[vk::push_constant]] ConstantBuffer<AOPushConstants> g_PushConstants : register(b3, space4);
-
-Texture2D<float> g_Texture2DDescriptorHeap[] : register(t0, space0);
-SamplerState     g_SamplerDescriptorHeap[]   : register(s0, space3);
+HOST_CONSTANTS(AOPushConstants);
 
 // AOPushConstants flags, as in gpu/frame.h.
 static const uint  kFlagFullResolution = 1u;

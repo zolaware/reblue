@@ -25,8 +25,6 @@
 
 namespace {
 
-using bd::gpu::ResolveGuestBufferVa;
-
 void D3DDevice_SetViewport_hook(
     rex::memory::MappedPtr<bd::gpu::D3DDevice> pDevice,
     rex::memory::MappedPtr<bd::gpu::D3DViewport9> pViewport) {
@@ -34,38 +32,23 @@ void D3DDevice_SetViewport_hook(
     return;
   }
 
-  auto &s = bd::gpu::state();
-
-  const float fx = static_cast<float>(u32(pViewport->X));
-  const float fy = static_cast<float>(u32(pViewport->Y));
-  const float fw = static_cast<float>(u32(pViewport->Width));
-  const float fh = static_cast<float>(u32(pViewport->Height));
-  const float fmin = float(pViewport->MinZ);
-  const float fmax = float(pViewport->MaxZ);
-
-  bd::gpu::Video::SetDirtyValue<float>(s.dirtyStates.viewport, s.viewport.x,
-                                       fx);
-  bd::gpu::Video::SetDirtyValue<float>(s.dirtyStates.viewport, s.viewport.y,
-                                       fy);
-  bd::gpu::Video::SetDirtyValue<float>(s.dirtyStates.viewport, s.viewport.width,
-                                       fw);
-  bd::gpu::Video::SetDirtyValue<float>(s.dirtyStates.viewport,
-                                       s.viewport.height, fh);
-  bd::gpu::Video::SetDirtyValue<float>(s.dirtyStates.viewport,
-                                       s.viewport.depthMin, fmin);
-  bd::gpu::Video::SetDirtyValue<float>(s.dirtyStates.viewport,
-                                       s.viewport.depthMax, fmax);
-
-  s.dirtyStates.scissorRect =
-      s.dirtyStates.scissorRect || s.dirtyStates.viewport;
+  const float min_z = float(pViewport->MinZ);
+  const float max_z = float(pViewport->MaxZ);
+  bd::gpu::Video::SetViewport(
+      {.x = static_cast<float>(u32(pViewport->X)),
+       .y = static_cast<float>(u32(pViewport->Y)),
+       .width = static_cast<float>(u32(pViewport->Width)),
+       .height = static_cast<float>(u32(pViewport->Height)),
+       .depthMin = min_z,
+       .depthMax = max_z});
 
   if (pDevice) {
     pDevice->viewport.X = u32(pViewport->X);
     pDevice->viewport.Y = u32(pViewport->Y);
     pDevice->viewport.Width = u32(pViewport->Width);
     pDevice->viewport.Height = u32(pViewport->Height);
-    pDevice->viewport.MinZ = fmin;
-    pDevice->viewport.MaxZ = fmax;
+    pDevice->viewport.MinZ = min_z;
+    pDevice->viewport.MaxZ = max_z;
   }
 }
 
@@ -99,14 +82,9 @@ void D3DDevice_SetRenderTarget_hook(
     s.draw_framebuffer_bound = false;
 
   s.render_target = surface;
-  bd::gpu::Video::SetDirtyValue<nri::Format>(
-      s.dirtyStates.pipelineState, s.pipelineState.renderTargetFormat,
-      surface != nullptr ? surface->format : nri::Format::UNKNOWN);
   bd::gpu::Video::SetDirtyValue<nri::Sample_t>(
       s.dirtyStates.pipelineState, s.pipelineState.sampleCount,
       surface != nullptr ? surface->sampleCount : nri::Sample_t{1});
-  // Alpha test mode tied to sample count.
-  bd::gpu::Video::SetAlphaTestMode(s.pipelineState.alphaTest);
 
   bd::gpu::Video::SetDefaultViewport(pDevice, surface);
 }
@@ -137,15 +115,6 @@ void D3DDevice_SetDepthStencilSurface_hook(
     s.draw_framebuffer_bound = false;
 
   s.depth_stencil = surface;
-  bd::gpu::Video::SetDirtyValue<nri::Format>(
-      s.dirtyStates.pipelineState, s.pipelineState.depthStencilFormat,
-      surface != nullptr ? surface->format : nri::Format::UNKNOWN);
-
-  // Remember the most recent real depth surface for the enhanced DOF
-  // downsample. BD rebinds the 1280 DOF depth here just before the post chain,
-  // so this ends up naming the depth aligned with the 1280 scene resolve.
-  if (surface)
-    s.scene_depth = surface;
 
   bd::gpu::Video::SetDefaultViewport(pDevice, surface);
 }
@@ -193,17 +162,8 @@ void D3DDevice_SetTexture_hook(u32 /*device*/, u32 sampler, u32 texture_guest) {
 
 void D3DDevice_SetStreamSource_hook(u32 /*device*/, u32 stream,
                                     u32 buffer_guest, u32 offset, u32 stride) {
-  auto *buf =
-      bd::gpu::HostResourceHeap::FromGuest<bd::gpu::GuestBuffer>(buffer_guest);
-  // Physical VBs wrap an engine-owned D3DVertexBuffer struct never
-  // HostResourceHeap::Alloc'd, so FromGuest misses. Struct VA map covers VBs
-  // registered eagerly (XGOffsetResourceAddress), and the lazy bootstrap
-  // reads the struct's Xenos fetch constant fields for buffers from unhooked
-  // paths.
-  if (!buf && buffer_guest) {
-    buf =
-        ResolveGuestBufferVa(buffer_guest, bd::gpu::ResourceType::VertexBuffer);
-  }
+  auto *buf = bd::gpu::ResolveGuestBuffer(buffer_guest,
+                                          bd::gpu::ResourceType::VertexBuffer);
   // An offset past the end reads zero, as an empty slot does.
   if (buf && buf->hasBuffer() && offset < buf->dataSize)
     bd::gpu::Video::SetVertexStream(stream, buf->bufferRef(offset), stride);
@@ -212,16 +172,8 @@ void D3DDevice_SetStreamSource_hook(u32 /*device*/, u32 stream,
 }
 
 void D3DDevice_SetIndices_hook(u32 /*device*/, u32 indices_guest) {
-  auto *ib =
-      bd::gpu::HostResourceHeap::FromGuest<bd::gpu::GuestBuffer>(indices_guest);
-  // Physical IBs wrap an engine-owned struct FromGuest misses (same as
-  // SetStreamSource). Without the struct VA bridge + lazy bootstrap, every
-  // scene mesh's IB binds null, every index reads 0, scene goes black.
-  if (!ib && indices_guest) {
-    ib =
-        ResolveGuestBufferVa(indices_guest, bd::gpu::ResourceType::IndexBuffer);
-  }
-  bd::gpu::Video::SetIndices(ib);
+  bd::gpu::Video::SetIndices(bd::gpu::ResolveGuestBuffer(
+      indices_guest, bd::gpu::ResourceType::IndexBuffer));
 }
 
 } // namespace

@@ -9,7 +9,8 @@
  */
 #pragma once
 
-#include <cstddef>
+#include <filesystem>
+#include <string_view>
 
 #include <rex/types.h>
 
@@ -31,10 +32,10 @@ u64 HashPipelineState(const PipelineState &state);
 const nri::Pipeline *GetOrCreatePipeline(const PipelineState &state,
                                          bool *out_created = nullptr);
 
-size_t PipelineCacheSize();
-
 // The keys hold shader and declaration pointers, which a new title load
 // reuses. Only while the GPU is idle.
 void ResetPipelineCache();
+
+std::filesystem::path CacheFilePath(std::string_view name);
 
 } // namespace bd::gpu

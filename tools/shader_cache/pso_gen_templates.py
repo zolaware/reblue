@@ -47,9 +47,9 @@ FAMILY_OF_TECH = {
 
 # Engine-determined core state carried per template. Excluded vs the capture
 # schema: shaders/decl/strides (HDB-predicted at load), cullMode +
-# alphaTest (cross axes), sampleCount + enableAlphaToCoverage (config,
-# masked at capture), renderPassId/builtMiss (diagnostics), occlusionCounting +
-# enhancedDof (post-fx PS-swap passes outside the technique table).
+# alphaTest (cross axes), sampleCount (config, masked at capture),
+# renderPassId/builtMiss (diagnostics), occlusionCounting (a post-fx PS-swap
+# pass outside the technique table).
 CORE_FIELDS = [
     ("instancing", "bool", 0),
     ("zEnable", "bool", 1),

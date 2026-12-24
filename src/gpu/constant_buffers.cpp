@@ -32,7 +32,6 @@
 #include "gpu/host_resource_heap.h"
 #include "gpu/hooks/tweaks.h"
 #include "gpu/sampler_cache.h"
-#include "gpu/settings.h"
 #include "gpu/shaders/shader_cache.h"
 
 #if defined(REX_ARCH_AMD64)
@@ -76,7 +75,7 @@ struct FrameUpload {
 // Sampler heap slots are never reclaimed, so a cached index stays valid until
 // device teardown.
 struct SamplerSlotCache {
-  u8 fc[sizeof(DeviceFetchConstant)]{};
+  u8 fc[sizeof(TextureFetchConstant)]{};
   u32 sampler = 0;
   i32 aniso = -1;
   bool clamp3d = false;
@@ -271,10 +270,10 @@ bool CopyByteSwap32FlushNaN(u8 *dst, u32 guest_va, u32 size) {
 
 } // namespace
 
-bool TryInit() {
+void InitConstantBuffers() {
   auto &s = upload_state();
   if (s.ready)
-    return true;
+    return;
   s.cursor = 0;
   for (auto &up : s.frames) {
     up.chunkIndex = 0;
@@ -288,7 +287,6 @@ bool TryInit() {
   InvalidateConstantBindings();
   RecomputeShadowPcfScale(s);
   s.ready = true;
-  return true;
 }
 
 void ResetFrame(u32 slot) {
@@ -541,11 +539,7 @@ ConstantAllocation UploadSharedConstants(u32 device_guest) {
           (!flagged || std::memcmp(sc.fc, &fc_be, sizeof(sc.fc)) == 0)) {
         s.shared.samplerIndices[i] = sc.sampler;
       } else {
-        const u32 fc[6] = {
-            u32(fc_be.dword[0]), u32(fc_be.dword[1]), u32(fc_be.dword[2]),
-            u32(fc_be.dword[3]), u32(fc_be.dword[4]), u32(fc_be.dword[5]),
-        };
-        auto desc = DecodeFromFetch(fc);
+        auto desc = DecodeFromFetch(fc_be.Decode());
 
         // Shell fur volumes encode shell depth in W, and X360-default WRAP
         // wraps a z=0 fetch's second tap to the tip slice and halves density,
@@ -595,9 +589,8 @@ ConstantAllocation UploadSharedConstants(u32 device_guest) {
   }
 
   s.shared.alphaThreshold = bd::gpu::Video::AlphaThreshold();
-  s.shared.halfPixelOffsetX = 0.0f;
-  s.shared.halfPixelOffsetY = 0.0f;
-  s.shared.vertexInputTypes = vs.vertex_declaration->vertexInputTypes;
+  s.shared.vertexInputTypes =
+      vs.pipelineState.vertexDeclaration->vertexInputTypes;
 
   s.shared.shadowPcfScale = s.shadowPcfScale;
   // The sun map's compares run in the sampler where the device supports it.

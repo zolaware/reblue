@@ -54,11 +54,7 @@ void DrawFullscreenLocked(VideoState &s, GuestTexture &target,
     cmd.SetTargets({}, attachment);
   else
     cmd.SetTargets(attachment, {});
-  cmd.SetViewport({.width = static_cast<f32>(target.hostWidth),
-                   .height = static_cast<f32>(target.hostHeight),
-                   .depthMax = 1.0f});
-  cmd.SetScissor({.width = static_cast<nri::Dim_t>(target.hostWidth),
-                  .height = static_cast<nri::Dim_t>(target.hostHeight)});
+  cmd.SetFullViewport(target.hostWidth, target.hostHeight);
   cmd.SetPipeline(pipeline);
   cmd.SetRootConstants(kRootConstantsIndex, constants, constants_size,
                        kHostConstantsOffset);
@@ -118,9 +114,7 @@ bool HasOneSubresource(const GuestTexture &t) {
 
 bool CanAliasResolveLocked(const GuestTexture *src, const GuestTexture *dst) {
   return src && dst && src != dst && src->texture && dst->texture &&
-         src->sampleCount == 1 &&
-         src->hostWidth == dst->hostWidth && src->hostHeight == dst->hostHeight &&
-         src->format == dst->format && dst->resolveExpScale == 1.0f &&
+         dst->CanCopyFrom(*src) &&
          dst->viewDimension != TextureDimension::kCube &&
          dst->mipLevels <= 1 && src->descriptorIndex != kInvalidDescriptorIndex;
 }
@@ -139,13 +133,13 @@ void DetachSourceSurfaceLocked(VideoState &s, GuestTexture *texture) {
 }
 
 GuestTexture *SampledTexture(const VideoState &s, GuestTexture *tex) {
-  if (tex && tex->sourceSurface && tex->sourceSurface->texture &&
-      tex->sourceSurface->sampleCount == 1 &&
-      tex->sourceSurface != s.render_target &&
-      tex->sourceSurface != s.depth_stencil &&
-      tex->sourceSurface->descriptorIndex != kInvalidDescriptorIndex) {
-    return tex->sourceSurface;
-  }
+  if (!tex)
+    return nullptr;
+  GuestTexture *content = tex->Content();
+  if (content != tex && content->sampleCount == 1 &&
+      content != s.render_target && content != s.depth_stencil &&
+      content->descriptorIndex != kInvalidDescriptorIndex)
+    return content;
   return tex;
 }
 
@@ -165,8 +159,7 @@ bool CopySurfaceToTextureLocked(VideoState &s, GuestTexture *src,
     return false;
   }
 
-  BeginCommandList(s);
-  if (!s.command_list_open)
+  if (!BeginCommandList(s))
     return false;
 
   s.draw_framebuffer_bound = false;
@@ -177,15 +170,10 @@ bool CopySurfaceToTextureLocked(VideoState &s, GuestTexture *src,
   if (!HasOneSubresource(*dst))
     InitializeTargetLocked(s, dst);
 
-  const bool dims_match =
-      src->hostWidth == dst->hostWidth && src->hostHeight == dst->hostHeight;
-  const bool format_match = src->format == dst->format;
   const float resolve_scale = dst->resolveExpScale;
-  const bool needs_scale = (resolve_scale != 1.0f);
   const bool dst_is_cube = dst->viewDimension == TextureDimension::kCube;
 
-  if (dims_match && format_match && !needs_scale &&
-      src->sampleCount == 1) {
+  if (dst->CanCopyFrom(*src)) {
     s.command_list->Transition(*src, kStateCopySource);
     s.command_list->Transition(*dst, kStateCopyDestination);
     if (HasOneSubresource(*src) && HasOneSubresource(*dst)) {
@@ -232,8 +220,7 @@ bool CopySurfaceToTextureLocked(VideoState &s, GuestTexture *src,
 
     const nri::Pipeline *pipeline = nullptr;
     if (src->sampleCount != 1) {
-      pipeline = GetOrCreateResolveMSAAPipeline(s, dst->format,
-                                                src->sampleCount, depth_dst);
+      pipeline = GetOrCreateResolveMSAAPipeline(s, dst->format);
     } else if (depth_dst) {
       pipeline = GetOrCreateCopyDepthPipeline(s, dst->format);
     } else {
@@ -259,7 +246,7 @@ bool CopySurfaceToTextureLocked(VideoState &s, GuestTexture *src,
         src->sampleCount == 1)
       box_param = kAreaFilterParam;
 
-    const CopyPushConstants push{src->descriptorIndex, 0u,
+    const CopyPushConstants push{src->descriptorIndex,
                                  depth_dst ? 1.0f : resolve_scale, box_param};
     s.command_list->Transition(*src, kStateShaderRead);
     DrawFullscreenLocked(s, *dst, *pipeline, &push, sizeof(push));
@@ -272,8 +259,7 @@ bool CopySurfaceToTextureLocked(VideoState &s, GuestTexture *src,
 void InitializeTargetLocked(VideoState &s, GuestTexture *t) {
   if (!t || !t->texture || !t->fresh || !t->Target())
     return;
-  BeginCommandList(s);
-  if (!s.command_list_open)
+  if (!BeginCommandList(s))
     return;
   // A color target read before BD ever wrote it reads zero, as it did from a
   // zeroed heap.
@@ -288,30 +274,26 @@ void Video::ClearTexture(GuestTexture *texture, u32 color_argb) {
   if (!s.ready || IsDepthFormat(texture->format) || texture->sampleCount != 1 ||
       !texture->Target())
     return;
-  BeginCommandList(s);
-  if (!s.command_list_open)
+  if (!BeginCommandList(s))
     return;
   ClearTargetLocked(s, *texture, ArgbToColor(color_argb));
 }
 
-bool MaterializeOutboundLocked(VideoState &s, GuestTexture *source,
+void MaterializeOutboundLocked(VideoState &s, GuestTexture *source,
                                bool aliasable_only) {
   if (!source || source->destinationTextures.empty())
-    return false;
+    return;
+  const std::vector<GuestTexture *> destinations(
+      source->destinationTextures.begin(), source->destinationTextures.end());
   if (source->fresh) {
-    std::vector<GuestTexture *> destinations(source->destinationTextures.begin(),
-                                             source->destinationTextures.end());
     for (GuestTexture *dst : destinations) {
       if (dst && dst->sourceSurface == source) {
         DetachSourceSurfaceLocked(s, dst);
       }
     }
     source->destinationTextures.clear();
-    return false;
+    return;
   }
-  bool recorded = false;
-  std::vector<GuestTexture *> destinations(source->destinationTextures.begin(),
-                                           source->destinationTextures.end());
   for (GuestTexture *dst : destinations) {
     if (!dst || dst == source || dst->sourceSurface != source)
       continue;
@@ -319,21 +301,13 @@ bool MaterializeOutboundLocked(VideoState &s, GuestTexture *source,
       DetachSourceSurfaceLocked(s, dst);
       continue;
     }
-    const bool one_to_one =
-        source->hostWidth == dst->hostWidth &&
-        source->hostHeight == dst->hostHeight &&
-        source->format == dst->format &&
-        source->sampleCount == 1 &&
-        dst->resolveExpScale == 1.0f &&
-        dst->viewDimension != TextureDimension::kCube;
+    const bool one_to_one = dst->CanCopyFrom(*source) &&
+                            dst->viewDimension != TextureDimension::kCube;
     if (aliasable_only && !one_to_one)
       continue;
-    if (CopySurfaceToTextureLocked(s, source, dst, "Materialize")) {
-      recorded = true;
+    if (CopySurfaceToTextureLocked(s, source, dst, "Materialize"))
       DetachSourceSurfaceLocked(s, dst);
-    }
   }
-  return recorded;
 }
 
 void MaterializeInboundLocked(VideoState &s, GuestTexture *dst) {
@@ -542,7 +516,7 @@ f32 ShortestTapStep(const D3DDevice &dev, const GuestTexture &src) {
 bool Video::PrefilterBlurSourceLocked(u32 device_guest) {
   auto &s = state();
   s.prefiltered_slot0 = nullptr;
-  if (ShaderHash(s.pixel_shader) != kMsWeightPSHash)
+  if (ShaderHash(s.pipelineState.pixelShader) != kMsWeightPSHash)
     return false;
   if (!s.ready || !s.command_list_open)
     return false;
@@ -687,10 +661,7 @@ void Video::DrawAmbientOcclusion(u32 depth_texture_va, const f32 *projection) {
     return;
 
   // An aliased resolve left the depth in the surface it came from.
-  GuestTexture *depth_src =
-      depth->sourceSurface && depth->sourceSurface->texture
-          ? depth->sourceSurface
-          : depth;
+  GuestTexture *depth_src = depth->Content();
   if (!depth_src->texture ||
       depth_src->sampleCount != 1 ||
       depth_src->fresh)
@@ -702,8 +673,7 @@ void Video::DrawAmbientOcclusion(u32 depth_texture_va, const f32 *projection) {
       rt->fresh || rt == depth_src)
     return;
 
-  BeginCommandList(s);
-  if (!s.command_list_open)
+  if (!BeginCommandList(s))
     return;
   EventScopeLocked event_scope(s, "Ambient occlusion");
 

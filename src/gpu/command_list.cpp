@@ -242,6 +242,14 @@ void CommandList::SetScissor(const nri::Rect &rect) {
   NRIInterface::Get().CmdSetScissors(*buffer_, &rect, 1);
 }
 
+void CommandList::SetFullViewport(u32 width, u32 height) {
+  SetViewport({.width = static_cast<f32>(width),
+               .height = static_cast<f32>(height),
+               .depthMax = 1.0f});
+  SetScissor({.width = static_cast<nri::Dim_t>(width),
+              .height = static_cast<nri::Dim_t>(height)});
+}
+
 void CommandList::SetStencilReference(u8 reference) {
   NRIInterface::Get().CmdSetStencilReference(*buffer_, reference, reference);
 }

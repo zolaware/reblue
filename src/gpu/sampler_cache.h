@@ -13,13 +13,13 @@
 #pragma once
 
 #include <rex/types.h>
+#include <rex/xenos/fetch.h>
 
 #include "gpu/nri_interface.h"
 
 namespace bd::gpu {
 
-// Decode sampler bits from a 6-dword X360 fetch constant (host endianness).
-nri::SamplerDesc DecodeFromFetch(const u32 fc[6]);
+nri::SamplerDesc DecodeFromFetch(const rex::xenos::TextureFetch &fetch);
 
 // Returns the cached sampler's slot in sampler_descriptor_set, or 0 (reserved
 // default slot) on miss or heap full. Caller holds state().mutex (the miss

@@ -12,7 +12,6 @@
 #include <mutex>
 #include <shared_mutex>
 #include <unordered_map>
-#include <utility>
 #include <vector>
 
 namespace bd::gpu {
@@ -56,10 +55,13 @@ void HostResourceHeap::Reset() {
   g_registry.clear();
 }
 
-std::vector<std::pair<u32, ResourceType>> HostResourceHeap::Entries() {
+std::vector<ResourceEntry> HostResourceHeap::Entries() {
   std::shared_lock lock(g_registry_mutex);
-  return std::vector<std::pair<u32, ResourceType>>(g_registry.begin(),
-                                                   g_registry.end());
+  std::vector<ResourceEntry> entries;
+  entries.reserve(g_registry.size());
+  for (const auto &[va, type] : g_registry)
+    entries.push_back({va, type});
+  return entries;
 }
 
 } // namespace bd::gpu

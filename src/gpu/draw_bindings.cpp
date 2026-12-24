@@ -40,10 +40,9 @@ void Video::SetTexture(u32 index, GuestTexture *texture) {
     BindTextureSRVLocked(s, texture);
     // SharedConstants substitution samples the source as a Texture2D, which an
     // MSAA descriptor cannot back.
-    if (texture->sourceSurface && texture->sourceSurface->texture &&
-        texture->sourceSurface->sampleCount == 1) {
-      BindTextureSRVLocked(s, texture->sourceSurface);
-    }
+    GuestTexture *content = texture->Content();
+    if (content != texture && content->sampleCount == 1)
+      BindTextureSRVLocked(s, content);
   }
   s.BindTextureSlot(index, texture);
 }
@@ -51,25 +50,27 @@ void Video::SetTexture(u32 index, GuestTexture *texture) {
 void Video::SetVertexShader(GuestShader *shader) {
   auto &s = state();
   std::lock_guard lock(s.mutex);
-  s.vertex_shader = shader;
+  SetDirtyValue(s.dirtyStates.pipelineState, s.pipelineState.vertexShader,
+                shader);
 }
 
 void Video::SetPixelShader(GuestShader *shader) {
   auto &s = state();
   std::lock_guard lock(s.mutex);
-  s.pixel_shader = shader;
+  SetDirtyValue(s.dirtyStates.pipelineState, s.pipelineState.pixelShader,
+                shader);
 }
 
 void Video::SetVertexDeclaration(GuestVertexDeclaration *decl) {
   auto &s = state();
   std::lock_guard lock(s.mutex);
-  s.vertex_declaration = decl;
+  SetDirtyValue(s.dirtyStates.pipelineState,
+                s.pipelineState.vertexDeclaration, decl);
 }
 
 void Video::SetIndices(GuestBuffer *indices) {
   auto &s = state();
   std::lock_guard lock(s.mutex);
-  s.index_buffer = indices;
   BufferRef new_view;
   auto new_type = nri::IndexType::UINT16;
   u32 new_base = 0;
@@ -123,6 +124,8 @@ void Video::SetVertexStream(u32 slot, const BufferRef &buffer, u32 stride) {
   SetDirtyValue(dirty, view.stride, stride);
   if (dirty)
     s.dirtyStates.MarkVertexStream(slot);
+  SetDirtyValue(s.dirtyStates.pipelineState,
+                s.pipelineState.vertexStrides[slot], static_cast<u8>(stride));
 }
 
 void Video::SetColorWriteOverride(i32 value) {
@@ -145,33 +148,33 @@ float Video::AlphaThreshold() {
 
 void Video::SetAlphaTestMode(bool enable) {
   auto &s = state();
-
-  SetDirtyValue<bool>(s.dirtyStates.pipelineState,
-                      s.pipelineState.enableAlphaToCoverage, false);
   SetDirtyValue<bool>(s.dirtyStates.pipelineState, s.pipelineState.alphaTest,
                       enable);
+}
+
+void Video::SetViewport(const nri::Viewport &viewport) {
+  auto &s = state();
+  bool &dirty = s.dirtyStates.viewport;
+  SetDirtyValue(dirty, s.viewport.x, viewport.x);
+  SetDirtyValue(dirty, s.viewport.y, viewport.y);
+  SetDirtyValue(dirty, s.viewport.width, viewport.width);
+  SetDirtyValue(dirty, s.viewport.height, viewport.height);
+  SetDirtyValue(dirty, s.viewport.depthMin, viewport.depthMin);
+  SetDirtyValue(dirty, s.viewport.depthMax, viewport.depthMax);
+  s.dirtyStates.scissorRect = s.dirtyStates.scissorRect || dirty;
 }
 
 void Video::SetDefaultViewport(D3DDevice *device, GuestTexture *surface) {
   if (surface == nullptr)
     return;
 
-  auto &s = state();
+  SetViewport({.x = 0.0f,
+               .y = 0.0f,
+               .width = static_cast<float>(surface->width),
+               .height = static_cast<float>(surface->height),
+               .depthMin = 0.0f,
+               .depthMax = 1.0f});
 
-  const float fwidth = static_cast<float>(surface->width);
-  const float fheight = static_cast<float>(surface->height);
-
-  SetDirtyValue<float>(s.dirtyStates.viewport, s.viewport.x, 0.0f);
-  SetDirtyValue<float>(s.dirtyStates.viewport, s.viewport.y, 0.0f);
-  SetDirtyValue<float>(s.dirtyStates.viewport, s.viewport.width, fwidth);
-  SetDirtyValue<float>(s.dirtyStates.viewport, s.viewport.height, fheight);
-  SetDirtyValue<float>(s.dirtyStates.viewport, s.viewport.depthMin, 0.0f);
-  SetDirtyValue<float>(s.dirtyStates.viewport, s.viewport.depthMax, 1.0f);
-
-  s.dirtyStates.scissorRect =
-      s.dirtyStates.scissorRect || s.dirtyStates.viewport;
-
-  // Device-side viewport write-back through the marshaled typed pointer.
   if (device != nullptr) {
     device->viewport.X = 0;
     device->viewport.Y = 0;

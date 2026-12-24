@@ -81,30 +81,29 @@ nri::Buffer *PatternIndexBuffer() {
   return s_buffer.get();
 }
 
-void LogCreateFailure(const char *what, std::string_view tag,
-                      nri::Result result) {
-  REXBD_ERROR("Creating {} '{}' failed with result {}", what, tag,
-              static_cast<i32>(result));
-  // Every create fails on a removed device, so the loss is reported here
-  // instead of at the first null resource.
-  if (!ReportDeviceLostResult(result, what))
-    CheckDeviceRemoved(what);
-}
-
-void SetName(nri::Object *object, std::string_view tag) {
-  NRIInterface::Get().SetDebugName(object, std::string(tag).c_str());
-}
 } // namespace
+
+bool FinishCreate(nri::Result result, nri::Object *object, const char *kind,
+                  std::string_view tag) {
+  if (result != nri::Result::SUCCESS) {
+    REXBD_ERROR("Creating {} '{}' failed with result {}", kind, tag,
+                static_cast<i32>(result));
+    // Every create fails on a removed device, so the loss is reported here
+    // instead of at the first null resource.
+    if (!ReportDeviceLostResult(result, kind))
+      CheckDeviceRemoved(kind);
+    return false;
+  }
+  NRIInterface::Get().SetDebugName(object, std::string(tag).c_str());
+  return true;
+}
 
 GuestTexture *GetOrCreateDebugTexture() {
   auto &s = state();
   std::lock_guard lock(s.mutex);
   if (s.debug_texture)
     return s.debug_texture;
-  if (!s.ready)
-    return nullptr;
-  BeginCommandList(s);
-  if (!s.command_list_open)
+  if (!s.ready || !BeginCommandList(s))
     return nullptr;
 
   auto *t = new GuestTexture(ResourceType::RenderTarget);
@@ -159,32 +158,17 @@ Video::IndexPattern Video::TriangleFanPattern(u32 vertexCount) {
 NRIPtr<nri::Buffer> CreateHostBuffer(const nri::BufferDesc &desc,
                                      nri::MemoryLocation location,
                                      const char *tag) {
-  nri::Device *device = Video::HostDevice();
-  if (!device) {
-    REXBD_ERROR("CreateHostBuffer({}): no host device", tag);
-    return nullptr;
-  }
   // The NRI heap macros expand to a null memory object with the location as the
   // offset.
-  nri::Buffer *buffer = nullptr;
-  const nri::Result result = NRIInterface::Get().CreatePlacedBuffer(
-      *device, nullptr, static_cast<u64>(location), desc, buffer);
-  if (result != nri::Result::SUCCESS) {
-    LogCreateFailure("buffer", tag, result);
-    return nullptr;
-  }
-  SetName(buffer, tag);
-  return NRIPtr<nri::Buffer>(buffer);
+  return CreateHostObject<nri::Buffer>(
+      "buffer", tag, [&](nri::Device &device, nri::Buffer *&buffer) {
+        return NRIInterface::Get().CreatePlacedBuffer(
+            device, nullptr, static_cast<u64>(location), desc, buffer);
+      });
 }
 
 NRIPtr<nri::Texture> CreateHostTexture(const nri::TextureDesc &desc,
                                        std::string_view tag) {
-  nri::Device *device = Video::HostDevice();
-  if (!device) {
-    REXBD_ERROR("CreateHostTexture({}): no host device", tag);
-    return nullptr;
-  }
-  const auto &nri = NRIInterface::Get();
   nri::TextureDesc cleared = desc;
   const bool depth =
       (desc.usage & nri::TextureUsageBits::DEPTH_STENCIL_ATTACHMENT) != 0;
@@ -192,88 +176,60 @@ NRIPtr<nri::Texture> CreateHostTexture(const nri::TextureDesc &desc,
       (desc.usage & nri::TextureUsageBits::COLOR_ATTACHMENT) != 0;
   if (depth)
     cleared.optimizedClearValue.depthStencil = {1.0f, 0};
-  else if (color)
-    cleared.optimizedClearValue.color.f = {0.0f, 0.0f, 0.0f, 0.0f};
 
-  // Legacy D3D12 barriers cannot discard, and a suballocated attachment needs a
-  // discard or a clear of each subresource before its first use.
-  const bool committed =
-      !g_vulkan && (depth || color) && (desc.mipNum > 1 || desc.layerNum > 1) &&
-      !nri.GetDeviceDesc(*device).features.enhancedBarriers;
-
-  nri::Texture *texture = nullptr;
-  const nri::Result result =
-      committed
-          ? nri.CreateCommittedTexture(*device, nri::MemoryLocation::DEVICE,
-                                       0.0f, cleared, texture)
-          : nri.CreatePlacedTexture(*device, NriDeviceHeap, cleared, texture);
-  if (result != nri::Result::SUCCESS) {
-    REXBD_ERROR("CreateHostTexture({}): {}x{} fmt={}", tag, desc.width,
-                desc.height, static_cast<u32>(desc.format));
-    LogCreateFailure("texture", tag, result);
-    return nullptr;
-  }
-  SetName(texture, tag);
-  return NRIPtr<nri::Texture>(texture);
+  return CreateHostObject<nri::Texture>(
+      "texture", tag, [&](nri::Device &device, nri::Texture *&texture) {
+        const auto &nri = NRIInterface::Get();
+        // Legacy D3D12 barriers cannot discard, and a suballocated attachment
+        // needs a discard or a clear of each subresource before its first use.
+        const bool committed =
+            !g_vulkan && (depth || color) &&
+            (desc.mipNum > 1 || desc.layerNum > 1) &&
+            !nri.GetDeviceDesc(device).features.enhancedBarriers;
+        const nri::Result result =
+            committed ? nri.CreateCommittedTexture(
+                            device, nri::MemoryLocation::DEVICE, 0.0f, cleared,
+                            texture)
+                      : nri.CreatePlacedTexture(device, NriDeviceHeap, cleared,
+                                                texture);
+        if (result != nri::Result::SUCCESS)
+          REXBD_ERROR("CreateHostTexture({}): {}x{} fmt={}", tag, desc.width,
+                      desc.height, static_cast<u32>(desc.format));
+        return result;
+      });
 }
 
 NRIPtr<nri::Descriptor> CreateHostTextureView(const nri::TextureViewDesc &desc,
                                               const char *tag) {
-  nri::Descriptor *view = nullptr;
-  const nri::Result result = NRIInterface::Get().CreateTextureView(desc, view);
-  if (result != nri::Result::SUCCESS) {
-    LogCreateFailure("texture view", tag, result);
-    return nullptr;
-  }
-  SetName(view, tag);
-  return NRIPtr<nri::Descriptor>(view);
+  return CreateHostObject<nri::Descriptor>(
+      "texture view", tag, [&](nri::Device &, nri::Descriptor *&view) {
+        return NRIInterface::Get().CreateTextureView(desc, view);
+      });
 }
 
 NRIPtr<nri::Descriptor> CreateHostBufferView(const nri::BufferViewDesc &desc,
                                              const char *tag) {
-  nri::Descriptor *view = nullptr;
-  const nri::Result result = NRIInterface::Get().CreateBufferView(desc, view);
-  if (result != nri::Result::SUCCESS) {
-    LogCreateFailure("buffer view", tag, result);
-    return nullptr;
-  }
-  SetName(view, tag);
-  return NRIPtr<nri::Descriptor>(view);
+  return CreateHostObject<nri::Descriptor>(
+      "buffer view", tag, [&](nri::Device &, nri::Descriptor *&view) {
+        return NRIInterface::Get().CreateBufferView(desc, view);
+      });
 }
 
 NRIPtr<nri::Fence> CreateHostFence(u64 initial, const char *tag) {
-  nri::Device *device = Video::HostDevice();
-  if (!device) {
-    REXBD_ERROR("CreateHostFence({}): no host device", tag);
-    return nullptr;
-  }
-  nri::Fence *fence = nullptr;
-  const nri::Result result = NRIInterface::Get().CreateFence(
-      *device, {.initialValue = initial}, fence);
-  if (result != nri::Result::SUCCESS) {
-    LogCreateFailure("fence", tag, result);
-    return nullptr;
-  }
-  SetName(fence, tag);
-  return NRIPtr<nri::Fence>(fence);
+  return CreateHostObject<nri::Fence>(
+      "fence", tag, [&](nri::Device &device, nri::Fence *&fence) {
+        return NRIInterface::Get().CreateFence(
+            device, {.initialValue = initial}, fence);
+      });
 }
 
 NRIPtr<nri::Pipeline>
 CreateHostGraphicsPipeline(const nri::GraphicsPipelineDesc &desc,
                            std::string_view tag) {
-  nri::Device *device = Video::HostDevice();
-  if (!device) {
-    REXBD_ERROR("CreateHostGraphicsPipeline({}): no host device", tag);
-    return nullptr;
-  }
-  nri::Pipeline *pipeline = nullptr;
-  const nri::Result result = CreatePipelineWithCache(*device, desc, pipeline);
-  if (result != nri::Result::SUCCESS) {
-    LogCreateFailure("pipeline", tag, result);
-    return nullptr;
-  }
-  SetName(pipeline, tag);
-  return NRIPtr<nri::Pipeline>(pipeline);
+  return CreateHostObject<nri::Pipeline>(
+      "pipeline", tag, [&](nri::Device &device, nri::Pipeline *&pipeline) {
+        return CreatePipelineWithCache(device, desc, pipeline);
+      });
 }
 
 nri::MemoryLocation GeometryMemory(GeometryClass cls) {

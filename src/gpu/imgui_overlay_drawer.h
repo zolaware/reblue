@@ -22,23 +22,6 @@ struct ImTextureData;
 
 namespace bd::gpu {
 
-class ImmediateTexture final {
-public:
-  ImmediateTexture(u32 tex_slot, NRIPtr<nri::Texture> texture,
-                   NRIPtr<nri::Descriptor> view);
-  ~ImmediateTexture();
-
-  // Parks the image, view and slot without taking the video state lock. Only
-  // for the overlay pass, where Present is parked holding it. The destructor
-  // does the same through the locking path when Retire never ran.
-  void Retire();
-
-private:
-  u32 tex_slot_;
-  NRIPtr<nri::Texture> texture_;
-  NRIPtr<nri::Descriptor> view_;
-};
-
 // Binds the device lazily because it exists before reblue's device.
 class ImGuiOverlayDrawer final : public rex::IOverlayRenderer {
 public:
@@ -56,7 +39,8 @@ private:
 
   void UpdateTexture(ImTextureData &texture);
 
-  // Only valid inside the overlay pass, see ImmediateTexture::Retire.
+  // Only inside the overlay pass, where the parked Present holds the video
+  // state lock.
   void RetireTexture(ImTextureData &texture);
 
   // Requires an open Present command list.

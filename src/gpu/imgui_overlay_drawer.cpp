@@ -38,7 +38,7 @@ namespace bd::gpu {
 
 namespace {
 
-// Matches PushConstants in imgui_vs.hlsl and imgui_ps.hlsl.
+// Matches PushConstants in imgui_common.hlsli.
 struct OverlayConstants {
   f32 scale[2];
   f32 translate[2];
@@ -48,6 +48,12 @@ struct OverlayConstants {
 REX_STATIC_ASSERT_SIZE(OverlayConstants, 24);
 
 constexpr u32 kDefaultSamplerSlot = 0;
+
+struct ImmediateTexture {
+  u32 slot;
+  NRIPtr<nri::Texture> texture;
+  NRIPtr<nri::Descriptor> view;
+};
 
 NRIPtr<nri::Pipeline> BuildOverlayPipeline(const nri::PipelineLayout &layout,
                                            nri::Format format) {
@@ -74,14 +80,9 @@ NRIPtr<nri::Pipeline> BuildOverlayPipeline(const nri::PipelineLayout &layout,
       .streams = &stream,
       .streamNum = 1};
   const std::array shaders{
-      nri::ShaderDesc{.stage = nri::StageBits::VERTEX_SHADER,
-                      .bytecode = REBLUE_BLOB_SYMBOL(imgui_vs),
-                      .size = sizeof(REBLUE_BLOB_SYMBOL(imgui_vs)),
-                      .entryPointName = "main"},
-      nri::ShaderDesc{.stage = nri::StageBits::FRAGMENT_SHADER,
-                      .bytecode = REBLUE_BLOB_SYMBOL(imgui_ps),
-                      .size = sizeof(REBLUE_BLOB_SYMBOL(imgui_ps)),
-                      .entryPointName = "main"}};
+      ShaderStage(nri::StageBits::VERTEX_SHADER, REBLUE_SHADER_BLOB(imgui_vs)),
+      ShaderStage(nri::StageBits::FRAGMENT_SHADER,
+                  REBLUE_SHADER_BLOB(imgui_ps))};
   const nri::ColorAttachmentDesc output{
       .format = format,
       .colorBlend = {nri::BlendFactor::SRC_ALPHA,
@@ -105,33 +106,6 @@ NRIPtr<nri::Pipeline> BuildOverlayPipeline(const nri::PipelineLayout &layout,
 }
 
 } // namespace
-
-ImmediateTexture::ImmediateTexture(u32 tex_slot, NRIPtr<nri::Texture> texture,
-                                   NRIPtr<nri::Descriptor> view)
-    : tex_slot_(tex_slot), texture_(std::move(texture)),
-      view_(std::move(view)) {}
-
-ImmediateTexture::~ImmediateTexture() {
-  // Outside the overlay pass nothing is parked holding the video state lock, so
-  // the locking park is safe. The slot's null rewrite is fence-deferred, so the
-  // image and view must stay alive until the same boundary: park them, don't
-  // free.
-  if (tex_slot_ == kInvalidDescriptorIndex)
-    return;
-  Video::FreeBindlessSlot(tex_slot_);
-  Video::ParkTextureUntilFence(std::move(texture_));
-  Video::ParkTextureUntilFence(std::move(view_));
-}
-
-void ImmediateTexture::Retire() {
-  // The parked Present holds the video state lock for the UI thread, so the
-  // locking park would deadlock against it.
-  const u32 slot = tex_slot_;
-  tex_slot_ = kInvalidDescriptorIndex;
-  Video::FreeBindlessSlotLocked(slot);
-  Video::ParkTextureUntilFenceLocked(std::move(texture_));
-  Video::ParkTextureUntilFenceLocked(std::move(view_));
-}
 
 ImGuiOverlayDrawer::ImGuiOverlayDrawer() = default;
 ImGuiOverlayDrawer::~ImGuiOverlayDrawer() = default;
@@ -167,21 +141,19 @@ bool ImGuiOverlayDrawer::UploadRGBA8Texture(u32 w, u32 h, const u8 *rgba,
     return false;
 
   // Upload before allocating the bindless slot so a failure can't leak a slot.
-  // D3D12_TEXTURE_DATA_PITCH_ALIGNMENT and the placement alignment.
-  constexpr u32 kRowPitchAlign = 256;
-  constexpr u32 kPlacementAlign = 512;
   const u32 bytes_per_row = w * 4;
-  const u32 row_pitch = rex::RoundUpPow2(bytes_per_row, kRowPitchAlign);
+  const u32 row_pitch = rex::RoundUpPow2(bytes_per_row, kUploadRowAlignment);
   ConstantAllocation up;
   if (row_pitch == bytes_per_row) {
-    up = UploadHostBytes(rgba, row_pitch * h, kPlacementAlign);
+    up = UploadHostBytes(rgba, row_pitch * h, kUploadPlacementAlignment);
   } else {
     std::vector<u8> padded(static_cast<size_t>(row_pitch) * h, 0);
     for (u32 y = 0; y < h; ++y) {
       std::memcpy(padded.data() + static_cast<size_t>(y) * row_pitch,
                   rgba + static_cast<size_t>(y) * bytes_per_row, bytes_per_row);
     }
-    up = UploadHostBytes(padded.data(), row_pitch * h, kPlacementAlign);
+    up = UploadHostBytes(padded.data(), row_pitch * h,
+                         kUploadPlacementAlignment);
   }
   if (!up.memory) {
     REXBD_WARN("ImGui overlay: pixel upload allocation failed ({}x{})", w, h);
@@ -194,13 +166,8 @@ bool ImGuiOverlayDrawer::UploadRGBA8Texture(u32 w, u32 h, const u8 *rgba,
     return false;
   }
   const nri::Descriptor *const descriptor = view.get();
-  const nri::UpdateDescriptorRangeDesc update{
-      .descriptorSet = state().texture_descriptor_set,
-      .rangeIndex = 0,
-      .baseDescriptor = slot,
-      .descriptors = &descriptor,
-      .descriptorNum = 1};
-  NRIInterface::Get().UpdateDescriptorRanges(&update, 1);
+  NRIInterface::Get().WriteDescriptors(state().texture_descriptor_set, slot,
+                                       {&descriptor, 1});
 
   nri::AccessLayoutStage tex_state = kStateUndefined;
   cmd_->Transition(tex.get(), tex_state, kStateCopyDestination);
@@ -248,7 +215,9 @@ void ImGuiOverlayDrawer::RetireTexture(ImTextureData &texture) {
   auto *old = static_cast<ImmediateTexture *>(texture.BackendUserData);
   if (!old)
     return;
-  old->Retire();
+  Video::FreeBindlessSlotLocked(old->slot);
+  Video::ParkTextureUntilFenceLocked(std::move(old->texture));
+  Video::ParkTextureUntilFenceLocked(std::move(old->view));
   delete old;
 }
 
@@ -290,7 +259,7 @@ void ImGuiOverlayDrawer::UpdateTexture(ImTextureData &texture) {
   }
   RetireTexture(texture);
   texture.BackendUserData =
-      new ImmediateTexture(slot, std::move(tex), std::move(view));
+      new ImmediateTexture{slot, std::move(tex), std::move(view)};
   texture.SetTexID(static_cast<ImTextureID>(slot));
   texture.SetStatus(ImTextureStatus_OK);
 }
@@ -311,8 +280,6 @@ void ImGuiOverlayDrawer::RenderOverlays(ImDrawData &draw_data) {
   if (!(disp_w > 0.0f) || !(disp_h > 0.0f) || !rt_w_ || !rt_h_)
     return;
 
-  cmd_->SetViewport({0.0f, 0.0f, static_cast<f32>(rt_w_),
-                     static_cast<f32>(rt_h_), 0.0f, 1.0f});
   cmd_->SetPipeline(*pipeline_);
 
   // Pixel space to clip space, y flipped.

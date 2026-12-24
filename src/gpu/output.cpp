@@ -24,7 +24,6 @@
 #include "core/logging.h"
 #include "gpu/device.h"
 #include "gpu/pipeline/pso_predictor.h"
-#include "gpu/settings.h"
 #include "platform/platform.h"
 
 namespace bd::gpu {
@@ -88,7 +87,7 @@ u64 FitInside(u32 sw, u32 sh) {
   i32 off_y = 0;
   u32 fit_w = 0;
   u32 fit_h = 0;
-  Output::ComputeFit(sw, sh, Output::ConfiguredAspect(), fit_w, fit_h, off_x,
+  Output::ComputeFit(sw, sh, ConfiguredShape().ratio, fit_w, fit_h, off_x,
                      off_y);
   return (fit_w && fit_h) ? ((u64(fit_w) << 32) | fit_h) : 0;
 }
@@ -172,8 +171,6 @@ void Output::HostScale(float &kx, float &ky) {
   kx = static_cast<float>(w) / kDesignCanvasWidth;
   ky = static_cast<float>(h) / kDesignCanvasHeight;
 }
-
-double Output::ConfiguredAspect() { return ConfiguredShape().ratio; }
 
 const char *Output::ConfiguredWindowAspect() {
   return ConfiguredShape().window;

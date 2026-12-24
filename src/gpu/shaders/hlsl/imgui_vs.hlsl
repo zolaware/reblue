@@ -1,4 +1,5 @@
-// ImGui overlay vertex shader: pixel space to NDC.
+#include "imgui_common.hlsli"
+
 struct VS_IN {
   float2 pos : POSITION;
   float2 uv  : TEXCOORD0;
@@ -10,19 +11,6 @@ struct VS_OUT {
   float4 col : COLOR0;
   float2 uv  : TEXCOORD0;
 };
-
-// Same block as imgui_ps.hlsl and OverlayConstants.
-struct PushConstants {
-#ifdef __spirv__
-  // Vulkan: the host block follows the constant buffer addresses.
-  [[vk::offset(24)]]
-#endif
-  float2 uScale;
-  float2 uTranslate;
-  uint uTexSlot;
-  uint uSampSlot;
-};
-[[vk::push_constant]] ConstantBuffer<PushConstants> g_PushConstants : register(b3, space4);
 
 VS_OUT main(VS_IN i) {
   VS_OUT o;

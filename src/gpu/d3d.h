@@ -19,6 +19,7 @@
 #pragma once
 
 #include <cstddef>
+#include <rex/memory/endian.h>
 #include <rex/types.h>
 #include <rex/xenos/fetch.h>
 
@@ -71,20 +72,27 @@ struct D3DRect {
 };
 REX_STATIC_ASSERT_SIZE(D3DRect, 0x10);
 
-// GPUTEXTURE_FETCH_CONSTANT (ord 853): 6-dword Xenos texture descriptor at
-// D3DTexture+0x1C. reblue-created textures leave it zero since their accessors
-// are hooked. Engine-created bdAllocRenderBuffer textures carry a real one that
-// native_texture_mirror decodes.
-struct GpuTextureFetchConstant {
+// GPUTEXTURE_FETCH_CONSTANT (ord 853): 6-dword Xenos texture descriptor, at
+// D3DTexture+0x1C and in D3DDevice::fetchConstants. reblue-created textures
+// leave it zero since their accessors are hooked. Engine-created
+// bdAllocRenderBuffer textures carry a real one that native_texture_mirror
+// decodes.
+struct TextureFetchConstant {
   be_u32 dword[6];
+
+  rex::xenos::TextureFetch Decode() const {
+    rex::xenos::TextureFetch fetch{};
+    rex::memory::copy_and_swap_32_unaligned(&fetch, dword, 6);
+    return fetch;
+  }
 };
-REX_STATIC_ASSERT_SIZE(GpuTextureFetchConstant, 0x18);
+REX_STATIC_ASSERT_SIZE(TextureFetchConstant, 0x18);
 
 // D3DTexture / D3DBaseTexture / D3DCubeTexture / D3DVolumeTexture, 52 bytes.
 struct D3DTexture {
-  D3DResource resource;           // +0x00
-  be_u32 MipFlush;                // +0x18
-  GpuTextureFetchConstant Format; // +0x1C
+  D3DResource resource;        // +0x00
+  be_u32 MipFlush;             // +0x18
+  TextureFetchConstant Format; // +0x1C
 };
 REX_STATIC_ASSERT_SIZE(D3DTexture, 0x34);
 static_assert(offsetof(D3DTexture, Format) == 0x1C);
@@ -170,7 +178,6 @@ struct D3DVertexBuffer {
 REX_STATIC_ASSERT_SIZE(D3DVertexBuffer, 0x20);
 static_assert(offsetof(D3DVertexBuffer, FetchLo) == 0x18);
 static_assert(offsetof(D3DVertexBuffer, FetchHi) == 0x1C);
-using D3DIndexBuffer = D3DVertexBuffer;
 
 // D3DVertexShader / D3DPixelShader / D3DVertexDeclaration, 24 bytes each.
 struct D3DVertexShader {
@@ -232,17 +239,6 @@ REX_STATIC_ASSERT_SIZE(ShaderConstantInfo, 0x14);
 // slots past it.
 constexpr u32 kD3DDeviceAllocSize = 0x5000;
 
-// dword[0] bits [1:0] of a fetch constant tag what it describes.
-constexpr u32 kFetchTypeMask = 0x3;
-constexpr u32 kFetchTypeTexture = 2;
-constexpr u32 kFetchTypeVertex = 3;
-
-// 24-byte Xenos GPU fetch descriptor. D3DDevice holds 32 in fetchConstants[].
-struct DeviceFetchConstant {
-  be_u32 dword[6];
-};
-REX_STATIC_ASSERT_SIZE(DeviceFetchConstant, 0x18);
-
 // Fetch constant N's pending bit in D3DDevice::m_Mask[2] is bit 43 - N.
 constexpr u32 kFetchPendingSlot0Bit = 43;
 
@@ -274,9 +270,9 @@ struct D3DDevice {
   // m_Constants (_D3DConstants, +0x400..+0x27A0). The unified Xenos fetch
   // table: 32 slots shared by texture (type 2) and vertex (type 3) fetch
   // constants, flushed by CommitTextureFetchConstants 0x82486018.
-  DeviceFetchConstant fetchConstants[32]; // +0x400
-  be_f32 vsFloatConstants[256][4];        // +0x700
-  be_f32 psFloatConstants[256][4];        // +0x1700
+  TextureFetchConstant fetchConstants[32]; // +0x400
+  be_f32 vsFloatConstants[256][4];         // +0x700
+  be_f32 psFloatConstants[256][4];         // +0x1700
   // VS / PS boolean constants, 4 u32 (128 bits) each.
   // D3DDevice_SetVertexShaderConstantB writes dword (N/32)+2496 =
   // device+0x2700, and SetPixelShaderConstantB writes +2500 =
@@ -376,10 +372,6 @@ static_assert(offsetof(D3DDevice, rbBlendControl3) == 0x28E0);
 //   1 -> 3 if untiled, 0x13 if tiled (fetch_dword1 & 0x400)
 //   2 -> 0x11 (volume texture)
 //   3 -> 0x12 (stacked cube)
-
-// Bit 30 of Common on a surface marks it texture-backed. That extends its type
-// to 0x10 and routes D3DSurface_GetDesc through D3DTexture_GetLevelDesc.
-constexpr u32 kCommonFlagTextureBackedSurface = 0x40000000u;
 
 // BD g_renderStateCache: a DWORD array indexed by D3DRS byte offset. Written
 // only by bdSetRenderState, read by the draw flush.

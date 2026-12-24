@@ -85,23 +85,11 @@ enum class D3DDeclType : u32 {
   kFloat3 = 0x2A23B9,
   kFloat4 = 0x1A23A6,
   kD3DColor = 0x182886,
-  kUByte4 = 0x1A2286,
-  kUByte4Alt = 0x1A2386,
   kShort2 = 0x2C2359,
   kShort4 = 0x1A235A,
   kUByte4N = 0x1A2086,
-  kUByte4NAlt = 0x1A2186,
   kShort2N = 0x2C2159,
   kShort4N = 0x1A215A,
-  kUShort2N = 0x2C2059,
-  kUShort4N = 0x1A205A,
-  kUInt1 = 0x2C82A1,
-  kUDec3 = 0x2A2287,
-  kDec3N = 0x2A2187,
-  kDec3NAlt = 0x2A2190,
-  kDec3NAlt2 = 0x2A2390,
-  kFloat16_2 = 0x2C235F,
-  kFloat16_4 = 0x1A2360,
   kUnused = 0xFFFFFFFF,
 };
 
@@ -141,10 +129,11 @@ nri::TextureDesc HostTextureDesc(nri::Format format, u32 width, u32 height);
 // bytes.
 bool BCFormatFromGuestByte(u32 guest_format, nri::Format &out);
 
-// BD's blend/depth/stencil words are Xenos register fields, so these take
-// xenos::BlendFactor, BlendOp, CompareFunction and StencilOp raw.
-nri::BlendFactor ConvertBlendMode(u32 value);
-nri::BlendOp ConvertBlendOp(u32 value);
+nri::BlendFactor ConvertBlendMode(rex::xenos::BlendFactor value);
+nri::BlendOp ConvertBlendOp(rex::xenos::BlendOp value);
+
+// BD's depth and stencil words are Xenos register fields, so these take
+// xenos::CompareFunction and StencilOp raw.
 nri::CompareOp ConvertCompareFunc(u32 value);
 nri::StencilOp ConvertStencilOp(u32 value);
 

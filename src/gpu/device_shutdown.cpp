@@ -47,13 +47,6 @@ bool LockRenderer(std::unique_lock<std::mutex> &lock) {
   return true;
 }
 
-bool IsTextureType(ResourceType type) {
-  return type == ResourceType::Texture ||
-         type == ResourceType::VolumeTexture ||
-         type == ResourceType::RenderTarget ||
-         type == ResourceType::DepthStencil;
-}
-
 void ResetVideoStateLocked(VideoState &s) {
   s.ready = false;
   if (s.command_list_open && s.command_list) {
@@ -66,7 +59,6 @@ void ResetVideoStateLocked(VideoState &s) {
   s.depth_stencil = nullptr;
   s.back_buffer_surface = nullptr;
   s.last_drawn_rt = nullptr;
-  s.scene_depth = nullptr;
   s.last_resolved_dst = nullptr;
   s.fullscreen_chain_head = nullptr;
   s.prefiltered_slot0 = nullptr;
@@ -76,10 +68,6 @@ void ResetVideoStateLocked(VideoState &s) {
   s.sources_transitioned = false;
   for (u32 i = 0; i < 16; ++i)
     s.BindTextureSlot(i, nullptr);
-  s.vertex_shader = nullptr;
-  s.pixel_shader = nullptr;
-  s.vertex_declaration = nullptr;
-  s.index_buffer = nullptr;
   for (nri::VertexBufferDesc &view : s.vertex_views)
     view = {};
   s.index_view = {};
@@ -185,15 +173,7 @@ void Video::DetachTitle() {
   s.sun_shadow_near = {};
   SurfaceRegistry::Clear();
   EvictAllNativeTextures();
-  const auto entries = HostResourceHeap::Entries();
-  for (const auto &[va, type] : entries) {
-    if (!IsTextureType(type))
-      continue;
-    if (auto *tex = HostResourceHeap::FromGuest<GuestTexture>(va))
-      tex->pendingDestroy = true;
-  }
-  for (const auto &[va, type] : entries)
-    DestroyResourceNow(va, type);
+  DestroyResources(HostResourceHeap::Entries());
   DrainAllSlots(s);
 }
 
@@ -210,7 +190,7 @@ void Video::Reset() {
     std::lock_guard lock(s.promoted_mutex);
     s.promoted.clear();
   }
-  ResetPendingDestroys(s);
+  s.deferred_destroy.Clear();
   HostResourceHeap::Reset();
   HostHeap::Get().Shutdown();
   ResetPipelineCache();

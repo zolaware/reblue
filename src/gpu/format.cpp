@@ -20,9 +20,9 @@ void WarnUnmapped(const char *what, u32 value) {
 
 } // namespace
 
-nri::BlendFactor ConvertBlendMode(u32 value) {
+nri::BlendFactor ConvertBlendMode(xe::BlendFactor value) {
   using B = nri::BlendFactor;
-  switch (static_cast<xe::BlendFactor>(value)) {
+  switch (value) {
   case xe::BlendFactor::kZero:
     return B::ZERO;
   case xe::BlendFactor::kOne:
@@ -47,14 +47,14 @@ nri::BlendFactor ConvertBlendMode(u32 value) {
     return B::SRC_ALPHA_SATURATE;
   // The constant-color/alpha factors need a blend constant nothing feeds.
   default:
-    WarnUnmapped("ConvertBlendMode", value);
+    WarnUnmapped("ConvertBlendMode", u32(value));
     return B::ZERO;
   }
 }
 
-nri::BlendOp ConvertBlendOp(u32 value) {
+nri::BlendOp ConvertBlendOp(xe::BlendOp value) {
   using O = nri::BlendOp;
-  switch (static_cast<xe::BlendOp>(value)) {
+  switch (value) {
   case xe::BlendOp::kAdd:
     return O::ADD;
   case xe::BlendOp::kSubtract:
@@ -66,7 +66,7 @@ nri::BlendOp ConvertBlendOp(u32 value) {
   case xe::BlendOp::kRevSubtract:
     return O::REVERSE_SUBTRACT;
   default:
-    WarnUnmapped("ConvertBlendOp", value);
+    WarnUnmapped("ConvertBlendOp", u32(value));
     return O::ADD;
   }
 }
@@ -216,8 +216,6 @@ bool IsRenderTargetCapable(nri::Format format) {
   case nri::Format::BGRA8_UNORM:
   case nri::Format::RG16_SFLOAT:
   case nri::Format::RGBA16_SFLOAT:
-  case nri::Format::RGBA16_UNORM:
-  case nri::Format::RGBA32_SFLOAT:
     return true;
   default:
     return false;
@@ -241,12 +239,10 @@ nri::TextureDesc HostTextureDesc(nri::Format format, u32 width, u32 height) {
   desc.mipNum = 1;
   desc.layerNum = 1;
   desc.sampleNum = 1;
-  if (IsDepthFormat(format)) {
+  if (IsDepthFormat(format))
     desc.usage |= nri::TextureUsageBits::DEPTH_STENCIL_ATTACHMENT;
-    desc.optimizedClearValue.depthStencil = {1.0f, 0};
-  } else if (IsRenderTargetCapable(format)) {
+  else if (IsRenderTargetCapable(format))
     desc.usage |= nri::TextureUsageBits::COLOR_ATTACHMENT;
-  }
   return desc;
 }
 

@@ -14,8 +14,8 @@
 #include <cstring>
 
 #include <rex/platform/perf.h>
+#include <rex/xenos/register.h>
 
-#include "core/cvar_table.h"
 #include "core/logging.h"
 #include "core/mem.h"
 #include "gpu/backend.h"
@@ -69,15 +69,13 @@ static_assert(offsetof(BdRenderStateCache, colorWriteEnable) == 0xD4);
 
 // Blend state comes from the Xenos register shadow, where the guest SDK folds
 // AlphaBlendEnable and friends together across many call sites.
-// RB_BLENDCONTROL0: COLOR_SRCBLEND[4:0] COLOR_COMB_FCN[7:5]
-// COLOR_DESTBLEND[12:8] ALPHA_SRCBLEND[20:16] ALPHA_COMB_FCN[23:21]
-// ALPHA_DESTBLEND[28:24], raw D3DBLEND/D3DBLENDOP. RB_COLORCONTROL bit 31 is
-// the alpha master enable.
+// RB_COLORCONTROL bit 31 is the alpha master enable.
 void ReadDeviceRenderState(VideoState &s, u32 device_guest) {
   const auto *dev = bd::mem::at<const D3DDevice>(device_guest);
   if (!dev)
     return;
-  const u32 blend = dev->rbBlendControl0;
+  rex::xenos::reg::RB_BLENDCONTROL blend{};
+  blend.value = dev->rbBlendControl0;
   const u32 color_control = dev->rbColorControl;
 
   bool &dirty = s.dirtyStates.pipelineState;
@@ -85,16 +83,18 @@ void ReadDeviceRenderState(VideoState &s, u32 device_guest) {
 
   Video::SetDirtyValue(dirty, ps.alphaBlendEnable,
                        (color_control & 0x80000000u) != 0);
-  Video::SetDirtyValue(dirty, ps.srcBlend, ConvertBlendMode(blend & 0x1Fu));
-  Video::SetDirtyValue(dirty, ps.blendOp, ConvertBlendOp((blend >> 5) & 0x7u));
+  Video::SetDirtyValue(dirty, ps.srcBlend,
+                       ConvertBlendMode(blend.color_srcblend));
+  Video::SetDirtyValue(dirty, ps.blendOp,
+                       ConvertBlendOp(blend.color_comb_fcn));
   Video::SetDirtyValue(dirty, ps.destBlend,
-                       ConvertBlendMode((blend >> 8) & 0x1Fu));
+                       ConvertBlendMode(blend.color_destblend));
   Video::SetDirtyValue(dirty, ps.srcBlendAlpha,
-                       ConvertBlendMode((blend >> 16) & 0x1Fu));
+                       ConvertBlendMode(blend.alpha_srcblend));
   Video::SetDirtyValue(dirty, ps.blendOpAlpha,
-                       ConvertBlendOp((blend >> 21) & 0x7u));
+                       ConvertBlendOp(blend.alpha_comb_fcn));
   Video::SetDirtyValue(dirty, ps.destBlendAlpha,
-                       ConvertBlendMode((blend >> 24) & 0x1Fu));
+                       ConvertBlendMode(blend.alpha_destblend));
 
   // Depth/cull/fill/color-write come from BD's own render state cache, not the
   // register shadow, whose enable bits BD suppresses behind regs[3046]==0.
@@ -188,19 +188,6 @@ bool Video::FlushRenderStateLocked(u32 device_guest) {
   // CPU zone: a GPU zone here would add two GPU timestamps per draw.
   REX_PROFILE_SCOPE("FlushRenderState");
 
-  // Fold the Set*-hook mirrors into the pipelineState the PSO lookup reads.
-  SetDirtyValue(s.dirtyStates.pipelineState, s.pipelineState.vertexShader,
-                s.vertex_shader);
-  SetDirtyValue(s.dirtyStates.pipelineState, s.pipelineState.pixelShader,
-                s.pixel_shader);
-  SetDirtyValue(s.dirtyStates.pipelineState, s.pipelineState.vertexDeclaration,
-                s.vertex_declaration);
-
-  for (u32 i = 0; i < 16; ++i) {
-    SetDirtyValue(s.dirtyStates.pipelineState, s.pipelineState.vertexStrides[i],
-                  static_cast<u8>(s.vertex_views[i].stride));
-  }
-
   // The PSO's formats must match the targets BindDrawFramebuffer attached, so
   // they come from the same ResolveEffectiveTargets pair it binds.
   {
@@ -224,15 +211,13 @@ bool Video::FlushRenderStateLocked(u32 device_guest) {
   // Anything missing here means the engine has not wired the pipeline up yet.
   if (!s.pipelineState.vertexShader || !s.pipelineState.vertexDeclaration) {
     u32 n;
-    if (DiagShouldLog(3, s.render_target, &n)) {
-      if (::bd::cvars::Get().devmode.Get()) {
-        REXBD_WARN("draw-diag #{} draw dropped: vs={} decl={} ps={} rt={}x{}", n,
-               static_cast<void *>(s.pipelineState.vertexShader),
-               static_cast<void *>(s.pipelineState.vertexDeclaration),
-               static_cast<void *>(s.pipelineState.pixelShader),
-               s.render_target ? s.render_target->width : 0,
-               s.render_target ? s.render_target->height : 0);
-      }
+    if (DiagShouldLog(DroppedDraw::NoShader, s.render_target, &n)) {
+      REXBD_WARN("draw-diag #{} draw dropped: vs={} decl={} ps={} rt={}x{}", n,
+                 static_cast<void *>(s.pipelineState.vertexShader),
+                 static_cast<void *>(s.pipelineState.vertexDeclaration),
+                 static_cast<void *>(s.pipelineState.pixelShader),
+                 s.render_target ? s.render_target->width : 0,
+                 s.render_target ? s.render_target->height : 0);
     }
     return false;
   }
@@ -250,16 +235,14 @@ bool Video::FlushRenderStateLocked(u32 device_guest) {
       const auto *pso = GetOrCreatePipeline(lookup, &built);
       if (!pso) {
         u32 n;
-        if (DiagShouldLog(4, s.render_target, &n)) {
-          if (::bd::cvars::Get().devmode.Get()) {
-            REXBD_WARN("draw-diag #{} draw dropped: PSO build failed (vs={} ps={} "
-                   "rt={}x{} fmt={})",
-                   n, static_cast<void *>(s.pipelineState.vertexShader),
-                   static_cast<void *>(s.pipelineState.pixelShader),
-                   s.render_target ? s.render_target->width : 0,
-                   s.render_target ? s.render_target->height : 0,
-                   u32(s.pipelineState.renderTargetFormat));
-          }
+        if (DiagShouldLog(DroppedDraw::NoPipeline, s.render_target, &n)) {
+          REXBD_WARN("draw-diag #{} draw dropped: PSO build failed (vs={} "
+                     "ps={} rt={}x{} fmt={})",
+                     n, static_cast<void *>(s.pipelineState.vertexShader),
+                     static_cast<void *>(s.pipelineState.pixelShader),
+                     s.render_target ? s.render_target->width : 0,
+                     s.render_target ? s.render_target->height : 0,
+                     u32(s.pipelineState.renderTargetFormat));
         }
         return false;
       }
@@ -308,7 +291,7 @@ bool Video::FlushRenderStateLocked(u32 device_guest) {
   // bracketed by D3DQuery_Issue BEGIN/END. The pipeline cache swaps
   // occlusion_count_ps in while counting.
   if (s.occlusion_counting) {
-    const u32 slot = s.frame.load(std::memory_order_relaxed);
+    const u32 slot = s.recording_slot();
     if (auto *counter = s.occlusion_counter_view[slot].get())
       s.command_list->SetRootDescriptor(kOcclusionCounterRoot, counter, 0);
   }

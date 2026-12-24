@@ -10,7 +10,6 @@
  */
 #include "gpu/frame.h"
 
-#include "core/cvar_table.h"
 #include "core/logging.h"
 #include "gpu/gpu_profiling.h"
 
@@ -51,8 +50,8 @@ void TransitionSources(VideoState &s, const GuestTexture *rt,
     // still sampled through its bindless slot.
     if (t && t != rt && t != ds)
       InitializeTargetLocked(s, t);
-    GuestTexture *src = t ? t->sourceSurface : nullptr;
-    if (!src || src == t || !src->texture)
+    GuestTexture *src = t ? t->Content() : nullptr;
+    if (src == t)
       continue;
     if (src == rt || src == ds)
       continue;
@@ -78,23 +77,18 @@ void SeedFreshColorTarget(VideoState &s, GuestTexture *rt, bool full_screen) {
       seed_src = head;
     }
   }
-  if (seed_src && seed_src->sourceSurface &&
-      seed_src->sourceSurface != seed_src && seed_src->sourceSurface != rt &&
-      seed_src->sourceSurface->texture) {
-    seed_src = seed_src->sourceSurface;
-  }
+  if (seed_src && seed_src->Content() != rt)
+    seed_src = seed_src->Content();
   if (seed_src &&
       CopySurfaceToTextureLocked(s, seed_src, rt, "CompositeChainSeed"))
     return;
   if (full_screen) {
     u32 n;
-    if (DiagShouldLog(6, rt, &n)) {
-      if (::bd::cvars::Get().devmode.Get()) {
-        REXBD_WARN("composite-seed #{} fullscreen {}x{} composite DISCARDED "
-                    "({})",
-                    n, rt->width, rt->height,
-                    starved ? starved : "seed copy failed");
-      }
+    if (DiagShouldLog(DroppedDraw::NoSeed, rt, &n)) {
+      REXBD_WARN("composite-seed #{} fullscreen {}x{} composite DISCARDED "
+                 "({})",
+                 n, rt->width, rt->height,
+                 starved ? starved : "seed copy failed");
     }
   }
 }
@@ -135,13 +129,11 @@ bool Video::BindDrawFramebufferLocked(bool color_clear_follows) {
 
   if (!rt && !ds) {
     u32 n;
-    if (DiagShouldLog(5, s.render_target, &n)) {
-      if (::bd::cvars::Get().devmode.Get()) {
-        REXBD_WARN("draw-diag #{} draw dropped: no effective RT/DS "
-                    "(s.render_target={} s.depth_stencil={})",
-                    n, static_cast<void *>(s.render_target),
-                    static_cast<void *>(s.depth_stencil));
-      }
+    if (DiagShouldLog(DroppedDraw::NoTarget, s.render_target, &n)) {
+      REXBD_WARN("draw-diag #{} draw dropped: no effective RT/DS "
+                 "(s.render_target={} s.depth_stencil={})",
+                 n, static_cast<void *>(s.render_target),
+                 static_cast<void *>(s.depth_stencil));
     }
     return false;
   }

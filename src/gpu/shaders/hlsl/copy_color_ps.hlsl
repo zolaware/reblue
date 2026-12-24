@@ -1,8 +1,5 @@
 #include "copy_common.hlsli"
 
-Texture2D<float4> g_Texture2DDescriptorHeap[] : register(t0, space0);
-SamplerState     g_SamplerDescriptorHeap[]   : register(s0, space3);
-
 static const uint kMaxBoxTaps = 16u;
 
 // A negative Param1 asks for an area-weighted average over the destination

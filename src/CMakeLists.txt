@@ -4,7 +4,6 @@ file(GLOB_RECURSE reblue_all RELATIVE "${CMAKE_CURRENT_SOURCE_DIR}"
 set(reblue_backend_only
     gpu/command_list.cpp
     gpu/device.cpp
-    gpu/device_lost.cpp
     gpu/device_pipelines.cpp
     gpu/device_resources.cpp
     gpu/device_shutdown.cpp

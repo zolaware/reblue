@@ -20,6 +20,8 @@
 #include <vector>
 
 #include <rex/hash.h>
+#include <rex/path_settings.h>
+#include <rex/platform/file.h>
 #include <rex/platform/perf.h>
 
 #include "core/logging.h"
@@ -42,7 +44,7 @@ std::unordered_map<u64, NRIPtr<nri::Pipeline>> g_pipelines;
 // Size tripwire next to the raw-byte hash: forces a deliberate review on any
 // PipelineState field add/remove/reorder. Replace the literal if the struct
 // legitimately changes (and update the CSV schema + regenerate the PSO cache).
-static_assert(sizeof(PipelineState) == 0x57,
+static_assert(sizeof(PipelineState) == 0x55,
               "PipelineState size changed: update kCSVHeader/CsvRow + "
               "tools/shader_cache/pso_cache_to_header.py and regenerate "
               "cache/pipeline_state_cache.h.");
@@ -186,10 +188,8 @@ NRIPtr<nri::Pipeline> Build(const PipelineState &state) {
       .streams = streams.data(),
       .streamNum = streamCount};
 
-  const nri::MultisampleDesc multisample{
-      .sampleMask = nri::ALL,
-      .sampleNum = state.sampleCount,
-      .alphaToCoverage = state.enableAlphaToCoverage};
+  const nri::MultisampleDesc multisample{.sampleMask = nri::ALL,
+                                         .sampleNum = state.sampleCount};
 
   u32 writeMask = state.colorWriteEnable;
   if (ShaderHash(state.pixelShader) == kBDFurPSHash)
@@ -278,14 +278,16 @@ const nri::Pipeline *GetOrCreatePipeline(const PipelineState &state,
   return it->second.get();
 }
 
-size_t PipelineCacheSize() {
-  std::lock_guard lock(g_mutex);
-  return g_pipelines.size();
-}
-
 void ResetPipelineCache() {
   std::lock_guard lock(g_mutex);
   g_pipelines.clear();
+}
+
+std::filesystem::path CacheFilePath(std::string_view name) {
+  std::filesystem::path root = REX_PATHS().cache_root.Get();
+  if (root.empty())
+    root = rex::platform::GetUserFolder();
+  return root / name;
 }
 
 } // namespace bd::gpu

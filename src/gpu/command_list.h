@@ -114,6 +114,7 @@ public:
   // The Vulkan vertex shaders negate y, so NRI must not flip the viewport too.
   void SetViewport(const nri::Viewport &viewport);
   void SetScissor(const nri::Rect &rect);
+  void SetFullViewport(u32 width, u32 height);
   void SetStencilReference(u8 reference);
   void SetVertexBuffers(u32 first, std::span<const nri::VertexBufferDesc> views);
   void SetIndexBuffer(const BufferRef &indices, nri::IndexType type);

@@ -8,7 +8,6 @@
 #include "gpu/sampler_cache.h"
 
 #include <algorithm>
-#include <cstring>
 #include <limits>
 #include <mutex>
 #include <unordered_map>
@@ -89,10 +88,7 @@ nri::Filter ConvertFilter(xe::TextureFilter filter) {
 
 } // namespace
 
-nri::SamplerDesc DecodeFromFetch(const u32 fc[6]) {
-  xe::TextureFetch fetch;
-  std::memcpy(&fetch, fc, sizeof(fetch));
-
+nri::SamplerDesc DecodeFromFetch(const xe::TextureFetch &fetch) {
   nri::SamplerDesc d{};
   d.addressModes = {ConvertClamp(fetch.clamp_x), ConvertClamp(fetch.clamp_y),
                     ConvertClamp(fetch.clamp_z)};
@@ -150,13 +146,8 @@ u32 ResolveSlotLocked(const nri::SamplerDesc &desc) {
     BindlessFreeSlot(s.sampler_descriptor_used, slot, kFirstSamplerSlot);
     return 0;
   }
-  const nri::UpdateDescriptorRangeDesc update{
-      .descriptorSet = s.sampler_descriptor_set,
-      .rangeIndex = 0,
-      .baseDescriptor = slot,
-      .descriptors = &sampler,
-      .descriptorNum = 1};
-  nri.UpdateDescriptorRanges(&update, 1);
+  const nri::Descriptor *const descriptor = sampler;
+  nri.WriteDescriptors(s.sampler_descriptor_set, slot, {&descriptor, 1});
   c.map.emplace(key, CachedSampler{NRIPtr<nri::Descriptor>(sampler), slot});
   return slot;
 }

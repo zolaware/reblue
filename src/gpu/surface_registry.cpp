@@ -157,7 +157,6 @@ void ResetIssuedSurface(GuestTexture *surface, u32 guest_format,
   surface->resolveLevel = 0;
   surface->resolveFace = 0;
   surface->pendingDestroy = false;
-  surface->pendingGPURead = false;
   surface->reflection = false;
   surface->fresh = true;
   GuestTexture::MarkStateChanged();

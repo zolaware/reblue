@@ -16,6 +16,7 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <bitset>
 #include <cmath>
 #include <memory>
 #include <rex/types.h>
@@ -43,10 +44,21 @@ enum class ResourceType : u32 {
   PixelShader = 8,
 };
 
+constexpr bool IsTexture(ResourceType type) {
+  return type == ResourceType::Texture ||
+         type == ResourceType::VolumeTexture ||
+         type == ResourceType::RenderTarget ||
+         type == ResourceType::DepthStencil;
+}
+
+struct ResourceEntry {
+  u32 guest_va = 0;
+  ResourceType type = ResourceType::Texture;
+};
+
 union GuestTextureX360 {
   D3DTexture as_texture;
   D3DSurface as_surface;
-  u8 raw[52];
 };
 REX_STATIC_ASSERT_SIZE(GuestTextureX360, 0x34);
 
@@ -62,7 +74,6 @@ struct GuestTexture : rex::NonCopyable {
   GuestTextureX360 x360;
 
   ResourceType type = ResourceType::Texture;
-  u32 selfVa = 0;
 
   NRIPtr<nri::Texture> textureHolder;
   // Written only through SetTexture.
@@ -103,7 +114,6 @@ struct GuestTexture : rex::NonCopyable {
   u32 resolveFace = 0;
   bool registered = false;
   bool pendingDestroy = false;
-  bool pendingGPURead = false;
   bool reflection = false;
   // Set by the shadow creation sites, which have a size setting of their own.
   bool scaleExempt = false;
@@ -191,6 +201,15 @@ struct GuestTexture : rex::NonCopyable {
     MarkSampleChanged();
   }
 
+  GuestTexture *Content() {
+    return sourceSurface && sourceSurface->texture ? sourceSurface : this;
+  }
+  bool CanCopyFrom(const GuestTexture &source) const {
+    return source.hostWidth == hostWidth && source.hostHeight == hostHeight &&
+           source.format == format && source.sampleCount == 1 &&
+           resolveExpScale == 1.0f;
+  }
+
   GuestTexture() = default;
   explicit GuestTexture(ResourceType t) : type(t) {}
   ~GuestTexture() { MarkSampleChanged(); }
@@ -200,18 +219,10 @@ private:
   static inline std::atomic<u64> sampleGeneration{0};
 };
 
-union GuestBufferX360 {
-  D3DVertexBuffer as_vertex_buffer; // 32 bytes
-  D3DIndexBuffer as_index_buffer;   // 32 bytes
-  u8 raw[32];
-};
-REX_STATIC_ASSERT_SIZE(GuestBufferX360, 0x20);
-
 struct GuestBuffer : rex::NonCopyable {
-  GuestBufferX360 x360;
+  D3DVertexBuffer x360; // == D3DIndexBuffer layout
 
   ResourceType type = ResourceType::VertexBuffer;
-  u32 selfVa = 0;
 
   NRIPtr<nri::Buffer> buffer;
   // Block mode: a physical mesh can be a non-owning offset view into a shared
@@ -246,7 +257,6 @@ struct GuestShader : rex::NonCopyable {
   D3DVertexShader x360; // == D3DPixelShader layout
 
   ResourceType type = ResourceType::VertexShader;
-  u32 selfVa = 0;
 
   // Index 1 is a pixel shader that discards on the alpha test.
   // A null bytecode means not built.
@@ -274,19 +284,23 @@ struct GuestVertexElement {
 };
 REX_STATIC_ASSERT_SIZE(GuestVertexElement, 0x0C);
 
+enum class D3DDeclUsage : u8;
+
 struct GuestVertexDeclaration : rex::NonCopyable {
   D3DVertexDeclaration x360;
 
   ResourceType type = ResourceType::VertexDeclaration;
-  u32 selfVa = 0;
 
   u64 hash = 0;
   std::vector<nri::VertexAttributeDesc> attributes;
-  std::unique_ptr<GuestVertexElement[]> vertexElements;
-  u32 vertexElementCount = 0;
+  std::bitset<256> usages;
   // The D3DDECLTYPE of each vertex shader input, by location. 0 where the
   // declaration omits the input.
   std::array<u32, 12> vertexInputTypes{};
+
+  bool Declares(D3DDeclUsage usage) const {
+    return usages[static_cast<u8>(usage)];
+  }
 
   GuestVertexDeclaration() = default;
 };

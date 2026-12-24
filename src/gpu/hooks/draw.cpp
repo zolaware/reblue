@@ -28,13 +28,13 @@
 #include <rex/utility.h>
 #include <rex/xenos/state.h>
 
-#include "core/cvar_table.h"
 #include "core/logging.h"
 #include "core/mem.h"
 #include "gpu/constant_buffers.h"
 #include "gpu/d3d.h"
 #include "gpu/device.h"
 #include "gpu/format.h"
+#include "gpu/frame.h"
 #include "gpu/host_resource_heap.h"
 #include "gpu/output.h"
 #include "gpu/reflection_visibility.h"
@@ -85,7 +85,8 @@ void DispatchDraw(u32 device_guest, u32 primitive_type, const char *name,
   // connected (TRACY_ON_DEMAND).
   char zone_name[64] = "Draw";
   if (REX_PROFILE_IS_CONNECTED()) {
-    const u64 ps_hash = bd::gpu::ShaderHash(bd::gpu::state().pixel_shader);
+    const u64 ps_hash =
+        bd::gpu::ShaderHash(bd::gpu::state().pipelineState.pixelShader);
     std::snprintf(zone_name, sizeof(zone_name), "Draw pass=%u ps=%016llX",
                   bd::gpu::CurrentRenderPassId(),
                   static_cast<unsigned long long>(ps_hash));
@@ -99,7 +100,7 @@ void DispatchDraw(u32 device_guest, u32 primitive_type, const char *name,
   // list they all write is single-producer.
   auto &s = bd::gpu::state();
   std::unique_lock<std::mutex> lock(s.mutex);
-  bd::gpu::Video::OpenCommandListLocked();
+  bd::gpu::BeginCommandList(s);
 
   // PSO key includes topology, so set it before any flush.
   bd::gpu::Video::SetDirtyValue<nri::Topology>(
@@ -118,9 +119,6 @@ void DispatchDraw(u32 device_guest, u32 primitive_type, const char *name,
   }
 
   auto *cmd_list = s.command_list;
-  if (!cmd_list)
-    return;
-
   rex::ScopeGuard counted;
   auto &reflection = bd::gpu::ReflectionVisibility::Get();
   if (reflection.BeginDraw(s))

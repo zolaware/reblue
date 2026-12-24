@@ -13,6 +13,8 @@
 #include <cmath>
 #include <cstddef>
 
+#include <rex/gpu/graphics_system.h>
+#include <rex/module.h>
 #include <rex/ppc/context.h>
 #include <rex/ppc/hook.h>
 #include <rex/ppc/midasm.h>
@@ -24,7 +26,6 @@
 #include "engine/graphics/frame_interp.h"
 #include "engine/settings/settings.h"
 #include "engine/task.h"
-#include "gpu/gpu.h"
 
 namespace bd::engine {
 namespace {
@@ -81,7 +82,10 @@ bool InterpolationActive() {
 }
 
 void Advance() {
-  const i32 fps = bd::gpu::GetFPSLimit();
+  auto *graphics = REX_GRAPHICS();
+  const i32 fps =
+      graphics ? static_cast<i32>(graphics->GetSettings().frame_limit.Get())
+               : 0;
   g_interpActive.store((fps == 0 || fps > 30) && !SofdecPlayer::Playing(),
                        std::memory_order_relaxed);
   const double now = NowSeconds();

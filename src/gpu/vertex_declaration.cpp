@@ -8,8 +8,8 @@
 #include "gpu/vertex_declaration.h"
 
 #include <algorithm>
-#include <memory>
 #include <mutex>
+#include <span>
 #include <tuple>
 #include <unordered_map>
 #include <vector>
@@ -81,19 +81,16 @@ GuestVertexDeclaration *CreateVertexDeclaration(GuestVertexElement *elements) {
     ++element_count;
   }
 
-  // The guest D3DDevice_CreateVertexDeclaration treats the caller's
-  // element array as const, only reading ->Stream and memcpy'ing it, and BD
-  // passes some decls from read-only .rdata (the CRI/Sofdec movie quad decl at
-  // word_82069D80), so normalizing padding in place AVs. Zero the padding in a
-  // local copy and hash that for a stable cache key.
+  // BD passes some declarations from read-only memory, so the elements are
+  // never written.
   std::vector<GuestVertexElement> normalized(elements,
-                                             elements + element_count + 1);
-  for (auto &ne : normalized)
-    ne.padding = 0;
+                                             elements + element_count);
+  for (auto &e : normalized)
+    e.padding = 0;
 
-  const u64 hash = rex::HashXXH3(std::span<const u8>(
-      reinterpret_cast<const u8 *>(normalized.data()),
-      element_count * sizeof(GuestVertexElement)));
+  const u64 hash = rex::HashXXH3(
+      std::span<const u8>(reinterpret_cast<const u8 *>(normalized.data()),
+                          normalized.size() * sizeof(GuestVertexElement)));
 
   auto *decl = HostResourceHeap::Alloc<GuestVertexDeclaration>();
   if (!decl) {
@@ -104,10 +101,11 @@ GuestVertexDeclaration *CreateVertexDeclaration(GuestVertexElement *elements) {
   }
   decl->hash = hash;
 
-  for (auto *e = elements; !is_end(*e); ++e) {
-    const D3DDeclType type = decl_type_of(*e);
-    const auto usage = static_cast<D3DDeclUsage>(e->usage);
-    const u32 usage_index = e->usageIndex;
+  for (const auto &e : normalized) {
+    decl->usages.set(e.usage);
+    const D3DDeclType type = decl_type_of(e);
+    const auto usage = static_cast<D3DDeclUsage>(e.usage);
+    const u32 usage_index = e.usageIndex;
     // Off the table means no shader declares it.
     const u32 location = resolve_location(usage, usage_index);
     if (location == kNoLocation)
@@ -126,9 +124,9 @@ GuestVertexDeclaration *CreateVertexDeclaration(GuestVertexElement *elements) {
         {.d3d = {.semanticName = ConvertDeclUsage(usage),
                  .semanticIndex = usage_index},
          .vk = {.location = location},
-         .offset = e->offset,
+         .offset = e.offset,
          .format = format,
-         .streamIndex = e->stream});
+         .streamIndex = e.stream});
   }
 
   // Every input the shaders can declare needs an element: D3D12 wants one per
@@ -145,11 +143,6 @@ GuestVertexDeclaration *CreateVertexDeclaration(GuestVertexElement *elements) {
            .streamIndex = 15});
     }
   }
-
-  decl->vertexElements =
-      std::make_unique<GuestVertexElement[]>(element_count + 1);
-  std::copy(normalized.begin(), normalized.end(), decl->vertexElements.get());
-  decl->vertexElementCount = element_count + 1;
 
   {
     std::lock_guard<std::mutex> lock(g_declByHashMutex);

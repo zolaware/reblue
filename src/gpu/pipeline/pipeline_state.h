@@ -63,15 +63,11 @@ REX_PACKED_STRUCT(PipelineState, {
   nri::Format renderTargetFormat{};
   nri::Format depthStencilFormat{};
   nri::Sample_t sampleCount = 1;
-  bool enableAlphaToCoverage = false;
   // Selects the pixel shader that discards on the alpha test.
   bool alphaTest = false;
   // When set, the pipeline cache swaps the guest PS for occlusion_count_ps.
   // Hashed so the counting variant is its own PSO. Off for normal draws.
   bool occlusionCounting = false;
-  // Dead field, always false, kept only to hold the PSO raw-byte hash / CSV
-  // schema stable. Drop on the next cache regen.
-  bool enhancedDOF = false;
 })
 
 // PipelineState is hashed by raw bytes (XXH3 over sizeof) and embedded by value

@@ -106,6 +106,7 @@ std::unordered_map<u32, std::vector<u32>> g_modelTechs;  // by VO VA
 std::unordered_map<u32, std::vector<u32>> g_modelAssets; // VO -> LMs
 std::unordered_set<u64> g_emitted; // (tech, declHash) emission guard
 thread_local u32 t_currentAssetVa = 0;
+thread_local bool t_loading = false;
 
 // handleVa = hcg slot pointer from the table, and the D3D shader VA is
 // *handleVa.
@@ -190,8 +191,7 @@ std::vector<u32> ReachableTechniques(u32 base) {
 }
 
 // Caller holds g_mutex and has a valid snapshot. Crosses one (technique,
-// decl) with the template table and enqueues the results. The active load
-// token, thread-local to the precache, gates the model-ready wait.
+// decl) with the template table and enqueues the results.
 void EmitTechDeclLocked(u32 tech, const DeclRecord &d) {
   if (!g_emitted.insert(rex::hash_combine(d.decl->hash, tech)).second)
     return;
@@ -218,9 +218,9 @@ void EmitTechDeclLocked(u32 tech, const DeclRecord &d) {
             p.cullMode = g.cullModes[cu];
             p.alphaTest = g.alphaTests[at];
             SanitizePipelineState(p);
-            EnqueuePipeline(p);
+            EnqueuePipeline(p, t_loading);
             if (const auto ms = SceneMSAATwin(p, msaa))
-              EnqueuePipeline(*ms);
+              EnqueuePipeline(*ms, t_loading);
           }
         }
       }
@@ -343,6 +343,7 @@ void OnLoadModelCreated(u32 loadModelVa, u32 visualVa) {
 }
 
 void OnLoadBegin(u32 loadModelVa) {
+  t_loading = true;
   t_currentAssetVa = loadModelVa;
   if (loadModelVa) {
     std::lock_guard<std::mutex> lock(g_mutex);
@@ -357,7 +358,10 @@ void OnLoadBegin(u32 loadModelVa) {
   }
 }
 
-void OnLoadEnd() { t_currentAssetVa = 0; }
+void OnLoadEnd() {
+  t_loading = false;
+  t_currentAssetVa = 0;
+}
 
 void OnDeclRegistered(u32 slotVa, u8 stride) {
   if (!t_currentAssetVa)
@@ -370,15 +374,8 @@ void OnDeclRegistered(u32 slotVa, u8 stride) {
   if (!decl)
     return;
 
-  bool skinned = false;
-  for (u32 i = 0; i < decl->vertexElementCount; ++i) {
-    const auto usage = static_cast<D3DDeclUsage>(decl->vertexElements[i].usage);
-    if (usage == D3DDeclUsage::kBlendWeight ||
-        usage == D3DDeclUsage::kBlendIndices) {
-      skinned = true;
-      break;
-    }
-  }
+  const bool skinned = decl->Declares(D3DDeclUsage::kBlendWeight) ||
+                       decl->Declares(D3DDeclUsage::kBlendIndices);
 
   std::lock_guard<std::mutex> lock(g_mutex);
   AssetInfo &asset = g_assets[t_currentAssetVa];
@@ -418,10 +415,8 @@ void ReemitPredictions() {
 } // namespace bd::gpu
 
 // Midasm hooks: bracket bdSceneGraphBuild so predicted PSOs are queued before
-// the model goes live. Hook C registers decls, and bdModelLoadEnd closes the
-// token.
+// the model goes live.
 REX_MIDASM_HOOK(bdModelLoadBeginHook, (u32 loadModelVa)) {
-  bd::gpu::BeginLoadCapture();
   bd::gpu::OnLoadBegin(loadModelVa);
 }
 REX_MIDASM_AT(bdModelLoadBeginHook, kbdModelLoadBeginHook, before, r30);
@@ -453,10 +448,7 @@ REX_MIDASM_AT(bdTechAssignHook, kbdTechAssignHook_8, after, r25);
 REX_MIDASM_AT(bdTechAssignHook, kbdTechAssignHook_9, after, r25);
 REX_MIDASM_AT(bdTechAssignHook, kbdTechAssignHook_10, after, r29);
 
-REX_MIDASM_HOOK(bdModelLoadEndHook, ()) {
-  bd::gpu::OnLoadEnd();
-  bd::gpu::EndLoadCapture();
-}
+REX_MIDASM_HOOK(bdModelLoadEndHook, ()) { bd::gpu::OnLoadEnd(); }
 REX_MIDASM_AT(bdModelLoadEndHook, kbdModelLoadEndHook, before);
 
 // r3 = the declaration cache slot hcgVertexDeclarationRegist returned, r31 =

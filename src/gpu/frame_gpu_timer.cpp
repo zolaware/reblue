@@ -59,11 +59,13 @@ bool CreateQueries() {
   if (!g_pool) {
     const nri::QueryPoolDesc desc{.queryType = nri::QueryType::TIMESTAMP,
                                   .capacity = kPairs * kQueries};
-    nri::QueryPool *pool = nullptr;
-    if (NRIInterface::Get().CreateQueryPool(*state().device, desc, pool) !=
-        nri::Result::SUCCESS)
+    g_pool = CreateHostObject<nri::QueryPool>(
+        "query pool", "gpu-timer",
+        [&](nri::Device &device, nri::QueryPool *&pool) {
+          return NRIInterface::Get().CreateQueryPool(device, desc, pool);
+        });
+    if (!g_pool)
       return false;
-    g_pool.reset(pool);
   }
   if (!g_readback) {
     nri::BufferDesc desc{};

@@ -50,17 +50,19 @@ ReflectionVisibility &ReflectionVisibility::Get() {
 }
 
 bool ReflectionVisibility::CreateQueries() {
-  const auto &nri = NRIInterface::Get();
-  nri::Device &device = *state().device;
   if (!queries_->pool) {
-    if (!nri.GetDeviceDesc(device).features.occlusion)
+    const auto &nri = NRIInterface::Get();
+    if (!nri.GetDeviceDesc(*state().device).features.occlusion)
       return false;
     const nri::QueryPoolDesc desc{.queryType = nri::QueryType::OCCLUSION,
                                   .capacity = kNumFrames * kQueriesPerSlot};
-    nri::QueryPool *pool = nullptr;
-    if (nri.CreateQueryPool(device, desc, pool) != nri::Result::SUCCESS)
+    queries_->pool = CreateHostObject<nri::QueryPool>(
+        "query pool", "reflection-visibility",
+        [&](nri::Device &device, nri::QueryPool *&pool) {
+          return nri.CreateQueryPool(device, desc, pool);
+        });
+    if (!queries_->pool)
       return false;
-    queries_->pool.reset(pool);
   }
   if (!queries_->readback) {
     nri::BufferDesc desc{};
@@ -96,8 +98,9 @@ void ReflectionVisibility::BeginList(CommandList &cmd, u32 slot) {
 }
 
 bool ReflectionVisibility::BeginDraw(const VideoState &s) {
+  const GuestShader *pixel_shader = s.pipelineState.pixelShader;
   if (!texture_ || s.textures[kPlaneReflectSampler] != texture_ ||
-      !s.pixel_shader || !s.pixel_shader->samplesReflection)
+      !pixel_shader || !pixel_shader->samplesReflection)
     return false;
   if (activeSlot_ < 0 || used_ == kQueriesPerSlot) {
     uncounted_ = true;

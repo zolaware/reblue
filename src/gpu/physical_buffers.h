@@ -13,25 +13,17 @@
 
 #include <rex/types.h>
 
+#include "gpu/nri_interface.h"
+
 namespace bd::gpu {
 
 struct GuestBuffer;
 enum class ResourceType : u32;
 
-// For an engine-owned D3DIndexBuffer / D3DVertexBuffer struct VA that missed
-// HostResourceHeap::FromGuest. Bootstrap rebuilds and registers a host
-// GuestBuffer from a fully initialized X360 struct, for buffers no
-// creation-time registration ever saw (asset-loaded meshes patched by an
-// unhooked loader).
-GuestBuffer *FindPhysicalBufferByStruct(u32 struct_va);
-GuestBuffer *AdoptPhysicalBuffer(u32 struct_va,
-                                               ResourceType rtype);
+GuestBuffer *ResolveGuestBuffer(u32 va, ResourceType type);
 
-// FindPhysicalBufferByStruct, then AdoptPhysicalBuffer. Used by
-// every draw/lock hook that binds a physical VB/IB by its engine-owned VA.
-GuestBuffer *ResolveGuestBufferVa(u32 va, ResourceType rtype);
-
-void SwapCopy(void *dst, const void *src, u32 size, u32 element_size);
+bool UploadSwapped(nri::Buffer &buffer, u64 offset, u32 guest_va, u32 size,
+                   u32 element_size);
 
 // Frees every physical buffer and block. Only while the GPU is idle.
 void ResetPhysicalBuffers();

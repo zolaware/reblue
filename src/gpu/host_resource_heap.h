@@ -48,7 +48,6 @@ public:
     // create path sets the real type bits.
     std::memset(host, 0, sizeof(T));
     auto *obj = new (host) T(std::forward<Args>(args)...);
-    obj->selfVa = guest;
     Register(guest, obj->type);
     return obj;
   }
@@ -57,7 +56,7 @@ public:
   static bool GetType(u32 guest_va, ResourceType *out_type);
 
   // A copy of every live object's VA and type.
-  static std::vector<std::pair<u32, ResourceType>> Entries();
+  static std::vector<ResourceEntry> Entries();
 
   // Empties the registry without touching the objects, for after the heap
   // they lived in is gone.

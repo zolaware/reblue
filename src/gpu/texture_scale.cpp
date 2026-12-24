@@ -13,6 +13,7 @@
 
 #include <algorithm>
 #include <mutex>
+#include <string_view>
 #include <vector>
 
 #include "core/logging.h"
@@ -61,6 +62,8 @@ void Video::ApplyHostScaleChange() {
     std::lock_guard lock(s.promoted_mutex);
     promoted.assign(s.promoted.begin(), s.promoted.end());
   }
+  if (s.back_buffer_surface)
+    promoted.push_back(s.back_buffer_surface);
   u32 textures = 0;
   u32 cpu_written = 0;
   for (GuestTexture *tex : promoted) {
@@ -129,35 +132,35 @@ void Video::DemoteForCPUWrite(GuestTexture *tex) {
   RecreateTexture(tex);
 }
 
+bool BuildHostTexture(GuestTexture *tex, std::string_view tag) {
+  tex->SetSize(tex->width, tex->height);
+  nri::TextureDesc desc =
+      HostTextureDesc(tex->format, tex->hostWidth, tex->hostHeight);
+  if (tex->type == ResourceType::RenderTarget)
+    desc.usage |= nri::TextureUsageBits::COLOR_ATTACHMENT;
+  desc.mipNum = static_cast<nri::Dim_t>(std::max(tex->mipLevels, 1u));
+  desc.sampleNum = tex->sampleCount;
+
+  tex->textureHolder = CreateHostTexture(desc, tag);
+  tex->state = kStateUndefined;
+  tex->fresh = true;
+  tex->SetTexture(tex->textureHolder.get());
+  tex->roleNamed = false;
+  return tex->texture != nullptr;
+}
+
 void Video::RecreateTexture(GuestTexture *tex) {
-  const u32 width = tex->width;
-  const u32 height = tex->height;
   if (!HostDevice())
     return;
 
   RetireTextureBindings(tex);
   ParkTextureGPUObjects(tex);
 
-  const bool is_depth = IsDepthFormat(tex->format);
-  nri::TextureDesc desc = HostTextureDesc(
-      tex->format, GuestTexture::HostExtent(width, tex->scaleX),
-      GuestTexture::HostExtent(height, tex->scaleY));
-  if (tex->type == ResourceType::RenderTarget)
-    desc.usage |= nri::TextureUsageBits::COLOR_ATTACHMENT;
-  desc.mipNum = static_cast<nri::Dim_t>(std::max(tex->mipLevels, 1u));
-  desc.sampleNum = tex->sampleCount;
-
-  tex->textureHolder = CreateHostTexture(desc, "resized-texture");
-  tex->state = kStateUndefined;
-  tex->fresh = true;
-  tex->SetTexture(tex->textureHolder.get());
-  tex->roleNamed = false;
-  if (!tex->texture) {
-    REXBD_ERROR("Texture resize to {}x{} failed", width, height);
+  if (!BuildHostTexture(tex, "resized-texture")) {
+    REXBD_ERROR("Texture resize to {}x{} failed", tex->width, tex->height);
     return;
   }
-  tex->SetSize(width, height);
-  if (!is_depth)
+  if (!IsDepthFormat(tex->format))
     BindTextureSRV(tex);
 }
 

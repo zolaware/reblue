@@ -30,12 +30,8 @@
 #include "src/gpu/shaders/hlsl/copy_vs.hlsl.dxil.h"
 #include "src/gpu/shaders/hlsl/gtao_occlusion_ps.hlsl.dxil.h"
 #include "src/gpu/shaders/hlsl/gamma_correction_ps.hlsl.dxil.h"
-#include "src/gpu/shaders/hlsl/resolve_msaa_color_2x.hlsl.dxil.h"
-#include "src/gpu/shaders/hlsl/resolve_msaa_color_4x.hlsl.dxil.h"
-#include "src/gpu/shaders/hlsl/resolve_msaa_color_8x.hlsl.dxil.h"
-#include "src/gpu/shaders/hlsl/resolve_msaa_depth_2x.hlsl.dxil.h"
-#include "src/gpu/shaders/hlsl/resolve_msaa_depth_4x.hlsl.dxil.h"
-#include "src/gpu/shaders/hlsl/resolve_msaa_depth_8x.hlsl.dxil.h"
+#include "src/gpu/shaders/hlsl/resolve_msaa_color_ps.hlsl.dxil.h"
+#include "src/gpu/shaders/hlsl/resolve_msaa_depth_ps.hlsl.dxil.h"
 #else
 #include "src/gpu/shaders/hlsl/ao_blur_ps.hlsl.spirv.h"
 #include "src/gpu/shaders/hlsl/ao_composite_ps.hlsl.spirv.h"
@@ -45,12 +41,8 @@
 #include "src/gpu/shaders/hlsl/copy_vs.hlsl.spirv.h"
 #include "src/gpu/shaders/hlsl/gtao_occlusion_ps.hlsl.spirv.h"
 #include "src/gpu/shaders/hlsl/gamma_correction_ps.hlsl.spirv.h"
-#include "src/gpu/shaders/hlsl/resolve_msaa_color_2x.hlsl.spirv.h"
-#include "src/gpu/shaders/hlsl/resolve_msaa_color_4x.hlsl.spirv.h"
-#include "src/gpu/shaders/hlsl/resolve_msaa_color_8x.hlsl.spirv.h"
-#include "src/gpu/shaders/hlsl/resolve_msaa_depth_2x.hlsl.spirv.h"
-#include "src/gpu/shaders/hlsl/resolve_msaa_depth_4x.hlsl.spirv.h"
-#include "src/gpu/shaders/hlsl/resolve_msaa_depth_8x.hlsl.spirv.h"
+#include "src/gpu/shaders/hlsl/resolve_msaa_color_ps.hlsl.spirv.h"
+#include "src/gpu/shaders/hlsl/resolve_msaa_depth_ps.hlsl.spirv.h"
 #endif
 
 namespace bd::gpu {
@@ -72,10 +64,7 @@ constexpr u32 kPointSamplerSlot = 1;
 constexpr f32 kMaxSamplerLOD = 16.0f;
 
 constexpr nri::ShaderDesc PixelShader(const void *bytecode, u64 size) {
-  return {.stage = nri::StageBits::FRAGMENT_SHADER,
-          .bytecode = bytecode,
-          .size = size,
-          .entryPointName = "main"};
+  return ShaderStage(nri::StageBits::FRAGMENT_SHADER, bytecode, size);
 }
 
 nri::SamplerDesc ClampSamplerDesc(nri::Filter filter, nri::Filter mip) {
@@ -142,13 +131,7 @@ bool BuildNullDescriptors(VideoState &s) {
     views[i] = s.null_texture_views[i].get();
   }
 
-  const nri::UpdateDescriptorRangeDesc update{
-      .descriptorSet = s.texture_descriptor_set,
-      .rangeIndex = 0,
-      .baseDescriptor = 0,
-      .descriptors = views.data(),
-      .descriptorNum = kNullTextureDescriptorCount};
-  NRIInterface::Get().UpdateDescriptorRanges(&update, 1);
+  NRIInterface::Get().WriteDescriptors(s.texture_descriptor_set, 0, views);
   return true;
 }
 
@@ -165,13 +148,7 @@ bool BuildReservedSampler(VideoState &s, u32 slot, nri::Filter filter,
   }
   out.reset(sampler);
   const nri::Descriptor *const descriptor = sampler;
-  const nri::UpdateDescriptorRangeDesc update{
-      .descriptorSet = s.sampler_descriptor_set,
-      .rangeIndex = 0,
-      .baseDescriptor = slot,
-      .descriptors = &descriptor,
-      .descriptorNum = 1};
-  nri.UpdateDescriptorRanges(&update, 1);
+  nri.WriteDescriptors(s.sampler_descriptor_set, slot, {&descriptor, 1});
   s.sampler_descriptor_used[slot] = true;
   return true;
 }
@@ -213,10 +190,7 @@ BuildFullscreenPipeline(VideoState &s, const nri::ShaderDesc &ps,
                         nri::Format depth_format, const char *tag,
                         nri::Sample_t samples = 1) {
   const std::array shaders{
-      nri::ShaderDesc{.stage = nri::StageBits::VERTEX_SHADER,
-                      .bytecode = REBLUE_BLOB_SYMBOL(copy_vs),
-                      .size = sizeof(REBLUE_BLOB_SYMBOL(copy_vs)),
-                      .entryPointName = "main"},
+      ShaderStage(nri::StageBits::VERTEX_SHADER, REBLUE_SHADER_BLOB(copy_vs)),
       ps};
   nri::MultisampleDesc multisample{};
   multisample.sampleMask = nri::ALL;
@@ -266,31 +240,6 @@ const nri::Pipeline *GetOrCreateAOPipeline(VideoState &s,
   if (!pipeline)
     pipeline = BuildColorPipeline(s, ps, kAOFormat, tag);
   return pipeline.get();
-}
-
-// Resolve shader of each sample count, 2 then 4 then 8.
-constexpr u32 kMSAATierCount = 3;
-constexpr std::array<nri::ShaderDesc, kMSAATierCount> kResolveMSAAColor{
-    PixelShader(REBLUE_SHADER_BLOB(resolve_msaa_color_2x)),
-    PixelShader(REBLUE_SHADER_BLOB(resolve_msaa_color_4x)),
-    PixelShader(REBLUE_SHADER_BLOB(resolve_msaa_color_8x))};
-constexpr std::array<nri::ShaderDesc, kMSAATierCount> kResolveMSAADepth{
-    PixelShader(REBLUE_SHADER_BLOB(resolve_msaa_depth_2x)),
-    PixelShader(REBLUE_SHADER_BLOB(resolve_msaa_depth_4x)),
-    PixelShader(REBLUE_SHADER_BLOB(resolve_msaa_depth_8x))};
-
-// Index into the tables above, or -1.
-i32 MSAATierIndex(nri::Sample_t count) {
-  switch (count) {
-  case 2:
-    return 0;
-  case 4:
-    return 1;
-  case 8:
-    return 2;
-  default:
-    return -1;
-  }
 }
 
 // What s.gamma_correction_pipeline was built for.
@@ -431,28 +380,22 @@ const nri::Pipeline *GetOrCreateResolvePipeline(VideoState &s,
       .first->second.get();
 }
 
-// Renders single-sample, reading the multisampled source as a Texture2DMS.
 const nri::Pipeline *GetOrCreateResolveMSAAPipeline(VideoState &s,
-                                                    nri::Format dst_format,
-                                                    nri::Sample_t src_samples,
-                                                    bool depth) {
-  const i32 tier = MSAATierIndex(src_samples);
-  if (tier < 0)
-    return nullptr;
-  const u64 key = (static_cast<u64>(dst_format) << 8) |
-                  (static_cast<u64>(tier) << 1) | (depth ? 1u : 0u);
-  auto it = s.resolve_msaa_pipelines.find(key);
-  if (it != s.resolve_msaa_pipelines.end())
+                                                    nri::Format format) {
+  auto it = s.resolve_msaa_pipelines_by_format.find(format);
+  if (it != s.resolve_msaa_pipelines_by_format.end())
     return it->second.get();
-
   auto pipeline =
-      depth ? BuildDepthPipeline(s, kResolveMSAADepth[tier], dst_format,
-                                 "resolve-msaa")
-            : BuildColorPipeline(s, kResolveMSAAColor[tier], dst_format,
-                                 "resolve-msaa");
+      IsDepthFormat(format)
+          ? BuildDepthPipeline(
+                s, PixelShader(REBLUE_SHADER_BLOB(resolve_msaa_depth_ps)),
+                format, "resolve-msaa")
+          : BuildColorPipeline(
+                s, PixelShader(REBLUE_SHADER_BLOB(resolve_msaa_color_ps)),
+                format, "resolve-msaa");
   if (!pipeline)
     return nullptr;
-  return s.resolve_msaa_pipelines.emplace(key, std::move(pipeline))
+  return s.resolve_msaa_pipelines_by_format.emplace(format, std::move(pipeline))
       .first->second.get();
 }
 

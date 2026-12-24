@@ -12,7 +12,10 @@
 #include "gpu/device.h"
 
 #include <mutex>
+#include <span>
 #include <utility>
+
+#include <rex/platform/perf.h>
 
 #include "core/logging.h"
 #include "core/mem.h"
@@ -33,8 +36,6 @@ void DetachMirrorsLocked(VideoState &s, GuestTexture *dead) {
     s.last_drawn_rt = nullptr;
   if (s.fullscreen_chain_head == dead)
     s.fullscreen_chain_head = nullptr;
-  if (s.scene_depth == dead)
-    s.scene_depth = nullptr;
   if (s.last_resolved_dst == dead)
     s.last_resolved_dst = nullptr;
   for (u32 i = 0; i < 16; ++i) {
@@ -48,9 +49,9 @@ void DetachMirrorsLocked(VideoState &s, GuestTexture *dead) {
   s.draw_framebuffer_bound = false;
 }
 
-bool DrainResolveLinksLocked(VideoState &s, GuestTexture *tex,
+void DrainResolveLinksLocked(VideoState &s, GuestTexture *tex,
                              bool aliasable_only) {
-  const bool recorded = MaterializeOutboundLocked(s, tex, aliasable_only);
+  MaterializeOutboundLocked(s, tex, aliasable_only);
   DetachSourceSurfaceLocked(s, tex);
   for (GuestTexture *dst : tex->destinationTextures) {
     if (dst && dst->sourceSurface == tex) {
@@ -63,7 +64,6 @@ bool DrainResolveLinksLocked(VideoState &s, GuestTexture *tex,
     }
   }
   tex->destinationTextures.clear();
-  return recorded;
 }
 
 } // namespace
@@ -87,7 +87,9 @@ void ParkTextureGPUObjects(GuestTexture *tex) {
     ParkTextureGPUObjects(tex->companionCube.get());
 }
 
-void DestroyResourceNow(u32 guest_va, ResourceType type) {
+namespace {
+
+void DestroyResource(u32 guest_va, ResourceType type) {
   void *host = bd::mem::at<u8>(guest_va);
   switch (type) {
   case ResourceType::Texture:
@@ -124,6 +126,22 @@ void DestroyResourceNow(u32 guest_va, ResourceType type) {
     break;
   default:
     break;
+  }
+}
+
+} // namespace
+
+void DestroyResources(std::span<const ResourceEntry> entries) {
+  REX_PROFILE_SCOPE("DestroyResources");
+  for (const ResourceEntry &entry : entries) {
+    if (!IsTexture(entry.type))
+      continue;
+    if (auto *tex = HostResourceHeap::FromGuest<GuestTexture>(entry.guest_va))
+      tex->pendingDestroy = true;
+  }
+  for (const ResourceEntry &entry : entries) {
+    state().deferred_destroy.Done(entry.guest_va);
+    DestroyResource(entry.guest_va, entry.type);
   }
 }
 
@@ -177,8 +195,7 @@ void Video::RetireTextureBindings(GuestTexture *tex) {
   auto &s = state();
   std::lock_guard lock(s.mutex);
   RetireTextureBindingsLocked(s, tex);
-  tex->pendingGPURead =
-      DrainResolveLinksLocked(s, tex, /*aliasable_only=*/true);
+  DrainResolveLinksLocked(s, tex, /*aliasable_only=*/true);
   s.draw_framebuffer_bound = false;
 }
 
@@ -188,8 +205,7 @@ void Video::NotifyTextureDestroyed(GuestTexture *dead) {
   auto &s = state();
   std::lock_guard lock(s.mutex);
   RetireTextureBindingsLocked(s, dead);
-  dead->pendingGPURead =
-      DrainResolveLinksLocked(s, dead, /*aliasable_only=*/true);
+  DrainResolveLinksLocked(s, dead, /*aliasable_only=*/true);
   DetachMirrorsLocked(s, dead);
 }
 

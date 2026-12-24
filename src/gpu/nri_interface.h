@@ -10,12 +10,15 @@
 #pragma once
 
 #include <memory>
+#include <span>
 
 #include <NRI.h>
 
 #include <Extensions/NRIDeviceCreation.h>
 #include <Extensions/NRIHelper.h>
 #include <Extensions/NRISwapChain.h>
+
+#include <rex/types.h>
 
 namespace bd::gpu {
 
@@ -24,6 +27,9 @@ struct NRIInterface : nri::CoreInterface, nri::SwapChainInterface {
   static NRIInterface &Get();
 
   bool Load(const nri::Device &device);
+
+  void WriteDescriptors(nri::DescriptorSet *set, u32 first,
+                        std::span<const nri::Descriptor *const> views) const;
 };
 
 struct NRIDeleter {

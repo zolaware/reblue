@@ -11,6 +11,7 @@
 #pragma once
 
 #include <cstddef>
+#include <memory>
 #include <span>
 
 #include <rex/types.h>
@@ -31,45 +32,37 @@ struct BufferToTextureCopy {
 void CopyBufferToTextureLocked(CommandList &cmd, GuestTexture &texture,
                                std::span<const BufferToTextureCopy> copies);
 
-// The layout of rows row_pitch bytes apart, a multiple of 256, at offset, a
-// multiple of 512. rows counts block rows for a BCn format.
+// The D3D12 texture data pitch and placement alignments.
+constexpr u32 kUploadRowAlignment = 256;
+constexpr u32 kUploadPlacementAlignment = 512;
+
+// row_pitch is a multiple of kUploadRowAlignment, offset of
+// kUploadPlacementAlignment. rows counts block rows for a BCn format.
 nri::TextureDataLayoutDesc UploadLayout(u64 offset, u32 row_pitch, u32 rows);
 
 // Copy a texture's mappedMemory scratch into subresource 0 through the upload
 // ring.
 void UploadTextureFromMapped(GuestTexture *tex);
 
-// One already-untiled, 256-row-aligned mip level.
-struct BCMipLevel {
-  const void *data;
-  size_t size;
-  u32 width;
-  u32 height;
-  u32 row_width_texels; // texels between the starts of two rows
+struct TextureLevel {
+  const void *data = nullptr;
+  size_t size = 0;
+  u32 row_pitch = 0;
+  u32 mip = 0;
+  u32 layer = 0;
 };
 
-// Every builder below takes data that is already untiled with 256-byte-aligned
-// rows, and returns a heap-new GuestTexture the caller owns, or nullptr.
-GuestTexture *BuildBCMirrorTexture(u32 width, u32 height, u32 format,
-                                   const void *block_data,
-                                   size_t block_data_size,
-                                   u32 row_width_texels);
+struct MirrorTextureDesc {
+  TextureDimension dimension = TextureDimension::k2D;
+  u32 format = 0;
+  u32 width = 0;
+  u32 height = 0;
+  u32 depth = 0;
+  u32 mip_levels = 1;
+};
 
-// levels[0] is the base.
-GuestTexture *BuildBCMirrorTexture2DMips(u32 width, u32 height, u32 format,
-                                         const BCMipLevel *levels,
-                                         u32 level_count);
-
-// arraySize=6 CUBE.
-GuestTexture *BuildBCMirrorTextureCube(u32 width, u32 height, u32 format,
-                                       const u8 *faces[6],
-                                       size_t face_byte_size,
-                                       u32 row_width_texels);
-
-// Slices contiguous in slice_data, slice 0 first, uploaded in one copy.
-GuestTexture *BuildBCMirrorTextureVolume(u32 width, u32 height, u32 depth,
-                                         u32 format, const void *slice_data,
-                                         size_t slice_data_size,
-                                         u32 row_width_texels);
+std::unique_ptr<GuestTexture>
+CreateMirrorTexture(const MirrorTextureDesc &desc,
+                    std::span<const TextureLevel> levels);
 
 } // namespace bd::gpu

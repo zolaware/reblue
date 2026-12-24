@@ -53,7 +53,7 @@ inline constexpr u32 kRootSpace = 4;
 // Root constant block of the host passes, 64 bytes, pixel and vertex. D3D12
 // has it alone in b3. Vulkan has one push constant range with the three guest
 // constant buffer addresses at [0,24) and this block at [24,88). The copy
-// passes write its first 16 bytes, the ambient occlusion passes all of it.
+// passes write its first 12 bytes, the ambient occlusion passes all of it.
 inline constexpr u32 kRootConstantsIndex = 0;
 inline constexpr u32 kHostConstantsOffset = g_vulkan ? 24 : 0;
 

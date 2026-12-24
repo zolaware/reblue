@@ -14,8 +14,6 @@
 #error "backend-conditional: move this TU to reblue_backend_only in src/CMakeLists.txt, or use <rex/platform/perf.h>"
 #endif
 
-#include <rex/types.h>
-
 #if defined(REXGLUE_ENABLE_PROFILING)
 
 #include <rex/platform/perf.h>
@@ -36,13 +34,9 @@ ID3D12GraphicsCommandList *GPUProfilerCommandList();
 
 #define BD_GPU_ZONE(name)                                                      \
   REX_PROFILE_SCOPE(name);                                                     \
-  static constexpr tracy::SourceLocationData TracyConcat(                      \
-      __tracy_gpu_sloc, TracyLine){name, TracyFunction, TracyFile,             \
-                                   (u32)TracyLine, 0};                         \
-  tracy::D3D12ZoneScope TracyConcat(__tracy_gpu_zone, TracyLine) {             \
-    bd::gpu::GPUProfilerCtx(), bd::gpu::GPUProfilerCommandList(),              \
-        &TracyConcat(__tracy_gpu_sloc, TracyLine), TracyIsStarted              \
-  }
+  TracyD3D12NamedZone(bd::gpu::GPUProfilerCtx(),                               \
+                      TracyConcat(gpu_zone, TracyLine),                        \
+                      bd::gpu::GPUProfilerCommandList(), name, TracyIsStarted)
 
 #else // profiling without D3D12: GPU zones degrade to CPU zones (Tracy-Vk
       // deferred)

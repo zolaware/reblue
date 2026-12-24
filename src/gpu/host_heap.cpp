@@ -25,15 +25,13 @@ namespace bd::gpu {
 
 namespace {
 
-// 64 MiB in the 512 MiB vA0000000 window. Host shadow structs are small, so
-// this is generous. The "HostHeap Peak Bytes" plot says when to raise it.
+// 64 MiB in the 512 MiB vA0000000 window.
 constexpr u32 kHeapSize = 64u * 1024u * 1024u;
 constexpr u32 kPageSize64K = 64u * 1024u;
 
 struct HeapState {
   std::mutex mutex;
   std::unique_ptr<rex::kernel::GuestAllocator> allocator;
-  u64 live_count = 0;
   bool oom_logged = false;
 };
 
@@ -45,19 +43,6 @@ HeapState &state() {
 // Shutdown leaves these set. A VA registered before Shutdown tests as inside.
 std::atomic<u32> g_block_base{0};
 std::atomic<u32> g_block_size{0};
-
-#if defined(REXGLUE_ENABLE_PROFILING)
-// Caller holds state().mutex.
-void EmitPlotsLocked(const HeapState &s) {
-  const auto d = s.allocator->GetStats();
-  REX_PROFILE_PLOT("HostHeap Live Bytes", d.allocated);
-  REX_PROFILE_PLOT("HostHeap Peak Bytes", d.peak_allocated);
-  REX_PROFILE_PLOT("HostHeap Live Allocs", s.live_count);
-  REX_PROFILE_PLOT("HostHeap OOM Count", d.oom_count);
-}
-#else
-void EmitPlotsLocked(const HeapState &) {}
-#endif
 
 } // namespace
 
@@ -90,11 +75,6 @@ bool HostHeap::Init() {
   s.allocator = std::move(*allocator);
   g_block_base.store(s.allocator->GetBase(), std::memory_order_relaxed);
   g_block_size.store(s.allocator->GetSize(), std::memory_order_relaxed);
-
-  REX_PROFILE_PLOT_CONFIG("HostHeap Live Bytes", kMemory);
-  REX_PROFILE_PLOT_CONFIG("HostHeap Peak Bytes", kMemory);
-  REX_PROFILE_PLOT_CONFIG("HostHeap Live Allocs", kNumber);
-  REX_PROFILE_PLOT_CONFIG("HostHeap OOM Count", kNumber);
   return true;
 }
 
@@ -103,12 +83,9 @@ void HostHeap::Shutdown() {
   std::lock_guard<std::mutex> lock(s.mutex);
   if (!s.allocator)
     return;
-  if (s.live_count)
-    REXBD_DEBUG("HostHeap::Shutdown: dropping {} live blocks", s.live_count);
   // The title memory, this block included, is gone by the time this runs.
   // The allocator object is leaked rather than destroyed.
   (void)s.allocator.release();
-  s.live_count = 0;
   s.oom_logged = false;
 }
 
@@ -145,13 +122,8 @@ void *HostHeap::Alloc(std::size_t size, std::size_t alignment) {
                size, d.allocated, d.capacity, d.peak_allocated);
       s.oom_logged = true;
     }
-    EmitPlotsLocked(s);
     return nullptr;
   }
-
-  ++s.live_count;
-  REX_PROFILE_ALLOC_NAMED(p, size, "HostResourceHeap");
-  EmitPlotsLocked(s);
   return p;
 }
 
@@ -163,11 +135,7 @@ void HostHeap::Free(void *host_ptr) {
   std::lock_guard<std::mutex> lock(s.mutex);
   if (!s.allocator)
     return;
-  REX_PROFILE_FREE_NAMED(host_ptr, "HostResourceHeap");
   s.allocator->Free(host_ptr);
-  if (s.live_count)
-    --s.live_count;
-  EmitPlotsLocked(s);
 }
 
 u32 HostHeap::AllocGuest(std::size_t size, std::size_t alignment) {

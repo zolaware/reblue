@@ -13,7 +13,6 @@
 
 #include <atomic>
 #include <chrono>
-#include <iterator>
 #include <mutex>
 #include <optional>
 #include <thread>
@@ -34,7 +33,6 @@
 #include "gpu/nri_interface.h"
 #include "gpu/output.h"
 #include "gpu/reflection_visibility.h"
-#include "gpu/settings.h"
 #include "platform/platform.h"
 
 namespace bd::gpu {
@@ -47,10 +45,21 @@ bool (*g_moviePlaying)() = nullptr;
 
 bool MoviePlaying() { return g_moviePlaying && g_moviePlaying(); }
 
+bool VsyncEnabled() {
+  auto *graphics = REX_GRAPHICS();
+  return !graphics || graphics->GetSettings().vsync.Get();
+}
+
+i32 FPSLimit() {
+  auto *graphics = REX_GRAPHICS();
+  return graphics ? static_cast<i32>(graphics->GetSettings().frame_limit.Get())
+                  : 0;
+}
+
 void PaceFrame(bool idle = false) {
   using Clock = std::chrono::steady_clock;
   static Clock::time_point next{};
-  i32 fps = GetFPSLimit();
+  i32 fps = FPSLimit();
   if (MoviePlaying())
     fps = 30;
   if (idle && (fps <= 0 || fps > kIdleFPS))
@@ -75,10 +84,7 @@ void AbandonFrame(VideoState &s, std::unique_lock<std::mutex> &lock) {
   if (!s.command_list_open)
     return;
   SubmitOpenListLocked(s);
-  AdvanceAndWaitReused(s);
-  const u32 reclaimed = s.frame.load(std::memory_order_relaxed);
-  lock.unlock();
-  DrainSlot(s, reclaimed);
+  AdvanceFrame(s, lock);
 }
 
 // Zero while the window has no area or is closed.
@@ -94,8 +100,7 @@ rex::ui::WindowSize CurrentWindowSize() {
 
 // The open command list stays open. It must not use a swap chain image yet.
 void RebuildSwapChain(VideoState &s, const rex::ui::WindowSize &window) {
-  if (!BuildSwapChain(s, window.width_px, window.height_px,
-                      IsVsyncEnabled())) {
+  if (!BuildSwapChain(s, window.width_px, window.height_px)) {
     if (!CheckDeviceRemoved("swapchain rebuild"))
       REXBD_ERROR_FIRST(8, "Swap chain rebuild failed ({}x{})",
                         window.width_px, window.height_px);
@@ -123,7 +128,7 @@ void UpdateSwapChain(VideoState &s) {
           ? requested || current.images.empty() ||
                 current.requested_width != window.width_px ||
                 current.requested_height != window.height_px ||
-                current.vsync != IsVsyncEnabled()
+                current.vsync != VsyncEnabled()
           : !current.images.empty();
   if (stale)
     RebuildSwapChain(s, window);
@@ -135,7 +140,7 @@ void UpdateSwapChain(VideoState &s) {
 SwapChainImage *AcquireImage(VideoState &s) {
   REX_PROFILE_SCOPE("AcquireTexture");
   constexpr u32 kAttempts = 2;
-  const u32 cur = s.frame.load(std::memory_order_relaxed);
+  const u32 cur = s.recording_slot();
   for (u32 attempt = 0; attempt < kAttempts; ++attempt) {
     if (attempt)
       RebuildSwapChain(s, CurrentWindowSize());
@@ -159,46 +164,9 @@ SwapChainImage *AcquireImage(VideoState &s) {
   return nullptr;
 }
 
-bool SubmitPresentListLocked(VideoState &s, const SwapChainImage &image) {
-  const u32 cur = s.frame.load(std::memory_order_relaxed);
-  EndOpenEventsLocked(s);
-  s.command_list_open = false;
-  if (!s.command_list->End()) {
-    REXBD_ERROR("Command list end failed (slot {})", cur);
-    return false;
-  }
-
-  REX_PROFILE_SCOPE("Submit");
-  const nri::CommandBuffer *buffer = s.command_list->Buffer();
-  const u64 value = s.last_submitted_value + 1;
-  const nri::FenceSubmitDesc wait{s.acquire_semaphores[cur].get(), 0,
-                                  nri::StageBits::COLOR_ATTACHMENT};
-  const nri::FenceSubmitDesc signals[] = {
-      {image.release.get(), 0, nri::StageBits::ALL},
-      {s.frame_fence.get(), value, nri::StageBits::ALL},
-  };
-  nri::QueueSubmitDesc submit{};
-  submit.waitFences = &wait;
-  submit.waitFenceNum = 1;
-  submit.commandBuffers = &buffer;
-  submit.commandBufferNum = 1;
-  submit.signalFences = signals;
-  submit.signalFenceNum = static_cast<u32>(std::size(signals));
-  const nri::Result result =
-      NRIInterface::Get().QueueSubmit(*s.queue, submit);
-  if (result != nri::Result::SUCCESS) {
-    ReportDeviceLostResult(result, "present submit");
-    return false;
-  }
-  s.last_submitted_value = value;
-  s.slot_fence_value[cur] = value;
-  s.command_list_submitted[cur] = true;
-  return true;
-}
-
 // Requests a new swap chain when the image cannot be presented.
 void SubmitAndPresentLocked(VideoState &s, SwapChainImage &image) {
-  const bool submitted = SubmitPresentListLocked(s, image);
+  const bool submitted = SubmitOpenListLocked(s, &image);
   s.open_events.clear();
   s.events_enabled.store(bd::cvars::Get().devmode.Get(),
                          std::memory_order_relaxed);
@@ -214,17 +182,10 @@ void SubmitAndPresentLocked(VideoState &s, SwapChainImage &image) {
     s.resize_requested.store(true, std::memory_order_release);
 }
 
-void SetFullViewport(CommandList &cmd, const SwapChain &chain) {
-  cmd.SetViewport({0.0f, 0.0f, static_cast<f32>(chain.width),
-                   static_cast<f32>(chain.height), 0.0f, 1.0f});
-  cmd.SetScissor({0, 0, static_cast<nri::Dim_t>(chain.width),
-                  static_cast<nri::Dim_t>(chain.height)});
-}
-
 // Draws the overlay over the bound image, then hands the image to the present.
 void FinishImage(VideoState &s, SwapChainImage &image) {
   CommandList &cmd = *s.command_list;
-  SetFullViewport(cmd, s.swap_chain);
+  cmd.SetFullViewport(s.swap_chain.width, s.swap_chain.height);
   if (s.overlay_draw_hook) {
     EventScopeLocked overlay_scope(s, "ImGui overlay");
     s.overlay_draw_hook(cmd, s.swap_chain.width, s.swap_chain.height);
@@ -241,13 +202,13 @@ GuestTexture *SelectPresentSource(VideoState &s, GuestTexture *frontBuffer) {
                      : last_rt                               ? last_rt
                      : s.last_resolved_dst ? s.last_resolved_dst
                                            : s.back_buffer_surface;
-  if (rt && rt->sourceSurface && rt->sourceSurface != rt &&
-      rt->sourceSurface->texture &&
-      rt->sourceSurface->sampleCount == 1 &&
-      rt->sourceSurface->descriptorIndex != kInvalidDescriptorIndex) {
-    rt = rt->sourceSurface;
-  }
-  return rt;
+  if (!rt)
+    return nullptr;
+  GuestTexture *content = rt->Content();
+  return content->sampleCount == 1 &&
+                 content->descriptorIndex != kInvalidDescriptorIndex
+             ? content
+             : rt;
 }
 
 void RecordPresentPass(VideoState &s, GuestTexture *rt,
@@ -277,12 +238,8 @@ void RecordPresentPass(VideoState &s, GuestTexture *rt,
   cmd.SetScissor({static_cast<i16>(off_x), static_cast<i16>(off_y),
                   static_cast<nri::Dim_t>(fit_w),
                   static_cast<nri::Dim_t>(fit_h)});
-  constexpr float kPresentGamma = 1.0f;
-  constexpr float kPresentDisplayCorrection = 1.0f;
   cmd.SetPipeline(*s.gamma_correction_pipeline);
-  const CopyPushConstants pc{rt->descriptorIndex, 0,
-                             s.guest_gamma * kPresentGamma,
-                             kPresentDisplayCorrection};
+  const CopyPushConstants pc{rt->descriptorIndex, s.guest_gamma, 0.0f};
   cmd.SetRootConstants(kRootConstantsIndex, &pc, sizeof(pc),
                        kHostConstantsOffset);
   cmd.Draw({3, 1, 0, 0});
@@ -290,20 +247,9 @@ void RecordPresentPass(VideoState &s, GuestTexture *rt,
   FinishImage(s, image);
 }
 
-nri::Format WithoutSRGB(nri::Format format) {
-  switch (format) {
-  case nri::Format::RGBA8_SRGB:
-    return nri::Format::RGBA8_UNORM;
-  case nri::Format::BGRA8_SRGB:
-    return nri::Format::BGRA8_UNORM;
-  default:
-    return format;
-  }
-}
-
 } // namespace
 
-bool BuildSwapChain(VideoState &s, u32 width, u32 height, bool vsync) {
+bool BuildSwapChain(VideoState &s, u32 width, u32 height) {
   const auto &nri = NRIInterface::Get();
   // Presents come after the last fence value, so the queue has to drain too.
   WaitSubmittedLists(s);
@@ -322,6 +268,7 @@ bool BuildSwapChain(VideoState &s, u32 width, u32 height, bool vsync) {
   if (!width || !height)
     return true;
 
+  const bool vsync = VsyncEnabled();
   nri::SwapChainDesc desc{};
   desc.window = s.window;
   desc.queue = s.queue;
@@ -348,7 +295,10 @@ bool BuildSwapChain(VideoState &s, u32 width, u32 height, bool vsync) {
   if (!count)
     return false;
   const nri::TextureDesc &image_desc = nri.GetTextureDesc(*textures[0]);
-  chain.format = WithoutSRGB(image_desc.format);
+  const u32 srgb_offset =
+      nri::nriGetFormatProps(image_desc.format)->isSrgb ? 1 : 0;
+  chain.format = static_cast<nri::Format>(static_cast<u32>(image_desc.format) -
+                                          srgb_offset);
   chain.width = image_desc.width;
   chain.height = image_desc.height;
   chain.requested_width = width;
@@ -453,25 +403,15 @@ void Video::Present(GuestTexture *frontBuffer) {
   }
 
   RecordPresentPass(s, rt, *image);
-  const u32 slot = s.frame.load(std::memory_order_relaxed);
+  const u32 slot = s.recording_slot();
   ReflectionVisibility::Get().EndFrame(*s.command_list, slot);
   GpuTimerEnd(*s.command_list, slot);
   SubmitAndPresentLocked(s, *image);
-  {
-    REX_PROFILE_SCOPE("WaitFence");
-    AdvanceAndWaitReused(s);
-  }
-  const u32 reclaimed = s.frame.load(std::memory_order_relaxed);
   s.frame_present_committed = true;
+  AdvanceFrame(s, lock);
   REX_PROFILE_FRAME();
   FrameMeter::Get().Present();
   REX_GRAPHICS()->ReportFrame();
-  Video::SyncBackBufferSizeLocked();
-  lock.unlock();
-  {
-    REX_PROFILE_SCOPE("DrainSlot");
-    DrainSlot(s, reclaimed);
-  }
   Video::ApplyHostScaleChange();
   {
     REX_PROFILE_SCOPE("PaceFrame");
@@ -517,10 +457,7 @@ void Video::PresentOverlayFrame() {
   s.command_list->ClearColor({0.0f, 0.0f, 0.0f, 1.0f});
   FinishImage(s, *image);
   SubmitAndPresentLocked(s, *image);
-  AdvanceAndWaitReused(s);
-  const u32 reclaimed = s.frame.load(std::memory_order_relaxed);
-  lock.unlock();
-  DrainSlot(s, reclaimed);
+  AdvanceFrame(s, lock);
 }
 
 } // namespace bd::gpu

@@ -32,7 +32,6 @@
 #include "gpu/output.h"
 #include "gpu/reflection_visibility.h"
 #include "core/cvar_table.h"
-#include "gpu/settings.h"
 #include "gpu/surface_registry.h"
 
 namespace {

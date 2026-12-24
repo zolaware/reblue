@@ -93,8 +93,7 @@ struct MirrorLayout {
   // Tiled mip-0 footprint in blocks, padded to the 32-block macro tile.
   u32 aligned_w = 0;
   u32 aligned_h = 0;
-  u32 staging_row_bytes = 0; // 256-aligned for the D3D12 copy rule
-  u32 row_width_texels = 0;
+  u32 staging_row_bytes = 0;
   // A dimension <= 16 sits offset inside the level-0 tile, not at its origin.
   int pack_off_x = 0;
   int pack_off_y = 0;
@@ -120,11 +119,7 @@ bool ReadFetch(u32 guest_va, xe::TextureFetch &fetch) {
   const auto *d3dtex = bd::mem::try_at<const D3DTexture>(guest_va);
   if (!d3dtex)
     return false;
-  u32 fc[6];
-  for (int i = 0; i < 6; ++i) {
-    fc[i] = u32(d3dtex->Format.dword[i]);
-  }
-  std::memcpy(&fetch, fc, sizeof(fetch));
+  fetch = d3dtex->Format.Decode();
   return true;
 }
 
@@ -142,11 +137,10 @@ MirrorLayout MakeLayout(const xe::TextureFetch &fetch) {
   L.bpb_log2 = rex::log2_floor(L.bytes_per_block);
   L.block_w = rex::RoundUp(L.width, L.texels_per_edge) / L.texels_per_edge;
   L.block_h = rex::RoundUp(L.height, L.texels_per_edge) / L.texels_per_edge;
-  L.aligned_w = rex::RoundUp(L.block_w, 32u);
-  L.aligned_h = rex::RoundUp(L.block_h, 32u);
-  L.staging_row_bytes = rex::RoundUp(L.block_w * L.bytes_per_block, 256u);
-  L.row_width_texels =
-      (L.staging_row_bytes / L.bytes_per_block) * L.texels_per_edge;
+  L.aligned_w = rex::RoundUp(L.block_w, xe::kTextureTileWidthHeight);
+  L.aligned_h = rex::RoundUp(L.block_h, xe::kTextureTileWidthHeight);
+  L.staging_row_bytes =
+      rex::RoundUp(L.block_w * L.bytes_per_block, kUploadRowAlignment);
 
   if (fetch.packed_mips) {
     u32 px = 0, py = 0, pz = 0;
@@ -161,31 +155,55 @@ size_t FaceStagingSize(const MirrorLayout &L) {
   return size_t(L.staging_row_bytes) * size_t(L.block_h);
 }
 
-// Gathers each untiled block from its tiled offset. 'out' is zero-filled by
-// the caller, so an out-of-range gather simply leaves its block zero.
-void UntileFace(const MirrorLayout &L, const u8 *face_src, u8 *out, int off_x,
-                int off_y) {
-  const u32 tiled_size = L.aligned_w * L.aligned_h * L.bytes_per_block;
-  const int bpb = static_cast<int>(L.bytes_per_block);
-  for (int by = 0; by < static_cast<int>(L.block_h); ++by) {
-    for (int bx = 0; bx < static_cast<int>(L.block_w); ++bx) {
-      const i32 so =
-          xe::GetTiledOffset2D(off_x + bx, off_y + by, L.aligned_w, L.bpb_log2);
-      if (so < 0 || u32(so) + L.bytes_per_block > tiled_size)
+struct UntileRegion {
+  const u8 *src = nullptr;
+  size_t src_size = 0;
+  u32 pitch_blocks = 0;
+  i32 x = 0;
+  i32 y = 0;
+  u32 block_w = 0;
+  u32 block_h = 0;
+  u8 *dst = nullptr;
+  u32 dst_row_bytes = 0;
+};
+
+void UntileBlocks(const MirrorLayout &L, const UntileRegion &r) {
+  for (u32 by = 0; by < r.block_h; ++by) {
+    for (u32 bx = 0; bx < r.block_w; ++bx) {
+      const i32 so = xe::GetTiledOffset2D(r.x + i32(bx), r.y + i32(by),
+                                          r.pitch_blocks, L.bpb_log2);
+      if (so < 0 || size_t(so) + L.bytes_per_block > r.src_size)
         continue;
-      u8 *db =
-          out + size_t(by) * L.staging_row_bytes + size_t(bx) * size_t(bpb);
-      xe::CopySwapBlock(L.endian, db, face_src + so, size_t(bpb));
+      u8 *db = r.dst + size_t(by) * r.dst_row_bytes +
+               size_t(bx) * L.bytes_per_block;
+      xe::CopySwapBlock(L.endian, db, r.src + so, L.bytes_per_block);
     }
   }
 }
 
-// The tiled footprint pads W/H to 32 blocks and depth to 4.
-GuestTexture *BuildVolumeMirror(const MirrorLayout &L, const u8 *src,
-                                u32 guest_va) {
+size_t FaceTiledSize(const MirrorLayout &L) {
+  return size_t(L.aligned_w) * size_t(L.aligned_h) * size_t(L.bytes_per_block);
+}
+
+std::vector<u8> UntileFace(const MirrorLayout &L, const u8 *src) {
+  std::vector<u8> staging(FaceStagingSize(L), 0u);
+  UntileBlocks(L, {.src = src,
+                   .src_size = FaceTiledSize(L),
+                   .pitch_blocks = L.aligned_w,
+                   .x = L.pack_off_x,
+                   .y = L.pack_off_y,
+                   .block_w = L.block_w,
+                   .block_h = L.block_h,
+                   .dst = staging.data(),
+                   .dst_row_bytes = L.staging_row_bytes});
+  return staging;
+}
+
+std::unique_ptr<GuestTexture>
+BuildVolumeMirror(const MirrorLayout &L, const u8 *src, u32 guest_va) {
   const size_t slice_size = FaceStagingSize(L);
   const size_t src_size = size_t(L.aligned_w) * size_t(L.aligned_h) *
-                          size_t(rex::RoundUp(L.depth, 4u)) *
+                          size_t(rex::RoundUp(L.depth, xe::kTextureTileDepth)) *
                           size_t(L.bytes_per_block);
 
   std::vector<u8> staging(slice_size * L.depth, 0u);
@@ -204,9 +222,15 @@ GuestTexture *BuildVolumeMirror(const MirrorLayout &L, const u8 *src,
     }
   }
 
-  GuestTexture *tex = BuildBCMirrorTextureVolume(
-      L.width, L.height, L.depth, u32(L.format), staging.data(), staging.size(),
-      L.row_width_texels);
+  const TextureLevel volume{.data = staging.data(),
+                            .size = staging.size(),
+                            .row_pitch = L.staging_row_bytes};
+  auto tex = CreateMirrorTexture({.dimension = TextureDimension::k3D,
+                                  .format = u32(L.format),
+                                  .width = L.width,
+                                  .height = L.height,
+                                  .depth = L.depth},
+                                 {&volume, 1});
   if (!tex) {
     REXBD_WARN("native texture va=0x{:08X}: volume mirror build failed "
             "({}x{}x{} fmt=0x{:X})",
@@ -216,11 +240,14 @@ GuestTexture *BuildVolumeMirror(const MirrorLayout &L, const u8 *src,
 
   // A tfetch2D shader on a 3D resource samples slice 0, and SetTexture routes
   // the volume into both index tables.
-  GuestTexture *slice0 = BuildBCMirrorTexture(
-      L.width, L.height, u32(L.format), staging.data(), slice_size,
-      L.row_width_texels);
+  const TextureLevel slice{.data = staging.data(),
+                           .size = slice_size,
+                           .row_pitch = L.staging_row_bytes};
+  auto slice0 = CreateMirrorTexture(
+      {.format = u32(L.format), .width = L.width, .height = L.height},
+      {&slice, 1});
   if (slice0) {
-    tex->SetCompanion2D(std::unique_ptr<GuestTexture>(slice0));
+    tex->SetCompanion2D(std::move(slice0));
   } else {
     REXBD_WARN("native texture va=0x{:08X}: slice-0 2D companion build failed "
             "({}x{} fmt=0x{:X}), 3D-as-2D fetch will read null",
@@ -231,24 +258,23 @@ GuestTexture *BuildVolumeMirror(const MirrorLayout &L, const u8 *src,
 
 // 6 faces packed consecutively from the base address, per-face stride being
 // the exact tiled mip-0 footprint with no mip tail or padding between faces.
-GuestTexture *BuildCubeMirror(const MirrorLayout &L, const u8 *src,
-                              u32 guest_va) {
-  const size_t face_stride =
-      size_t(L.aligned_w) * size_t(L.aligned_h) * size_t(L.bytes_per_block);
-  const size_t face_size = FaceStagingSize(L);
-
-  std::vector<u8> face_bufs[6];
-  const u8 *face_ptrs[6];
-  for (int face = 0; face < 6; ++face) {
-    face_bufs[face].assign(face_size, 0u);
-    UntileFace(L, src + size_t(face) * face_stride, face_bufs[face].data(),
-               L.pack_off_x, L.pack_off_y);
-    face_ptrs[face] = face_bufs[face].data();
+std::unique_ptr<GuestTexture>
+BuildCubeMirror(const MirrorLayout &L, const u8 *src, u32 guest_va) {
+  std::vector<u8> faces[6];
+  TextureLevel levels[6];
+  for (u32 face = 0; face < 6; ++face) {
+    faces[face] = UntileFace(L, src + size_t(face) * FaceTiledSize(L));
+    levels[face] = {.data = faces[face].data(),
+                    .size = faces[face].size(),
+                    .row_pitch = L.staging_row_bytes,
+                    .layer = face};
   }
 
-  GuestTexture *tex = BuildBCMirrorTextureCube(
-      L.width, L.height, u32(L.format), face_ptrs, face_size,
-      L.row_width_texels);
+  auto tex = CreateMirrorTexture({.dimension = TextureDimension::kCube,
+                                  .format = u32(L.format),
+                                  .width = L.width,
+                                  .height = L.height},
+                                 levels);
   if (!tex) {
     REXBD_WARN("native texture va=0x{:08X}: cube mirror build failed "
             "({}x{} fmt=0x{:X})",
@@ -259,9 +285,9 @@ GuestTexture *BuildCubeMirror(const MirrorLayout &L, const u8 *src,
 
 // Levels 1..mip_max live at mip_address, with a packed tail for the <=16-texel
 // levels. nullptr leaves the caller on the single-level path.
-GuestTexture *BuildMippedMirror(const MirrorLayout &L,
-                                const xe::TextureFetch &fetch,
-                                std::vector<u8> &base_staging) {
+std::unique_ptr<GuestTexture>
+BuildMippedMirror(const MirrorLayout &L, const xe::TextureFetch &fetch,
+                  const std::vector<u8> &base_staging) {
   const auto *mip_src = bd::mem::at<const u8>(fetch.mip_address << 12);
   const u32 mip_max_level = std::min<u32>(
       fetch.mip_max_level, rex::log2_floor(std::max(L.width, L.height)));
@@ -279,26 +305,24 @@ GuestTexture *BuildMippedMirror(const MirrorLayout &L,
     return nullptr;
 
   std::vector<std::vector<u8>> level_bufs(mip_max_level);
-  std::vector<BCMipLevel> mip_levels;
-  mip_levels.reserve(mip_max_level + 1u);
-  mip_levels.push_back({base_staging.data(), base_staging.size(), L.width,
-                        L.height, L.row_width_texels});
+  std::vector<TextureLevel> levels;
+  levels.reserve(mip_max_level + 1u);
+  levels.push_back({.data = base_staging.data(),
+                    .size = base_staging.size(),
+                    .row_pitch = L.staging_row_bytes});
 
   for (u32 lvl = 1u; lvl <= mip_max_level; ++lvl) {
     const u32 lw = std::max(L.width >> lvl, 1u);
     const u32 lh = std::max(L.height >> lvl, 1u);
-    const int lwb = int(rex::RoundUp(lw, L.texels_per_edge) / L.texels_per_edge);
-    const int lhb = int(rex::RoundUp(lh, L.texels_per_edge) / L.texels_per_edge);
-    const u32 dst_row = rex::RoundUp(u32(lwb) * L.bytes_per_block, 256u);
-    const u32 dst_row_width_texels =
-        (dst_row / L.bytes_per_block) * L.texels_per_edge;
+    const u32 block_w = rex::RoundUp(lw, L.texels_per_edge) / L.texels_per_edge;
+    const u32 block_h = rex::RoundUp(lh, L.texels_per_edge) / L.texels_per_edge;
+    const u32 dst_row =
+        rex::RoundUp(block_w * L.bytes_per_block, kUploadRowAlignment);
 
     const bool packed =
         layout.packed_level != UINT32_MAX && lvl >= layout.packed_level;
     const u32 storage_level = packed ? layout.packed_level : lvl;
     const xe::GuestTextureLayout::Level &sl = layout.mips[storage_level];
-    const u32 pitch_blocks = sl.row_pitch_bytes / L.bytes_per_block;
-    const u8 *level_src = mip_src + layout.mip_offsets_bytes[storage_level];
 
     u32 px = 0, py = 0, pz = 0;
     if (packed) {
@@ -306,59 +330,65 @@ GuestTexture *BuildMippedMirror(const MirrorLayout &L,
     }
 
     std::vector<u8> &dst = level_bufs[lvl - 1u];
-    dst.assign(size_t(dst_row) * size_t(lhb), 0u);
-    for (int by = 0; by < lhb; ++by) {
-      for (int bx = 0; bx < lwb; ++bx) {
-        const i32 so = xe::GetTiledOffset2D(i32(px) + bx, i32(py) + by,
-                                            pitch_blocks, L.bpb_log2);
-        if (so < 0 || u32(so) + L.bytes_per_block > sl.level_data_extent_bytes)
-          continue;
-        u8 *db =
-            dst.data() + size_t(by) * dst_row + size_t(bx) * L.bytes_per_block;
-        xe::CopySwapBlock(L.endian, db, level_src + so, L.bytes_per_block);
-      }
-    }
-    mip_levels.push_back(
-        {dst.data(), dst.size(), lw, lh, dst_row_width_texels});
+    dst.assign(size_t(dst_row) * block_h, 0u);
+    UntileBlocks(L, {.src = mip_src + layout.mip_offsets_bytes[storage_level],
+                     .src_size = sl.level_data_extent_bytes,
+                     .pitch_blocks = sl.row_pitch_bytes / L.bytes_per_block,
+                     .x = i32(px),
+                     .y = i32(py),
+                     .block_w = block_w,
+                     .block_h = block_h,
+                     .dst = dst.data(),
+                     .dst_row_bytes = dst_row});
+    levels.push_back({.data = dst.data(),
+                      .size = dst.size(),
+                      .row_pitch = dst_row,
+                      .mip = lvl});
   }
 
-  return BuildBCMirrorTexture2DMips(L.width, L.height, u32(L.format),
-                                           mip_levels.data(),
-                                           u32(mip_levels.size()));
+  return CreateMirrorTexture({.format = u32(L.format),
+                              .width = L.width,
+                              .height = L.height,
+                              .mip_levels = u32(levels.size())},
+                             levels);
 }
 
 // BD ships static reflection cubes (cube_*) as a 2D DXT atlas of six square
 // faces left to right, but the water/glass fetch is a hardware cube (RefEnv,
 // fetch slot 5), which would otherwise read the null placeholder. Slice the
 // untiled mip-0 atlas into the TextureCube companion that slot publishes.
-void SliceCubeAtlas(const MirrorLayout &L, GuestTexture *tex,
+void SliceCubeAtlas(const MirrorLayout &L, GuestTexture &tex,
                     const std::vector<u8> &staging, u32 guest_va) {
   const u32 face_blocks_w =
       rex::RoundUp(L.height, L.texels_per_edge) / L.texels_per_edge;
   const u32 face_visible_row = face_blocks_w * L.bytes_per_block;
-  const u32 face_row_bytes = rex::RoundUp(face_visible_row, 256u);
-  const u32 face_size = face_row_bytes * L.block_h;
-  const u32 face_row_width_texels =
-      (face_row_bytes / L.bytes_per_block) * L.texels_per_edge;
+  const u32 face_row_bytes =
+      rex::RoundUp(face_visible_row, kUploadRowAlignment);
+  const size_t face_size = size_t(face_row_bytes) * L.block_h;
 
-  std::vector<u8> face_bufs[6];
-  const u8 *face_ptrs[6];
+  std::vector<u8> faces[6];
+  TextureLevel levels[6];
   for (u32 f = 0; f < 6u; ++f) {
-    face_bufs[f].assign(face_size, 0u);
+    faces[f].assign(face_size, 0u);
     for (u32 by = 0; by < L.block_h; ++by) {
       const u8 *sb = staging.data() + size_t(by) * L.staging_row_bytes +
                      size_t(f) * face_visible_row;
-      std::memcpy(face_bufs[f].data() + size_t(by) * face_row_bytes, sb,
+      std::memcpy(faces[f].data() + size_t(by) * face_row_bytes, sb,
                   face_visible_row);
     }
-    face_ptrs[f] = face_bufs[f].data();
+    levels[f] = {.data = faces[f].data(),
+                 .size = face_size,
+                 .row_pitch = face_row_bytes,
+                 .layer = f};
   }
 
-  GuestTexture *cube = BuildBCMirrorTextureCube(
-      L.height, L.height, u32(L.format), face_ptrs, face_size,
-      face_row_width_texels);
+  auto cube = CreateMirrorTexture({.dimension = TextureDimension::kCube,
+                                   .format = u32(L.format),
+                                   .width = L.height,
+                                   .height = L.height},
+                                  levels);
   if (cube) {
-    tex->SetCompanionCube(std::unique_ptr<GuestTexture>(cube));
+    tex.SetCompanionCube(std::move(cube));
   } else {
     REXBD_WARN("native texture va=0x{:08X}: cube_* atlas companion build failed "
             "({}x{} fmt=0x{:X}), water/glass cube fetch reads null",
@@ -366,17 +396,20 @@ void SliceCubeAtlas(const MirrorLayout &L, GuestTexture *tex,
   }
 }
 
-GuestTexture *Build2DMirror(const MirrorLayout &L, const u8 *src,
-                            const xe::TextureFetch &fetch,
-                            u32 guest_va, u32 name_va, bool dxt) {
-  std::vector<u8> staging(FaceStagingSize(L), 0u);
-  UntileFace(L, src, staging.data(), L.pack_off_x, L.pack_off_y);
+std::unique_ptr<GuestTexture>
+Build2DMirror(const MirrorLayout &L, const u8 *src,
+              const xe::TextureFetch &fetch, u32 guest_va, u32 name_va,
+              bool dxt) {
+  const std::vector<u8> staging = UntileFace(L, src);
 
-  GuestTexture *tex = BuildMippedMirror(L, fetch, staging);
+  auto tex = BuildMippedMirror(L, fetch, staging);
   if (!tex) {
-    tex = BuildBCMirrorTexture(L.width, L.height, u32(L.format),
-                                      staging.data(), staging.size(),
-                                      L.row_width_texels);
+    const TextureLevel base{.data = staging.data(),
+                            .size = staging.size(),
+                            .row_pitch = L.staging_row_bytes};
+    tex = CreateMirrorTexture(
+        {.format = u32(L.format), .width = L.width, .height = L.height},
+        {&base, 1});
   }
   if (!tex) {
     REXBD_WARN("native texture va=0x{:08X}: 2D mirror build failed "
@@ -389,7 +422,7 @@ GuestTexture *Build2DMirror(const MirrorLayout &L, const u8 *src,
       bd::mem::cstr(name_va, 5) == "cube_" && dxt &&
       L.height > 0u && L.width == L.height * 6u;
   if (is_cube_atlas) {
-    SliceCubeAtlas(L, tex, staging, guest_va);
+    SliceCubeAtlas(L, *tex, staging, guest_va);
   }
   return tex;
 }
@@ -451,7 +484,7 @@ GuestTexture *BuildMirrorLocked(u32 guest_va, u32 name_va) {
   }
 
   const MirrorLayout layout = MakeLayout(fetch);
-  GuestTexture *tex = nullptr;
+  std::unique_ptr<GuestTexture> tex;
   switch (fetch.dimension) {
   case xe::DataDimension::k3D:
     tex = BuildVolumeMirror(layout, src, guest_va);
@@ -466,9 +499,8 @@ GuestTexture *BuildMirrorLocked(u32 guest_va, u32 name_va) {
   if (!tex)
     return nullptr;
 
-  auto stored = std::unique_ptr<GuestTexture>(tex);
-  GuestTexture *raw = stored.get();
-  g_native_mirrors.emplace(guest_va, std::move(stored));
+  GuestTexture *raw = tex.get();
+  g_native_mirrors.emplace(guest_va, std::move(tex));
   if (name_va) {
     const std::string name = bd::mem::cstr(name_va);
     if (!name.empty())
@@ -617,18 +649,18 @@ bool NativeTexture::Replace(std::span<const u8> blob) const {
   xe::TextureFetch fetch;
   if (!ReadFetch(guest_va, fetch))
     return false;
-  u32 fc[6];
-  std::memcpy(fc, &fetch, sizeof(fc));
-
-  u32 blobFc[6];
-  for (int i = 0; i < 6; ++i)
-    blobFc[i] = rex::memory::load_and_swap<u32>(blob.data() + 4u + 28u + u32(i) * 4u);
-  xe::TextureFetch blobFetch;
-  std::memcpy(&blobFetch, blobFc, sizeof(blobFetch));
+  TextureFetchConstant blobConstant;
+  std::memcpy(&blobConstant,
+              blob.data() + sizeof(u32) + offsetof(D3DTexture, Format),
+              sizeof(blobConstant));
+  const xe::TextureFetch blobFetch = blobConstant.Decode();
 
   // Same geometry or nothing: the physical allocation was sized for the live
   // texture, and the mirror build below trusts the live fetch constant.
-  if (blobFetch.format != fetch.format || blobFc[2] != fc[2] ||
+  if (blobFetch.format != fetch.format ||
+      blobFetch.size_2d.width != fetch.size_2d.width ||
+      blobFetch.size_2d.height != fetch.size_2d.height ||
+      blobFetch.size_2d.stack_depth != fetch.size_2d.stack_depth ||
       blobFetch.pitch != fetch.pitch || !fetch.tiled ||
       fetch.dimension != xe::DataDimension::k2DOrStacked || fetch.mip_address) {
     REXBD_WARN("native texture replace refused va=0x{:08X}: geometry mismatch",

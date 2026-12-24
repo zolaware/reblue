@@ -47,9 +47,6 @@ public:
   // target is allocated at. Both 1 until the render rect is known.
   static void HostScale(float &kx, float &ky);
 
-  // The ratio bd_aspect_ratio asks for, or 0 to take whatever the window is.
-  static double ConfiguredAspect();
-
   // The window shape bd_aspect_ratio asks for, kStretch for Auto and Stretch.
   // The ui.aspect_ratio value that shapes the window to the chosen output.
   static const char *ConfiguredWindowAspect();

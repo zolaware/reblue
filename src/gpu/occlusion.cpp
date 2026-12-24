@@ -95,14 +95,14 @@ void Occlusion::Begin() {
   if (!s.command_list_open)
     return;
 
-  const u32 slot = s.frame.load(std::memory_order_relaxed);
+  const u32 slot = s.recording_slot();
 
   if (!CreateSlotBuffers(s, slot))
     return;
 
   // Read back this slot's last count: its counter->readback copy executed the
   // previous time this slot recorded, and that frame's fence was awaited before
-  // this frame began (AdvanceAndWaitReused), so the readback is complete.
+  // this frame began (AdvanceFrame), so the readback is complete.
   // Latency is kNumFrames frames, and per-slot buffers keep a pipelined frame
   // from clobbering an in-flight copy. All on the render thread.
   if (s.occlusion_result_pending[slot]) {
@@ -154,7 +154,7 @@ void Occlusion::End() {
   s.occlusion_counting = false;
   Video::SetDirtyValue(s.dirtyStates.pipelineState, s.pipelineState.occlusionCounting,
                 false);
-  const u32 slot = s.frame.load(std::memory_order_relaxed);
+  const u32 slot = s.recording_slot();
   if (!s.ready || !s.command_list_open || !s.occlusion_counter[slot] ||
       !s.occlusion_readback[slot]) {
     return;
@@ -171,10 +171,8 @@ void Occlusion::End() {
 u32 Occlusion::Count() { return state().occlusion_last_count; }
 
 nri::ShaderDesc Occlusion::CountPS() {
-  return {.stage = nri::StageBits::FRAGMENT_SHADER,
-          .bytecode = REBLUE_BLOB_SYMBOL(pfx_occlusion_count_ps),
-          .size = sizeof(REBLUE_BLOB_SYMBOL(pfx_occlusion_count_ps)),
-          .entryPointName = "main"};
+  return ShaderStage(nri::StageBits::FRAGMENT_SHADER,
+                     REBLUE_SHADER_BLOB(pfx_occlusion_count_ps));
 }
 
 } // namespace bd::gpu

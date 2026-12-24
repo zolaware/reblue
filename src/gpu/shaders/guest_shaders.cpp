@@ -52,44 +52,36 @@ ShaderCacheEntry *FindShaderCacheEntry(u64 hash) {
 // build in parallel.
 std::mutex g_shader_mutex;
 
-const u8 *DecompressCache(std::once_flag &once, std::unique_ptr<u8[]> &out,
-                          const void *src, size_t src_size, size_t size,
-                          const char *label) {
-  std::call_once(once, [&] {
-    out = std::make_unique<u8[]>(size);
-    const size_t n = ZSTD_decompress(out.get(), size, src, src_size);
-    if (ZSTD_isError(n) || n != size) {
-      REXBD_ERROR("{} shader cache decompression failed ({} of {} bytes)",
-                  label, n, size);
-      out.reset();
-    }
-  });
-  return out.get();
-}
+std::once_flag g_shader_code_once;
+std::unique_ptr<u8[]> g_shader_code;
 
+std::span<const u8> ShaderCode(const ShaderCacheEntry &entry, u32 variant) {
 #if defined(REBLUE_D3D12)
-// The linked-in DXIL shader cache ships ZSTD-compressed. Decompress it once on
-// first shader resolve.
-std::once_flag g_dxil_cache_once;
-std::unique_ptr<u8[]> g_dxil_cache;
-
-const u8 *DxilCache() {
-  return DecompressCache(g_dxil_cache_once, g_dxil_cache, g_compressedDxilCache,
-                         g_dxilCacheCompressedSize,
-                         g_dxilCacheDecompressedSize, "DXIL");
-}
+  const u8 *const compressed = g_compressedDxilCache;
+  const size_t compressedSize = g_dxilCacheCompressedSize;
+  const size_t size = g_dxilCacheDecompressedSize;
+  const ShaderBlob &range = entry.dxil[variant];
 #else
-// The SPIR-V half of the same generated cache: ZSTD-compressed, per-entry
-// modules smol-v encoded. Decompressed once on first shader resolve.
-std::once_flag g_spirv_cache_once;
-std::unique_ptr<u8[]> g_spirv_cache;
-
-const u8 *SpirvCache() {
-  return DecompressCache(g_spirv_cache_once, g_spirv_cache,
-                         g_compressedSpirvCache, g_spirvCacheCompressedSize,
-                         g_spirvCacheDecompressedSize, "SPIR-V");
-}
+  const u8 *const compressed = g_compressedSpirvCache;
+  const size_t compressedSize = g_spirvCacheCompressedSize;
+  const size_t size = g_spirvCacheDecompressedSize;
+  const ShaderBlob &range = entry.spirv[variant];
 #endif
+  std::call_once(g_shader_code_once, [&] {
+    auto code = std::make_unique<u8[]>(size);
+    const size_t n =
+        ZSTD_decompress(code.get(), size, compressed, compressedSize);
+    if (ZSTD_isError(n) || n != size) {
+      REXBD_ERROR("shader cache decompression failed ({} of {} bytes)", n,
+                  size);
+      return;
+    }
+    g_shader_code = std::move(code);
+  });
+  if (!g_shader_code)
+    return {};
+  return {g_shader_code.get() + range.offset, range.size};
+}
 
 // X360 exports BD's bloom bright mask into an LDR EDRAM tile, saturating it at
 // 1.0 before the gaussian blur, but reblue's FP16 posteff chain keeps the raw
@@ -116,18 +108,16 @@ bool BloomMaskClampBlob(u64 hash, const void *&blob, size_t &size) {
 // blob lives for the whole process.
 const nri::ShaderDesc *PublishShader(GuestShader *gs, u32 variant,
                                      const void *blob, size_t size,
-                                     std::vector<u8> owned = {}) {
+                                     std::vector<u8> owned) {
   std::lock_guard lock(g_shader_mutex);
   auto &shader = gs->shaders[variant];
   if (!shader.bytecode) {
     // Moving a vector keeps its storage, so 'blob' stays valid.
     gs->bytecode[variant] = std::move(owned);
-    shader = {.stage = gs->type == ResourceType::PixelShader
-                           ? nri::StageBits::FRAGMENT_SHADER
-                           : nri::StageBits::VERTEX_SHADER,
-              .bytecode = blob,
-              .size = size,
-              .entryPointName = "main"};
+    shader = ShaderStage(gs->type == ResourceType::PixelShader
+                             ? nri::StageBits::FRAGMENT_SHADER
+                             : nri::StageBits::VERTEX_SHADER,
+                         blob, size);
   }
   return &shader;
 }
@@ -201,35 +191,26 @@ const nri::ShaderDesc *GetOrCreateShader(GuestShader *gs, bool alphaTest) {
       return &gs->shaders[variant];
   }
 
-#if defined(REBLUE_D3D12)
+  std::vector<u8> decoded;
   if (!clamp) {
-    const u8 *cache = DxilCache();
-    if (!cache)
+    const std::span<const u8> code = ShaderCode(*entry, variant);
+    if (!code.data())
       return nullptr;
-    blob = cache + entry->dxil[variant].offset;
-    size = entry->dxil[variant].size;
-  }
-  return PublishShader(gs, variant, blob, size);
-#else
-  std::vector<u8> spirv;
-  if (!clamp) {
-    const u8 *cache = SpirvCache();
-    if (!cache)
-      return nullptr;
-    const u8 *smol = cache + entry->spirv[variant].offset;
-    const u32 smolSize = entry->spirv[variant].size;
-    spirv.resize(smolv::GetDecodedBufferSize(smol, smolSize));
-    if (spirv.empty() ||
-        !smolv::Decode(smol, smolSize, spirv.data(), spirv.size())) {
+    blob = code.data();
+    size = code.size();
+#if !defined(REBLUE_D3D12)
+    decoded.resize(smolv::GetDecodedBufferSize(blob, size));
+    if (decoded.empty() ||
+        !smolv::Decode(blob, size, decoded.data(), decoded.size())) {
       REXBD_ERROR("GetOrCreateShader: SPIR-V decode failed (hash=0x{:016X})",
                   entry->hash);
       return nullptr;
     }
-    blob = spirv.data();
-    size = spirv.size();
-  }
-  return PublishShader(gs, variant, blob, size, std::move(spirv));
+    blob = decoded.data();
+    size = decoded.size();
 #endif
+  }
+  return PublishShader(gs, variant, blob, size, std::move(decoded));
 }
 
 GuestShader *FindGuestShaderByHash(u64 hash) {

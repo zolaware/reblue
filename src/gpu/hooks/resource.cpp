@@ -8,7 +8,6 @@
  *            See LICENSE file in the project root for full license text.
  */
 #include <algorithm>
-#include <atomic>
 #include <cstring>
 #include <format>
 #include <mutex>
@@ -33,8 +32,6 @@
 #include "gpu/texture_upload.h"
 
 namespace {
-
-using bd::gpu::ResolveGuestBufferVa;
 
 // Guest LoadTexture resource object (LoadTexture__Release). Only
 // the two host-read fields are modeled, and the rest of the object is opaque.
@@ -74,7 +71,7 @@ bd::gpu::GuestTexture *D3DDevice_CreateSurface_hook(u32 width, u32 height,
 //    D3DFORMAT Format, D3DPOOL UnusedPool, D3DRESOURCETYPE D3DType).
 bd::gpu::GuestTexture *D3DDevice_CreateTexture_hook(u32 width, u32 height,
                                                     u32 depth, u32 levels,
-                                                    u32 usage, u32 format,
+                                                    u32 /*usage*/, u32 format,
                                                     u32 /*pool*/,
                                                     u32 d3d_type) {
   // d3d_type: 0x11=D3DRTYPE_VOLUMETEXTURE -> 3D, 0x12=D3DRTYPE_CUBETEXTURE ->
@@ -137,7 +134,6 @@ bd::gpu::GuestTexture *D3DDevice_CreateTexture_hook(u32 width, u32 height,
   } else {
     REXBD_ERROR("CreateTexture fired before Video host device exists");
   }
-  (void)usage;
   return texture;
 }
 
@@ -157,20 +153,20 @@ bd::gpu::GuestBuffer *CreateMirroredBuffer(bd::gpu::ResourceType type,
   b->ownsMirror = true;
   bd::mem::Zero(b->guestMirrorVa, length);
   b->dataSize = length;
+  bd::gpu::InitResourceHeader(b->x360.resource,
+                              type == bd::gpu::ResourceType::IndexBuffer
+                                  ? bd::gpu::D3DResourceType::kIndexBuffer
+                                  : bd::gpu::D3DResourceType::kVertexBuffer);
+  b->x360.FetchLo = b->guestMirrorVa;
+  b->x360.FetchHi = length;
   return b;
 }
 
 u32 LockBufferMirror(u32 buffer, u32 offset_to_lock,
                      bd::gpu::ResourceType type) {
-  auto *b = bd::gpu::HostResourceHeap::FromGuest<bd::gpu::GuestBuffer>(buffer);
-  // Physical buffers wrap an engine-owned struct FromGuest misses, so resolve
-  // it like SetStreamSource and SetIndices. The mirror reflection plane fetch
-  // (mcl_mirror_FetchReflectionPlaneTri) Locks such a struct read-only and
-  // dereferences the result at base+0, so
-  // returning 0 here crashes the guest.
-  if (!b && buffer) {
-    b = ResolveGuestBufferVa(buffer, type);
-  }
+  // The mirror reflection plane fetch (mcl_mirror_FetchReflectionPlaneTri)
+  // locks an engine-owned struct and reads the result without a null check.
+  auto *b = bd::gpu::ResolveGuestBuffer(buffer, type);
   if (!b || !b->guestMirrorVa)
     return 0;
   return b->guestMirrorVa + offset_to_lock;
@@ -182,18 +178,8 @@ bd::gpu::GuestBuffer *D3DDevice_CreateVertexBuffer_hook(u32 length,
                                                         u32 /*usage*/,
                                                         u32 /*fvf*/,
                                                         u32 /*pool*/) {
-  auto *b = CreateMirroredBuffer(bd::gpu::ResourceType::VertexBuffer,
-                                 "CreateVertexBuffer", length);
-  if (!b)
-    return nullptr;
-  // X360 D3DVertexBuffer prefix: 24-byte D3DResource + 8-byte vertex fetch
-  // constant. FetchLo = mirror base, FetchHi = size. Engine reads via
-  // GetType / D3D::GetD3DFormat.
-  bd::gpu::InitResourceHeader(b->x360.as_vertex_buffer.resource,
-                              bd::gpu::D3DResourceType::kVertexBuffer);
-  b->x360.as_vertex_buffer.FetchLo = b->guestMirrorVa;
-  b->x360.as_vertex_buffer.FetchHi = length;
-  return b;
+  return CreateMirroredBuffer(bd::gpu::ResourceType::VertexBuffer,
+                              "CreateVertexBuffer", length);
 }
 
 bd::gpu::GuestBuffer *D3DDevice_CreateIndexBuffer_hook(u32 length,
@@ -204,12 +190,6 @@ bd::gpu::GuestBuffer *D3DDevice_CreateIndexBuffer_hook(u32 length,
                                  "CreateIndexBuffer", length);
   if (!b)
     return nullptr;
-  // X360 D3DIndexBuffer prefix: 24-byte D3DResource + FetchLo (base) + FetchHi
-  // (size).
-  bd::gpu::InitResourceHeader(b->x360.as_index_buffer.resource,
-                              bd::gpu::D3DResourceType::kIndexBuffer);
-  b->x360.as_index_buffer.FetchLo = b->guestMirrorVa;
-  b->x360.as_index_buffer.FetchHi = length;
   // The engine also creates "untyped" IBs with format=0 (D3DFMT_UNKNOWN), which
   // draw as 16-bit.
   b->indexType = format == u32(bd::gpu::D3DFormat::kIndex32)
@@ -251,20 +231,8 @@ void UnlockGuestBuffer(bd::gpu::GuestBuffer *b, u32 stride_bytes) {
       return;
   }
 
-  const auto *mirror = bd::mem::at<const u8>(b->guestMirrorVa);
-  if (!mirror)
-    return;
-
-  const auto &nri = bd::gpu::NRIInterface::Get();
-  void *mapped = nri.MapBuffer(*b->buffer, 0, nri::WHOLE_SIZE);
-  if (!mapped) {
-    REXBD_ERROR("UnlockGuestBuffer: map failed (size={}, {})", b->dataSize,
-             is_index ? "index" : "vertex");
-    return;
-  }
-
-  bd::gpu::SwapCopy(mapped, mirror, b->dataSize, stride_bytes);
-  nri.UnmapBuffer(*b->buffer);
+  bd::gpu::UploadSwapped(*b->buffer, 0, b->guestMirrorVa, b->dataSize,
+                         stride_bytes);
 }
 
 u32 D3DVertexBuffer_Unlock_hook(u32 buffer) {
@@ -420,9 +388,6 @@ u32 D3DTexture_GetSurfaceLevel_hook(u32 texture_guest, u32 level) {
   return surface_guest;
 }
 
-// Point the guest D3DLOCKED_RECT at the texture's scratch mirror so the engine
-// writes texels into stable guest memory, and D3DResource_Unlock_hook uploads
-// it. Returns the pitch, or 0 (rect left zeroed) when there's no host backing.
 void WarnIfScaled(const bd::gpu::GuestTexture *tex, const char *what) {
   if (tex->scaleX == 1.0f && tex->scaleY == 1.0f)
     return;
@@ -432,38 +397,35 @@ void WarnIfScaled(const bd::gpu::GuestTexture *tex, const char *what) {
                   tex->hostHeight);
 }
 
-u32 FillLockedRectScratch(bd::gpu::GuestTexture *tex,
-                          bd::gpu::D3DLockedRect *locked) {
+void LockTexture(u32 texture_guest,
+                 rex::memory::MappedPtr<bd::gpu::D3DLockedRect> locked) {
+  if (!locked)
+    return;
+  locked->Pitch = 0;
+  locked->pBits = 0;
+  auto *tex = bd::gpu::HostResourceHeap::FromGuest<bd::gpu::GuestTexture>(
+      texture_guest);
   if (!tex || !tex->texture)
-    return 0;
+    return;
   tex->cpuWritten = true;
   WarnIfScaled(tex, "LockRect");
   const u32 pitch = bd::gpu::ComputeTexturePitch(tex);
   const u32 slice_pitch = pitch * tex->height;
   if (!slice_pitch)
-    return 0; // UNKNOWN format (e.g. BCn): no host pitch
+    return;
   if (!tex->mappedMemory)
     tex->mappedMemory = bd::mem::SystemAlloc(slice_pitch, 0x10);
   if (!tex->mappedMemory)
-    return 0;
+    return;
   locked->Pitch = pitch;
   locked->pBits = tex->mappedMemory;
-  return pitch;
 }
 
 void D3DSurface_LockRect_hook(rex::memory::MappedPtr<const bd::gpu::D3DSurface> surface,
                               rex::memory::MappedPtr<bd::gpu::D3DLockedRect> locked,
                               u32 /*rect*/, u32 /*flags*/) {
-  if (!locked)
-    return;
-  locked->Pitch = 0;
-  locked->pBits = 0;
-  if (!surface)
-    return;
   // SurfaceInfo holds the parent texture VA (D3DTexture_GetSurfaceLevel_hook).
-  auto *tex = bd::gpu::HostResourceHeap::FromGuest<bd::gpu::GuestTexture>(
-      surface->SurfaceInfo);
-  FillLockedRectScratch(tex, locked);
+  LockTexture(surface ? u32(surface->SurfaceInfo) : 0u, locked);
 }
 
 // CRIware/Sofdec movie frames. The guest LockRect path derefs
@@ -473,13 +435,7 @@ void D3DSurface_LockRect_hook(rex::memory::MappedPtr<const bd::gpu::D3DSurface> 
 void D3DLineTexture_LockRect_hook(u32 texture_guest, u32 /*level*/,
                                   rex::memory::MappedPtr<bd::gpu::D3DLockedRect> locked,
                                   u32 /*rect*/, u32 /*flags*/) {
-  if (!locked)
-    return;
-  locked->Pitch = 0;
-  locked->pBits = 0;
-  auto *tex = bd::gpu::HostResourceHeap::FromGuest<bd::gpu::GuestTexture>(
-      texture_guest);
-  FillLockedRectScratch(tex, locked);
+  LockTexture(texture_guest, locked);
 }
 
 u32 D3DResource_Unlock_hook(u32 resource, u32 /*a2*/, u32 /*a3*/) {
@@ -550,6 +506,22 @@ REX_IMPORT(__imp__D3DVolumeTexture_GetLevelDesc,
 
 namespace {
 
+u32 MipExtent(u32 base, u32 level) {
+  return std::max(base >> (level < 16u ? level : 0u), 1u);
+}
+
+void FillSurfaceDesc(bd::gpu::D3DSurfaceDesc &desc,
+                     const bd::gpu::GuestTexture &tex, u32 type, u32 level) {
+  desc.Format = tex.guestFormat;
+  desc.Type = type;
+  desc.Usage = 0u;
+  desc.Pool = 0u;
+  desc.MultiSampleType = 0u;
+  desc.MultiSampleQuality = 0u;
+  desc.Width = MipExtent(tex.width, level);
+  desc.Height = MipExtent(tex.height, level);
+}
+
 void D3DSurface_GetDesc_hook(u32 surfaceVA, u32 descVA) {
   auto *desc = bd::mem::at<bd::gpu::D3DSurfaceDesc>(descVA);
   if (!desc)
@@ -566,14 +538,7 @@ void D3DSurface_GetDesc_hook(u32 surfaceVA, u32 descVA) {
     return;
   }
 
-  desc->Format = tex->guestFormat;
-  desc->Type = u32(bd::gpu::D3DResourceType::kSurface);
-  desc->Usage = 0u;
-  desc->Pool = 0u;
-  desc->MultiSampleType = 0u; // reblue surfaces are COUNT_1
-  desc->MultiSampleQuality = 0u;
-  desc->Width = tex->width;
-  desc->Height = tex->height;
+  FillSurfaceDesc(*desc, *tex, u32(bd::gpu::D3DResourceType::kSurface), 0);
 }
 
 } // namespace
@@ -584,10 +549,6 @@ REX_HOOK(D3DSurface_GetDesc, D3DSurface_GetDesc_hook);
 // divides by zero when the texture has no Xenos fetch constant, as reblue host
 // textures do not. Fill D3DSURFACE_DESC from host fields instead.
 namespace {
-
-u32 MipExtent(u32 base, u32 level) {
-  return std::max(base >> (level < 16u ? level : 0u), 1u);
-}
 
 void D3DTexture_GetLevelDesc_hook(u32 texture_guest, u32 level, u32 descVA) {
   auto *desc = bd::mem::at<bd::gpu::D3DSurfaceDesc>(descVA);
@@ -601,16 +562,11 @@ void D3DTexture_GetLevelDesc_hook(u32 texture_guest, u32 level, u32 descVA) {
     return;
   }
 
-  desc->Format = tex->guestFormat;
-  desc->Type = (tex->type == bd::gpu::ResourceType::VolumeTexture)
-                   ? bd::gpu::kGetTypeVolumeTexture
-                   : u32(bd::gpu::D3DResourceType::kTexture);
-  desc->Usage = 0u;
-  desc->Pool = 0u;
-  desc->MultiSampleType = 0u;
-  desc->MultiSampleQuality = 0u;
-  desc->Width = MipExtent(tex->width, level);
-  desc->Height = MipExtent(tex->height, level);
+  FillSurfaceDesc(*desc, *tex,
+                  tex->type == bd::gpu::ResourceType::VolumeTexture
+                      ? bd::gpu::kGetTypeVolumeTexture
+                      : u32(bd::gpu::D3DResourceType::kTexture),
+                  level);
 }
 
 } // namespace

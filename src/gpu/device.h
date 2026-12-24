@@ -16,16 +16,17 @@
 #include <mutex>
 #include <rex/platform/native_window.h>
 #include <rex/types.h>
+#include <span>
 #include <string>
 #include <string_view>
 #include <unordered_map>
 #include <unordered_set>
+#include <utility>
 #include <vector>
 
 #include "gpu/nri_interface.h"
 
 #include "gpu/command_list.h"
-#include "gpu/deferred_destroy.h"
 #include "gpu/occlusion.h"
 #include "gpu/output.h"
 #include "gpu/pipeline/pipeline_state.h"
@@ -35,6 +36,27 @@
 namespace bd::gpu {
 
 inline constexpr u32 kOpaqueBlackArgb = 0xFF000000u;
+
+constexpr nri::ShaderDesc ShaderStage(nri::StageBits stage,
+                                      const void *bytecode, u64 size) {
+  return {.stage = stage,
+          .bytecode = bytecode,
+          .size = size,
+          .entryPointName = "main"};
+}
+
+bool FinishCreate(nri::Result result, nri::Object *object, const char *kind,
+                  std::string_view tag);
+
+template <typename T, typename Create>
+NRIPtr<T> CreateHostObject(const char *kind, std::string_view tag,
+                           Create &&create) {
+  T *object = nullptr;
+  nri::Device *device = Video::HostDevice();
+  const nri::Result result =
+      device ? create(*device, object) : nri::Result::FAILURE;
+  return NRIPtr<T>(FinishCreate(result, object, kind, tag) ? object : nullptr);
+}
 
 // Null on failure, with the error logged and a lost device reported through
 // CheckDeviceRemoved. The memory is suballocated.
@@ -79,6 +101,42 @@ u32 CurrentRenderPassId();
 // Frames in flight. Two lets the CPU record N+1 while the GPU runs N, which
 // hides the swap hook stall. One would block on the GPU between every frame.
 constexpr u32 kNumFrames = 2;
+
+// Guest resources waiting for the fence of the frame slot they were released
+// in.
+class DeferredDestroyQueue {
+public:
+  void Queue(u32 slot, u32 guest_va, ResourceType type) {
+    if (!guest_va)
+      return;
+    std::lock_guard lock(mutex_);
+    if (pending_.insert(guest_va).second)
+      entries_[slot].push_back({guest_va, type});
+  }
+
+  std::vector<ResourceEntry> Take(u32 slot) {
+    std::lock_guard lock(mutex_);
+    return std::exchange(entries_[slot], {});
+  }
+
+  // Before the resource is freed, whose address can then be queued again.
+  void Done(u32 guest_va) {
+    std::lock_guard lock(mutex_);
+    pending_.erase(guest_va);
+  }
+
+  void Clear() {
+    std::lock_guard lock(mutex_);
+    pending_.clear();
+    for (std::vector<ResourceEntry> &entries : entries_)
+      entries.clear();
+  }
+
+private:
+  std::mutex mutex_;
+  std::unordered_set<u32> pending_;
+  std::vector<ResourceEntry> entries_[kNumFrames];
+};
 
 // One image of the swap chain, tracked like a guest texture.
 struct SwapChainImage {
@@ -125,9 +183,7 @@ struct VideoState {
   NRIPtr<nri::Fence> acquire_semaphores[kNumFrames];
   std::atomic<u32> frame{0};
   u32 next_frame = 1 % kNumFrames;
-  // The slot between 'frame advanced onto it' and the end of its DrainSlot, or
-  // -1. The frame advances before the fence wait, so it is set for the whole
-  // wait.
+  // The slot AdvanceFrame is waiting for and draining, or -1.
   std::atomic<i32> reclaiming_slot{-1};
   // Per-slot history mirrors index by this.
   u32 recording_slot() const { return frame.load(std::memory_order_relaxed); }
@@ -164,8 +220,8 @@ struct VideoState {
   // Keyed by destination depth format.
   std::unordered_map<nri::Format, NRIPtr<nri::Pipeline>>
       copy_depth_pipelines_by_format;
-  // Keyed by MsaaResolveKey(dst format, tier, depth).
-  std::unordered_map<u64, NRIPtr<nri::Pipeline>> resolve_msaa_pipelines;
+  std::unordered_map<nri::Format, NRIPtr<nri::Pipeline>>
+      resolve_msaa_pipelines_by_format;
   // Keyed by destination RT format (resolve destinations often differ from the
   // back buffer). Built on demand by ResolveRtToTexture.
   std::unordered_map<nri::Format, NRIPtr<nri::Pipeline>>
@@ -175,8 +231,6 @@ struct VideoState {
   NRIPtr<nri::Pipeline> ao_blur_pipeline;
   // Keyed by AOCompositeKey(target format, sample count, view).
   std::unordered_map<u64, NRIPtr<nri::Pipeline>> ao_composite_pipelines;
-
-  std::string backend_info;
 
   // Bit N set means N samples per pixel work for color and depth targets.
   u32 supported_sample_mask = 1;
@@ -262,8 +316,6 @@ struct VideoState {
 
   GuestTexture *last_drawn_rt = nullptr;
 
-  GuestTexture *scene_depth = nullptr;
-
   GuestTexture *last_resolved_dst = nullptr;
 
   GuestTexture *fullscreen_chain_head = nullptr;
@@ -274,10 +326,6 @@ struct VideoState {
 
   // Written only through BindTextureSlot.
   GuestTexture *textures[16] = {};
-  GuestShader *vertex_shader = nullptr;
-  GuestShader *pixel_shader = nullptr;
-  GuestVertexDeclaration *vertex_declaration = nullptr;
-  GuestBuffer *index_buffer = nullptr;
 
   nri::VertexBufferDesc vertex_views[16]{};
   BufferRef index_view;
@@ -293,9 +341,7 @@ struct VideoState {
   // Video::Reset leaves this in place. The texture lives for the whole process.
   GuestTexture *debug_texture = nullptr;
 
-  // A resource released while frame N records is queued here and torn down only
-  // after that slot's fence is awaited at reuse. See DrainSlot.
-  DeferredDestroyQueue deferred_destroy[kNumFrames];
+  DeferredDestroyQueue deferred_destroy;
 
   // Cleared on the slot's fence, which on a single queue also covers the other
   // slot's earlier submission.
@@ -335,8 +381,8 @@ bool BuildCopyPipeline(VideoState &s);
 // Waits for the GPU, then replaces the swap chain and its semaphores. Leaves no
 // images while the window has no area. The open command list must not use an
 // image. False on an error.
-bool BuildSwapChain(VideoState &s, u32 width, u32 height, bool vsync);
-u32 AllocateSlot(VideoState &s);
+bool BuildSwapChain(VideoState &s, u32 width, u32 height);
+bool BuildHostTexture(GuestTexture *tex, std::string_view tag);
 u32 BindTextureSRVLocked(VideoState &s, GuestTexture *tex);
 void ReleaseTextureSRVLocked(VideoState &s, GuestTexture *tex);
 void RetireTextureBindingsLocked(VideoState &s, GuestTexture *dead);
@@ -347,10 +393,8 @@ const nri::Pipeline *GetOrCreateCopyDepthPipeline(VideoState &s,
                                                   nri::Format fmt);
 const nri::Pipeline *GetOrCreateResolvePipeline(VideoState &s,
                                                 nri::Format format);
-const nri::Pipeline *
-GetOrCreateResolveMSAAPipeline(VideoState &s, nri::Format dst_format,
-                               nri::Sample_t src_samples,
-                               bool depth);
+const nri::Pipeline *GetOrCreateResolveMSAAPipeline(VideoState &s,
+                                                    nri::Format format);
 const nri::Pipeline *GetOrCreateAOOcclusionPipeline(VideoState &s, bool gtao);
 const nri::Pipeline *GetOrCreateAOBlurPipeline(VideoState &s);
 // With view set, the composite writes the occlusion term in place of the
@@ -358,8 +402,10 @@ const nri::Pipeline *GetOrCreateAOBlurPipeline(VideoState &s);
 const nri::Pipeline *
 GetOrCreateAOCompositePipeline(VideoState &s, nri::Format format,
                                nri::Sample_t samples, bool view);
-bool DiagShouldLog(u64 site, const GuestTexture *t, u32 *n_out);
-void DestroyResourceNow(u32 guest_va, ResourceType type);
+enum class DroppedDraw : u8 { NoShader, NoPipeline, NoTarget, NoSeed };
+bool DiagShouldLog(DroppedDraw kind, const GuestTexture *t, u32 *n_out);
+// Only once the GPU finished with them. Takes state().mutex.
+void DestroyResources(std::span<const ResourceEntry> entries);
 // Each sets a hook file's state to its value before the first title launch.
 // Addresses are zeroed, never freed.
 void ResetBlitShaders();

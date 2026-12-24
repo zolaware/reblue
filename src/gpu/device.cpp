@@ -17,7 +17,6 @@
 #include <iterator>
 #include <mutex>
 #include <optional>
-#include <span>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -26,6 +25,7 @@
 #include <rex/kernel/memory_view.h>
 #include <rex/kernel/title_runtime.h>
 #include <rex/platform/native_window.h>
+#include <rex/ui/style.h>
 #if defined(REBLUE_D3D12)
 #include "core/windows_lean.h"
 
@@ -46,7 +46,6 @@
 #include "gpu/output.h"
 #include "gpu/pipeline/pso_recorder.h"
 #include "gpu/pipeline/vulkan_pipeline_cache.h"
-#include "gpu/settings.h"
 #include "platform/platform.h"
 
 #if defined(REBLUE_D3D12)
@@ -64,7 +63,6 @@ namespace {
 
 constexpr nri::GraphicsAPI kGraphicsAPI =
     g_vulkan ? nri::GraphicsAPI::VK : nri::GraphicsAPI::D3D12;
-constexpr u32 kMaxAdapters = 32;
 constexpr u64 kZeroBufferSize = 4096;
 
 #if defined(NDEBUG)
@@ -72,65 +70,6 @@ constexpr bool kDebugLayers = false;
 #else
 constexpr bool kDebugLayers = true;
 #endif
-
-float ChannelFromArgb(u32 argb, int shift) {
-  return static_cast<float>((argb >> shift) & 0xFF) / 255.0f;
-}
-
-// The dims BD believes its backbuffer has, which the implicit RT[0]
-// placeholder and the default viewport must use rather than the raw swapchain
-// dims: this size defines full-screen for the posteff chain seeding, and it is
-// always the design canvas, since the host owns the scale.
-void GuestBackBufferDims(u32 &w, u32 &h) {
-  w = static_cast<u32>(kDesignCanvasWidth);
-  h = static_cast<u32>(kDesignCanvasHeight);
-}
-
-// The old back buffer must be idle.
-bool CreateBackBufferTexture(VideoState &s, GuestTexture *bb, u32 w, u32 h) {
-  float scale_x = 1.0f;
-  float scale_y = 1.0f;
-  Output::HostScale(scale_x, scale_y);
-
-  const nri::TextureDesc desc = HostTextureDesc(
-      nri::Format::BGRA8_UNORM, GuestTexture::HostExtent(w, scale_x),
-      GuestTexture::HostExtent(h, scale_y));
-  auto texture = CreateHostTexture(desc, "backbuffer-rt");
-  if (!texture)
-    return false;
-  auto view = CreateHostTextureView({.texture = texture.get(),
-                                     .type = nri::TextureView::TEXTURE,
-                                     .format = desc.format,
-                                     .mipNum = 1,
-                                     .layerNum = 1},
-                                    "backbuffer-rt");
-  if (!view)
-    return false;
-
-  if (bb->descriptorIndex != kInvalidDescriptorIndex) {
-    nri::Descriptor *const descriptor = view.get();
-    const nri::UpdateDescriptorRangeDesc update{
-        .descriptorSet = s.texture_descriptor_set,
-        .baseDescriptor = bb->descriptorIndex,
-        .descriptors = &descriptor,
-        .descriptorNum = 1};
-    NRIInterface::Get().UpdateDescriptorRanges(&update, 1);
-  }
-  // Destroy the views while their texture is alive.
-  bb->textureView.reset();
-  bb->attachmentView.reset();
-  bb->textureHolder = std::move(texture);
-  bb->SetTexture(bb->textureHolder.get());
-  bb->textureView = std::move(view);
-  bb->SetScale(scale_x, scale_y);
-  bb->SetSize(w, h);
-  bb->format = desc.format;
-  bb->mipLevels = desc.mipNum;
-  bb->SetViewDimension(TextureDimension::k2D);
-  bb->state = kStateUndefined;
-  bb->fresh = true;
-  return true;
-}
 
 void NRI_CALL OnNRIMessage(nri::Message type, const char * /*file*/,
                            uint32_t /*line*/, const char *message,
@@ -156,34 +95,14 @@ void NRI_CALL OnNRIMessage(nri::Message type, const char * /*file*/,
 // NRI's default aborts the process on any failed call.
 void NRI_CALL OnNRIAbort(void * /*userArg*/) {}
 
-// D3D12 takes the hardware adapter with the most video memory. Vulkan takes the
-// best device type, discrete before integrated before virtual before software.
-const nri::AdapterDesc *
-SelectAdapter(std::span<const nri::AdapterDesc> adapters) {
-  const nri::AdapterDesc *best = nullptr;
-  for (const nri::AdapterDesc &adapter : adapters) {
-    if (g_vulkan) {
-      if (!best || adapter.architecture > best->architecture)
-        best = &adapter;
-      continue;
-    }
-    if (adapter.architecture == nri::Architecture::SOFTWARE ||
-        adapter.architecture == nri::Architecture::VIRTUAL)
-      continue;
-    if (!best || adapter.videoMemorySize > best->videoMemorySize)
-      best = &adapter;
-  }
-  return best;
-}
-
 bool CreateDevice(VideoState &s) {
-  nri::AdapterDesc adapters[kMaxAdapters]{};
-  u32 count = kMaxAdapters;
-  const nri::AdapterDesc *adapter = nullptr;
-  if (nri::nriEnumerateAdapters(adapters, count, kGraphicsAPI) ==
-      nri::Result::SUCCESS)
-    adapter = SelectAdapter({adapters, count});
-  if (!adapter) {
+  nri::AdapterDesc adapter{};
+  u32 count = 1;
+  const bool found = nri::nriEnumerateAdapters(&adapter, count, kGraphicsAPI) ==
+                     nri::Result::SUCCESS;
+  const bool hardware = adapter.architecture != nri::Architecture::SOFTWARE &&
+                        adapter.architecture != nri::Architecture::VIRTUAL;
+  if (!found || (!g_vulkan && !hardware)) {
     REXBD_ERROR("No graphics adapter supports {}", Video::BackendName());
     return false;
   }
@@ -193,7 +112,7 @@ bool CreateDevice(VideoState &s) {
   nri::DeviceCreationDesc desc{};
   desc.graphicsAPI = kGraphicsAPI;
   desc.deviceLostInfoLevel = nri::DeviceLostInfoLevel::VERBOSE;
-  desc.adapterDesc = adapter;
+  desc.adapterDesc = &adapter;
   desc.callbackInterface.MessageCallback = OnNRIMessage;
   desc.callbackInterface.AbortExecution = OnNRIAbort;
   desc.queueFamilies = &queue_family;
@@ -206,7 +125,7 @@ bool CreateDevice(VideoState &s) {
   if (const nri::Result result = nri::nriCreateDevice(desc, device);
       result != nri::Result::SUCCESS) {
     REXBD_ERROR("Creating a {} device on {} failed with result {}. {}",
-                Video::BackendName(), adapter->name, static_cast<i32>(result),
+                Video::BackendName(), adapter.name, static_cast<i32>(result),
                 g_vulkan ? "The driver must support Vulkan 1.2 and "
                            "synchronization2"
                          : "The driver must support D3D12 feature level 11_0");
@@ -353,60 +272,44 @@ bool CreateFrameObjects(VideoState &s) {
     return false;
 
   // One texture set and one sampler set, allocated by BuildPipelineLayout.
-  nri::DescriptorPool *pool = nullptr;
-  if (nri.CreateDescriptorPool(
-          *s.device,
-          {.descriptorSetMaxNum = 2,
-           .samplerMaxNum = kBindlessSamplerCount,
-           .textureMaxNum = kBindlessTextureCount,
-           .flags = nri::DescriptorPoolBits::ALLOW_UPDATE_AFTER_SET},
-          pool) != nri::Result::SUCCESS) {
-    REXBD_ERROR("Creating the descriptor pool failed");
-    return false;
-  }
-  s.descriptor_pool.reset(pool);
-  return true;
+  s.descriptor_pool = CreateHostObject<nri::DescriptorPool>(
+      "descriptor pool", "bindless",
+      [&](nri::Device &device, nri::DescriptorPool *&pool) {
+        return nri.CreateDescriptorPool(
+            device,
+            {.descriptorSetMaxNum = 2,
+             .samplerMaxNum = kBindlessSamplerCount,
+             .textureMaxNum = kBindlessTextureCount,
+             .flags = nri::DescriptorPoolBits::ALLOW_UPDATE_AFTER_SET},
+            pool);
+      });
+  return s.descriptor_pool != nullptr;
 }
 
 } // namespace
 
 nri::Color32f ArgbToColor(u32 argb) {
-  return {ChannelFromArgb(argb, 16), ChannelFromArgb(argb, 8),
-          ChannelFromArgb(argb, 0), ChannelFromArgb(argb, 24)};
+  const rex::ui::Color color = rex::ui::Color::FromARGB8(argb);
+  return {color.r, color.g, color.b, color.a};
 }
 
 nri::Sample_t Video::CvarMSAASampleCount() {
-  auto &s = state();
-  nri::Sample_t requested;
-  switch (bd::cvars::Get().msaa.Get()) {
-  case 2:
-    requested = 2;
-    break;
-  case 4:
-    requested = 4;
-    break;
-  case 8:
-    requested = 8;
-    break;
-  default:
-    return 1;
-  }
-  // Power-of-two bitmask: a level is supported iff its bit is set in the mask.
-  if ((s.supported_sample_mask & requested) == 0)
-    return 1;
-  return requested;
+  const u32 requested = static_cast<u32>(bd::cvars::Get().msaa.Get());
+  const bool usable =
+      requested > 1 && (state().supported_sample_mask & requested) != 0;
+  return usable ? static_cast<nri::Sample_t>(requested) : nri::Sample_t{1};
 }
 
 // Per-signature time throttle, so a sustained failure stays visible for its
 // whole duration instead of going dark after a fixed count, and one noisy site
 // cannot drown out another. The printed occurrence number carries the
 // suppressed volume.
-bool DiagShouldLog(u64 site, const GuestTexture *t, u32 *n_out) {
+bool DiagShouldLog(DroppedDraw kind, const GuestTexture *t, u32 *n_out) {
   *n_out = 0;
-  if (!::bd::cvars::Get().devmode.Get())
+  if (!state().events_enabled.load(std::memory_order_relaxed))
     return false;
   const u64 key =
-      (site << 56) |
+      (static_cast<u64>(kind) << 56) |
       (t ? (u64(t->width) << 40) | (u64(t->height) << 24) | u64(t->format) : 0);
   using Clock = std::chrono::steady_clock;
   struct DiagState {
@@ -457,7 +360,6 @@ bool Video::CreateHostDevice(const rex::NativeWindow &window, u32 window_w,
 #else
     InitVulkanCache(*s.device);
 #endif
-    s.backend_info = DescribeBackend(*s.device);
     s.shadow_comparison_supported = SupportsShadowComparison(*s.device);
     if (!s.shadow_comparison_supported)
       REXBD_WARN("Sun shadow comparison unavailable, using manual PCF");
@@ -474,7 +376,7 @@ bool Video::CreateHostDevice(const rex::NativeWindow &window, u32 window_w,
 
     REXBD_INFO("GPU caps: {} on {} | scene RGBA16F D32S8 | MSAA color=0x{:X} "
                "depth=0x{:X} usable=0x{:X} | geometry GPU_UPLOAD {}",
-               s.backend_info,
+               DescribeBackend(*s.device),
                NRIInterface::Get().GetDeviceDesc(*s.device).adapterDesc.name,
                color_counts, depth_counts, s.supported_sample_mask,
                GeometryMemory(GeometryClass::Static) ==
@@ -486,7 +388,7 @@ bool Video::CreateHostDevice(const rex::NativeWindow &window, u32 window_w,
       return false;
 
     const rex::ui::WindowSize size = bd::platform::WindowPixelSize(window);
-    if (!BuildSwapChain(s, size.width_px, size.height_px, IsVsyncEnabled())) {
+    if (!BuildSwapChain(s, size.width_px, size.height_px)) {
       REXBD_ERROR("Creating the swap chain failed");
       return false;
     }
@@ -496,10 +398,7 @@ bool Video::CreateHostDevice(const rex::NativeWindow &window, u32 window_w,
     if (!BuildCopyPipeline(s)) {
       return false;
     }
-    // overlay drawer uploads textures through this
-    if (!TryInit()) {
-      REXBD_ERROR("TryInit failed, shader constants disabled");
-    }
+    InitConstantBuffers();
   }
 
   if (!REX_RUNTIME()) {
@@ -522,17 +421,18 @@ bool Video::CreateHostDevice(const rex::NativeWindow &window, u32 window_w,
       REXBD_ERROR("HostResourceHeap::Alloc for back-buffer GuestTexture failed");
       return false;
     }
-    u32 bb_w = 0, bb_h = 0;
-    GuestBackBufferDims(bb_w, bb_h);
-    if (!CreateBackBufferTexture(s, bb, bb_w, bb_h)) {
-      REXBD_ERROR("Back-buffer initialization failed");
-      HostResourceHeap::Free(bb);
-      return false;
-    }
-
+    f32 scale_x = 1.0f;
+    f32 scale_y = 1.0f;
+    Output::HostScale(scale_x, scale_y);
+    bb->SetScale(scale_x, scale_y);
+    bb->SetSize(static_cast<u32>(kDesignCanvasWidth),
+                static_cast<u32>(kDesignCanvasHeight));
+    bb->format = nri::Format::BGRA8_UNORM;
+    bb->SetViewDimension(TextureDimension::k2D);
     // The per-Present blit samples this back buffer.
-    if (BindTextureSRVLocked(s, bb) == kInvalidDescriptorIndex) {
-      REXBD_ERROR("Back-buffer SRV bind failed");
+    if (!BuildHostTexture(bb, "backbuffer-rt") ||
+        BindTextureSRVLocked(s, bb) == kInvalidDescriptorIndex) {
+      REXBD_ERROR("Back-buffer initialization failed");
       HostResourceHeap::Free(bb);
       return false;
     }
@@ -556,35 +456,6 @@ bool Video::CreateHostDevice(const rex::NativeWindow &window, u32 window_w,
   // not exist yet are deferred until CreateShader/CreateVertexDeclaration.
   ReplayBootCache();
   return true;
-}
-
-void Video::SyncBackBufferSizeLocked() {
-  auto &s = state();
-  GuestTexture *bb = s.back_buffer_surface;
-  if (!bb)
-    return;
-  u32 w = 0;
-  u32 h = 0;
-  GuestBackBufferDims(w, h);
-  float kx = 1.0f;
-  float ky = 1.0f;
-  Output::HostScale(kx, ky);
-  if (bb->width == w && bb->height == h &&
-      bb->hostWidth == GuestTexture::HostExtent(w, kx) &&
-      bb->hostHeight == GuestTexture::HostExtent(h, ky))
-    return;
-
-  SubmitOpenListLocked(s);
-  WaitSubmittedLists(s);
-
-  if (!CreateBackBufferTexture(s, bb, w, h)) {
-    REXBD_ERROR("Back-buffer resize to {}x{} failed", w, h);
-    return;
-  }
-  s.viewport.width = static_cast<float>(w);
-  s.viewport.height = static_cast<float>(h);
-  s.dirtyStates.viewport = true;
-  REXBD_INFO("output-res back buffer -> {}x{}", w, h);
 }
 
 void Video::SetOverlayDrawHook(OverlayDrawHook hook) {

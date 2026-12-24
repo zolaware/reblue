@@ -61,10 +61,6 @@ public:
   // the host heap, the back buffer and the boot replay.
   static void Reset();
 
-  // Draw-time backstop for a draw that beats the first Clear. The caller holds
-  // state().mutex.
-  static void OpenCommandListLocked();
-
   // Group the commands recorded between the two calls under one name in a
   // capture. Both return before locking while bd.devmode was off at the last
   // present. A group open at a command list boundary continues on the next list.
@@ -86,8 +82,6 @@ public:
   // Called from the UI thread on window pixel size events. The rebuild itself
   // stays on the render thread at the frame boundary.
   static void RequestResize();
-
-  static void SyncBackBufferSizeLocked();
 
   static void ResizeTexture(GuestTexture *tex, u32 width, u32 height);
   static void ResizeTexture(u32 texture_va, u32 width, u32 height);
@@ -136,8 +130,6 @@ public:
   // retired buffer would re-bind through it. Takes s.mutex.
   static void ScrubBufferBindings(const nri::Buffer *buffer);
 
-  static bd::gpu::CommandList *CommandList();
-
   // UINT32_MAX if full. Needs exclusive VideoState: hold state().mutex, or run
   // while the render thread is parked holding it.
   static u32 AllocateBindlessSlot();
@@ -145,10 +137,6 @@ public:
   // Rewrites the slot's SRV to the 2D null sentinel so stale indices still
   // sample a live descriptor. Same access contract as the allocator. No-op for
   // UINT32_MAX / sentinels.
-  static void FreeBindlessSlot(u32 slot);
-
-  // FreeBindlessSlot for a caller that already has exclusive
-  // VideoState, like the overlay pass under a parked Present. Takes no lock.
   static void FreeBindlessSlotLocked(u32 slot);
 
   // Invoked from Present after the gamma composite with the list, whose target
@@ -298,9 +286,9 @@ public:
   static void SetColorWriteOverride(i32 value);
   static i32 ColorWriteOverride();
 
-  // Alpha-to-coverage is gated on multi-sample RTs. Called when the bound RT or
-  // its sample count changes.
   static void SetAlphaTestMode(bool enable);
+
+  static void SetViewport(const nri::Viewport &viewport);
 
   // Replaces the X360 guest SDK default viewport handling (D3D__SetSurfaceInfo
   // INT32_MAX sentinel chain): sets host viewport to the full surface extent

@@ -28,6 +28,7 @@
 #include "core/mem.h"
 #include "gpu/d3d.h"
 #include "gpu/device.h"
+#include "gpu/host_resource_heap.h"
 #include "gpu/lookup_cache.h"
 #include "gpu/nri_interface.h"
 
@@ -107,7 +108,6 @@ nri::IndexType DecodeIndexType(u32 common) {
                                      : nri::IndexType::UINT16;
 }
 
-// INDEX16 swaps per index, everything else per dword. See SwapCopy.
 u32 ElementSize(bd::gpu::ResourceType rtype, nri::IndexType index_type) {
   return rtype == bd::gpu::ResourceType::IndexBuffer &&
                  index_type == nri::IndexType::UINT16
@@ -133,20 +133,8 @@ bd::gpu::NRIPtr<nri::Buffer> CreatePhysicalHostBuffer(u32 base_va, u32 size,
         g_physUploadBytes >> 20);
     return nullptr;
   }
-  const auto *src8 = bd::mem::at<const u8>(base_va);
-  if (!src8) {
-    REXBD_WARN("CreatePhysicalHostBuffer: base_va 0x{:08X} did not translate",
-            base_va);
+  if (!UploadSwapped(*buffer, 0, base_va, size, element_size))
     return nullptr;
-  }
-  const auto &nri = bd::gpu::NRIInterface::Get();
-  void *mapped = nri.MapBuffer(*buffer, 0, nri::WHOLE_SIZE);
-  if (!mapped) {
-    REXBD_ERROR("CreatePhysicalHostBuffer: map failed (size={})", size);
-    return nullptr;
-  }
-  bd::gpu::SwapCopy(mapped, src8, size, element_size);
-  nri.UnmapBuffer(*buffer);
   return buffer;
 }
 
@@ -208,31 +196,6 @@ GuestBuffer *GetOrCreatePhysicalBufferLocked(u32 base_va, u32 size,
   return raw;
 }
 
-GuestBuffer *RegisterPhysicalBufferOnce(u32 base_va, u32 size,
-                                        ResourceType rtype,
-                                        nri::IndexType index_type) {
-  if (!base_va || !size)
-    return nullptr;
-  NRIPtr<nri::Buffer> retired;
-  GuestBuffer *buffer = nullptr;
-  {
-    std::lock_guard lock(g_physicalBuffersMutex);
-    buffer = GetOrCreatePhysicalBufferLocked(base_va, size, rtype, index_type,
-                                             retired);
-  }
-  RetireBuffer(std::move(retired));
-  return buffer;
-}
-
-// Overwriting a prior entry is intended: the engine reuses a struct slot when
-// meshes are reloaded.
-void RememberBufferStruct(u32 struct_va, bd::gpu::GuestBuffer *buf) {
-  if (!struct_va || !buf)
-    return;
-  std::lock_guard lock(g_physicalBuffersMutex);
-  SetBufferStructLocked(struct_va, buf);
-}
-
 // --- Block helpers. All require the caller to hold g_physicalBuffersMutex. ---
 
 // The block whose [base, base+size) contains base_va, or null.
@@ -248,27 +211,6 @@ PhysicalBlock *FindBlockForBaseLocked(u32 base_va) {
   if (base_va < a.base || base_va >= a.base + a.size)
     return nullptr;
   return &a;
-}
-
-// bswap16 per index for INDEX16, else bswap32 per dword. The source is the
-// pristine guest big-endian block, so re-running rewrites the same bytes
-// rather than swapping in place. The block buffer must already exist.
-void SwapBlockRegionLocked(PhysicalBlock &a, u32 offset, u32 size,
-                           u32 element_size) {
-  const auto *src8 = bd::mem::at<const u8>(a.base + offset);
-  if (!src8) {
-    REXBD_WARN("Block swap: base {:#010x}+{:#x} did not translate", a.base,
-            offset);
-    return;
-  }
-  const auto &nri = bd::gpu::NRIInterface::Get();
-  void *mapped = nri.MapBuffer(*a.buffer, offset, size);
-  if (!mapped) {
-    REXBD_ERROR("Block swap: map failed (block {:#010x})", a.base);
-    return;
-  }
-  bd::gpu::SwapCopy(mapped, src8, size, element_size);
-  nri.UnmapBuffer(*a.buffer);
 }
 
 // Creates the block host buffer on first use, VERTEX|INDEX so one resource
@@ -308,7 +250,8 @@ bd::gpu::GuestBuffer *GetOrCreateBlockMeshLocked(PhysicalBlock &a, u32 base_va,
     ++g_physLiveCount;
     NotePhysicalGrowth();
   }
-  SwapBlockRegionLocked(a, offset, size, ElementSize(rtype, index_type));
+  UploadSwapped(*a.buffer, offset, base_va, size,
+                ElementSize(rtype, index_type));
 
   auto gb = std::make_unique<bd::gpu::GuestBuffer>(rtype);
   gb->blockBuffer = a.buffer.get();
@@ -324,39 +267,49 @@ bd::gpu::GuestBuffer *GetOrCreateBlockMeshLocked(PhysicalBlock &a, u32 base_va,
   return raw;
 }
 
-// Also registers the view in the struct VA index, so draw and lock resolution
-// are unchanged. Null when base_va is in no known block.
-bd::gpu::GuestBuffer *TryRegisterBlockMesh(u32 struct_va, u32 base_va, u32 size,
-                                           bd::gpu::ResourceType rtype,
-                                           nri::IndexType index_type) {
+GuestBuffer *RegisterPhysicalGeometryLocked(u32 struct_va, u32 base_va,
+                                            u32 size, ResourceType rtype,
+                                            nri::IndexType index_type,
+                                            NRIPtr<nri::Buffer> &retired) {
   if (!base_va || !size)
     return nullptr;
-  std::lock_guard lock(g_physicalBuffersMutex);
-  PhysicalBlock *a = FindBlockForBaseLocked(base_va);
-  if (!a)
-    return nullptr;
-  bd::gpu::GuestBuffer *view =
-      GetOrCreateBlockMeshLocked(*a, base_va, size, rtype, index_type);
-  if (!view)
-    return nullptr;
-  if (struct_va)
-    SetBufferStructLocked(struct_va, view);
-  return view;
+  GuestBuffer *buffer = nullptr;
+  if (PhysicalBlock *block = FindBlockForBaseLocked(base_va))
+    buffer = GetOrCreateBlockMeshLocked(*block, base_va, size, rtype,
+                                        index_type);
+  if (!buffer)
+    buffer = GetOrCreatePhysicalBufferLocked(base_va, size, rtype, index_type,
+                                             retired);
+  if (buffer)
+    SetBufferStructLocked(struct_va, buffer);
+  return buffer;
 }
 
-// Every physical VB/IB creation site takes this route: block fast path first,
-// then the per-buffer registry plus the struct VA bridge.
-bd::gpu::GuestBuffer *RegisterPhysicalGeometry(u32 struct_va, u32 base_va,
-                                               u32 size,
-                                               bd::gpu::ResourceType rtype,
-                                               nri::IndexType index_type) {
-  if (auto *view =
-          TryRegisterBlockMesh(struct_va, base_va, size, rtype, index_type)) {
-    return view;
+void RegisterPhysicalGeometry(u32 struct_va, u32 base_va, u32 size,
+                              ResourceType rtype, nri::IndexType index_type) {
+  NRIPtr<nri::Buffer> retired;
+  {
+    std::lock_guard lock(g_physicalBuffersMutex);
+    RegisterPhysicalGeometryLocked(struct_va, base_va, size, rtype, index_type,
+                                   retired);
   }
-  auto *buf = RegisterPhysicalBufferOnce(base_va, size, rtype, index_type);
-  RememberBufferStruct(struct_va, buf);
-  return buf;
+  RetireBuffer(std::move(retired));
+}
+
+GuestBuffer *AdoptPhysicalBufferLocked(u32 struct_va, ResourceType rtype,
+                                       NRIPtr<nri::Buffer> &retired) {
+  const auto *raw = bd::mem::at<const D3DVertexBuffer>(struct_va);
+  if (!raw)
+    return nullptr;
+  const bool is_index = rtype == ResourceType::IndexBuffer;
+  const D3DResourceType type = is_index ? D3DResourceType::kIndexBuffer
+                                        : D3DResourceType::kVertexBuffer;
+  const nri::IndexType index_type =
+      is_index ? DecodeIndexType(u32(raw->resource.Common))
+               : nri::IndexType::UINT16;
+  return RegisterPhysicalGeometryLocked(struct_va, raw->BaseAddress(type),
+                                        raw->ByteSize(type), rtype, index_type,
+                                        retired);
 }
 
 // The engine frees a model's whole VB/IB block at once, so the host mirrors
@@ -434,72 +387,57 @@ void EvictPhysicalBlock(u32 block_base, u32 block_size) {
 
 } // namespace
 
-// SetIndices / SetStreamSource pass the struct VA, never a HostResourceHeap-
-// allocated one, so FromGuest misses.
-bd::gpu::GuestBuffer *FindPhysicalBufferByStruct(u32 struct_va) {
-  if (!struct_va)
-    return nullptr;
-  if (auto *cached = t_bufferStructCache.Find(
-          struct_va, g_bufferStructGeneration.load(std::memory_order_acquire)))
-    return cached;
-  std::lock_guard lock(g_physicalBuffersMutex);
-  auto it = g_physicalBufferStructs.find(struct_va);
-  if (it == g_physicalBufferStructs.end())
-    return nullptr;
-  t_bufferStructCache.Set(
-      struct_va, g_bufferStructGeneration.load(std::memory_order_relaxed),
-      it->second);
-  return it->second;
-}
-
-// Rebuild a GuestBuffer from a fully initialized X360 D3DIndexBuffer /
-// D3DVertexBuffer struct: asset-loaded meshes patched by an unhooked loader,
-// which is most of the scene geometry. The header after XGOffsetResourceAddress:
-//   struct[+0x18] = base_va, with | 3 in a vertex buffer
-//   struct[+0x1C] = size, with | 0x10000002 in a vertex buffer
-//   struct[+0x00] bit 31 = index format flag (1 = INDEX32, 0 = INDEX16)
-bd::gpu::GuestBuffer *
-AdoptPhysicalBuffer(u32 struct_va, bd::gpu::ResourceType rtype) {
-  if (!struct_va)
-    return nullptr;
-  if (auto *existing = FindPhysicalBufferByStruct(struct_va))
-    return existing;
-  const auto *raw = bd::mem::at<const D3DVertexBuffer>(struct_va);
-  if (!raw)
-    return nullptr;
-  const bool is_index = rtype == ResourceType::IndexBuffer;
-  const D3DResourceType type = is_index ? D3DResourceType::kIndexBuffer
-                                        : D3DResourceType::kVertexBuffer;
-  const u32 base_va = raw->BaseAddress(type);
-  const u32 size_bytes = raw->ByteSize(type);
-  if (!base_va || !size_bytes)
-    return nullptr;
-  const nri::IndexType index_type =
-      is_index ? DecodeIndexType(u32(raw->resource.Common))
-               : nri::IndexType::UINT16;
-  return RegisterPhysicalGeometry(struct_va, base_va, size_bytes, rtype,
-                                  index_type);
-}
-
-// INDEX16 must swap per index: a bswap32 over INDEX16 swaps adjacent index
-// pairs at every 4-byte boundary, giving out-of-range indices. VBs bswap32 and
-// undo the 16-bit pair reorder shader-side (decodeVertexInput).
-void SwapCopy(void *dst, const void *src, u32 size, u32 element_size) {
-  if (element_size == 2) {
-    rex::memory::copy_and_swap<u16>(static_cast<u16 *>(dst),
-                                    static_cast<const u16 *>(src), size / 2);
-  } else {
-    rex::memory::copy_and_swap<u32>(static_cast<u32 *>(dst),
-                                    static_cast<const u32 *>(src), size / 4);
-  }
-}
-
-GuestBuffer *ResolveGuestBufferVa(u32 va, ResourceType rtype) {
+GuestBuffer *ResolveGuestBuffer(u32 va, ResourceType type) {
   if (!va)
     return nullptr;
-  if (auto *buf = FindPhysicalBufferByStruct(va))
-    return buf;
-  return AdoptPhysicalBuffer(va, rtype);
+  if (auto *buffer = HostResourceHeap::FromGuest<GuestBuffer>(va))
+    return buffer;
+  if (auto *cached = t_bufferStructCache.Find(
+          va, g_bufferStructGeneration.load(std::memory_order_acquire)))
+    return cached;
+  NRIPtr<nri::Buffer> retired;
+  GuestBuffer *buffer = nullptr;
+  {
+    std::lock_guard lock(g_physicalBuffersMutex);
+    auto it = g_physicalBufferStructs.find(va);
+    buffer = it != g_physicalBufferStructs.end()
+                 ? it->second
+                 : AdoptPhysicalBufferLocked(va, type, retired);
+    if (buffer)
+      t_bufferStructCache.Set(
+          va, g_bufferStructGeneration.load(std::memory_order_relaxed), buffer);
+  }
+  RetireBuffer(std::move(retired));
+  return buffer;
+}
+
+// 16-bit indices swap per index. Vertex data swaps per dword and the shader
+// undoes the pair order (decodeVertexInput).
+bool UploadSwapped(nri::Buffer &buffer, u64 offset, u32 guest_va, u32 size,
+                   u32 element_size) {
+  const auto *src = bd::mem::at<const u8>(guest_va);
+  if (!src) {
+    REXBD_WARN("UploadSwapped: {:#010x} did not translate", guest_va);
+    return false;
+  }
+  const auto &nri = NRIInterface::Get();
+  void *mapped = nri.MapBuffer(buffer, offset, size);
+  if (!mapped) {
+    REXBD_ERROR("UploadSwapped: map failed ({:#010x}, size={})", guest_va,
+                size);
+    return false;
+  }
+  if (element_size == 2) {
+    rex::memory::copy_and_swap<u16>(static_cast<u16 *>(mapped),
+                                    reinterpret_cast<const u16 *>(src),
+                                    size / 2);
+  } else {
+    rex::memory::copy_and_swap<u32>(static_cast<u32 *>(mapped),
+                                    reinterpret_cast<const u32 *>(src),
+                                    size / 4);
+  }
+  nri.UnmapBuffer(buffer);
+  return true;
 }
 
 void ResetPhysicalBuffers() {

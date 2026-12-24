@@ -15,7 +15,6 @@
 #include <mutex>
 #include <string>
 #include <string_view>
-#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -51,21 +50,26 @@ void BindListState(VideoState &s, u32 slot) {
   InvalidateConstantBindings();
 }
 
+void BeginOpenEventsLocked(VideoState &s) {
+  for (const std::string &name : s.open_events)
+    s.command_list->BeginEvent(name.c_str());
+}
+
 } // namespace
 
-void BeginCommandList(VideoState &s) {
+bool BeginCommandList(VideoState &s) {
   if (s.command_list_open)
-    return;
+    return true;
   if (s.shutting_down.load(std::memory_order_acquire))
-    return;
+    return false;
   if (!s.pipeline_layout)
-    return;
-  const u32 cur = s.frame.load(std::memory_order_relaxed);
+    return false;
+  const u32 cur = s.recording_slot();
   s.command_list = &s.command_lists[cur];
   if (!s.command_list->Begin(*s.descriptor_pool)) {
     if (!CheckDeviceRemoved("command list begin"))
       REXBD_ERROR("Command list begin failed (slot {})", cur);
-    return;
+    return false;
   }
   s.draw_framebuffer_bound = false;
   s.last_resolved_dst = nullptr;
@@ -81,38 +85,21 @@ void BeginCommandList(VideoState &s) {
 #if defined(REXGLUE_ENABLE_PROFILING) && defined(REBLUE_D3D12)
   SetGPUProfilerCommandList(s.command_list->Buffer());
 #endif
+  return true;
 }
-
-void Video::OpenCommandListLocked() { BeginCommandList(state()); }
-
-bd::gpu::CommandList *Video::CommandList() { return state().command_list; }
-
-namespace {
-std::mutex g_destroy_pending_mutex;
-std::unordered_set<u32> g_destroy_pending;
-} // namespace
 
 void Video::QueueResourceDestroy(u32 guest_va, ResourceType type) {
   if (type == ResourceType::VertexShader || type == ResourceType::PixelShader ||
       type == ResourceType::VertexDeclaration) {
     return;
   }
-  auto &s = state();
-  {
-    std::lock_guard lock(g_destroy_pending_mutex);
-    if (!g_destroy_pending.insert(guest_va).second)
-      return;
-  }
   if (type == ResourceType::RenderTarget ||
       type == ResourceType::DepthStencil) {
     auto *surface = HostResourceHeap::FromGuest<GuestTexture>(guest_va);
-    if (surface && surface->registered) {
-      std::lock_guard lock(g_destroy_pending_mutex);
-      g_destroy_pending.erase(guest_va);
+    if (surface && surface->registered)
       return;
-    }
   }
-  s.deferred_destroy[Video::RetireSlot()].Queue(guest_va, type);
+  state().deferred_destroy.Queue(RetireSlot(), guest_va, type);
 }
 
 u32 Video::RetireSlot() {
@@ -166,38 +153,18 @@ void ReleaseRetiredLocked(VideoState &s, u32 slot) {
   DrainDescriptorSlotsLocked(s, slot);
 }
 
-} // namespace
-
 void DrainSlot(VideoState &s, u32 slot) {
   DrainTextureBacklog(s);
   SurfaceRegistry::Tick();
-  auto dead = s.deferred_destroy[slot].Take();
-  for (const auto &d : dead) {
-    if (d.type == ResourceType::Texture ||
-        d.type == ResourceType::VolumeTexture ||
-        d.type == ResourceType::RenderTarget ||
-        d.type == ResourceType::DepthStencil) {
-      if (auto *t = HostResourceHeap::FromGuest<GuestTexture>(d.guest_va)) {
-        t->pendingDestroy = true;
-      }
-    }
-  }
-  {
-    REX_PROFILE_SCOPE("DestroyResources");
-    for (const auto &d : dead) {
-      {
-        std::lock_guard lock(g_destroy_pending_mutex);
-        g_destroy_pending.erase(d.guest_va);
-      }
-      DestroyResourceNow(d.guest_va, d.type);
-    }
-  }
+  DestroyResources(s.deferred_destroy.Take(slot));
   {
     REX_PROFILE_SCOPE("DrainNativeMirrors");
     DrainEvictedMirrors(slot);
   }
   s.reclaiming_slot.store(-1, std::memory_order_release);
 }
+
+} // namespace
 
 void DrainAllSlots(VideoState &s) {
   for (u32 slot = 0; slot < kNumFrames; ++slot)
@@ -206,15 +173,6 @@ void DrainAllSlots(VideoState &s) {
   for (u32 slot = 0; slot < kNumFrames; ++slot)
     ReleaseRetiredLocked(s, slot);
   s.texture_free_backlog.clear();
-}
-
-void ResetPendingDestroys(VideoState &s) {
-  {
-    std::lock_guard lock(g_destroy_pending_mutex);
-    g_destroy_pending.clear();
-  }
-  for (DeferredDestroyQueue &queue : s.deferred_destroy)
-    (void)queue.Take();
 }
 
 namespace {
@@ -233,24 +191,19 @@ void WaitForValue(VideoState &s, u64 value) {
     nri.Wait(*s.frame_fence, value);
     if (reached() || CheckDeviceRemoved("frame fence wait"))
       return;
-    // A Vulkan fence never reports a loss.
-    if (g_vulkan) {
-      const nri::Result idle = nri.QueueWaitIdle(s.queue);
-      if (ReportDeviceLostResult(idle, "frame fence wait"))
-        return;
-    }
   }
 }
 
 } // namespace
 
-void AdvanceAndWaitReused(VideoState &s) {
+void AdvanceFrame(VideoState &s, std::unique_lock<std::mutex> &lock) {
   const u32 slot = s.next_frame;
   s.reclaiming_slot.store(static_cast<i32>(slot), std::memory_order_relaxed);
   s.frame.store(slot, std::memory_order_release);
   s.next_frame = (slot + 1) % kNumFrames;
   s.command_list = &s.command_lists[slot];
   if (s.command_list_submitted[slot]) {
+    REX_PROFILE_SCOPE("WaitFence");
     WaitForValue(s, s.slot_fence_value[slot]);
     s.command_list_submitted[slot] = false;
     GpuTimerCollect(slot);
@@ -264,11 +217,9 @@ void AdvanceAndWaitReused(VideoState &s) {
   }
   ReleaseRetiredLocked(s, slot);
   ResetFrame(slot);
-}
-
-void BeginOpenEventsLocked(VideoState &s) {
-  for (const std::string &name : s.open_events)
-    s.command_list->BeginEvent(name.c_str());
+  lock.unlock();
+  REX_PROFILE_SCOPE("DrainSlot");
+  DrainSlot(s, slot);
 }
 
 void EndOpenEventsLocked(VideoState &s) {
@@ -329,39 +280,47 @@ bool Video::EventsEnabled() {
   return state().events_enabled.load(std::memory_order_relaxed);
 }
 
-void SubmitOpenListLocked(VideoState &s) {
+bool SubmitOpenListLocked(VideoState &s, const SwapChainImage *image) {
   if (!s.command_list_open)
-    return;
-  const u32 cur = s.frame.load(std::memory_order_relaxed);
+    return false;
+  const u32 cur = s.recording_slot();
   EndOpenEventsLocked(s);
   s.command_list_open = false;
   if (!s.command_list->End()) {
     if (!CheckDeviceRemoved("command list end"))
       REXBD_ERROR("Command list end failed (slot {})", cur);
-    return;
+    return false;
   }
 
-  // The swap chain semaphores belong to the list that presents.
+  REX_PROFILE_SCOPE("Submit");
   const nri::CommandBuffer *buffer = s.command_list->Buffer();
   const u64 value = s.last_submitted_value + 1;
-  const nri::FenceSubmitDesc signal{s.frame_fence.get(), value,
-                                    nri::StageBits::ALL};
+  const nri::FenceSubmitDesc acquire{s.acquire_semaphores[cur].get(), 0,
+                                     nri::StageBits::COLOR_ATTACHMENT};
+  const nri::FenceSubmitDesc signals[] = {
+      {s.frame_fence.get(), value, nri::StageBits::ALL},
+      {image ? image->release.get() : nullptr, 0, nri::StageBits::ALL},
+  };
   nri::QueueSubmitDesc submit{};
+  submit.waitFences = &acquire;
+  submit.waitFenceNum = image ? 1 : 0;
   submit.commandBuffers = &buffer;
   submit.commandBufferNum = 1;
-  submit.signalFences = &signal;
-  submit.signalFenceNum = 1;
+  submit.signalFences = signals;
+  submit.signalFenceNum = image ? 2 : 1;
   const nri::Result result =
       NRIInterface::Get().QueueSubmit(*s.queue, submit);
   if (result != nri::Result::SUCCESS) {
-    if (!ReportDeviceLostResult(result, "submit") &&
-        !CheckDeviceRemoved("submit"))
-      REXBD_ERROR("Queue submit failed (slot {})", cur);
-    return;
+    const char *context = image ? "present submit" : "submit";
+    if (!ReportDeviceLostResult(result, context) &&
+        !CheckDeviceRemoved(context))
+      REXBD_ERROR("Queue submit failed (slot {}, {})", cur, context);
+    return false;
   }
   s.last_submitted_value = value;
   s.slot_fence_value[cur] = value;
   s.command_list_submitted[cur] = true;
+  return true;
 }
 
 void WaitSubmittedLists(VideoState &s) {

@@ -768,28 +768,16 @@ constexpr SettingRow kVideoSettings[] = {
     {.label = "settings.display.fps_limit.label",
      .group = "menu.header.window",
      .desc = "settings.display.fps_limit.desc",
-     .binding = {
-         .get =
-             [] {
-               return static_cast<double>(bd::gpu::GetFPSLimit());
-             },
-         .set =
-             [](double v) {
-               return bd::gpu::SetFPSLimit(static_cast<i32>(v));
-             },
-         .defaultValue =
-             DefaultRow<GraphicsSetting<&GraphicsSettings::frame_limit>>},
+     .binding = CvarRow<GraphicsSetting<&GraphicsSettings::frame_limit>,
+                        RowWrite::Runtime>(),
      .ui = RowUi::SliderSteps,
      .options = kFPS,
      .count = OptCount(kFPS)},
     {.label = "settings.display.vsync.label",
      .group = "menu.header.window",
      .desc = "settings.display.vsync.desc",
-     .binding = {
-         .get = [] { return bd::gpu::IsVsyncEnabled() ? 1.0 : 0.0; },
-         .set =
-             [](double v) { return bd::gpu::SetVsync(v != 0.0); },
-         .defaultValue = DefaultRow<GraphicsSetting<&GraphicsSettings::vsync>>},
+     .binding = CvarRow<GraphicsSetting<&GraphicsSettings::vsync>,
+                        RowWrite::Runtime>(),
      .options = kOnOff,
      .count = OptCount(kOnOff)},
     {.label = "settings.display.brightness.label",

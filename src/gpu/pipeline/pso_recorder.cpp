@@ -30,20 +30,16 @@
 #include <thread>
 #include <unordered_map>
 
-#include <rex/path_settings.h>
 #include <rex/platform/file.h>
 #include <rex/platform/thread.h>
-#include <rex/kernel/title_runtime.h>
 #endif
 
-#include "core/cvar_table.h"
 #include "core/logging.h"
 #include "gpu/device.h"
 #include "gpu/pipeline/pipeline_cache.h"
 #include "gpu/pipeline/pso_precache.h"
 #include "gpu/shaders/shader_cache.h"
 #include "gpu/vertex_declaration.h"
-#include "platform/platform.h"
 
 namespace bd::gpu {
 
@@ -59,7 +55,7 @@ u64 HashFromPtr(const void *p) {
 }
 
 // Content hash identity of a pipeline, independent of live pointers and the
-// MSAA/A2C config axes the capture masks. Lets a render thread compile be told
+// MSAA config axis the capture masks. Lets a render thread compile be told
 // apart: present in the static residual (its background compile just lost the
 // race to this draw) vs a genuine coverage gap.
 u64 ResidualKey(PipelineState s, u64 vsHash, u64 psHash, u64 declHash) {
@@ -67,7 +63,6 @@ u64 ResidualKey(PipelineState s, u64 vsHash, u64 psHash, u64 declHash) {
   s.pixelShader = reinterpret_cast<GuestShader *>(psHash);
   s.vertexDeclaration = reinterpret_cast<GuestVertexDeclaration *>(declHash);
   s.sampleCount = 1;
-  s.enableAlphaToCoverage = false;
   return HashPipelineState(s);
 }
 
@@ -114,13 +109,10 @@ bool TryResolveAndEnqueueLocked(const PipelineState &entry) {
   resolved.pixelShader = ps;
   resolved.vertexDeclaration = decl;
   SanitizePipelineState(resolved);
-  // Residual entries resolve the moment their last shader/decl is created,
-  // which is typically right before their first draw, so they must jump the
-  // background backlog, tokenless so they never gate a model load.
-  EnqueuePipelinePriority(resolved);
+  EnqueuePipeline(resolved, true);
   if (const auto ms =
           SceneMSAATwin(resolved, Video::CvarMSAASampleCount()))
-    EnqueuePipelinePriority(*ms);
+    EnqueuePipeline(*ms, true);
   return true;
 }
 
@@ -163,8 +155,7 @@ constexpr const char *kCSVHeader =
     "stencilWriteMask,stencilRef,alphaBlendEnable,blendOp,slopeScaledDepthBias,"
     "depthBias,srcBlendAlpha,destBlendAlpha,blendOpAlpha,colorWriteEnable,"
     "primitiveTopology,vertexStrides,renderTargetFormat,depthStencilFormat,"
-    "sampleCount,enableAlphaToCoverage,alphaTest,occlusionCounting,"
-    "enhancedDOF";
+    "sampleCount,alphaTest,occlusionCounting";
 
 std::string CsvRow(const Entry &e) {
   const auto &s = e.state;
@@ -223,12 +214,8 @@ std::string CsvRow(const Entry &e) {
   en(s.renderTargetFormat);
   en(s.depthStencilFormat);
   u(static_cast<u32>(s.sampleCount));
-  bl(s.enableAlphaToCoverage);
   bl(s.alphaTest);
-  // Hashed PS swap variants: without these columns the occlusion count and
-  // enhanced DOF PSOs serialize identically to their normal-draw row.
   bl(s.occlusionCounting);
-  bl(s.enhancedDOF);
 
   std::string row;
   for (size_t i = 0; i < c.size(); ++i) {
@@ -243,12 +230,9 @@ std::string CsvRow(const Entry &e) {
 // versions cannot pollute the dump. The aggregation tool accepts multiple CSVs.
 std::filesystem::path CsvFilePath() {
   static const std::filesystem::path path = [] {
-    std::filesystem::path root = REX_PATHS().cache_root.Get();
-    if (root.empty())
-      root = rex::platform::GetUserFolder();
     const auto now = std::chrono::floor<std::chrono::seconds>(
         std::chrono::system_clock::now());
-    return root / std::format("pso_misses_{:%Y%m%d-%H%M%S}.csv", now);
+    return CacheFilePath(std::format("pso_misses_{:%Y%m%d-%H%M%S}.csv", now));
   }();
   return path;
 }
@@ -324,7 +308,6 @@ void CaptureMiss(const PipelineState &state, u32 renderPassId, u64 vsHash,
   e.state = state;
   // Mask config-dependent fields so captures are user-config-independent.
   e.state.sampleCount = 1;
-  e.state.enableAlphaToCoverage = false;
   {
     std::lock_guard<std::mutex> lock(g_capMutex);
     if (!g_entries

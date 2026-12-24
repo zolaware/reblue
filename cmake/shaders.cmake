@@ -12,7 +12,7 @@ message(STATUS "reblue: dxc at ${REBLUE_DXC}")
 
 set(REBLUE_HLSL_DIR "${CMAKE_CURRENT_SOURCE_DIR}/src/gpu/shaders/hlsl")
 # dxc emits no header deps, so each shader depends on every .hlsli beside it.
-file(GLOB REBLUE_HLSL_INCLUDES "${REBLUE_HLSL_DIR}/*.hlsli")
+file(GLOB REBLUE_HLSL_INCLUDES CONFIGURE_DEPENDS "${REBLUE_HLSL_DIR}/*.hlsli")
 
 # reblue_host_shader(<stem> <profile> [dxc args...]) emits
 # <stem>.hlsl.<dxil|spirv>.h exposing g_<stem>_<dxil|spirv>, once per backend
