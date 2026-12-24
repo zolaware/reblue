@@ -855,6 +855,7 @@
 0x8223DB10 = { name = "bdBattleCheckEntityFlag", size = 0x80 }
 0x8223DB90 = { name = "bdBattleCommandInputCheck", size = 0x1C4 }
 0x8223DD58 = { name = "bdBattleTargetRefreshHighlights" }
+0x8223F7F8 = { name = "BattleTask__Draw" }
 0x82243000 = { name = "bdMiniMapDraw", size = 0x80 }
 0x822473C0 = { name = "bdBattleCameraConstruct", size = 0x240 }
 0x82247FF0 = { name = "bdBattleCameraTaskCreate" }

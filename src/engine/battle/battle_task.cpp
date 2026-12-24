@@ -29,6 +29,7 @@
 #include "engine/db/game_tables.h"
 #include "engine/events.h"
 #include "engine/game/game.h"
+#include "engine/graphics/tick_step.h"
 #include "engine/lua/lua_events.h"
 #include "engine/lua/lua_mods.h"
 #include "engine/script/script_man_task.h"
@@ -93,7 +94,9 @@ struct BattleTask_t {
   /* 0x084 */ u8 _pad084[0x094 - 0x084];
   /* 0x094 */ be_u32 phase;
   /* 0x098 */ be_u32 subPhase;
-  /* 0x09C */ u8 _pad09C[0x10C - 0x09C];
+  /* 0x09C */ u8 _pad09C[0x0A8 - 0x09C];
+  /* 0x0A8 */ be_f32 stepTime; // ticks, what the action steps count from
+  /* 0x0AC */ u8 _pad0AC[0x10C - 0x0AC];
   /* 0x10C */ be_u32 gold;
   /* 0x110 */ u8 _pad110[0x118 - 0x110];
   /* 0x118 */ rex::kernel::GuestStdVector<BattleCommand_t, rex::kernel::GuestStdVectorLayout::kWithAllocator> commands;
@@ -117,6 +120,7 @@ static_assert(offsetof(BattleTask_t, enemyGroups) == 0x07C);
 static_assert(offsetof(BattleTask_t, loadState) == 0x080);
 static_assert(offsetof(BattleTask_t, phase) == 0x094);
 static_assert(offsetof(BattleTask_t, subPhase) == 0x098);
+static_assert(offsetof(BattleTask_t, stepTime) == 0x0A8);
 static_assert(offsetof(BattleTask_t, gold) == 0x10C);
 static_assert(offsetof(BattleTask_t, commands) == 0x118);
 static_assert(offsetof(BattleTask_t, actionOrder) == 0x158);
@@ -160,6 +164,10 @@ constexpr u64 kBattleGoldMax = 99999999;
 
 constexpr u32 kLoadStateLoaded = 0;
 
+// The step that draws one skill out of a list for the whole party, between the
+// enemy groups of a chained battle.
+constexpr u32 kActionStepSkillRoulette = 11;
+
 constexpr size_t kMaxGroups = 16;
 constexpr size_t kMaxEnemies = 64;
 constexpr size_t kMembersPerGroup = 2;
@@ -202,6 +210,19 @@ struct HostState {
 std::optional<HostState> g_host;
 
 constexpr u32 kStepShift = 32;
+
+// The battle's step timer over the last update. The engine keeps one battle.
+TickStep<1> g_stepTime;
+
+// The timer counts one a tick. The skip button and a new step make it jump.
+void RecordStepTime(const BattleTask_t &battle, f32 before) {
+  const f32 after = battle.stepTime;
+  g_stepTime.Record({before}, {after});
+  // The other steps draw from the timer too, and are left alone.
+  if (battle.actionStep != kActionStepSkillRoulette || after < before ||
+      after > before + 1.0f)
+    g_stepTime.Snap();
+}
 
 BattleTask Captured() {
   if (!g_host)
@@ -659,6 +680,25 @@ engine::BattleTask Game::BattleTask() const { return Captured(); }
 // place it appears as 'this', so the root is captured here.
 REX_DETOUR(bdBattleSceneUpdate, void, (u32 battle)) {
   bd::engine::OnBattleManagerSeen(battle);
+  const auto *self = bd::mem::at<const bd::engine::BattleTask_t>(battle);
+  if (!self) {
+    original(battle);
+    return;
+  }
+  const f32 stepTime = self->stepTime;
+  original(battle);
+  bd::engine::RecordStepTime(*self, stepTime);
+}
+
+// Draws the skill roulette from the time between two ticks.
+REX_DETOUR(BattleTask__Draw, void, (u32 battle)) {
+  auto *self = bd::mem::at<bd::engine::BattleTask_t>(battle);
+  if (!self) {
+    original(battle);
+    return;
+  }
+  const bd::engine::DrawLoan<1> stepTime({&self->stepTime},
+                                         bd::engine::g_stepTime);
   original(battle);
 }
 
