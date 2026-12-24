@@ -8,17 +8,15 @@
 #include "gpu/vertex_declaration.h"
 
 #include <algorithm>
-#include <cstring>
-#include <iterator>
 #include <memory>
 #include <mutex>
+#include <tuple>
 #include <unordered_map>
 #include <vector>
 
 #include <rex/hash.h>
 
 #include "core/logging.h"
-#include "gpu/backend.h"
 #include "gpu/device.h"
 #include "gpu/format.h"
 #include "gpu/host_resource_heap.h"
@@ -44,6 +42,11 @@ struct Location {
 constexpr Location kLocations[] = {
     REBLUE_VERTEX_INPUT_LOCATIONS(REBLUE_VERTEX_LOCATION_ROW)};
 #undef REBLUE_VERTEX_LOCATION_ROW
+
+static_assert(std::ranges::all_of(kLocations, [](const Location &loc) {
+  return loc.location <
+         std::tuple_size_v<decltype(GuestVertexDeclaration::vertexInputTypes)>;
+}));
 
 constexpr u32 kNoLocation = ~u32{0};
 
@@ -99,178 +102,41 @@ GuestVertexDeclaration *CreateVertexDeclaration(GuestVertexElement *elements) {
   }
   decl->hash = hash;
 
-  // Any 16-bit-packed format (SHORT2/4, *_N, USHORT2/4N, FLOAT16_2/4) needs
-  // the shader-side .yxwz swap to undo the engine's bswap32 of physical VBs.
-  // Binding the natural IA format (SNORM for SHORT4N, and so on) decodes to
-  // the float4 the shader declares, and the shader swaps via
-  // swapFloats(g_SwappedXxx, value, semanticIndex).
-  auto needs_bswap_swap = [](D3DDeclType type) {
-    switch (type) {
-    case D3DDeclType::kShort2:
-    case D3DDeclType::kShort4:
-    case D3DDeclType::kShort2N:
-    case D3DDeclType::kShort4N:
-    case D3DDeclType::kUShort2N:
-    case D3DDeclType::kUShort4N:
-    case D3DDeclType::kFloat16_2:
-    case D3DDeclType::kFloat16_4:
-      return true;
-    default:
-      return false;
-    }
-  };
-
   std::vector<plume::RenderInputElement> input_elements;
   for (auto *e = elements; !is_end(*e); ++e) {
     const D3DDeclType type = decl_type_of(*e);
     const auto usage = static_cast<D3DDeclUsage>(e->usage);
     const u32 usage_index = e->usageIndex;
-    const u32 stream = e->stream;
+    // Off the table means no shader declares it.
+    const u32 location = resolve_location(usage, usage_index);
+    if (location == kNoLocation)
+      continue;
 
-    plume::RenderInputElement input;
-    input.semanticName = ConvertDeclUsage(usage);
-    input.semanticIndex = usage_index;
-    input.location = resolve_location(usage, usage_index);
-    input.format = ConvertDeclType(type);
-    input.slotIndex = stream;
-    input.alignedByteOffset = e->offset;
-
-    // MoltenVK forces an integer-typed shader input only for the unsigned
-    // 8/16-bit classes (rdar://45922847). Signed 16-bit escapes that, so plain
-    // SINT survives against XenosRecomp's float4 input and Metal does the
-    // non-normalized int->float conversion itself. UByte4/UByte4Alt has no such
-    // dodge: check Graine25 if that class ever renders wrong.
-    if (g_mvk && usage != D3DDeclUsage::kBlendIndices) {
-      switch (type) {
-      case D3DDeclType::kShort2:
-        input.format = plume::RenderFormat::R16G16_SINT;
-        break;
-      case D3DDeclType::kShort4:
-        input.format = plume::RenderFormat::R16G16B16A16_SINT;
-        break;
-      default:
-        break;
-      }
-    }
-
-    switch (usage) {
-    case D3DDeclUsage::kPosition:
-      if (usage_index == 1)
-        decl->indexVertexStream = stream;
-      if (needs_bswap_swap(type)) {
-        decl->swappedPositions |= 1u << usage_index;
-      }
-      break;
-    // The tangent basis decodes identically for all three semantics, only the
-    // swap mask differs. The shader inputs are float4 and 32-bit attribute
-    // fetches are raw bit copies in either numeric class, but Vulkan validates
-    // the class against the shader input (VUID 08733), so bind FLOAT3/DEC3N as
-    // float there. D3D12 keeps UINT.
-    case D3DDeclUsage::kNormal:
-    case D3DDeclUsage::kTangent:
-    case D3DDeclUsage::kBinormal: {
-      u32 &swapped = usage == D3DDeclUsage::kNormal    ? decl->swappedNormals
-                     : usage == D3DDeclUsage::kTangent ? decl->swappedTangents
-                                                       : decl->swappedBinormals;
-      if (type == D3DDeclType::kFloat3) {
-        input.format = g_vulkan ? plume::RenderFormat::R32G32B32_FLOAT
-                                : plume::RenderFormat::R32G32B32_UINT;
-      } else if (type == D3DDeclType::kDec3NAlt ||
-                 type == D3DDeclType::kDec3NAlt2) {
-        // X360 packed 10/11/11 normal: one 32-bit lane, decoded by the
-        // kSpecConstantR11G11B10Normal branch in tfetchR11G11B10.
-        decl->hasR11G11B10Normal = true;
-        if (g_vulkan)
-          input.format = plume::RenderFormat::R32_FLOAT;
-      } else if (needs_bswap_swap(type)) {
-        swapped |= 1u << usage_index;
-      }
-      break;
-    }
-    case D3DDeclUsage::kBlendWeight:
-      if (needs_bswap_swap(type)) {
-        decl->swappedBlendWeights |= 1u << usage_index;
-      }
-      break;
-    case D3DDeclUsage::kTexCoord:
-      if (needs_bswap_swap(type)) {
-        decl->swappedTexcoords |= 1u << usage_index;
-      }
-      // Metal and Vulkan SSCALED convert raw signed 16-bit to float in the
-      // fetch, so neither needs shader-side recovery. D3D12 keeps UINT plus
-      // shader-side sign extension.
-      if (type == D3DDeclType::kShort2) {
-        if (g_vulkan && !g_mvk) {
-          input.format = plume::RenderFormat::R16G16_SSCALED;
-        } else if (!g_mvk) {
-          input.format = plume::RenderFormat::R16G16_UINT;
-          decl->sintTexcoords |= 1u << usage_index;
-        }
-      } else if (type == D3DDeclType::kShort4) {
-        if (g_vulkan && !g_mvk) {
-          input.format = plume::RenderFormat::R16G16B16A16_SSCALED;
-        } else if (!g_mvk) {
-          input.format = plume::RenderFormat::R16G16B16A16_UINT;
-          decl->sintTexcoords |= 1u << usage_index;
-        }
-      }
-      break;
-    default:
-      break;
-    }
-
-    if (stream < std::size(decl->vertexStreams)) {
-      decl->vertexStreams[stream] = true;
-    }
-    // Off the table means no shader declares it, so on Vulkan it would only
-    // add an attribute at an invalid location.
-    if (g_vulkan && input.location == kNoLocation) {
+    const plume::RenderFormat format = ConvertDeclType(type);
+    if (format == plume::RenderFormat::UNKNOWN) {
+      REXBD_ERROR("CreateVertexDeclaration: unsupported type 0x{:X} for {}{} "
+                  "(hash=0x{:X})",
+                  u32(type), ConvertDeclUsage(usage), usage_index, hash);
       continue;
     }
-    input_elements.push_back(input);
+
+    decl->vertexInputTypes[location] = u32(type);
+    input_elements.push_back(
+        plume::RenderInputElement(ConvertDeclUsage(usage), usage_index,
+                                  location, format, e->stream, e->offset));
   }
 
-  // Every table semantic this decl omits still needs an element: D3D12 wants
-  // one per declared VS input (STATE_CREATION MISSINGELEMENT #65) and Vulkan
-  // wants an attribute at every declared location. These read slot 15, which
-  // is zero-filled.
-  auto add_synthetic = [&](D3DDeclUsage usage, u32 usage_index) {
-    const char *name = ConvertDeclUsage(usage);
-    // D3D12 links input layout elements to the VS input signature by semantic
-    // name + index, and 'location' is Vulkan-only, so dedup on that key.
-    for (const auto &existing : input_elements) {
-      if (existing.semanticIndex == usage_index && existing.semanticName &&
-          std::strcmp(existing.semanticName, name) == 0) {
-        return;
-      }
+  // Every input the shaders can declare needs an element: D3D12 wants one per
+  // declared VS input (STATE_CREATION MISSINGELEMENT #65) and Vulkan wants an
+  // attribute at every declared location. The omitted ones read slot 15, and
+  // decodeVertexInput ignores the value.
+  for (const auto &loc : kLocations) {
+    if (decl->vertexInputTypes[loc.location] == 0) {
+      input_elements.push_back(plume::RenderInputElement(
+          ConvertDeclUsage(loc.usage), loc.usageIndex, loc.location,
+          plume::RenderFormat::R32_UINT, 15, 0));
     }
-    // Every shader input is float4, so a filler must be float class too. Its
-    // lane count decides what the unwritten lanes read.
-    plume::RenderFormat format = plume::RenderFormat::R32_FLOAT;
-    switch (usage) {
-    case D3DDeclUsage::kPosition:
-      // POSITION/1..4 are BD's 'constrain' hardware vertex blend streams, used
-      // by the _vs_env shaders behind the g_bConstrain0/1/2 bool constants. A
-      // static mesh's decl omits them, so they read the slot-15 null buffer.
-      // float4 makes every lane read 0, including the .w blend weight, and a
-      // zero weight disables each contribution through the shader's
-      // 'r*.w != 0.0' gate, the right no-blend result. R32_FLOAT would leave
-      // .w defaulted to 1.0.
-      format = plume::RenderFormat::R32G32B32A32_FLOAT;
-      break;
-    case D3DDeclUsage::kNormal:
-    case D3DDeclUsage::kTangent:
-      format = plume::RenderFormat::R32G32B32_FLOAT;
-      break;
-    default:
-      break;
-    }
-    input_elements.push_back(plume::RenderInputElement(
-        name, usage_index, resolve_location(usage, usage_index), format, 15,
-        0));
-  };
-  for (const auto &loc : kLocations)
-    add_synthetic(loc.usage, loc.usageIndex);
+  }
 
   decl->inputElements =
       std::make_unique<plume::RenderInputElement[]>(input_elements.size());

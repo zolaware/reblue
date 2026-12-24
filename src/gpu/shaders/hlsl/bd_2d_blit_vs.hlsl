@@ -10,6 +10,7 @@
 #else
 cbuffer SharedConstants : register(b2, space4)
 {
+    uint4 g_VertexInputTypesArr[3] : packoffset(c18);
     float2 g_BlitHalfPixelOffset : packoffset(c21.x);
 };
 #endif
@@ -18,9 +19,9 @@ cbuffer SharedConstants : register(b2, space4)
 // a guest vertex declaration, whose input layout is numbered from that table.
 struct VS_IN
 {
-    [[vk::location(0)]]  float2 Position : POSITION;
-    [[vk::location(7)]]  float2 UV       : TEXCOORD0;
-    [[vk::location(10)]] float4 Color    : COLOR;
+    [[vk::location(0)]]  uint4 Position : POSITION;
+    [[vk::location(7)]]  uint4 UV       : TEXCOORD0;
+    [[vk::location(10)]] uint4 Color    : COLOR;
 };
 
 struct VS_OUT
@@ -32,13 +33,15 @@ struct VS_OUT
 
 VS_OUT main(VS_IN In)
 {
+    const float2 position = decodeVertexInput(g_VertexInputType(0), In.Position, 0.0f).xy;
+
     VS_OUT Out;
-    Out.Position.x =  (In.Position.x * 2.0f - 1.0f);
-    Out.Position.y = -(In.Position.y * 2.0f - 1.0f);
+    Out.Position.x =  (position.x * 2.0f - 1.0f);
+    Out.Position.y = -(position.y * 2.0f - 1.0f);
     Out.Position.z = 0.0f;
     Out.Position.w = 1.0f;
     Out.Position.xy += g_BlitHalfPixelOffset;
-    Out.Color = In.Color;
-    Out.UV    = In.UV;
+    Out.Color = decodeVertexInput(g_VertexInputType(10), In.Color, 1.0f);
+    Out.UV    = decodeVertexInput(g_VertexInputType(7), In.UV, 1.0f).xy;
     return Out;
 }

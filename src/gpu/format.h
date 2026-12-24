@@ -142,7 +142,8 @@ plume::RenderCullMode ConvertCullMode(u32 value);
 // Guest D3DFILLMODE -> plume.
 plume::RenderFillMode ConvertFillMode(u32 value);
 
-// X360 D3DDECLTYPE dword -> plume vertex format.
+// X360 D3DDECLTYPE dword -> the integer format that fetches its raw words.
+// UNKNOWN for a type decodeVertexInput does not decode.
 plume::RenderFormat ConvertDeclType(D3DDeclType type);
 
 // X360 D3DDECLUSAGE byte -> HLSL semantic string.

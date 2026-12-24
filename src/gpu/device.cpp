@@ -175,8 +175,6 @@ void DenyDebugMessages(plume::RenderDevice *device) {
       FAILED(dev->d3d->QueryInterface(IID_PPV_ARGS(&queue))))
     return;
   D3D12_MESSAGE_ID ids[] = {
-      // Short texcoords bind as UINT and the shader sign-extends the raw bits.
-      D3D12_MESSAGE_ID_CREATEINPUTLAYOUT_TYPE_MISMATCH,
       // A guest pixel shader that writes depth in a pass with no depth target.
       D3D12_MESSAGE_ID_CREATEGRAPHICSPIPELINESTATE_DEPTHSTENCILVIEW_NOT_SET,
       // Buffers start in COMMON whatever initial state plume asks for.

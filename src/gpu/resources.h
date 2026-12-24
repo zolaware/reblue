@@ -14,6 +14,7 @@
 #pragma once
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <cmath>
 #include <memory>
@@ -273,24 +274,9 @@ struct GuestVertexDeclaration : rex::NonCopyable {
   std::unique_ptr<GuestVertexElement[]> vertexElements;
   u32 inputElementCount = 0;
   u32 vertexElementCount = 0;
-  // Per-semantic-index bitmask: bit N = the element with semantic index N uses
-  // a 16-bit packed format (SHORT2/4, *_N, USHORT2/4N, FLOAT16_2/4) and needs
-  // the shader-side .yxwz swap (swapFloats()) to undo the engine's bswap32 of
-  // physical VBs. Pushed into g_SwappedXxx shared constants.
-  u32 swappedTexcoords = 0;
-  u32 swappedNormals = 0;
-  u32 swappedBinormals = 0;
-  u32 swappedTangents = 0;
-  u32 swappedBlendWeights = 0;
-  u32 swappedPositions = 0;
-  // Per-TEXCOORD bit for SHORT2/SHORT4 (non-normalized) elements on D3D12.
-  // Those IA slots bind R16G16(B16A16)_UINT so sintTexcoord() sign-extends
-  // and casts back to the X360 raw-int-as-float vfetch the shader math (e.g.
-  // (uv+1)/512) expects. SHORT2N/4N stay SNORM and leave the bit clear.
-  u32 sintTexcoords = 0;
-  bool hasR11G11B10Normal = false;
-  bool vertexStreams[16]{};
-  u32 indexVertexStream = 0;
+  // The D3DDECLTYPE of each vertex shader input, by location. 0 where the
+  // declaration omits the input.
+  std::array<u32, 12> vertexInputTypes{};
 
   GuestVertexDeclaration() = default;
 };

@@ -20,7 +20,6 @@ set(reblue_backend_only
     gpu/present.cpp
     gpu/resolve.cpp
     gpu/shaders/guest_shaders.cpp
-    gpu/vertex_declaration.cpp
     reblue_app.cpp
     reblue_app_setup.cpp)
 

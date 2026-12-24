@@ -465,7 +465,7 @@ AdoptPhysicalBuffer(u32 struct_va, bd::gpu::ResourceType rtype) {
 
 // INDEX16 must swap per index: a bswap32 over INDEX16 swaps adjacent index
 // pairs at every 4-byte boundary, giving out-of-range indices. VBs bswap32 and
-// undo the 16-bit pair reorder shader-side (swapFloats swap mask).
+// undo the 16-bit pair reorder shader-side (decodeVertexInput).
 void SwapCopy(void *dst, const void *src, u32 size, u32 element_size) {
   if (element_size == 2) {
     rex::memory::copy_and_swap<u16>(static_cast<u16 *>(dst),

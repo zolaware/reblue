@@ -535,20 +535,7 @@ ConstantAllocation UploadSharedConstants(u32 device_guest) {
   s.shared.alphaThreshold = bd::gpu::Video::AlphaThreshold();
   s.shared.halfPixelOffsetX = 0.0f;
   s.shared.halfPixelOffsetY = 0.0f;
-  s.shared.swappedTexcoords =
-      vs.vertex_declaration ? vs.vertex_declaration->swappedTexcoords : 0u;
-  s.shared.swappedNormals =
-      vs.vertex_declaration ? vs.vertex_declaration->swappedNormals : 0u;
-  s.shared.swappedBinormals =
-      vs.vertex_declaration ? vs.vertex_declaration->swappedBinormals : 0u;
-  s.shared.swappedTangents =
-      vs.vertex_declaration ? vs.vertex_declaration->swappedTangents : 0u;
-  s.shared.swappedBlendWeights =
-      vs.vertex_declaration ? vs.vertex_declaration->swappedBlendWeights : 0u;
-  s.shared.swappedPositions =
-      vs.vertex_declaration ? vs.vertex_declaration->swappedPositions : 0u;
-  s.shared.sintTexcoords =
-      vs.vertex_declaration ? vs.vertex_declaration->sintTexcoords : 0u;
+  s.shared.vertexInputTypes = vs.vertex_declaration->vertexInputTypes;
 
   s.shared.shadowPcfScale = s.shadowPcfScale;
   // The sun map's compares run in the sampler where the device supports it.
@@ -574,8 +561,6 @@ ConstantAllocation UploadSharedConstants(u32 device_guest) {
 
   // Byte-identical to the block already bound on this command list: the live
   // CBV is still correct, skip the upload and let the caller skip the rebind.
-  // SharedConstants padding is zero-initialized and never written, so memcmp
-  // is deterministic.
   if (s.sharedBound &&
       std::memcmp(&s.shared, &s.lastUploaded, sizeof(SharedConstants)) == 0) {
     return {};

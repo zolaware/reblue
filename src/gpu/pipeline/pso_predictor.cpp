@@ -27,7 +27,6 @@
 #include "gpu/pipeline/pipeline_state.h"
 #include "gpu/pipeline/pso_precache.h"
 #include "gpu/shaders/shader_cache.h"
-#include "gpu/shaders/shader_constants.h"
 
 namespace bd::gpu {
 
@@ -199,8 +198,6 @@ void EmitTechDeclLocked(u32 tech, const DeclRecord &d) {
 
   const plume::RenderSampleCounts msaa = Video::CvarMSAASampleCount();
   const u8 family = kPSOFamilyOfTech[tech];
-  const u32 declSpec =
-      d.decl->hasR11G11B10Normal ? kSpecConstantR11G11B10Normal : 0u;
   for (const auto &g : g_psoTemplateGroups) {
     if (g.family != family)
       continue;
@@ -219,7 +216,7 @@ void EmitTechDeclLocked(u32 tech, const DeclRecord &d) {
             p.vertexDeclaration = d.decl;
             p.vertexStrides[0] = d.stride;
             p.cullMode = g.cullModes[cu];
-            p.specConstants = g.specs[sp] | declSpec;
+            p.specConstants = g.specs[sp];
             SanitizePipelineState(p);
             EnqueuePipeline(p);
             if (const auto ms = SceneMSAATwin(p, msaa))

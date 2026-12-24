@@ -14,7 +14,7 @@ reblue_shader_cache(
     OUTPUT_CPP    "${REBLUE_GEN_DIR}/shader_cache.cpp")
 set(REBLUE_GENERATED_SOURCES "${REBLUE_GEN_DIR}/shader_cache.cpp")
 
-foreach(shader IN ITEMS copy_vs bd_2d_blit_vs imgui_vs)
+foreach(shader IN ITEMS copy_vs imgui_vs)
     reblue_host_shader(${shader} vs_6_0)
 endforeach()
 foreach(shader IN ITEMS
@@ -25,6 +25,7 @@ foreach(shader IN ITEMS
         resolve_msaa_depth_2x resolve_msaa_depth_4x resolve_msaa_depth_8x)
     reblue_host_shader(${shader} ps_6_0)
 endforeach()
+reblue_host_shader(bd_2d_blit_vs vs_6_0 -D REBLUE_RECOMP)
 foreach(shader IN ITEMS bd_pe_ps_brightpass_clamp bd_pe_ps_ms_bright_clamp)
     reblue_host_shader(${shader} ps_6_0 -D REBLUE_RECOMP)
 endforeach()

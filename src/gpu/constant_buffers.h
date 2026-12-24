@@ -13,6 +13,7 @@
  */
 #pragma once
 
+#include <array>
 #include <cstddef>
 #include <rex/types.h>
 
@@ -29,25 +30,9 @@ struct SharedConstants {
   u32 textureCubeIndices[16]{}; // c8..c11, bytes 128..191
   u32 samplerIndices[16]{};     // c12..c15, bytes 192..255
   u32 booleansArr[8]{};         // c16, c17 (g_BooleansArr[2]) bytes 256..287
-  u32 swappedTexcoords{};       // c18.x, byte 288
-  float halfPixelOffsetX{};     // c18.y, byte 292
-  float halfPixelOffsetY{};     // c18.z, byte 296
-  float alphaThreshold{};       // c18.w, byte 300
-  u32 swappedNormals{};         // c19.x, byte 304
-  u32 swappedBinormals{};       // c19.y, byte 308
-  u32 swappedTangents{};        // c19.z, byte 312
-  u32 swappedBlendWeights{};    // c19.w, byte 316
-  u32 swappedPositions{};       // c20.x, byte 320
-  // Bit N set when TEXCOORD<N> is bound R16G16(B16A16)_UINT, and the shader's
-  // sintTexcoord() sign-extends to recover the X360 raw-int-as-float vfetch.
-  u32 sintTexcoords{}; // c20.y, byte 324
-  // Sun shadow PCF tap scale (g_ShadowPcfScale). The kernel's tap offsets are
-  // shader literals in 1/1024-of-the-map UV units, so their world footprint
-  // grows with the bd_shadow_distance coverage box, so the recompiler
-  // multiplies each by this to hold the penumbra constant in world space.
-  // max(1/distance, 1024/dimension) never scales a tap below one map texel.
-  float shadowPcfScale{1.0f}; // c20.z, byte 328
-  u32 _pad_c20_w{};           // c20.w, byte 332
+  // The D3DDECLTYPE of each vertex shader input, by location, read by
+  // decodeVertexInput. 0 where the declaration omits the input.
+  std::array<u32, 12> vertexInputTypes{}; // c18..c20, bytes 288..335
   // Half-pixel NDC nudge read only by the substituted 2D blit VS
   float blitHalfPixelOffsetX{}; // c21.x, byte 336
   float blitHalfPixelOffsetY{}; // c21.y, byte 340
@@ -60,17 +45,27 @@ struct SharedConstants {
   u32 scaledFetchSlots{};  // c22.x, byte 352
   float fetchScaleX{1.0f}; // c22.y, byte 356
   float fetchScaleY{1.0f}; // c22.z, byte 360
-  u32 _pad_c22_w{};        // c22.w, byte 364
+  float alphaThreshold{};  // c22.w, byte 364
   u32 shadowComparisonSlots{}; // c23.x, byte 368
   // The near sun map, read by makeShadowFilterState. Band 0 leaves it off.
   u32 shadowNearIndex{};  // c23.y, byte 372
   float shadowNearBand{}; // c23.z, byte 376
-  u32 _pad_c23_w{};       // c23.w, byte 380
+  // Sun shadow PCF tap scale (g_ShadowPcfScale). The kernel's tap offsets are
+  // shader literals in 1/1024-of-the-map UV units, so their world footprint
+  // grows with the bd_shadow_distance coverage box, so the recompiler
+  // multiplies each by this to hold the penumbra constant in world space.
+  // max(1/distance, 1024/dimension) never scales a tap below one map texel.
+  float shadowPcfScale{1.0f};                    // c23.w, byte 380
   float shadowNearUV[4]{1.0f, 1.0f, 0.0f, 0.0f}; // c24, byte 384
   float shadowNearDepth[2]{1.0f, 0.0f};          // c25.xy, byte 400
-  u32 _pad_c25[2]{};
+  float halfPixelOffsetX{};                      // c25.z, byte 408
+  float halfPixelOffsetY{};                      // c25.w, byte 412
 };
 REX_STATIC_ASSERT_SIZE(SharedConstants, 0x1A0);
+static_assert(offsetof(SharedConstants, vertexInputTypes) == 288);
+static_assert(offsetof(SharedConstants, alphaThreshold) == 364);
+static_assert(offsetof(SharedConstants, shadowPcfScale) == 380);
+static_assert(offsetof(SharedConstants, halfPixelOffsetX) == 408);
 static_assert(offsetof(SharedConstants, shadowComparisonSlots) == 368);
 static_assert(offsetof(SharedConstants, shadowNearIndex) == 372);
 static_assert(offsetof(SharedConstants, shadowNearUV) == 384);
