@@ -274,10 +274,10 @@ bool BuildPipelineLayout(VideoState &s) {
       1, 4, plume::RenderRootDescriptorType::CONSTANT_BUFFER);
   layout_builder.addRootDescriptor(
       2, 4, plume::RenderRootDescriptorType::CONSTANT_BUFFER);
-  // Sun occlusion counter UAV (u0, space5), bound only for the lens flare
+  // Sun occlusion counter UAV (u0, space4), bound only for the lens flare
   // occlusion count draw, unused by every normal draw.
   layout_builder.addRootDescriptor(
-      0, 5, plume::RenderRootDescriptorType::UNORDERED_ACCESS);
+      0, 4, plume::RenderRootDescriptorType::UNORDERED_ACCESS);
 
   // register(b3, space4) in the helper shaders, PIXEL-only.
   layout_builder.addPushConstant(3, 4, kCopyPushConstantBlockSize,

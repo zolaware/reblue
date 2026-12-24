@@ -106,10 +106,10 @@ struct VideoState {
 
   // Every host pipeline shares slots 0..2 as the texture descriptor set
   // (spaces 0,1,2 for Texture2D/Texture3D/TextureCube[], one physical set) and
-  // slot 3 as the sampler descriptor set (space 3). D3D12 roots are in space4
-  // unless noted. Root 0 is VS float constants (b0), 1 PS float constants (b1),
-  // 2 SharedConstants (b2), 3 the occlusion counter UAV (u0, space5). Push 0 is
-  // the 64 byte helper block at (b3, space4), PIXEL stage. Copy and resolve
+  // slot 3 as the sampler descriptor set (space 3). D3D12 roots are in space4.
+  // Root 0 is VS float constants (b0), 1 PS float constants (b1),
+  // 2 SharedConstants (b2), 3 the occlusion counter UAV (u0). Push 0 is
+  // the 64 byte helper block (b3), PIXEL stage. Copy and resolve
   // passes write CopyPushConstants into its first 16 bytes, the ambient
   // occlusion passes AOPushConstants into all of it.
 
