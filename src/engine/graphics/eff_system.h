@@ -160,6 +160,71 @@ struct EffSystem_t {
 static_assert(offsetof(EffSystem_t, emitters) == 0x0C);
 REX_STATIC_ASSERT_SIZE(EffSystem_t, 0x10);
 
+struct ParticleVertex_t {
+  /* 0x00 */ be_f32 position[3];
+  /* 0x0C */ be_f32 uv[2];
+  /* 0x14 */ be_u32 color;
+};
+REX_STATIC_ASSERT_SIZE(ParticleVertex_t, 0x18);
+
+enum ParticleDrawFlag : u32 {
+  kParticleDepthWriteOff = 0x8,
+  kParticleFog = 0x10,
+  kParticleDepthTestOff = 0x80,
+  kParticleBlendMask = 0xFF00,
+  // Drawn after the others, from a copy of the scene.
+  kParticleDistortionMask = 0xC0000,
+};
+
+// One triangle strip bdParticleQueueVertices queued. Visual__DrawSortedQueues
+// lists the records by depth in 1024 buckets and draws the last bucket first.
+struct ParticleDrawRecord_t {
+  /* 0x00 */ be_f32 depth;
+  /* 0x04 */ rex::kernel::be_ptr<ParticleDrawRecord_t> next;
+  /* 0x08 */ be_u32 texture;
+  /* 0x0C */ be_u32 vertices;
+  /* 0x10 */ be_f32 tint[4];
+  /* 0x20 */ be_u32 vertexCount;
+  /* 0x24 */ be_u32 flags;
+  /* 0x28 */ be_f32 center[3];
+
+  bool SameDrawState(const ParticleDrawRecord_t &other) const;
+};
+static_assert(offsetof(ParticleDrawRecord_t, next) == 0x04);
+static_assert(offsetof(ParticleDrawRecord_t, texture) == 0x08);
+static_assert(offsetof(ParticleDrawRecord_t, vertices) == 0x0C);
+static_assert(offsetof(ParticleDrawRecord_t, tint) == 0x10);
+static_assert(offsetof(ParticleDrawRecord_t, vertexCount) == 0x20);
+static_assert(offsetof(ParticleDrawRecord_t, flags) == 0x24);
+static_assert(offsetof(ParticleDrawRecord_t, center) == 0x28);
+REX_STATIC_ASSERT_SIZE(ParticleDrawRecord_t, 0x34);
+
+// Consecutive particle records that need the same draw state, joined into one
+// strip. Render thread only.
+class ParticleDrawRun {
+public:
+  // Starts at a record and takes the ones the engine would draw after it.
+  // bucketOffset is the byte offset of the record's depth bucket.
+  ParticleDrawRun(u32 record, u32 bucketOffset);
+
+  // Uses the draw state the engine set for the first record.
+  void Draw() const;
+
+  u32 LastRecord() const { return lastRecord_; }
+  u32 LastBucketOffset() const { return lastBucketOffset_; }
+
+private:
+  bool Add(const ParticleDrawRecord_t &record);
+  void AppendVertices(const ParticleDrawRecord_t &record) const;
+
+  u32 lastRecord_;
+  u32 lastBucketOffset_;
+  u32 vertexCount_ = 0;
+  // The largest value of each channel in the run.
+  f32 tint_[4]{};
+  bool sameTint_ = true;
+};
+
 // Visual::Eff::Manager.
 struct VisualEffManager_t {
   /* 0x0000 */ u8 unk_0x0000[0x14];

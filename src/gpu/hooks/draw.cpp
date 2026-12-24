@@ -12,6 +12,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <iterator>
 #include <mutex>
 #include <optional>
 #include <string_view>
@@ -624,6 +625,30 @@ u32 D3DDevice_DrawVertices_hook(u32 device_guest, u32 primitiveType,
 }
 
 } // namespace
+
+void bd::gpu::Video::SetPixelShaderConstant(u32 device_guest, u32 reg,
+                                            const f32 (&value)[4]) {
+  auto *device = bd::mem::at<D3DDevice>(device_guest);
+  if (!device || reg >= std::size(device->psFloatConstants))
+    return;
+  std::copy(std::begin(value), std::end(value), device->psFloatConstants[reg]);
+  device->m_Mask[1] = u64(device->m_Mask[1]) | (1ull << (63 - reg / 4));
+}
+
+void bd::gpu::Video::DrawTriangleStrip(u32 device_guest, const void *vertices,
+                                       u32 count, u32 stride) {
+  if (!count)
+    return;
+  const auto upload = UploadHostBytes(vertices, count * stride, sizeof(u32));
+  if (!upload.memory)
+    return;
+  SetVertexStream(0, upload.ref, stride);
+  DrawArgs args{};
+  args.vertexOrIndexCount = count;
+  DispatchDraw(device_guest,
+               static_cast<u32>(rex::xenos::PrimitiveType::kTriangleStrip),
+               "DrawTriangleStrip", args);
+}
 
 void bd::gpu::ResetBeginVertices() {
   g_begin_vertices_scratch = {};

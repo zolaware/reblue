@@ -258,6 +258,15 @@ public:
   // row major. Takes state().mutex. Does nothing with bd.ambient_occlusion off.
   static void DrawAmbientOcclusion(u32 depth_texture_va, const f32 *projection);
 
+  // Writes one float4 pixel shader constant of the device.
+  static void SetPixelShaderConstant(u32 device_guest, u32 reg,
+                                     const f32 (&value)[4]);
+
+  // Draws a triangle strip from host memory with the state bound on the device.
+  // The vertices are in host byte order. Takes state().mutex.
+  static void DrawTriangleStrip(u32 device_guest, const void *vertices,
+                                u32 count, u32 stride);
+
   // The other in-flight list may still reference it. Freed by DrainSlot. Takes
   // state().mutex.
   static void ParkTextureUntilFence(NRIPtr<nri::Texture> tex);

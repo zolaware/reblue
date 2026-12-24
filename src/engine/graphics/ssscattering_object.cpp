@@ -37,7 +37,6 @@ namespace bd::engine {
 
 namespace addr {
 REX_GUEST_GLOBAL(be_i32, kShadowLightType, 0x82774168); // g_shadowLightType
-REX_GUEST_GLOBAL(be_u32, kD3DDevice, 0x827A84D4);       // g_pD3DDevice
 } // namespace addr
 
 namespace {

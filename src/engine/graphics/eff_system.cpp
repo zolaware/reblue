@@ -1,6 +1,7 @@
 /**
  * @file    engine/graphics/eff_system.cpp
- * @brief   Particle interpolation between the engine's tick snapshots.
+ * @brief   Particle interpolation between the engine's tick snapshots, and
+ *          the draws of the sorted particles.
  *
  * @copyright Copyright (c) 2026 Tom Clay <tomc@tctechstuff.com>
  *            All rights reserved.
@@ -10,10 +11,13 @@
 #include "engine/graphics/eff_system.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
+#include <iterator>
 #include <optional>
 #include <unordered_map>
 
+#include <rex/memory/endian.h>
 #include <rex/ppc/context.h>
 #include <rex/ppc/hook.h>
 #include <rex/ppc/midasm.h>
@@ -23,10 +27,52 @@
 #include "engine/graphics/frame_clock.h"
 #include "engine/graphics/frame_interp.h"
 #include "engine/graphics/interp_track.h"
+#include "engine/state_layout.h"
+#include "gpu/gpu.h"
 
 namespace bd::engine {
 
+namespace addr {
+REX_GUEST_GLOBAL(be_u32, kParticleDepthBuckets, 0x82DC97A0);
+} // namespace addr
+
 namespace {
+
+// g_vObjectDiffuse of bd_effect_ps and g_vDiffuse of bd_effect_fog_ps. Both
+// shaders multiply it with the vertex color.
+constexpr u32 kParticleTintRegister = 3;
+constexpr u32 kParticleDrawStateMask =
+    kParticleDepthWriteOff | kParticleFog | kParticleDepthTestOff |
+    kParticleBlendMask | kParticleDistortionMask;
+// The two repeated vertices between joined strips. Their triangles have no
+// area, and the particle pass draws both faces.
+constexpr u32 kStripJoinVertices = 2;
+constexpr u32 kMaxRunVertices = 4096;
+// A run whose tints differ moves them into the 8 bit vertex colors, scaled by
+// the largest one. Up to this value the rounding stays within one color step.
+constexpr f32 kMaxVertexColorTint = 2.0f;
+
+struct ParticleHostVertex {
+  f32 position[3];
+  f32 uv[2];
+  u32 color;
+};
+static_assert(sizeof(ParticleHostVertex) == sizeof(ParticleVertex_t));
+
+thread_local std::vector<const ParticleDrawRecord_t *> t_runRecords;
+thread_local std::vector<ParticleHostVertex> t_runVertices;
+
+// The bit offsets of red, green, blue and alpha in a D3DCOLOR.
+constexpr std::array<u32, 4> kColorShifts = {16, 8, 0, 24};
+
+u32 ScaleColor(u32 color, const f32 scale[4]) {
+  u32 out = 0;
+  for (size_t i = 0; i < kColorShifts.size(); ++i) {
+    const f32 channel = static_cast<f32>((color >> kColorShifts[i]) & 0xFF);
+    out |= static_cast<u32>(channel * scale[i] + 0.5f) << kColorShifts[i];
+  }
+  return out;
+}
 
 constexpr u32 kEffEmitterTrail = 0x20000;
 constexpr u32 kEffParticleSnapshotted = 0x2;
@@ -384,7 +430,124 @@ void EffSystem::DetachTitle() {
   g_host.reset();
 }
 
+bool ParticleDrawRecord_t::SameDrawState(
+    const ParticleDrawRecord_t &other) const {
+  return u32(texture) == u32(other.texture) &&
+         ((u32(flags) ^ u32(other.flags)) & kParticleDrawStateMask) == 0;
+}
+
+ParticleDrawRun::ParticleDrawRun(u32 record, u32 bucketOffset)
+    : lastRecord_(record), lastBucketOffset_(bucketOffset) {
+  t_runRecords.clear();
+  const auto *first = mem::at<const ParticleDrawRecord_t>(record);
+  if (!first || !Add(*first))
+    return;
+  const auto *buckets = mem::at<const be_u32>(
+      mem::global_load_fast(addr::kParticleDepthBuckets));
+  if (!buckets)
+    return;
+  const ParticleDrawRecord_t *last = first;
+  while (true) {
+    u32 next = last->next.GetAddress();
+    u32 offset = lastBucketOffset_;
+    while (!next && offset) {
+      offset -= sizeof(be_u32);
+      next = buckets[offset / sizeof(be_u32)];
+    }
+    const auto *candidate = mem::at<const ParticleDrawRecord_t>(next);
+    if (!candidate || !first->SameDrawState(*candidate) || !Add(*candidate))
+      return;
+    last = candidate;
+    lastRecord_ = next;
+    lastBucketOffset_ = offset;
+  }
+}
+
+bool ParticleDrawRun::Add(const ParticleDrawRecord_t &record) {
+  const u32 count = record.vertexCount;
+  if (t_runRecords.empty()) {
+    for (size_t i = 0; i < std::size(tint_); ++i)
+      tint_[i] = record.tint[i];
+    vertexCount_ = count;
+    t_runRecords.push_back(&record);
+    return true;
+  }
+  if (vertexCount_ + kStripJoinVertices + count > kMaxRunVertices)
+    return false;
+
+  const ParticleDrawRecord_t &first = *t_runRecords.front();
+  bool same = sameTint_;
+  f32 largest[4];
+  for (size_t i = 0; i < std::size(tint_); ++i) {
+    const f32 value = record.tint[i];
+    same = same && value == f32(first.tint[i]);
+    largest[i] = std::max(tint_[i], value);
+  }
+  if (!same) {
+    // Written so that a NaN fails too.
+    const auto fits = [](f32 value) {
+      return value >= 0.0f && value <= kMaxVertexColorTint;
+    };
+    for (size_t i = 0; i < std::size(tint_); ++i)
+      if (!fits(first.tint[i]) || !fits(record.tint[i]))
+        return false;
+  }
+  std::copy(std::begin(largest), std::end(largest), tint_);
+  sameTint_ = same;
+  vertexCount_ += kStripJoinVertices + count;
+  t_runRecords.push_back(&record);
+  return true;
+}
+
+void ParticleDrawRun::AppendVertices(const ParticleDrawRecord_t &record) const {
+  const u32 count = record.vertexCount;
+  const auto *source = mem::at<const ParticleVertex_t>(record.vertices);
+  if (!count || !source)
+    return;
+  const bool join = !t_runVertices.empty();
+  if (join)
+    t_runVertices.push_back(t_runVertices.back());
+  const size_t begin = t_runVertices.size() + (join ? 1 : 0);
+  t_runVertices.resize(begin + count);
+  rex::memory::copy_and_swap_32_unaligned(
+      &t_runVertices[begin], source,
+      size_t{count} * (sizeof(ParticleVertex_t) / sizeof(u32)));
+  if (!sameTint_) {
+    f32 scale[4];
+    for (size_t i = 0; i < std::size(scale); ++i)
+      scale[i] = tint_[i] > 0.0f ? f32(record.tint[i]) / tint_[i] : 0.0f;
+    for (size_t i = begin; i < t_runVertices.size(); ++i)
+      t_runVertices[i].color = ScaleColor(t_runVertices[i].color, scale);
+  }
+  if (join)
+    t_runVertices[begin - 1] = t_runVertices[begin];
+}
+
+void ParticleDrawRun::Draw() const {
+  t_runVertices.clear();
+  for (const ParticleDrawRecord_t *record : t_runRecords)
+    AppendVertices(*record);
+  const u32 device = mem::global_load_fast(addr::kD3DDevice);
+  gpu::Video::SetPixelShaderConstant(device, kParticleTintRegister, tint_);
+  gpu::Video::DrawTriangleStrip(device, t_runVertices.data(),
+                                static_cast<u32>(t_runVertices.size()),
+                                sizeof(ParticleHostVertex));
+}
+
 } // namespace bd::engine
+
+// Replaces the Visual__DrawVerticesUP call of Visual__DrawSortedQueues. The
+// loop goes on from the last record of the run.
+REX_MIDASM_BRANCH(bdParticleDrawRunHook,
+                  (PPCRegister & record, PPCRegister &bucketOffset)) {
+  const bd::engine::ParticleDrawRun run(record.u32, bucketOffset.u32);
+  run.Draw();
+  record.u64 = run.LastRecord();
+  bucketOffset.u64 = run.LastBucketOffset();
+  return true;
+}
+REX_MIDASM_AT(bdParticleDrawRunHook, kbdParticleDrawRunHook, before,
+              kbdParticleDrawRunHook_Target, r31, r27);
 
 REX_MIDASM_HOOK(bdParticleSpawnHook, (u32 particle)) {
   if (bd::engine::InterpolationActive())

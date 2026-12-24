@@ -56,6 +56,7 @@ REX_GUEST_GLOBAL(be_i32, kVoiceLanguageCount, 0x82775794);
 inline constexpr u32 kProjectorMapInfos = 0x82DD6100;
 inline constexpr u32 kProjectorMapInfosEnd = 0x82DD7170;
 REX_GUEST_GLOBAL(be_u32, kCameraRenderMode, 0x8277405C); // g_cameraRenderMode
+REX_GUEST_GLOBAL(be_u32, kD3DDevice, 0x827A84D4);        // g_pD3DDevice
 inline constexpr u32 kGameRequest =
     0x82DC97B8; // new-game/continue params (0x5484)
 REX_GUEST_GLOBAL(be_u32, kCurrentAreaObject,
