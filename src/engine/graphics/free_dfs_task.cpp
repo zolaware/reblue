@@ -1,6 +1,7 @@
 /**
  * @file    engine/graphics/free_dfs_task.cpp
- * @brief   The close-up talk window and its face frost between logic ticks.
+ * @brief   The close-up windows, the talk window's face frost and the battle's
+ *          dissolves between logic ticks.
  *
  * @copyright Copyright (c) 2026 Tom Clay <tomc@tctechstuff.com>
  *            All rights reserved.
@@ -9,6 +10,7 @@
  */
 #include "engine/graphics/free_dfs_task.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <optional>
@@ -21,10 +23,15 @@
 #include "core/mem.h"
 #include "engine/graphics/frame_clock.h"
 #include "engine/graphics/guest_prim.h"
+#include "engine/graphics/tick_step.h"
 #include "engine/script/script.h"
 #include "engine/script/script_window.h"
 
 namespace bd::engine {
+
+namespace addr {
+REX_GUEST_GLOBAL(be_u32, kBattleXscaFade, 0x82DC9990); // BattleXscaFadeTask
+} // namespace addr
 
 namespace {
 
@@ -57,7 +64,9 @@ struct FreeDfsTask_t {
   /* 0x1E8 */ be_u32 viewId;
   /* 0x1EC */ be_f32 viewWidth; // the size its picture is rendered at
   /* 0x1F0 */ be_f32 viewHeight;
-  /* 0x1F4 */ u8 _pad1F4[0x22C - 0x1F4];
+  /* 0x1F4 */ u8 _pad1F4[0x224 - 0x1F4];
+  /* 0x224 */ be_u32 hidden;
+  /* 0x228 */ u8 _pad228[0x04];
   /* 0x22C */ CloseUpQuad quad;
   /* 0x240 */ u8 _pad240[0x2C4 - 0x240];
   /* 0x2C4 */ be_u32 active;
@@ -71,6 +80,7 @@ static_assert(offsetof(FreeDfsTask_t, fullRect) == 0x074);
 static_assert(offsetof(FreeDfsTask_t, viewId) == 0x1E8);
 static_assert(offsetof(FreeDfsTask_t, viewWidth) == 0x1EC);
 static_assert(offsetof(FreeDfsTask_t, viewHeight) == 0x1F0);
+static_assert(offsetof(FreeDfsTask_t, hidden) == 0x224);
 static_assert(offsetof(FreeDfsTask_t, quad) == 0x22C);
 static_assert(offsetof(FreeDfsTask_t, active) == 0x2C4);
 static_assert(offsetof(FreeDfsTask_t, dying) == 0x2C8);
@@ -78,8 +88,66 @@ static_assert(offsetof(FreeDfsTask_t, changes) == 0x2CC);
 static_assert(offsetof(FreeDfsTask_t, outlined) == 0x2D0);
 REX_STATIC_ASSERT_SIZE(FreeDfsTask_t, 0x2D8);
 
+// Dissolves from one battle camera shot to the next: its window shows the old
+// shot over the new one.
+struct BattleXscaFadeTask_t {
+  /* 0x00 */ Task_t base;
+  /* 0x68 */ be_u32 window;
+  /* 0x6C */ be_f32 remaining; // in ticks
+  /* 0x70 */ be_f32 total;
+  /* 0x74 */ u8 _pad74[0x04];
+};
+static_assert(offsetof(BattleXscaFadeTask_t, window) == 0x68);
+static_assert(offsetof(BattleXscaFadeTask_t, remaining) == 0x6C);
+static_assert(offsetof(BattleXscaFadeTask_t, total) == 0x70);
+REX_STATIC_ASSERT_SIZE(BattleXscaFadeTask_t, 0x78);
+
 u32 WithAlpha(u32 color, f32 alpha) {
   return (static_cast<u32>(alpha) << 24) | (color & 0xFFFFFF);
+}
+
+f32 AlphaOf(u32 color) { return static_cast<f32>(color >> 24); }
+
+// The dissolve the window belongs to, null for any other window.
+const BattleXscaFadeTask_t *DissolveOf(u32 task) {
+  const u32 owner = mem::global_load(addr::kBattleXscaFade);
+  const auto *dissolve =
+      owner ? mem::try_at<const BattleXscaFadeTask_t>(owner) : nullptr;
+  return dissolve && dissolve->window == task ? dissolve : nullptr;
+}
+
+// The dissolve counts down after it has written the window's alpha, so the
+// alpha of the next tick is already known.
+f32 NextAlpha(const BattleXscaFadeTask_t &dissolve) {
+  const f32 total = dissolve.total;
+  return total > 0.0f
+             ? std::clamp(dissolve.remaining / total, 0.0f, 1.0f) * 255.0f
+             : 0.0f;
+}
+
+// What a window moves in one tick: its alpha.
+using WindowStep = TickStep<1>;
+
+WindowStep::Values ValuesOf(const FreeDfsTask_t &window) {
+  return {AlphaOf(window.quad.color)};
+}
+
+void Show(FreeDfsTask_t &window, const WindowStep::Values &values) {
+  window.quad.color = WithAlpha(window.quad.color, values[0]);
+}
+
+// On the first draw of a tick, while the window still has its changes pending.
+void TakeStep(WindowStep &step, const FreeDfsTask_t &window,
+              const BattleXscaFadeTask_t *dissolve) {
+  WindowStep::Values live = ValuesOf(window);
+  const f32 shown = live[0];
+  if (dissolve)
+    live[0] = NextAlpha(*dissolve);
+  step.Sample(live);
+  // Runs from this tick's alpha to the next one's, so a new dissolve starts
+  // opaque at once.
+  if (dissolve && (window.changes & kChangeColor))
+    step.from[0] = shown;
 }
 
 // The text box the window belongs to, null for a window that is not the talk
@@ -173,11 +241,50 @@ struct Frost {
 struct FreeDfsTask::HostState {
   Frost frost;
   TalkFade talk;
+  TickSteps<std::tuple_size_v<WindowStep::Values>> windows; // by task UID
 };
 
 namespace {
 
 std::optional<FreeDfsTask::HostState> g_host;
+
+// Draws a window between ticks for the length of one draw. The game steps on
+// from the values in the window, so they have to come back.
+class WindowLoan {
+public:
+  WindowLoan(u32 task, FreeDfsTask_t *window) {
+    if (!window || window->hidden)
+      return;
+    const BattleXscaFadeTask_t *dissolve = DissolveOf(task);
+    if (!dissolve)
+      return;
+    WindowStep &step = g_host->windows.At(window->base.taskUID);
+    // The camera view keeps what the last draw gave it, so the step of the last
+    // tick still has to reach its end.
+    const bool settling = step.from != step.to;
+    if (step.tick != TickCount())
+      TakeStep(step, *window, dissolve);
+    if (!settling && step.from == step.to)
+      return;
+    window_ = window;
+    quad_ = window->quad;
+    Show(*window, step.Now());
+    // Only the color: its rectangle has another depth than the camera view.
+    window->changes = window->changes | kChangeColor;
+  }
+
+  ~WindowLoan() {
+    if (window_)
+      window_->quad = quad_;
+  }
+
+  WindowLoan(const WindowLoan &) = delete;
+  WindowLoan &operator=(const WindowLoan &) = delete;
+
+private:
+  FreeDfsTask_t *window_ = nullptr; // null when it is drawn as it is
+  CloseUpQuad quad_;
+};
 
 } // namespace
 
@@ -205,6 +312,7 @@ REX_DETOUR(FreeDfsTask__Draw, void, (u32 task)) {
   const bd::engine::ScriptWindow_t *textBox =
       window ? bd::engine::TalkTextBox(task, *window) : nullptr;
   if (!textBox) {
+    const bd::engine::WindowLoan loan(task, window);
     original(task);
     return;
   }
