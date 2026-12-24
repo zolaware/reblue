@@ -285,6 +285,7 @@ u32 SurfaceRegistry::Rescale(float kx, float ky) {
 }
 
 void SurfaceRegistry::Tick() {
+  const plume::RenderSampleCounts msaa = Video::CvarMSAASampleCount();
   Registry &r = registry();
   std::vector<GuestTexture *> retired;
   {
@@ -293,8 +294,11 @@ void SurfaceRegistry::Tick() {
     for (auto it = r.surfaces.begin(); it != r.surfaces.end();) {
       std::vector<Entry> &entries = it->second;
       for (auto e = entries.begin(); e != entries.end();) {
-        if (Held(e->surface) ||
-            frame - e->last_frame <= kIdleFramesBeforeRetire) {
+        const plume::RenderSampleCounts samples = e->surface->sampleCount;
+        const bool replaced =
+            samples != plume::RenderSampleCount::COUNT_1 && samples != msaa;
+        const u64 idle_limit = replaced ? kNumFrames : kIdleFramesBeforeRetire;
+        if (Held(e->surface) || frame - e->last_frame <= idle_limit) {
           ++e;
           continue;
         }
