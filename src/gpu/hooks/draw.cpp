@@ -485,8 +485,9 @@ u32 D3DDevice_DrawVerticesUP_hook(u32 device_guest, u32 primitiveType,
                                   u32 vertexStride) {
   InsetOverscanSprite(pVertexData, primitiveType, vertexCount,
                       vertexStride);
-  UploadAndBindUpVertices(primitiveType, pVertexData, vertexCount,
-                          vertexStride);
+  if (!UploadAndBindUpVertices(primitiveType, pVertexData, vertexCount,
+                               vertexStride))
+    return 0;
   DrawArgs args{};
   args.vertexOrIndexCount = vertexCount;
   args.startVertex = 0;
@@ -548,8 +549,9 @@ u32 D3DDevice_EndVertices_hook(u32 /*device_guest*/) {
   if (!p.data_va || !p.vertex_count)
     return 0;
 
-  UploadAndBindUpVertices(p.primitive_type, p.data_va, p.vertex_count,
-                          p.stride);
+  if (!UploadAndBindUpVertices(p.primitive_type, p.data_va, p.vertex_count,
+                               p.stride))
+    return 0;
   DrawArgs args{};
   args.vertexOrIndexCount = p.vertex_count;
   args.startVertex = 0;
