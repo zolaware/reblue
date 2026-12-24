@@ -128,6 +128,13 @@ struct UploadState {
   // m_Mask[2] fetch bits, kept until that slot is next sampled.
   u64 fetchPending = 0;
   TextureSlotCache textureSlots;
+  // What shared.samplerIndices was filled for.
+  u32 samplerSampledSlots = 0;
+  u32 samplerClamp3DSlots = 0;
+  i32 samplerAniso = -1;
+  bool samplersValid = false;
+  // shared.texture2DIndices[0] holds the prefiltered texture.
+  bool slot0Prefiltered = false;
   float shadowPcfScale = 1.0f;
   bool sharedBound = false;
   bool ready = false;
@@ -276,6 +283,7 @@ bool TryInit() {
   }
   for (auto &slot : s.samplerSlots)
     slot.valid = false;
+  s.samplersValid = false;
   s.textureSlots.valid = false;
   InvalidateConstantBindings();
   RecomputeShadowPcfScale(s);
@@ -307,6 +315,7 @@ void ResetConstantShadows() {
   s.psShadow.valid = false;
   for (auto &slot : s.samplerSlots)
     slot.valid = false;
+  s.samplersValid = false;
   s.textureSlots.valid = false;
   InvalidateConstantBindings();
 }
@@ -490,12 +499,23 @@ ConstantAllocation UploadSharedConstants(u32 device_guest) {
   c.depthStencil = vs.depth_stencil;
   c.valid = true;
 
-  std::memcpy(s.shared.texture2DIndices, c.texture2D, sizeof(c.texture2D));
-  std::memcpy(s.shared.texture3DIndices, c.texture3D, sizeof(c.texture3D));
-  std::memcpy(s.shared.textureCubeIndices, c.textureCube,
-              sizeof(c.textureCube));
-  std::fill(std::begin(s.shared.samplerIndices),
-            std::end(s.shared.samplerIndices), 0u);
+  if (dirty || s.slot0Prefiltered) {
+    std::memcpy(s.shared.texture2DIndices, c.texture2D, sizeof(c.texture2D));
+    std::memcpy(s.shared.texture3DIndices, c.texture3D, sizeof(c.texture3D));
+    std::memcpy(s.shared.textureCubeIndices, c.textureCube,
+                sizeof(c.textureCube));
+  }
+  const bool refill_samplers = !s.samplersValid ||
+                               s.samplerSampledSlots != c.sampledSlots ||
+                               s.samplerClamp3DSlots != c.clamp3DSlots ||
+                               s.samplerAniso != aniso_now;
+  if (refill_samplers)
+    std::fill(std::begin(s.shared.samplerIndices),
+              std::end(s.shared.samplerIndices), 0u);
+  s.samplerSampledSlots = c.sampledSlots;
+  s.samplerClamp3DSlots = c.clamp3DSlots;
+  s.samplerAniso = aniso_now;
+  s.samplersValid = device_p != nullptr;
 
   // X360 stores sampler state in fetchConstants[N].dword[*]. The
   // SetSamplerState_* setters and their inlined copies run their recompiled
@@ -510,10 +530,12 @@ ConstantAllocation UploadSharedConstants(u32 device_guest) {
     for (u32 slots = c.sampledSlots; slots; slots &= slots - 1) {
       const u32 i = static_cast<u32>(std::countr_zero(slots));
       const u64 pending_bit = 1ull << (kFetchPendingSlot0Bit - i);
+      const bool flagged = (s.fetchPending & pending_bit) != 0;
+      if (!refill_samplers && !flagged)
+        continue;
       const auto &fc_be = device_p->fetchConstants[i];
       const bool clamp3d = (c.clamp3DSlots >> i) & 1u;
       auto &sc = s.samplerSlots[i];
-      const bool flagged = (s.fetchPending & pending_bit) != 0;
       s.fetchPending &= ~pending_bit;
       if (sc.valid && sc.clamp3d == clamp3d && sc.aniso == aniso_now &&
           (!flagged || std::memcmp(sc.fc, &fc_be, sizeof(sc.fc)) == 0)) {
@@ -541,7 +563,8 @@ ConstantAllocation UploadSharedConstants(u32 device_guest) {
       }
     }
   }
-  if (vs.prefiltered_slot0)
+  s.slot0Prefiltered = vs.prefiltered_slot0 != nullptr;
+  if (s.slot0Prefiltered)
     s.shared.texture2DIndices[0] = vs.prefiltered_slot0->descriptorIndex;
 
   // Shader bool constants: VS at device+0x2700, PS at device+0x2710, 4 BE

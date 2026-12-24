@@ -281,6 +281,8 @@ struct VideoState {
 
   nri::VertexBufferDesc vertex_views[16]{};
   BufferRef index_view;
+  // The first index of the bound index buffer within index_view.
+  u32 index_base = 0;
   nri::IndexType index_type = nri::IndexType::UINT16;
 
   // Textures PromoteForGPUWrite accepted, rescaled by ApplyHostScaleChange.

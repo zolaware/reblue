@@ -72,10 +72,19 @@ void Video::SetIndices(GuestBuffer *indices) {
   s.index_buffer = indices;
   BufferRef new_view;
   auto new_type = nri::IndexType::UINT16;
+  u32 new_base = 0;
   if (indices && indices->hasBuffer()) {
     new_view = indices->bufferRef(0);
     new_type = indices->indexType;
+    // Index buffers share large blocks, so a view of the whole block stays
+    // bound across them.
+    const u64 index_size = new_type == nri::IndexType::UINT32 ? 4 : 2;
+    if (new_view.offset % index_size == 0) {
+      new_base = static_cast<u32>(new_view.offset / index_size);
+      new_view.offset = 0;
+    }
   }
+  s.index_base = new_base;
   SetDirtyValue(s.dirtyStates.indices, s.index_view, new_view);
   SetDirtyValue(s.dirtyStates.indices, s.index_type, new_type);
 }
@@ -94,6 +103,7 @@ void Video::ScrubBufferBindings(const nri::Buffer *buffer) {
   }
   if (s.index_view.buffer == buffer) {
     s.index_view = {};
+    s.index_base = 0;
     s.dirtyStates.indices = true;
   }
 }

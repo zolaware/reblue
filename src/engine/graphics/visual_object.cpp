@@ -15,6 +15,7 @@
 #include <cstddef>
 #include <cstdlib>
 #include <cstring>
+#include <iterator>
 #include <map>
 #include <optional>
 #include <unordered_map>
@@ -89,6 +90,10 @@ thread_local u64 t_cameraPass = 0;
 struct VisualObject::HostState {
   std::unordered_map<u32, BoneArray> boneArrays;
   std::map<u32, u32> boneRanges;
+  // The range or the gap between ranges the last lookup fell in.
+  u32 lookupBegin = 0;
+  u32 lookupEnd = 0;
+  bool lookupOwned = false;
   // A pass id unique across threads, renewed when a nested bdCameraRender
   // returns, since the nested pass may have written bones.
   std::atomic<u64> cameraPassSeq{0};
@@ -98,8 +103,10 @@ struct VisualObject::HostState {
   }
 
   void Unmap(u32 &slot) {
-    if (slot)
+    if (slot) {
       boneRanges.erase(slot);
+      lookupEnd = 0;
+    }
     slot = 0;
   }
 
@@ -107,8 +114,27 @@ struct VisualObject::HostState {
     if (slot != start)
       Unmap(slot);
     slot = start;
-    if (start)
+    if (start) {
       boneRanges[start] = start + count * 64u;
+      lookupEnd = 0;
+    }
+  }
+
+  bool OwnsBone(u32 va) {
+    if (va >= lookupBegin && va < lookupEnd)
+      return lookupOwned;
+    const auto next = boneRanges.upper_bound(va);
+    lookupBegin = 0;
+    lookupEnd = next == boneRanges.end() ? ~0u : next->first;
+    lookupOwned = false;
+    if (next != boneRanges.begin()) {
+      const auto &[start, end] = *std::prev(next);
+      lookupOwned = va < end;
+      lookupBegin = lookupOwned ? start : end;
+      if (lookupOwned)
+        lookupEnd = std::min(lookupEnd, end);
+    }
+    return lookupOwned;
   }
 };
 
@@ -309,8 +335,7 @@ void VisualObject::RegisterBones() {
 }
 
 bool VisualObject::OwnsBoneAddress(const FrameInterp::Lock &, u32 va) {
-  auto it = g_host->boneRanges.upper_bound(va);
-  return it != g_host->boneRanges.begin() && va < (--it)->second;
+  return g_host->OwnsBone(va);
 }
 
 void VisualObject::PruneBones(const FrameInterp::Lock &) {

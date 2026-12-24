@@ -243,6 +243,29 @@ constexpr u32 kRsAlphaTestEnable = 24 * 4;
 constexpr u32 kRsAlphaRef = 25 * 4;
 constexpr float kAlphaRefScale = 1.0f / 256.0f; // ALPHAREF is 0..255
 
+REX_IMPORT(__imp__bdSetRenderState, SetRenderStateUncached, void(u32, u32));
+
+void bdSetRenderState_hook(u32 offset, u32 value) {
+  // Depth/cull/color-write are read from g_renderStateCache at draw time
+  // (ReadDeviceRenderState), which sees LTCG-inlined sites a function
+  // hook can't. Only alpha test feeds SharedConstants: it is fixed-function ROP
+  // on X360, and PipelineState::alphaTest selects a pixel shader that clips.
+  if (offset == kRsAlphaTestEnable) {
+    bd::gpu::Video::SetAlphaTestMode(value != 0);
+  } else if (offset == kRsAlphaRef) {
+    bd::gpu::Video::SetAlphaThreshold(static_cast<float>(value) *
+                                      kAlphaRefScale);
+  }
+  // The engine function skips a value the cache already holds.
+  const auto *cached = bd::mem::at<const be_u32>(
+      bd::gpu::addr::kRenderStateCache + offset);
+  if (cached && u32(*cached) == value)
+    return;
+  if (offset == bd::gpu::kRsColorWriteEnable)
+    bd::gpu::Video::SetColorWriteOverride(-1);
+  SetRenderStateUncached(offset, value);
+}
+
 } // namespace
 
 REX_HOOK(D3DDevice_SetViewport, D3DDevice_SetViewport_hook);
@@ -256,27 +279,7 @@ REX_HOOK(D3DDevice_SetVertexDeclaration, D3DDevice_SetVertexDeclaration_hook);
 REX_HOOK(D3DDevice_SetTexture, D3DDevice_SetTexture_hook);
 REX_HOOK(D3DDevice_SetStreamSource, D3DDevice_SetStreamSource_hook);
 REX_HOOK(D3DDevice_SetIndices, D3DDevice_SetIndices_hook);
-REX_DETOUR(bdSetRenderState, void, (u32 offset, u32 value)) {
-  // Depth/cull/color-write are read from g_renderStateCache at draw time
-  // (ReadDeviceRenderState), which sees LTCG-inlined sites a function
-  // hook can't. Only alpha test feeds SharedConstants: it is fixed-function ROP
-  // on X360, and PipelineState::alphaTest selects a pixel shader that clips.
-  if (offset == kRsAlphaTestEnable) {
-    bd::gpu::Video::SetAlphaTestMode(value != 0);
-  } else if (offset == kRsAlphaRef) {
-    bd::gpu::Video::SetAlphaThreshold(static_cast<float>(value) *
-                                      kAlphaRefScale);
-  }
-  // bdSetRenderState skips the write when the cache already holds the value, so
-  // only a changed value reaches the device and retires the override.
-  if (offset == bd::gpu::kRsColorWriteEnable) {
-    const auto *cached = bd::mem::at<const be_u32>(
-        bd::gpu::addr::kRenderStateCache + bd::gpu::kRsColorWriteEnable);
-    if (!cached || u32(*cached) != value)
-      bd::gpu::Video::SetColorWriteOverride(-1);
-  }
-  original(offset, value);
-}
+REX_HOOK(bdSetRenderState, bdSetRenderState_hook);
 
 // Visual__UnitNormal__End restores 0xF through this setter without going
 // through bdSetRenderState, so the cache keeps the 7 Begin wrote while the

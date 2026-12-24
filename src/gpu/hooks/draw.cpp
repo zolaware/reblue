@@ -158,7 +158,7 @@ void DispatchDraw(u32 device_guest, u32 primitive_type, const char *name,
     }
     cmd_list->DrawIndexed({.indexNum = args.vertexOrIndexCount,
                            .instanceNum = 1,
-                           .baseIndex = args.startIndex,
+                           .baseIndex = s.index_base + args.startIndex,
                            .baseVertex = args.baseVertexIndex});
   } else {
     cmd_list->Draw({.vertexNum = args.vertexOrIndexCount,

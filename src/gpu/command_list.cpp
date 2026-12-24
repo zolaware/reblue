@@ -248,12 +248,17 @@ void CommandList::SetStencilReference(u8 reference) {
 
 void CommandList::SetVertexBuffers(
     u32 first, std::span<const nri::VertexBufferDesc> views) {
-  std::array<nri::VertexBufferDesc, kMaxVertexSlots> bound{};
   const u32 count =
       std::min(static_cast<u32>(views.size()), kMaxVertexSlots - first);
+  if (!g_vulkan) {
+    NRIInterface::Get().CmdSetVertexBuffers(*buffer_, first, views.data(),
+                                            count);
+    return;
+  }
+  std::array<nri::VertexBufferDesc, kMaxVertexSlots> bound{};
   for (u32 i = 0; i < count; ++i) {
     bound[i] = views[i];
-    if (!bound[i].buffer && g_vulkan)
+    if (!bound[i].buffer)
       bound[i] = {.buffer = zero_buffer_};
   }
   NRIInterface::Get().CmdSetVertexBuffers(*buffer_, first, bound.data(), count);

@@ -83,6 +83,7 @@ void ResetVideoStateLocked(VideoState &s) {
   for (nri::VertexBufferDesc &view : s.vertex_views)
     view = {};
   s.index_view = {};
+  s.index_base = 0;
   s.index_type = nri::IndexType::UINT16;
   s.pipelineState = PipelineState{};
   s.dirtyStates = DirtyStates(true);
