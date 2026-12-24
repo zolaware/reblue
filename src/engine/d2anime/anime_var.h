@@ -20,6 +20,7 @@ enum class AnimeVarType : u32 {
   Element = 0,
   Float = 2,
   String = 3,
+  Color = 5,
 };
 
 // One entry of an AnimeVarBag, as AnimeVarBag_SetStringVar,

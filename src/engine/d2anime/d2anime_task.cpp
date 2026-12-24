@@ -20,6 +20,7 @@
 #include "core/logging.h"
 #include "core/mem.h"
 #include "engine/d2anime/anime_data.h"
+#include "engine/d2anime/anime_var_step.h"
 #include "engine/graphics/frame_clock.h"
 #include "engine/graphics/interp_track.h"
 
@@ -303,4 +304,11 @@ REX_DETOUR(D2AnimeTask__Draw, void, (u32 task)) {
   data.ApplyVarTracks(lerped);
   original(task);
   data.SetFrame(live);
+}
+
+// Draws one AnimeData, the task's own or a child's. The children's tracks have
+// run by now, so they can't overwrite what is lent here.
+REX_DETOUR(AnimeElement__Draw, void, (u32 task, u32 anime)) {
+  const bd::engine::VarStepScope steps(anime);
+  original(task, anime);
 }

@@ -198,6 +198,7 @@
 0x8212BD90 = { name = "D2AnimeTask__Update", size = 0xCC }
 0x8212BE60 = { name = "D2AnimeTask__PostUpdate", size = 0x90 }
 0x8212BEF0 = { name = "D2AnimeTask__Draw", size = 0xF0 }
+0x8212C928 = { name = "AnimeElement__Draw", size = 0x4C0 }
 0x8212CDE8 = { name = "AnimeMenu_FindChildByName", size = 0xE0 }
 0x8212CEC8 = { name = "D2AnimeTask__SetVisibleAndPlay" }
 0x8212D4D0 = { name = "WString__Assign" }
@@ -1293,8 +1294,10 @@
 0x82425710 = { name = "Visual__DrawVerticesUP", size = 0x138 }
 0x82429060 = { name = "bdJewelShopTaskConstruct", size = 0x5CC }
 0x82429EE0 = { name = "JwlShop__MainTask__HideMenus", size = 0x110 }
+0x82430758 = { name = "PartyPanel_StepRow", size = 0xCE8 }
 0x82432A50 = { name = "PartyPanel_PopulateFromRoster", size = 0x6B4 }
 0x82433330 = { name = "StatusIconTex__CollectPartyMembers", size = 0x7C }
+0x824333B0 = { name = "StatusIconTex__DrawIcon", size = 0x184 }
 0x82433538 = { name = "StatusIconTex__DrawAilmentIcons" }
 0x82433700 = { name = "bdActionEventTaskConstruct", size = 0x184 }
 0x824340F8 = { name = "bdGameOverInit", size = 0xC4 }
