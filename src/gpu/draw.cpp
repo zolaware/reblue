@@ -11,6 +11,7 @@
 #include "gpu/frame.h"
 
 #include <cstddef>
+#include <cstring>
 
 #include <rex/platform/perf.h>
 
@@ -242,30 +243,35 @@ bool Video::FlushRenderStateLocked(u32 device_guest) {
   if (s.dirtyStates.pipelineState) {
     PipelineState lookup = s.pipelineState;
     SanitizePipelineState(lookup);
-    bool built = false;
-    const auto *pso = GetOrCreatePipeline(lookup, &built);
-    if (!pso) {
-      u32 n;
-      if (DiagShouldLog(4, s.render_target, &n)) {
-        if (::bd::cvars::Get().devmode.Get()) {
-          REXBD_WARN("draw-diag #{} draw dropped: PSO build failed (vs={} ps={} "
-                 "rt={}x{} fmt={})",
-                 n, static_cast<void *>(s.pipelineState.vertexShader),
-                 static_cast<void *>(s.pipelineState.pixelShader),
-                 s.render_target ? s.render_target->width : 0,
-                 s.render_target ? s.render_target->height : 0,
-                 u32(s.pipelineState.renderTargetFormat));
+    // The engine often writes a state and restores it between two draws.
+    if (!s.current_pso || std::memcmp(&lookup, &s.bound_pipeline_state,
+                                      sizeof(PipelineState)) != 0) {
+      bool built = false;
+      const auto *pso = GetOrCreatePipeline(lookup, &built);
+      if (!pso) {
+        u32 n;
+        if (DiagShouldLog(4, s.render_target, &n)) {
+          if (::bd::cvars::Get().devmode.Get()) {
+            REXBD_WARN("draw-diag #{} draw dropped: PSO build failed (vs={} ps={} "
+                   "rt={}x{} fmt={})",
+                   n, static_cast<void *>(s.pipelineState.vertexShader),
+                   static_cast<void *>(s.pipelineState.pixelShader),
+                   s.render_target ? s.render_target->width : 0,
+                   s.render_target ? s.render_target->height : 0,
+                   u32(s.pipelineState.renderTargetFormat));
+          }
         }
+        return false;
       }
-      return false;
+      // 'built' means this draw compiled the PSO synchronously, so neither
+      // residual nor predictor covered it. Warns once per pipeline, and
+      // REBLUE_PSO_CAP builds also capture it for the residual/template tooling.
+      RecordPipelineState(lookup, CurrentRenderPassId(), built);
+      s.command_list->SetPipeline(*pso);
+      s.command_list->SetStencilReference(lookup.stencilRef);
+      s.current_pso = pso;
+      s.bound_pipeline_state = lookup;
     }
-    // 'built' means this draw compiled the PSO synchronously, so neither
-    // residual nor predictor covered it. Warns once per pipeline, and
-    // REBLUE_PSO_CAP builds also capture it for the residual/template tooling.
-    RecordPipelineState(lookup, CurrentRenderPassId(), built);
-    s.command_list->SetPipeline(*pso);
-    s.command_list->SetStencilReference(lookup.stencilRef);
-    s.current_pso = pso;
   } else if (!s.current_pso) {
     // Clean dirty bits but no PSO bound: the first draw after a command list
     // reset that lost the force-dirty.

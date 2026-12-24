@@ -212,6 +212,9 @@ struct VideoState {
   // setPipeline when pipelineState is clean. Reset in BeginCommandList (list
   // begin drops the bound pipeline).
   const nri::Pipeline *current_pso = nullptr;
+  // The sanitized state current_pso was bound for, stencil reference included.
+  // Valid while current_pso is set.
+  PipelineState bound_pipeline_state{};
 
   std::mutex mutex;
   bool ready = false;
