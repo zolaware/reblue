@@ -193,6 +193,32 @@ struct ShaderContainer {
 };
 REX_STATIC_ASSERT_SIZE(ShaderContainer, 0x24);
 
+// At ShaderContainer::constantTableOffset. The offsets inside start past size,
+// as in D3DXSHADER_CONSTANTTABLE.
+struct ShaderConstantTable {
+  be_u32 size;
+  be_u32 headerSize;
+  be_u32 creator;
+  be_u32 version;
+  be_u32 constants;
+  be_u32 constantInfo;
+  be_u32 flags;
+  be_u32 target;
+};
+REX_STATIC_ASSERT_SIZE(ShaderConstantTable, 0x20);
+
+// D3DXSHADER_CONSTANTINFO.
+struct ShaderConstantInfo {
+  be_u32 name;
+  be_u16 registerSet;
+  be_u16 registerIndex;
+  be_u16 registerCount;
+  be_u16 reserved;
+  be_u32 typeInfo;
+  be_u32 defaultValue;
+};
+REX_STATIC_ASSERT_SIZE(ShaderConstantInfo, 0x14);
+
 // Direct3D_CreateDevice allocates 0x5000 via
 // D3D_AllocAlignedZeroed: the 0x2A00-byte public D3DDevice plus BD-private
 // slots past it.

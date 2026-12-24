@@ -123,8 +123,11 @@ public:
   void BeginEvent(const char *name);
   void EndEvent();
 
+  // BeginQuery opens the pass of the bound targets and returns false when there
+  // is none. The query must end before anything that leaves the pass.
   // EndQuery writes the timestamp of a timestamp pool.
   void ResetQueries(nri::QueryPool &pool, u32 first, u32 count);
+  bool BeginQuery(nri::QueryPool &pool, u32 index);
   void EndQuery(nri::QueryPool &pool, u32 index);
   void CopyQueries(const nri::QueryPool &pool, u32 first, u32 count,
                    const BufferRef &dst);

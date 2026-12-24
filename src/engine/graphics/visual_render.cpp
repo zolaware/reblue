@@ -317,6 +317,10 @@ void VisualRender::Init() {
   gpu::Video::SetSparseFrameTest(
       [] { return FrameInterp::Get().SparseFrame(); });
   gpu::Video::SetEventSceneTest([] { return IssEvent::LiveCount() > 0; });
+  // Cuts are detected only while the camera interpolates.
+  gpu::Video::SetCameraCutTest([] {
+    return !InterpolationActive() || FrameInterp::Get().CutThisTick();
+  });
   gpu::Video::SetSceneRenderScaleSource(&SceneRenderScale);
   gpu::Video::SetModelTechniqueReader(
       [](u32 va, u32 &technique, u32 &renderPass) {

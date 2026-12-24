@@ -26,6 +26,7 @@
 #include "gpu/pipeline/pso_predictor.h"
 #include "gpu/pipeline/pso_recorder.h"
 #include "gpu/pipeline/vulkan_pipeline_cache.h"
+#include "gpu/reflection_visibility.h"
 #include "gpu/surface_registry.h"
 #include "gpu/vertex_declaration.h"
 
@@ -96,6 +97,7 @@ void ResetVideoStateLocked(VideoState &s) {
   for (bool &pending : s.occlusion_result_pending)
     pending = false;
   s.occlusion_last_count = kOcclusionFullCount;
+  (void)ReflectionVisibility::Get().Hidden(nullptr);
   s.guest_gamma = 0.5f;
 }
 

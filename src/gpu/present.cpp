@@ -33,6 +33,7 @@
 #include "gpu/gpu_profiling.h"
 #include "gpu/nri_interface.h"
 #include "gpu/output.h"
+#include "gpu/reflection_visibility.h"
 #include "gpu/settings.h"
 #include "platform/platform.h"
 
@@ -452,7 +453,9 @@ void Video::Present(GuestTexture *frontBuffer) {
   }
 
   RecordPresentPass(s, rt, *image);
-  GpuTimerEnd(*s.command_list, s.frame.load(std::memory_order_relaxed));
+  const u32 slot = s.frame.load(std::memory_order_relaxed);
+  ReflectionVisibility::Get().EndFrame(*s.command_list, slot);
+  GpuTimerEnd(*s.command_list, slot);
   SubmitAndPresentLocked(s, *image);
   {
     REX_PROFILE_SCOPE("WaitFence");

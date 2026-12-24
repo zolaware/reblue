@@ -37,6 +37,7 @@
 #include "gpu/format.h"
 #include "gpu/host_resource_heap.h"
 #include "gpu/output.h"
+#include "gpu/reflection_visibility.h"
 #include "gpu/shaders/shader_cache.h"
 
 namespace {
@@ -119,6 +120,12 @@ void DispatchDraw(u32 device_guest, u32 primitive_type, const char *name,
   auto *cmd_list = s.command_list;
   if (!cmd_list)
     return;
+
+  rex::ScopeGuard counted;
+  auto &reflection = bd::gpu::ReflectionVisibility::Get();
+  if (reflection.BeginDraw(s))
+    counted = rex::ScopeGuard(
+        [&reflection, cmd_list] { reflection.EndDraw(*cmd_list); });
 
   const auto prim = static_cast<xe::PrimitiveType>(primitive_type);
   if (prim == xe::PrimitiveType::kQuadList ||

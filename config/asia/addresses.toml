@@ -246,6 +246,7 @@ kbdParticleSpawnHook                           = 0x824224A4
 kbdPartyCardFadeHook                           = 0x82370E94
 kbdPartyPanelBaseAnchorHook                    = 0x823711F4
 kbdPartyPanelSlideAnchorHook                   = 0x823711DC
+kbdPlaneReflectVisibleHook                     = 0x821852D4
 kbdPlayerAmbientRampGateHook                   = 0x823B51DC
 kbdPlayerAmbientRampGateHook_Target            = 0x823B5204
 kbdPopUpAgeLerpHook_1                          = 0x823F0080

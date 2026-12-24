@@ -255,6 +255,8 @@ struct GuestShader : rex::NonCopyable {
   // Backs shaders[i].bytecode when the cache does not hold it decoded.
   std::vector<u8> bytecode[2];
   const ShaderCacheEntry *shaderCacheEntry = nullptr;
+  // The constant table declares ReflectTexture, the plane reflection.
+  bool samplesReflection = false;
 
   GuestShader() = default;
   explicit GuestShader(ResourceType t) : type(t) {}

@@ -290,6 +290,14 @@ void CommandList::ResetQueries(nri::QueryPool &pool, u32 first, u32 count) {
   NRIInterface::Get().CmdResetQueries(*buffer_, pool, first, count);
 }
 
+bool CommandList::BeginQuery(nri::QueryPool &pool, u32 index) {
+  OpenPass();
+  if (!pass_open_)
+    return false;
+  NRIInterface::Get().CmdBeginQuery(*buffer_, pool, index);
+  return true;
+}
+
 void CommandList::EndQuery(nri::QueryPool &pool, u32 index) {
   NRIInterface::Get().CmdEndQuery(*buffer_, pool, index);
 }

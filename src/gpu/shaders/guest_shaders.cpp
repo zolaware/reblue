@@ -14,6 +14,7 @@
 #include <memory>
 #include <mutex>
 #include <span>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -130,6 +131,24 @@ const nri::ShaderDesc *PublishShader(GuestShader *gs, u32 variant,
   return &shader;
 }
 
+// Matched by name, since the ScreenTexture array of bd_pe_ps_ms_tex covers the
+// register of ReflectTexture too.
+bool DeclaresReflectTexture(const ShaderContainer &container) {
+  const u32 offset = container.constantTableOffset;
+  if (!offset)
+    return false;
+  const auto *table = reinterpret_cast<const ShaderConstantTable *>(
+      reinterpret_cast<const u8 *>(&container) + offset);
+  const auto *base = reinterpret_cast<const char *>(&table->headerSize);
+  const auto *constants = reinterpret_cast<const ShaderConstantInfo *>(
+      base + u32(table->constantInfo));
+  return std::any_of(constants, constants + u32(table->constants),
+                     [base](const ShaderConstantInfo &constant) {
+                       return std::string_view(base + u32(constant.name)) ==
+                              "ReflectTexture";
+                     });
+}
+
 } // namespace
 
 GuestShader *CreateShader(const be_u32 *function, ResourceType type) {
@@ -141,6 +160,7 @@ GuestShader *CreateShader(const be_u32 *function, ResourceType type) {
       std::span<const u8>(reinterpret_cast<const u8 *>(function), hash_len));
   ShaderCacheEntry *entry = FindShaderCacheEntry(hash);
   auto *shader = HostResourceHeap::Alloc<GuestShader>(type);
+  shader->samplesReflection = DeclaresReflectTexture(*container);
   if (entry) {
     if (entry->guestShader == nullptr) {
       entry->guestShader = shader;

@@ -171,6 +171,9 @@ public:
   // While true, the sun shadow keeps BD's own coverage.
   static void SetEventSceneTest(bool (*test)());
 
+  // True during a tick whose camera does not continue the last one.
+  static void SetCameraCutTest(bool (*test)());
+
   // The render rate of the scene view.
   static void SetSceneRenderScaleSource(f32 (*source)());
 
@@ -180,9 +183,9 @@ public:
                                         u32 &render_pass);
   static void SetModelTechniqueReader(ModelTechniqueReader reader);
 
-  // Resets the bloom and reflection size caches. The engine calls it after
-  // each stage load and unload, since a new stage rebuilds those objects at
-  // their stock sizes.
+  // Resets the bloom and reflection size caches and the reflection visibility.
+  // The engine calls it after each stage load and unload, since a new stage
+  // rebuilds those objects at their stock sizes.
   static void InvalidateStageCaches();
 
   // The near sun map the receivers of the view being drawn sample: the game

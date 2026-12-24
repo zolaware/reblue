@@ -30,6 +30,7 @@
 #include "gpu/native_texture_mirror.h"
 #include "gpu/nri_interface.h"
 #include "gpu/physical_buffers.h"
+#include "gpu/reflection_visibility.h"
 #include "gpu/surface_registry.h"
 
 namespace bd::gpu {
@@ -76,6 +77,7 @@ void BeginCommandList(VideoState &s) {
   }
   BindListState(s, cur);
   GpuTimerBegin(*s.command_list);
+  ReflectionVisibility::Get().BeginList(*s.command_list, cur);
   s.command_list_open = true;
 #if defined(REXGLUE_ENABLE_PROFILING) && defined(REBLUE_D3D12)
   SetGPUProfilerCommandList(s.command_list->Buffer());
@@ -268,6 +270,7 @@ void AdvanceAndWaitReused(VideoState &s) {
     WaitForValue(s, s.slot_fence_value[slot]);
     s.command_list_submitted[slot] = false;
     GpuTimerCollect(slot);
+    ReflectionVisibility::Get().Collect(slot);
 #if defined(REXGLUE_ENABLE_PROFILING) && defined(REBLUE_D3D12)
     if (auto *ctx = GPUProfilerCtx()) {
       TracyD3D12NewFrame(ctx);

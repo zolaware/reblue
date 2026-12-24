@@ -12,6 +12,7 @@
 #include <algorithm>
 #include <atomic>
 #include <cmath>
+#include <mutex>
 #include <unordered_map>
 
 #include <rex/ppc/hook.h>
@@ -29,6 +30,7 @@
 #include "gpu/frame.h"
 #include "gpu/host_resource_heap.h"
 #include "gpu/output.h"
+#include "gpu/reflection_visibility.h"
 #include "core/cvar_table.h"
 #include "gpu/settings.h"
 #include "gpu/surface_registry.h"
@@ -39,16 +41,21 @@ constexpr u32 kScreenUVScaleReg = 50;
 // Visual::PlaneReflectInfo, a water object's planar reflection record. Only the
 // fields read are named.
 struct PlaneReflectInfo_t {
-  u8 _pad00[0x0C];
+  u8 _pad00[0x08];
+  u8 enabled;
+  u8 _pad09[0x0C - 0x09];
   be_u32 texture;
-  u8 _pad10[0xA4 - 0x10];
+  u8 _pad10[0xA0 - 0x10];
+  be_i32 refMapOn;
   be_f32 scale;
   be_i32 width;
   be_i32 height;
   u8 _padB0[0x114 - 0xB0];
   be_f32 lastScale;
 };
+static_assert(offsetof(PlaneReflectInfo_t, enabled) == 0x08);
 static_assert(offsetof(PlaneReflectInfo_t, texture) == 0x0C);
+static_assert(offsetof(PlaneReflectInfo_t, refMapOn) == 0xA0);
 static_assert(offsetof(PlaneReflectInfo_t, scale) == 0xA4);
 static_assert(offsetof(PlaneReflectInfo_t, width) == 0xA8);
 static_assert(offsetof(PlaneReflectInfo_t, height) == 0xAC);
@@ -117,6 +124,7 @@ constexpr u32 kWaveParams1Register = 51;
 std::atomic<u32> g_stageEpoch{0};
 
 bool (*g_eventScene)() = nullptr;
+bool (*g_cameraCut)() = nullptr;
 f32 (*g_sceneRenderScale)() = nullptr;
 
 template <class Map> void ClearOnStageChange(Map &cache, u32 &seen) {
@@ -243,6 +251,8 @@ f32 SceneRenderScale() {
 
 void Video::SetEventSceneTest(bool (*test)()) { g_eventScene = test; }
 
+void Video::SetCameraCutTest(bool (*test)()) { g_cameraCut = test; }
+
 void Video::SetSceneRenderScaleSource(f32 (*source)()) {
   g_sceneRenderScale = source;
 }
@@ -297,6 +307,30 @@ REX_MIDASM_HOOK(bdReflectionResolutionScaleHook,
 }
 REX_MIDASM_AT(bdReflectionResolutionScaleHook, kbdReflectionResolutionScaleHook,
               before, r31);
+
+// bdRenderViewSubmit renders the stage's reflection whenever the stage has one,
+// even with no water or mirror on screen. Clearing the loaded enabled flag
+// takes its own skip.
+REX_MIDASM_HOOK(bdPlaneReflectVisibleHook,
+                (rex::memory::MappedPtr<PlaneReflectInfo_t> info,
+                 PPCRegister &enabled)) {
+  const bool renders = info && enabled.u32 && i32(info->refMapOn);
+  const auto *texture =
+      renders ? bd::gpu::HostResourceHeap::FromGuest<bd::gpu::GuestTexture>(
+                    u32(info->texture))
+              : nullptr;
+  static u32 seen = 0;
+  const u32 epoch = g_stageEpoch.load(std::memory_order_relaxed);
+  std::lock_guard lock(bd::gpu::state().mutex);
+  auto &visibility = bd::gpu::ReflectionVisibility::Get();
+  if (epoch != seen || (g_cameraCut && g_cameraCut()))
+    visibility.Reset();
+  seen = epoch;
+  if (visibility.Hidden(texture))
+    enabled.u64 = 0;
+}
+REX_MIDASM_AT(bdPlaneReflectVisibleHook, kbdPlaneReflectVisibleHook, after, r31,
+              r10);
 
 REX_MIDASM_HOOK(bdReflectionSurfaceTagHook, (u32 surfaceVA)) {
   auto *surface =
