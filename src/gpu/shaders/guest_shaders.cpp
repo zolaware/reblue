@@ -47,8 +47,9 @@ ShaderCacheEntry *FindShaderCacheEntry(u64 hash) {
   return (result != end && result->hash == hash) ? result : nullptr;
 }
 
-// Guards GuestShader::shaders and bytecode lookups+inserts only. Decoding runs
-// unlocked so precache workers build in parallel.
+// Guards GuestShader::shaders and bytecode lookups+inserts, and
+// ShaderCacheEntry::guestShader. Decoding runs unlocked so precache workers
+// build in parallel.
 std::mutex g_shader_mutex;
 
 const u8 *DecompressCache(std::once_flag &once, std::unique_ptr<u8[]> &out,
@@ -158,14 +159,18 @@ GuestShader *CreateShader(const be_u32 *function, ResourceType type) {
   const u32 hash_len = container->virtualSize + container->physicalSize;
   const u64 hash = rex::HashXXH3(
       std::span<const u8>(reinterpret_cast<const u8 *>(function), hash_len));
-  ShaderCacheEntry *entry = FindShaderCacheEntry(hash);
   auto *shader = HostResourceHeap::Alloc<GuestShader>(type);
+  if (!shader) {
+    REXBD_ERROR("CreateShader: allocation failed (hash=0x{:016X} type={})",
+                hash, static_cast<u32>(type));
+    return nullptr;
+  }
   shader->samplesReflection = DeclaresReflectTexture(*container);
-  if (entry) {
-    if (entry->guestShader == nullptr) {
-      entry->guestShader = shader;
-    }
+  if (ShaderCacheEntry *entry = FindShaderCacheEntry(hash)) {
     shader->shaderCacheEntry = entry;
+    std::lock_guard lock(g_shader_mutex);
+    if (!entry->guestShader)
+      entry->guestShader = shader;
   } else {
     REXBD_WARN("Shader cache miss: hash=0x{:016X} len={} type={}", hash, hash_len,
             static_cast<u32>(type));
@@ -228,13 +233,15 @@ const nri::ShaderDesc *GetOrCreateShader(GuestShader *gs, bool alphaTest) {
 }
 
 GuestShader *FindGuestShaderByHash(u64 hash) {
-  ShaderCacheEntry *entry = FindShaderCacheEntry(hash);
-  if (!entry || !entry->guestShader)
+  const ShaderCacheEntry *entry = FindShaderCacheEntry(hash);
+  if (!entry)
     return nullptr;
+  std::lock_guard lock(g_shader_mutex);
   return entry->guestShader;
 }
 
 void ResetShaderCacheEntries() {
+  std::lock_guard lock(g_shader_mutex);
   for (size_t i = 0; i < g_shaderCacheEntryCount; ++i)
     g_shaderCacheEntries[i].guestShader = nullptr;
 }
