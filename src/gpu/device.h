@@ -185,9 +185,6 @@ struct VideoState {
 
   std::string backend_info;
 
-  plume::RenderFormat scene_color_format =
-      plume::RenderFormat::R16G16B16A16_FLOAT;
-
   plume::RenderSampleCounts supported_sample_mask =
       plume::RenderSampleCount::COUNT_1;
 

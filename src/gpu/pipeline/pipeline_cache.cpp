@@ -86,10 +86,6 @@ void SanitizePipelineState(PipelineState &state) {
     state.stencilEnable = false;
   }
 
-  if (state.renderTargetFormat == plume::RenderFormat::R16G16B16A16_FLOAT) {
-    state.renderTargetFormat = Video::SceneColorFormat();
-  }
-
   if (!state.zEnable) {
     state.zWriteEnable = false;
     state.zFunc = plume::RenderComparisonFunction::ALWAYS;

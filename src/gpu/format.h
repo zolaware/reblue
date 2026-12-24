@@ -113,6 +113,10 @@ plume::RenderFormat ConvertGuestFormat(u32 guest_format);
 // Whitelist of RT-capable formats ConvertGuestFormat emits.
 bool IsRenderTargetCapable(plume::RenderFormat format);
 
+// The 7e3 HDR surfaces.
+inline constexpr plume::RenderFormat kSceneColorFormat =
+    plume::RenderFormat::R16G16B16A16_FLOAT;
+
 // D24S8 and D24FS8 surfaces.
 inline constexpr plume::RenderFormat kDepthStencilFormat =
     plume::RenderFormat::D32_FLOAT_S8_UINT;

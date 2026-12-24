@@ -369,9 +369,8 @@ bool Video::CreateHostDevice(const rex::NativeWindow &window, u32 window_w,
     s.shadow_comparison_supported = SupportsShadowComparison(s.device.get());
     if (!s.shadow_comparison_supported)
       REXBD_WARN("Sun shadow comparison unavailable, using manual PCF");
-    s.scene_color_format = plume::RenderFormat::R16G16B16A16_FLOAT;
     const auto color_counts =
-        s.device->getSampleCountsSupported(s.scene_color_format);
+        s.device->getSampleCountsSupported(kSceneColorFormat);
     const auto depth_counts =
         s.device->getSampleCountsSupported(kDepthStencilFormat);
     s.supported_sample_mask = color_counts & depth_counts;
@@ -391,12 +390,9 @@ bool Video::CreateHostDevice(const rex::NativeWindow &window, u32 window_w,
 
     const bool upload_caps = s.device->getCapabilities().gpuUploadHeap;
     std::string caps = std::format(
-        "GPU caps: {} on {} | scene {} D32S8 | MSAA color=0x{:X} depth=0x{:X} "
+        "GPU caps: {} on {} | scene RGBA16F D32S8 | MSAA color=0x{:X} depth=0x{:X} "
         "usable=0x{:X} | geometry GPU_UPLOAD {}",
         s.backend_info, s.device->getDescription().name,
-        s.scene_color_format == plume::RenderFormat::R11G11B10_FLOAT
-            ? "R11G11B10"
-            : "RGBA16F",
         color_counts, depth_counts, s.supported_sample_mask,
         upload_caps ? "on" : "unsupported");
 #if defined(REBLUE_D3D12)
@@ -540,10 +536,6 @@ void Video::SetOverlayDrawHook(OverlayDrawHook hook) {
 }
 
 plume::RenderDevice *Video::HostDevice() { return state().device.get(); }
-
-plume::RenderFormat Video::SceneColorFormat() {
-  return state().scene_color_format;
-}
 
 u32 Video::OutputWidth() {
   auto &s = state();

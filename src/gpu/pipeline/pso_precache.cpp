@@ -20,6 +20,7 @@
 
 #include "core/logging.h"
 #include "gpu/device.h"
+#include "gpu/format.h"
 #include "gpu/pipeline/pipeline_cache.h"
 #include "gpu/settings.h"
 
@@ -185,7 +186,7 @@ void EnqueueResolved(const PipelineState &state, TokenPtr token,
 std::optional<PipelineState> SceneMSAATwin(const PipelineState &state,
                                            plume::RenderSampleCounts msaa) {
   if (msaa == plume::RenderSampleCount::COUNT_1 ||
-      state.renderTargetFormat != Video::SceneColorFormat() ||
+      state.renderTargetFormat != kSceneColorFormat ||
       !plume::RenderFormatIsStencil(state.depthStencilFormat))
     return std::nullopt;
   PipelineState twin = state;

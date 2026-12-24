@@ -8,7 +8,6 @@
 #include "gpu/format.h"
 
 #include "core/logging.h"
-#include "gpu/device.h"
 
 namespace bd::gpu {
 namespace {
@@ -181,7 +180,7 @@ plume::RenderFormat ConvertGuestFormat(u32 guest_format) {
   case D3DFormat::kBare2101010As16161616:
     // X360 7e3 HDR EDRAM format. It must stay float: UNORM would clamp the
     // HDR scene the posteff chain relies on.
-    return Video::SceneColorFormat();
+    return kSceneColorFormat;
   case D3DFormat::kD24FS8:
   case D3DFormat::kD24S8:
     return kDepthStencilFormat;
@@ -220,7 +219,6 @@ bool IsRenderTargetCapable(plume::RenderFormat format) {
   case plume::RenderFormat::R16G16B16A16_FLOAT:
   case plume::RenderFormat::R16G16B16A16_UNORM:
   case plume::RenderFormat::R32G32B32A32_FLOAT:
-  case plume::RenderFormat::R11G11B10_FLOAT:
     return true;
   default:
     return false;

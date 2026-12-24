@@ -58,12 +58,6 @@ u64 HashFromPtr(const void *p) {
   return static_cast<u64>(reinterpret_cast<uintptr_t>(p));
 }
 
-plume::RenderFormat CapturedFormat(plume::RenderFormat format) {
-  if (format == plume::RenderFormat::R11G11B10_FLOAT)
-    return plume::RenderFormat::R16G16B16A16_FLOAT;
-  return format;
-}
-
 // Content hash identity of a pipeline, independent of live pointers and the
 // MSAA/A2C config axes the capture masks. Lets a render thread compile be told
 // apart: present in the static residual (its background compile just lost the
@@ -74,7 +68,6 @@ u64 ResidualKey(PipelineState s, u64 vsHash, u64 psHash, u64 declHash) {
   s.vertexDeclaration = reinterpret_cast<GuestVertexDeclaration *>(declHash);
   s.sampleCount = plume::RenderSampleCount::COUNT_1;
   s.enableAlphaToCoverage = false;
-  s.renderTargetFormat = CapturedFormat(s.renderTargetFormat);
   return HashPipelineState(s);
 }
 
@@ -226,7 +219,7 @@ std::string CsvRow(const Entry &e) {
     }
     c.push_back(std::move(strides));
   }
-  en(CapturedFormat(s.renderTargetFormat));
+  en(s.renderTargetFormat);
   en(s.depthStencilFormat);
   u(static_cast<u32>(s.sampleCount));
   bl(s.enableAlphaToCoverage);
