@@ -1,8 +1,8 @@
 /**
  * @file    gpu/device_resources.cpp
  * @brief   Host buffer, texture and pipeline creation with the null backing
- *          check, the geometry heap choice, the quad list index buffer and the
- *          debug fallback texture.
+ *          check, the geometry heap choice, the index patterns for quad lists
+ *          and triangle fans, and the debug fallback texture.
  *
  * @copyright Copyright (c) 2026 Tom Clay <tomc@tctechstuff.com>
  *            All rights reserved.
@@ -11,6 +11,7 @@
  */
 #include "gpu/device.h"
 
+#include <algorithm>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -30,8 +31,61 @@
 namespace bd::gpu {
 
 namespace {
-// Quad list expansion index buffer capacity, matching Video::QuadlistMaxQuads.
-constexpr u32 kQuadlistMaxQuads = 16384;
+// The pattern index buffer holds the quads first and the fan triangles after.
+constexpr u32 kPatternMaxQuads = 16384;
+constexpr u32 kPatternMaxFanTriangles = 1024;
+constexpr u32 kFanPatternStart = kPatternMaxQuads * 6;
+constexpr u32 kPatternIndexCount =
+    kFanPatternStart + kPatternMaxFanTriangles * 3;
+
+// Quad q's four vertices {4q..4q+3} become {4q+0,4q+1,4q+2, 4q+0,4q+2,4q+3}.
+// Fan triangle t becomes {0,t+1,t+2}, with the winding of the fan.
+// Fixed capacity, built once: rebuilding mid-frame would free a buffer the
+// open command list still references.
+const plume::RenderIndexBufferView *PatternIndexBuffer() {
+  static std::unique_ptr<plume::RenderBuffer> s_buffer;
+  static plume::RenderIndexBufferView s_view{};
+  static std::once_flag s_once;
+  std::call_once(s_once, []() {
+    auto *device = Video::HostDevice();
+    if (!device)
+      return;
+    constexpr u32 kBytes = kPatternIndexCount * sizeof(u32);
+    auto desc = plume::RenderBufferDesc::IndexBuffer(
+        kBytes, GeometryHeapType(device, GeometryClass::Static));
+    s_buffer = CreateHostBuffer(device, desc, "pattern-ib");
+    if (!s_buffer)
+      return;
+    auto *mapped = static_cast<u32 *>(s_buffer->map());
+    if (!mapped) {
+      REXBD_ERROR("PatternIndexBuffer: map() null (resource null-backed?), "
+                  "quad list and triangle fan draws will be skipped");
+      s_buffer.reset();
+      return;
+    }
+    for (u32 q = 0; q < kPatternMaxQuads; ++q) {
+      const u32 v = q * 4;
+      u32 *o = mapped + q * 6;
+      o[0] = v + 0;
+      o[1] = v + 1;
+      o[2] = v + 2;
+      o[3] = v + 0;
+      o[4] = v + 2;
+      o[5] = v + 3;
+    }
+    for (u32 t = 0; t < kPatternMaxFanTriangles; ++t) {
+      u32 *o = mapped + kFanPatternStart + t * 3;
+      o[0] = 0;
+      o[1] = t + 1;
+      o[2] = t + 2;
+    }
+    s_buffer->unmap();
+    s_view.buffer = s_buffer->at(0);
+    s_view.size = kBytes;
+    s_view.format = plume::RenderFormat::R32_UINT;
+  });
+  return s_buffer ? &s_view : nullptr;
+}
 } // namespace
 
 GuestTexture *GetOrCreateDebugTexture() {
@@ -96,49 +150,20 @@ GuestTexture *GetOrCreateDebugTexture() {
   return s.debug_texture;
 }
 
-// Quad q's four vertices {4q..4q+3} become {4q+0,4q+1,4q+2, 4q+0,4q+2,4q+3}.
-// Fixed capacity, built once: rebuilding mid-frame would free a buffer the
-// open command list still references.
-const plume::RenderIndexBufferView *Video::QuadlistExpansionIBView() {
-  static std::unique_ptr<plume::RenderBuffer> s_buffer;
-  static plume::RenderIndexBufferView s_view{};
-  static std::once_flag s_once;
-  std::call_once(s_once, []() {
-    auto *device = HostDevice();
-    if (!device)
-      return;
-    constexpr u32 kBytes = kQuadlistMaxQuads * 6 * sizeof(u32);
-    auto desc = plume::RenderBufferDesc::IndexBuffer(
-        kBytes, GeometryHeapType(device, GeometryClass::Static));
-    s_buffer = CreateHostBuffer(device, desc, "quadlist-ib");
-    if (!s_buffer)
-      return;
-    auto *mapped = static_cast<u32 *>(s_buffer->map());
-    if (!mapped) {
-      REXBD_ERROR("QuadlistExpansionIBView: map() null (resource null-backed?), "
-               "quad-list draws will be unindexed");
-      s_buffer.reset();
-      return;
-    }
-    for (u32 q = 0; q < kQuadlistMaxQuads; ++q) {
-      const u32 v = q * 4;
-      u32 *o = mapped + q * 6;
-      o[0] = v + 0;
-      o[1] = v + 1;
-      o[2] = v + 2;
-      o[3] = v + 0;
-      o[4] = v + 2;
-      o[5] = v + 3;
-    }
-    s_buffer->unmap();
-    s_view.buffer = s_buffer->at(0);
-    s_view.size = kBytes;
-    s_view.format = plume::RenderFormat::R32_UINT;
-  });
-  return s_buffer ? &s_view : nullptr;
+Video::IndexPattern Video::QuadListPattern(u32 vertexCount) {
+  const u32 quads = std::min(vertexCount / 4, kPatternMaxQuads);
+  return {PatternIndexBuffer(), 0, quads * 6};
 }
 
-u32 Video::QuadlistMaxQuads() { return kQuadlistMaxQuads; }
+Video::IndexPattern Video::TriangleFanPattern(u32 vertexCount) {
+  u32 triangles = vertexCount > 2 ? vertexCount - 2 : 0;
+  if (triangles > kPatternMaxFanTriangles) {
+    REXBD_WARN_FIRST(4, "TriangleFanPattern: fan of {} vertices cut to {}",
+                     vertexCount, kPatternMaxFanTriangles + 2);
+    triangles = kPatternMaxFanTriangles;
+  }
+  return {PatternIndexBuffer(), kFanPatternStart, triangles * 3};
+}
 
 std::unique_ptr<plume::RenderBuffer>
 CreateHostBuffer(plume::RenderDevice *device,

@@ -60,12 +60,10 @@ plume::RenderPrimitiveTopology MapPrimitiveType(u32 prim) {
     return plume::RenderPrimitiveTopology::LINE_LIST;
   case xe::PrimitiveType::kLineStrip:
     return plume::RenderPrimitiveTopology::LINE_STRIP;
-  case xe::PrimitiveType::kTriangleList:
-    return plume::RenderPrimitiveTopology::TRIANGLE_LIST;
-  case xe::PrimitiveType::kTriangleFan:
-    return plume::RenderPrimitiveTopology::TRIANGLE_FAN;
   case xe::PrimitiveType::kTriangleStrip:
     return plume::RenderPrimitiveTopology::TRIANGLE_STRIP;
+  case xe::PrimitiveType::kTriangleList:
+  case xe::PrimitiveType::kTriangleFan:
   case xe::PrimitiveType::kQuadList:
     return plume::RenderPrimitiveTopology::TRIANGLE_LIST;
   default: {
@@ -123,19 +121,21 @@ void DispatchDraw(u32 device_guest, u32 primitive_type, const char *name,
   if (!cmd_list)
     return;
 
-  if (primitive_type == 13) {
-    u32 quads = args.vertexOrIndexCount / 4;
-    const u32 max_quads = bd::gpu::Video::QuadlistMaxQuads();
-    if (quads > max_quads)
-      quads = max_quads;
-    const auto *ib = bd::gpu::Video::QuadlistExpansionIBView();
-    if (quads && ib) {
+  const auto prim = static_cast<xe::PrimitiveType>(primitive_type);
+  if (prim == xe::PrimitiveType::kQuadList ||
+      prim == xe::PrimitiveType::kTriangleFan) {
+    const auto pattern =
+        prim == xe::PrimitiveType::kQuadList
+            ? bd::gpu::Video::QuadListPattern(args.vertexOrIndexCount)
+            : bd::gpu::Video::TriangleFanPattern(args.vertexOrIndexCount);
+    if (pattern.indexCount && pattern.indices) {
       const i32 base = args.indexed ? args.baseVertexIndex
                                     : static_cast<i32>(args.startVertex);
-      cmd_list->setIndexBuffer(ib);
-      cmd_list->drawIndexedInstanced(quads * 6, 1, 0, base, 0);
-      // The expansion IB replaced the tracked guest IB on the command list, and
-      // without re-dirtying the next indexed draw reads quad pattern indices.
+      cmd_list->setIndexBuffer(pattern.indices);
+      cmd_list->drawIndexedInstanced(pattern.indexCount, 1, pattern.startIndex,
+                                     base, 0);
+      // The pattern replaced the tracked guest IB on the command list, and
+      // without re-dirtying the next indexed draw reads pattern indices.
       s.dirtyStates.indices = true;
     }
   } else if (args.indexed) {

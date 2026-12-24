@@ -35,7 +35,7 @@ ENUMS = {
                         8: "DECREMENT_AND_WRAP"},
     "RenderPrimitiveTopology": {0: "UNKNOWN", 1: "POINT_LIST", 2: "LINE_LIST",
                                 3: "LINE_STRIP", 4: "TRIANGLE_LIST",
-                                5: "TRIANGLE_STRIP", 6: "TRIANGLE_FAN"},
+                                5: "TRIANGLE_STRIP"},
     # Common formats BD actually targets; anything else falls back to a cast.
     "RenderFormat": {0: "UNKNOWN", 2: "R32G32B32A32_FLOAT",
                      10: "R16G16B16A16_FLOAT", 11: "R16G16B16A16_UNORM",

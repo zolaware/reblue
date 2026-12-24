@@ -205,11 +205,15 @@ public:
   static void BeginSunShadowNearPass(u32 texture_va);
   static void EndSunShadowNearPass();
 
-  // Persistent index buffer expanding X360 D3DPT_QUADLIST (prim type 13) quads
-  // into triangle pairs. Lazily created, and nullptr before the host device
-  // exists. Draws beyond QuadlistMaxQuads must be clamped.
-  static const plume::RenderIndexBufferView *QuadlistExpansionIBView();
-  static u32 QuadlistMaxQuads();
+  // Range of a persistent index buffer that draws a quad list or a triangle fan
+  // as a triangle list. 'indices' is nullptr when there is no buffer.
+  struct IndexPattern {
+    const plume::RenderIndexBufferView *indices = nullptr;
+    u32 startIndex = 0;
+    u32 indexCount = 0;
+  };
+  static IndexPattern QuadListPattern(u32 vertexCount);
+  static IndexPattern TriangleFanPattern(u32 vertexCount);
 
   static bool BindDrawFramebufferLocked(bool color_clear_follows = false);
 

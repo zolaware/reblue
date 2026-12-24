@@ -11834,7 +11834,6 @@
      .alphaBlendEnable = true,
      .srcBlendAlpha = plume::RenderBlend::INV_DEST_ALPHA,
      .destBlendAlpha = plume::RenderBlend::ONE,
-     .primitiveTopology = plume::RenderPrimitiveTopology::TRIANGLE_FAN,
      .vertexStrides = {16},
      .renderTargetFormat = plume::RenderFormat::R16G16B16A16_FLOAT},
     {.vertexShader = reinterpret_cast<GuestShader *>(0xC1FCC6E345983D09),
