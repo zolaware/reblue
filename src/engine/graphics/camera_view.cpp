@@ -44,6 +44,10 @@ namespace addr {
 REX_GUEST_GLOBAL((be_u32[16]), kShadowLightView, 0x82DD6144);
 REX_GUEST_GLOBAL((be_u32[16]), kRenderView, 0x82DE87E0);
 REX_GUEST_GLOBAL((be_u32[16]), kCubeShadowLightView, 0x82776DA8);
+inline constexpr u32 kRenderProjection = 0x82DE8820;
+inline constexpr u32 kRenderFrustum = 0x82DE8870;
+REX_GUEST_GLOBAL(be_u32, kAllSpheresInView, 0x82DBEC68);
+REX_GUEST_GLOBAL(be_u32, kSceneRenderContext, 0x827A826C);
 inline constexpr u32 kWaterBottomLightView = 0x82776F34;
 inline constexpr u32 kReflectSlots = 0x82DD7170;
 inline constexpr u32 kReflectSlotsEnd = 0x82DD7D78;
@@ -68,6 +72,67 @@ constexpr u32 kEyeToAt =
 static_assert(kCameraPointFloats * sizeof(be_f32) ==
               sizeof(CameraViewParams_t::eye) + sizeof(CameraViewParams_t::at));
 static_assert(kEyeToAt == sizeof(CameraViewParams_t::eye));
+
+// The engine's test. It covers the reflection, cube map, fresco and door modes
+// too.
+REX_IMPORT(__imp__bdSphereInView, EngineSphereInView, u32(u32, f32));
+
+struct Sphere {
+  f32 x;
+  f32 y;
+  f32 z;
+  f32 radius;
+};
+
+// The depths in the light's view a caster has to reach.
+constexpr f32 kLightNearLimit = 1000.0f;
+constexpr f32 kLightFarLimit = -2000.0f;
+// The stages of bdSceneNodeSetupRenderPass that keep small casters.
+constexpr u32 kSmallCasterStages[] = {7, 11};
+
+// The compares of both tests are written so that a NaN stays in view.
+bool InsidePlanes(const Sphere &s) {
+  const auto *frustum = mem::at<const RenderFrustum_t>(addr::kRenderFrustum);
+  if (!frustum)
+    return true;
+  for (const auto &plane : frustum->planes) {
+    if (s.x * f32(plane[0]) + s.y * f32(plane[1]) + s.z * f32(plane[2]) +
+            f32(plane[3]) >
+        s.radius)
+      return false;
+  }
+  return true;
+}
+
+bool InsideLightMap(const Sphere &s, const ShadowMapInfo_t &sun) {
+  const auto *view = mem::at<const be_f32>(addr::kRenderView.GetAddress());
+  const auto *proj = mem::at<const be_f32>(addr::kRenderProjection);
+  if (!view || !proj)
+    return true;
+  f32 v[4];
+  for (int i = 0; i < 4; ++i)
+    v[i] = s.x * f32(view[i]) + s.y * f32(view[4 + i]) +
+           s.z * f32(view[8 + i]) + f32(view[12 + i]);
+  if (v[2] - s.radius > kLightNearLimit || v[2] + s.radius < kLightFarLimit)
+    return false;
+  f32 p[2];
+  for (int i = 0; i < 2; ++i)
+    p[i] = v[0] * f32(proj[i]) + v[1] * f32(proj[4 + i]) +
+           v[2] * f32(proj[8 + i]) + v[3] * f32(proj[12 + i]);
+  const f32 extent = std::fabs(s.radius * f32(proj[0]) + f32(proj[12]));
+  if (extent < f32(sun.eraseProjSize) &&
+      std::ranges::find(kSmallCasterStages,
+                        mem::global_load_fast(addr::kSceneRenderContext)) ==
+          std::end(kSmallCasterStages)) {
+    const f32 dx = f32(sun.eraseTarget[0]) - p[0];
+    const f32 dy = f32(sun.eraseTarget[1]) - p[1];
+    if (dx * dx + dy * dy > f32(sun.eraseTargetBand) &&
+        p[0] * p[0] + p[1] * p[1] > f32(sun.eraseCenterBand))
+      return false;
+  }
+  return !(p[0] + extent < -1.0f || p[0] - extent > 1.0f ||
+           p[1] + extent < -1.0f || p[1] - extent > 1.0f);
+}
 
 struct FrameLook {
   double time = -1.0;
@@ -270,6 +335,28 @@ bool CameraViewParams::InShadowDepthPass() {
   return isSun || isCube;
 }
 
+u32 CameraViewParams::SphereInView(u32 center, f32 radius) {
+  if (mem::global_load_fast(addr::kAllSpheresInView))
+    return 1;
+  const auto *c = mem::at<const be_f32>(center);
+  const auto *sun = mem::at<const ShadowMapInfo_t>(addr::kProjectorMapInfos);
+  if (!c || !sun)
+    return 1;
+  const Sphere sphere{c[0], c[1], c[2], radius};
+  switch (static_cast<CameraRenderMode>(
+      mem::global_load_fast(addr::kCameraRenderMode))) {
+  case CameraRenderMode::kShadow:
+  case CameraRenderMode::kWaterBottom:
+    return sun->directional ? InsideLightMap(sphere, *sun)
+                            : InsidePlanes(sphere);
+  case CameraRenderMode::kMain:
+  case CameraRenderMode::kSsScatterPrepass:
+    return InsidePlanes(sphere);
+  default:
+    return EngineSphereInView(center, radius);
+  }
+}
+
 u32 CameraViewParams::SubmittingView() { return t_renderViewObj; }
 
 void CameraViewParams::ServeCameraMatrices(u32 &viewPtr, u32 &projPtr) {
@@ -371,6 +458,8 @@ REX_DETOUR(bdRenderViewSubmit, void, (u32 view)) {
   original(view);
   bd::engine::t_renderViewObj = 0;
 }
+
+REX_HOOK(bdSphereInView, bd::engine::CameraViewParams::SphereInView);
 
 REX_MIDASM_HOOK(bdDofFocusLerpHook, (u32 slot)) {
   if (!bd::engine::InterpolationActive())

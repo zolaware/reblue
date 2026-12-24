@@ -47,7 +47,15 @@ struct ShadowMapInfo_t {
   // direction takes x and z from the look-at point minus the eye, but y from
   // the look-at point's own height.
   /* 0x140 */ be_f32 centerShiftK;
-  /* 0x144 */ u8 _pad144[0x1A0 - 0x144];
+  // ShadowEraseProjSize, ShadowEraseTargetBand and ShadowEraseCenterBand. A
+  // caster smaller than the first on the map is left out when it is farther
+  // than the two bands from the target and from the map's center. The bands are
+  // squared distances on the map.
+  /* 0x144 */ be_f32 eraseProjSize;
+  /* 0x148 */ be_f32 eraseTargetBand;
+  /* 0x14C */ be_f32 eraseCenterBand;
+  /* 0x150 */ be_f32 eraseTarget[2];
+  /* 0x158 */ u8 _pad158[0x1A0 - 0x158];
 };
 static_assert(offsetof(ShadowMapInfo_t, texture) == 0x0C);
 static_assert(offsetof(ShadowMapInfo_t, texture2) == 0x10);
@@ -59,6 +67,10 @@ static_assert(offsetof(ShadowMapInfo_t, directional) == 0x128);
 static_assert(offsetof(ShadowMapInfo_t, focusMode) == 0x12C);
 static_assert(offsetof(ShadowMapInfo_t, focusObject) == 0x130);
 static_assert(offsetof(ShadowMapInfo_t, centerShiftK) == 0x140);
+static_assert(offsetof(ShadowMapInfo_t, eraseProjSize) == 0x144);
+static_assert(offsetof(ShadowMapInfo_t, eraseTargetBand) == 0x148);
+static_assert(offsetof(ShadowMapInfo_t, eraseCenterBand) == 0x14C);
+static_assert(offsetof(ShadowMapInfo_t, eraseTarget) == 0x150);
 REX_STATIC_ASSERT_SIZE(ShadowMapInfo_t, 0x1A0);
 
 class ShadowMapInfo : public Object {

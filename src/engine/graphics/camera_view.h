@@ -77,6 +77,14 @@ static_assert(offsetof(CameraView_t, renderSize) == 0x1D0);
 static_assert(offsetof(CameraView_t, rate) == 0x348);
 REX_STATIC_ASSERT_SIZE(CameraView_t, 0x20F0);
 
+// The frustum of the view being rendered. The planes face outward.
+struct RenderFrustum_t {
+  /* 0x00 */ u8 _pad00[0x40];
+  /* 0x40 */ be_f32 planes[6][4];
+};
+static_assert(offsetof(RenderFrustum_t, planes) == 0x40);
+REX_STATIC_ASSERT_SIZE(RenderFrustum_t, 0xA0);
+
 class CameraView : public Object {
 public:
   CameraView() = default;
@@ -103,6 +111,10 @@ public:
 
   // The render view holds the sun or the cube shadow light's view.
   static bool InShadowDepthPass();
+
+  // Replaces bdSphereInView, the cull test of the current render mode. center
+  // is three floats. Returns 0 when the sphere is outside.
+  static u32 SphereInView(u32 center, f32 radius);
 
   // The CameraViewParams of the view being submitted on this thread, or 0
   // outside a view submit. BD rebuilds the sun light view once per view.

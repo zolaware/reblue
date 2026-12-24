@@ -993,6 +993,7 @@
 0x82287130 = { name = "hcgVertexDeclarationRegist", size = 0x1D0 }
 0x82287300 = { name = "hcgVertexDeclarationSet", size = 0x80 }
 0x82287380 = { name = "bdSetVertexDeclarationCached", size = 0x60 }
+0x82287788 = { name = "bdSphereInView" }
 0x822884D8 = { name = "bdRenderCallback", size = 0xD8 }
 0x82289150 = { name = "bdAnimKeyframeSample", size = 0x738 }
 0x8228D390 = { name = "bdSkeletonSetAllBoneFlags", size = 0x50 }

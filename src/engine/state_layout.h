@@ -77,7 +77,9 @@ REX_GUEST_GLOBAL(be_u32, kGmkWindowBusy,
 
 // The values bdRenderViewSubmit stores in g_cameraRenderMode before each unit.
 enum class CameraRenderMode : u32 {
+  kShadow = 1,
   kMain = 3,
+  kWaterBottom = 4,
   kSsScatterPrepass = 6,
 };
 
