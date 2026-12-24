@@ -202,7 +202,7 @@ def main():
         "\n"
         "// Technique (0..31) -> family index (comment names in FAMILIES order\n"
         f"// of the generator: {', '.join(FAMILIES)}).\n"
-        f"inline constexpr uint8_t kPsoFamilyOfTech[32] = {{{fam_of_tech}}};\n")
+        f"inline constexpr uint8_t kPSOFamilyOfTech[32] = {{{fam_of_tech}}};\n")
     with open(args.output, "w", newline="\n") as fh:
         fh.write(out)
     sys.stderr.write(

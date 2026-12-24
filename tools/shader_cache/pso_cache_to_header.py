@@ -95,7 +95,7 @@ FIELDS = [
     # existed; a missing column reads as the default (false), matching the old
     # behavior of emitting only the normal-draw variant.
     ("occlusionCounting", "occlusionCounting", "bool", 0),
-    ("enhancedDof", "enhancedDof", "bool", 0),
+    ("enhancedDOF", "enhancedDOF", "bool", 0),
 ]
 
 
