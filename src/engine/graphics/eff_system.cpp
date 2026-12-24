@@ -41,6 +41,8 @@ namespace {
 // g_vObjectDiffuse of bd_effect_ps and g_vDiffuse of bd_effect_fog_ps. Both
 // shaders multiply it with the vertex color.
 constexpr u32 kParticleTintRegister = 3;
+// matVP of bd_effect_vs and bd_effect_fog_vs, one register per clip coordinate.
+constexpr u32 kParticleMatrixRegister = 32;
 constexpr u32 kParticleDrawStateMask =
     kParticleDepthWriteOff | kParticleFog | kParticleDepthTestOff |
     kParticleBlendMask | kParticleDistortionMask;
@@ -436,12 +438,42 @@ bool ParticleDrawRecord_t::SameDrawState(
          ((u32(flags) ^ u32(other.flags)) & kParticleDrawStateMask) == 0;
 }
 
+ParticleClip::ParticleClip(u32 device)
+    : valid_(gpu::Video::VertexShaderConstants(
+          device, kParticleMatrixRegister, rows_, std::size(rows_))) {}
+
+bool ParticleClip::Rejects(const ParticleDrawRecord_t &record) const {
+  const u32 count = record.vertexCount;
+  const auto *vertices = mem::at<const ParticleVertex_t>(record.vertices);
+  if (!valid_ || !vertices)
+    return false;
+  u32 outside = 0xF;
+  for (u32 i = 0; i < count && outside; ++i) {
+    const f32 x = vertices[i].position[0];
+    const f32 y = vertices[i].position[1];
+    const f32 z = vertices[i].position[2];
+    f32 clip[4];
+    for (size_t k = 0; k < std::size(clip); ++k)
+      clip[k] = x * rows_[k][0] + y * rows_[k][1] + z * rows_[k][2] +
+                rows_[k][3];
+    const f32 w = clip[3];
+    // A NaN fails every compare and keeps the record.
+    outside &= u32{clip[0] < -w} | u32{clip[0] > w} << 1 |
+               u32{clip[1] < -w} << 2 | u32{clip[1] > w} << 3;
+  }
+  return outside != 0;
+}
+
 ParticleDrawRun::ParticleDrawRun(u32 record, u32 bucketOffset)
     : lastRecord_(record), lastBucketOffset_(bucketOffset) {
   t_runRecords.clear();
   const auto *first = mem::at<const ParticleDrawRecord_t>(record);
-  if (!first || !Add(*first))
+  if (!first)
     return;
+  const ParticleClip clip(mem::global_load_fast(addr::kD3DDevice));
+  const bool visible = !clip.Rejects(*first);
+  if (visible)
+    Add(*first);
   const auto *buckets = mem::at<const be_u32>(
       mem::global_load_fast(addr::kParticleDepthBuckets));
   if (!buckets)
@@ -455,7 +487,11 @@ ParticleDrawRun::ParticleDrawRun(u32 record, u32 bucketOffset)
       next = buckets[offset / sizeof(be_u32)];
     }
     const auto *candidate = mem::at<const ParticleDrawRecord_t>(next);
-    if (!candidate || !first->SameDrawState(*candidate) || !Add(*candidate))
+    // The engine queues the distortion records itself.
+    if (!candidate || (u32(candidate->flags) & kParticleDistortionMask))
+      return;
+    if (!clip.Rejects(*candidate) &&
+        (!visible || !first->SameDrawState(*candidate) || !Add(*candidate)))
       return;
     last = candidate;
     lastRecord_ = next;
@@ -524,6 +560,8 @@ void ParticleDrawRun::AppendVertices(const ParticleDrawRecord_t &record) const {
 }
 
 void ParticleDrawRun::Draw() const {
+  if (t_runRecords.empty())
+    return;
   t_runVertices.clear();
   for (const ParticleDrawRecord_t *record : t_runRecords)
     AppendVertices(*record);

@@ -199,15 +199,30 @@ static_assert(offsetof(ParticleDrawRecord_t, flags) == 0x24);
 static_assert(offsetof(ParticleDrawRecord_t, center) == 0x28);
 REX_STATIC_ASSERT_SIZE(ParticleDrawRecord_t, 0x34);
 
+// The row vector to clip space matrix of the particle vertex shaders.
+class ParticleClip {
+public:
+  explicit ParticleClip(u32 device);
+
+  // Every vertex lies outside the same side of the view.
+  bool Rejects(const ParticleDrawRecord_t &record) const;
+
+private:
+  // One shader register for each clip coordinate.
+  f32 rows_[4][4];
+  bool valid_;
+};
+
 // Consecutive particle records that need the same draw state, joined into one
-// strip. Render thread only.
+// strip. Records outside the view are passed over. Render thread only.
 class ParticleDrawRun {
 public:
   // Starts at a record and takes the ones the engine would draw after it.
   // bucketOffset is the byte offset of the record's depth bucket.
   ParticleDrawRun(u32 record, u32 bucketOffset);
 
-  // Uses the draw state the engine set for the first record.
+  // Uses the draw state the engine set for the first record. Draws nothing when
+  // that record is outside the view.
   void Draw() const;
 
   u32 LastRecord() const { return lastRecord_; }

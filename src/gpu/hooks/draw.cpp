@@ -633,6 +633,17 @@ u32 D3DDevice_DrawVertices_hook(u32 device_guest, u32 primitiveType,
 
 } // namespace
 
+bool bd::gpu::Video::VertexShaderConstants(u32 device_guest, u32 reg,
+                                           f32 (*values)[4], u32 count) {
+  const auto *device = bd::mem::at<const D3DDevice>(device_guest);
+  if (!device || reg + count > std::size(device->vsFloatConstants))
+    return false;
+  for (u32 i = 0; i < count; ++i)
+    std::copy(std::begin(device->vsFloatConstants[reg + i]),
+              std::end(device->vsFloatConstants[reg + i]), values[i]);
+  return true;
+}
+
 void bd::gpu::Video::SetPixelShaderConstant(u32 device_guest, u32 reg,
                                             const f32 (&value)[4]) {
   auto *device = bd::mem::at<D3DDevice>(device_guest);
