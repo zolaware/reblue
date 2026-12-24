@@ -53,10 +53,3 @@ function(reblue_host_shader STEM PROFILE)
         endforeach()
     endforeach()
 endfunction()
-
-# Sets out_var to the DXC libraries the runtime shader linker and
-# reblue_prelink both load.
-function(reblue_dxc_runtime_files out_var)
-    get_filename_component(dxc_dir "${DIRECTX_DXC_TOOL}" DIRECTORY)
-    set(${out_var} "${dxc_dir}/dxcompiler.dll" "${dxc_dir}/dxil.dll" PARENT_SCOPE)
-endfunction()

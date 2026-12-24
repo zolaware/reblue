@@ -340,7 +340,7 @@ endif()
 
 foreach(target IN LISTS REBLUE_D3D12_TARGETS)
     target_compile_definitions(${target} PRIVATE REBLUE_D3D12)
-    target_link_libraries(${target} PRIVATE d3d12 dxgi Microsoft::DirectXShaderCompiler)
+    target_link_libraries(${target} PRIVATE d3d12 dxgi)
     if(PLUME_D3D12_AGILITY_SDK_ENABLED)
         find_package(directx-headers CONFIG REQUIRED)
         target_link_libraries(${target} PRIVATE Microsoft::DirectX-Headers)
@@ -410,9 +410,6 @@ if(REBLUE_VULKAN_EXE)
     list(APPEND reblue_program_files "$<TARGET_FILE_NAME:reblue_vk>")
 endif()
 if(REBLUE_D3D12_TARGETS)
-    reblue_dxc_runtime_files(dxc_files)
-    reblue_stage_files(TARGETS ${REBLUE_D3D12_TARGETS} LIST reblue_program_files
-        FILES ${dxc_files})
     # The Agility loader (D3D12SDKPath = ".\\D3D12\\") picks D3D12Core.dll up
     # from there before the system d3d12.dll.
     reblue_stage_files(TARGETS ${REBLUE_D3D12_TARGETS} LIST reblue_program_files

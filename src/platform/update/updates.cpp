@@ -413,9 +413,8 @@ namespace {
 namespace fs = std::filesystem;
 
 // Windows locks a loaded image against overwrite but not against rename, and
-// that covers rex-runtime.dll and the DXC pair as much as the exes. So every
-// byte is written beside its target first, and only then does each file swap
-// in.
+// that covers rex-runtime.dll as much as the exes. So every byte is written
+// beside its target first, and only then does each file swap in.
 constexpr const wchar_t *kIncomingSuffix = L".incoming";
 constexpr const wchar_t *kReplacedSuffix = L".replaced";
 
