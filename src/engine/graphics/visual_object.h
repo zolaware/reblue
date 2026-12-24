@@ -10,7 +10,9 @@
  */
 #pragma once
 
+#include <array>
 #include <cstddef>
+#include <optional>
 
 #include <rex/kernel/types/memory.h>
 #include <rex/types.h>
@@ -77,13 +79,17 @@ struct VisualObject_t {
   /* 0x0A48 */ DoubleBuffer_t boneStack;
   /* 0x0A68 */ u8 unk_0xA68[0xB4C - 0xA68];
   /* 0x0B4C */ be_f32 ambient[kVisualAmbientChannels];
-  /* 0x0B58 */ u8 unk_0xB58[0xBB8 - 0xB58];
+  /* 0x0B58 */ u8 unk_0xB58[0xB78 - 0xB58];
+  /* 0x0B78 */ be_u32 optModels[2];
+  /* 0x0B80 */ u8 unk_0xB80[0xBB8 - 0xB80];
   /* 0x0BB8 */ be_i32 baseTechnique;
-  /* 0x0BBC */ u8 unk_0xBBC[0xBC8 - 0xBBC];
+  /* 0x0BBC */ be_f32 diffuse[3];
   /* 0x0BC8 */ be_f32 alpha;
   /* 0x0BCC */ u8 unk_0xBCC[0xBDC - 0xBCC];
   /* 0x0BDC */ be_u32 alphaDirty;
-  /* 0x0BE0 */ u8 unk_0xBE0[0x1228 - 0xBE0];
+  /* 0x0BE0 */ u8 unk_0xBE0[0xD4C - 0xBE0];
+  /* 0x0D4C */ be_f32 drawColor[4];
+  /* 0x0D5C */ u8 unk_0xD5C[0x1228 - 0xD5C];
 };
 static_assert(offsetof(VisualObject_t, renderPass) == 0x740);
 static_assert(offsetof(VisualObject_t, boneCount) == 0x74C);
@@ -95,9 +101,12 @@ static_assert(offsetof(VisualObject_t, anim) == 0x780);
 static_assert(offsetof(VisualObject_t, matrix) == 0x954);
 static_assert(offsetof(VisualObject_t, boneStack) == 0xA48);
 static_assert(offsetof(VisualObject_t, ambient) == 0xB4C);
+static_assert(offsetof(VisualObject_t, optModels) == 0xB78);
 static_assert(offsetof(VisualObject_t, baseTechnique) == 0xBB8);
+static_assert(offsetof(VisualObject_t, diffuse) == 0xBBC);
 static_assert(offsetof(VisualObject_t, alpha) == 0xBC8);
 static_assert(offsetof(VisualObject_t, alphaDirty) == 0xBDC);
+static_assert(offsetof(VisualObject_t, drawColor) == 0xD4C);
 REX_STATIC_ASSERT_SIZE(VisualObject_t, 0x1228);
 
 struct VisualUVAnimEntry_t {
@@ -130,6 +139,17 @@ public:
 
   // An element of the particle model pool, whose bones are never blended.
   bool InParticleModelPool() const;
+
+  // Red, green, blue and alpha.
+  using Color = std::array<f32, 4>;
+
+  // Notes the color the object is submitted with. Task draws only, since the
+  // render thread reads it without a lock.
+  void SampleColor() const;
+
+  // The color to draw with this frame, or nothing when the object's own is
+  // right.
+  std::optional<Color> ShownColor() const;
 
   // Starts tracking the bone palette of an object a camera renders. Takes the
   // lock.

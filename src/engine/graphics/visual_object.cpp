@@ -1,7 +1,7 @@
 /**
  * @file    engine/graphics/visual_object.cpp
- * @brief   Bone palette interpolation, the rotation key sampler and the
- *          animation holds of event scenes.
+ * @brief   Bone palette and color interpolation, the rotation key sampler and
+ *          the animation holds of event scenes.
  *
  * @copyright Copyright (c) 2026 Tom Clay <tomc@tctechstuff.com>
  *            All rights reserved.
@@ -12,6 +12,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <cmath>
 #include <cstddef>
 #include <cstdlib>
 #include <cstring>
@@ -24,6 +25,7 @@
 #include <rex/kernel/memory_view.h>
 #include <rex/memory/mapped_ptr.h>
 #include <rex/platform/perf.h>
+#include <rex/ppc/context.h>
 #include <rex/ppc/hook.h>
 #include <rex/ppc/midasm.h>
 #include <rex/types.h>
@@ -31,6 +33,7 @@
 #include "core/mem.h"
 #include "engine/graphics/frame_clock.h"
 #include "engine/graphics/interp_track.h"
+#include "engine/graphics/tick_step.h"
 #include "engine/iss/iss_event.h"
 #include "gpu/gpu.h"
 
@@ -52,6 +55,11 @@ constexpr double kBoneArrayLinger = 2.0;
 constexpr u32 kScreenUVScaleReg = 50;
 
 std::atomic<u32> g_stageEpoch{0};
+
+// A fade moves the alpha by up to 0.25 a tick and a color by up to 0.5.
+// Anything faster is a flash or a reset, and shows at once.
+constexpr f32 kFadeAlphaCut = 0.3f;
+constexpr f32 kFadeColorCut = 0.55f;
 
 struct BoneBlend {
   bool snap = false;
@@ -145,6 +153,9 @@ struct VisualObject::HostState {
 namespace {
 
 std::optional<VisualObject::HostState> g_host;
+
+// The color of each object submitted this tick, by its address.
+TickSteps<4> g_colors;
 
 u32 BoneArray::Serve(double now) {
   if (now - copyTime > kBoneCopyFresh)
@@ -320,6 +331,31 @@ bool VisualObject::InParticleModelPool() const {
   const u32 base = mem::global_load_fast(addr::kParticleModelPool);
   const u32 count = mem::global_load_fast(addr::kParticleModelPoolCount);
   return base != 0 && address_ - base < count * kEffectObjectSize;
+}
+
+void VisualObject::SampleColor() const {
+  auto *self = InterpolationActive() ? Self<VisualObject_t>() : nullptr;
+  if (!self)
+    return;
+  const Color live = LoadFloats<4>(
+      {&self->diffuse[0], &self->diffuse[1], &self->diffuse[2], &self->alpha});
+  auto &step = g_colors.At(address_);
+  if (!step.Sample(live))
+    return;
+  for (size_t i = 0; i < live.size(); ++i) {
+    if (std::fabs(live[i] - step.from[i]) >
+        (i < 3 ? kFadeColorCut : kFadeAlphaCut)) {
+      step.Snap();
+      return;
+    }
+  }
+}
+
+std::optional<VisualObject::Color> VisualObject::ShownColor() const {
+  const auto *step = g_colors.Find(address_);
+  if (!step || !step->Current())
+    return std::nullopt;
+  return FrameInterp::Get().CutThisTick() ? step->to : step->Now();
 }
 
 void VisualObject::RegisterBones() {
@@ -547,3 +583,35 @@ REX_MIDASM_AT(bdCameraRefractionUvScaleHook, kbdCameraRefractionUvScaleHook_1,
               before, r11);
 REX_MIDASM_AT(bdCameraRefractionUvScaleHook, kbdCameraRefractionUvScaleHook_2,
               before, r11);
+
+// The object is in the render list of a view, and its color and alpha are the
+// ones the game wants drawn.
+REX_MIDASM_HOOK(bdModelColorSampleHook, (u32 visualObject)) {
+  bd::engine::VisualObject(visualObject).SampleColor();
+}
+REX_MIDASM_AT(bdModelColorSampleHook, kbdModelColorSampleHook, before, r30);
+
+// bdSceneTreeDraw has just copied the color and alpha it draws with. The two
+// optional models carry a color of their own, which bdCameraRender swaps in.
+REX_MIDASM_HOOK(bdModelColorDrawHook, (u32 visualObject, u32 model)) {
+  auto *self = bd::mem::at<bd::engine::VisualObject_t>(visualObject);
+  if (model == self->optModels[0] || model == self->optModels[1])
+    return;
+  const auto color = bd::engine::VisualObject(visualObject).ShownColor();
+  if (!color)
+    return;
+  for (size_t i = 0; i < std::size(self->drawColor); ++i)
+    self->drawColor[i] = (*color)[i];
+}
+REX_MIDASM_AT(bdModelColorDrawHook, kbdModelColorDrawHook, before, r31, r30);
+
+// The other reads of the alpha: the alpha test of the depth pre-pass, whether
+// there is a pre-pass, and whether the model is drawn at all.
+REX_MIDASM_HOOK(bdModelAlphaHook, (PPCRegister &alpha, u32 visualObject)) {
+  if (const auto color = bd::engine::VisualObject(visualObject).ShownColor())
+    alpha.f64 = (*color)[3];
+}
+REX_MIDASM_AT(bdModelAlphaHook, kbdModelAlphaHook_1, after, f13, r31);
+REX_MIDASM_AT(bdModelAlphaHook, kbdModelAlphaHook_2, after, f0, r31);
+REX_MIDASM_AT(bdModelAlphaHook, kbdModelAlphaHook_3, after, f0, r31);
+REX_MIDASM_AT(bdModelAlphaHook, kbdModelAlphaHook_4, after, f0, r31);
