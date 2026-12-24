@@ -142,8 +142,7 @@ bd::gpu::GuestTexture *D3DDevice_CreateTexture_hook(u32 width, u32 height,
 }
 
 bd::gpu::GuestBuffer *CreateMirroredBuffer(bd::gpu::ResourceType type,
-                                           const char *name, u32 length,
-                                           u32 guestFormat) {
+                                           const char *name, u32 length) {
   auto *b = bd::gpu::HostResourceHeap::Alloc<bd::gpu::GuestBuffer>(type);
   if (!b) {
     REXBD_ERROR("{}: host resource heap exhausted", name);
@@ -158,7 +157,6 @@ bd::gpu::GuestBuffer *CreateMirroredBuffer(bd::gpu::ResourceType type,
   b->ownsMirror = true;
   bd::mem::Zero(b->guestMirrorVa, length);
   b->dataSize = length;
-  b->guestFormat = guestFormat;
   return b;
 }
 
@@ -181,10 +179,11 @@ u32 LockBufferMirror(u32 buffer, u32 offset_to_lock,
 // CreateVertexBuffer / CreateIndexBuffer. A guest-visible scratch mirror is
 // allocated up-front so Lock returns stable memory and repeated Locks reuse it.
 bd::gpu::GuestBuffer *D3DDevice_CreateVertexBuffer_hook(u32 length,
-                                                        u32 /*usage*/, u32 fvf,
+                                                        u32 /*usage*/,
+                                                        u32 /*fvf*/,
                                                         u32 /*pool*/) {
   auto *b = CreateMirroredBuffer(bd::gpu::ResourceType::VertexBuffer,
-                                 "CreateVertexBuffer", length, fvf);
+                                 "CreateVertexBuffer", length);
   if (!b)
     return nullptr;
   // X360 D3DVertexBuffer prefix: 24-byte D3DResource + 8-byte vertex fetch
@@ -202,7 +201,7 @@ bd::gpu::GuestBuffer *D3DDevice_CreateIndexBuffer_hook(u32 length,
                                                        u32 format,
                                                        u32 /*pool*/) {
   auto *b = CreateMirroredBuffer(bd::gpu::ResourceType::IndexBuffer,
-                                 "CreateIndexBuffer", length, format);
+                                 "CreateIndexBuffer", length);
   if (!b)
     return nullptr;
   // X360 D3DIndexBuffer prefix: 24-byte D3DResource + FetchLo (base) + FetchHi
@@ -276,7 +275,7 @@ u32 D3DVertexBuffer_Unlock_hook(u32 buffer) {
 
 u32 D3DIndexBuffer_Unlock_hook(u32 buffer) {
   auto *b = bd::gpu::HostResourceHeap::FromGuest<bd::gpu::GuestBuffer>(buffer);
-  const u32 stride = (b && b->guestFormat == 1 /*D3DFMT_INDEX16*/) ? 2u : 4u;
+  const u32 stride = b && b->indexType == nri::IndexType::UINT16 ? 2u : 4u;
   UnlockGuestBuffer(b, stride);
   return 0;
 }

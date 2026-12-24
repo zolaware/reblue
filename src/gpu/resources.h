@@ -229,7 +229,6 @@ struct GuestBuffer : rex::NonCopyable {
   u32 dataSize = 0;
   // Index buffers only.
   nri::IndexType indexType = nri::IndexType::UINT16;
-  u32 guestFormat = 0;
 
   // True once a host buffer (owned or block-shared) backs this buffer.
   bool hasBuffer() const { return blockBuffer != nullptr || buffer != nullptr; }

@@ -464,20 +464,19 @@ AdoptPhysicalBuffer(u32 struct_va, bd::gpu::ResourceType rtype) {
     return nullptr;
   if (auto *existing = FindPhysicalBufferByStruct(struct_va))
     return existing;
-  // Both structs share this layout, and only Common/FetchLo/FetchHi are read.
   const auto *raw = bd::mem::at<const D3DVertexBuffer>(struct_va);
   if (!raw)
     return nullptr;
-  const u32 fetch_lo = raw->FetchLo;
-  const u32 fetch_hi = raw->FetchHi;
-  const u32 base_va = fetch_lo & 0xFFFFFFFCu;
-  const u32 size_bytes = fetch_hi & 0x03FFFFFCu;
+  const bool is_index = rtype == ResourceType::IndexBuffer;
+  const D3DResourceType type = is_index ? D3DResourceType::kIndexBuffer
+                                        : D3DResourceType::kVertexBuffer;
+  const u32 base_va = raw->BaseAddress(type);
+  const u32 size_bytes = raw->ByteSize(type);
   if (!base_va || !size_bytes)
     return nullptr;
   const nri::IndexType index_type =
-      rtype == bd::gpu::ResourceType::IndexBuffer
-          ? DecodeIndexType(u32(raw->resource.Common))
-          : nri::IndexType::UINT16;
+      is_index ? DecodeIndexType(u32(raw->resource.Common))
+               : nri::IndexType::UINT16;
   return RegisterPhysicalGeometry(struct_va, base_va, size_bytes, rtype,
                                   index_type);
 }
@@ -525,17 +524,17 @@ void XGOffsetResourceAddress_hook(u32 resource, u32 base) {
     OriginalXGOffsetResourceAddress(resource, base);
     return;
   }
-  const u32 type = u32(header->resource.Common) & 0xFu;
+  const auto type =
+      static_cast<D3DResourceType>(u32(header->resource.Common) & 0xFu);
   const u32 fetch_lo = header->FetchLo;
-  const u32 fetch_hi = header->FetchHi;
-  if (type == u32(bd::gpu::D3DResourceType::kVertexBuffer)) {
+  if (type == D3DResourceType::kVertexBuffer) {
     header->FetchLo = (((fetch_lo & ~3u) + base) & ~3u) | (fetch_lo & 3u);
-    RegisterPhysicalGeometry(resource, base, fetch_hi & 0x03FFFFFCu,
+    RegisterPhysicalGeometry(resource, base, header->ByteSize(type),
                              bd::gpu::ResourceType::VertexBuffer,
                              nri::IndexType::UINT16);
-  } else if (type == u32(bd::gpu::D3DResourceType::kIndexBuffer)) {
+  } else if (type == D3DResourceType::kIndexBuffer) {
     header->FetchLo = fetch_lo + base;
-    RegisterPhysicalGeometry(resource, base, fetch_hi,
+    RegisterPhysicalGeometry(resource, base, header->ByteSize(type),
                              bd::gpu::ResourceType::IndexBuffer,
                              DecodeIndexType(u32(header->resource.Common)));
   } else {

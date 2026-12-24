@@ -20,6 +20,7 @@
 
 #include <cstddef>
 #include <rex/types.h>
+#include <rex/xenos/fetch.h>
 
 namespace bd::gpu {
 
@@ -150,19 +151,26 @@ struct D3DVertexBuffer {
   D3DResource resource;
   be_u32 FetchLo; // +0x18
   be_u32 FetchHi; // +0x1C
+
+  rex::xenos::VertexFetch Fetch() const {
+    rex::xenos::VertexFetch fetch{};
+    fetch.dword_0 = FetchLo;
+    fetch.dword_1 = FetchHi;
+    return fetch;
+  }
+  u32 BaseAddress(D3DResourceType type) const {
+    return type == D3DResourceType::kIndexBuffer ? u32(FetchLo)
+                                                 : u32(Fetch().address) * 4u;
+  }
+  u32 ByteSize(D3DResourceType type) const {
+    return type == D3DResourceType::kIndexBuffer ? u32(FetchHi)
+                                                 : u32(Fetch().size) * 4u;
+  }
 };
 REX_STATIC_ASSERT_SIZE(D3DVertexBuffer, 0x20);
 static_assert(offsetof(D3DVertexBuffer, FetchLo) == 0x18);
 static_assert(offsetof(D3DVertexBuffer, FetchHi) == 0x1C);
-
-struct D3DIndexBuffer {
-  D3DResource resource;
-  be_u32 FetchLo; // +0x18
-  be_u32 FetchHi; // +0x1C
-};
-REX_STATIC_ASSERT_SIZE(D3DIndexBuffer, 0x20);
-static_assert(offsetof(D3DIndexBuffer, FetchLo) == 0x18);
-static_assert(offsetof(D3DIndexBuffer, FetchHi) == 0x1C);
+using D3DIndexBuffer = D3DVertexBuffer;
 
 // D3DVertexShader / D3DPixelShader / D3DVertexDeclaration, 24 bytes each.
 struct D3DVertexShader {
