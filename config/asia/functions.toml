@@ -80,6 +80,10 @@
 0x820C5998 = { name = "bdColor4fToARGB", size = 0x124 }
 0x820C5C18 = { name = "StaffRoll__ctor", size = 0x3CC }
 0x820C63A0 = { name = "bdStaffRollStep", size = 0x1948 }
+0x820C7CE8 = { name = "StaffRoll__Update", size = 0x444 }
+0x820C8130 = { name = "StaffRoll__Draw", size = 0x2E0 }
+0x820C86D0 = { name = "StaffSubTask__Update", size = 0x784 }
+0x820C8E58 = { name = "StaffSubTask__Draw", size = 0x114 }
 0x820C9840 = { name = "bdHddCacheTaskConstruct", size = 0xB8 }
 0x820C9AE8 = { name = "TitleTask_Construct" }
 0x820C9E08 = { name = "TitleTask__Dtor", size = 0x4C }
