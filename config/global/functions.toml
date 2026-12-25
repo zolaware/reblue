@@ -1105,6 +1105,7 @@
 0x82308F28 = { name = "bdSoundStopByHandle", size = 0x48 }
 0x82313710 = { name = "bdEgTableLoad", size = 0x2F0 }
 0x82313A00 = { name = "bdXgTableLoad", size = 0x1BC }
+0x82321170 = { name = "Gmk__IRSensor__DrawBeam", size = 0x204 }
 0x82328EE8 = { name = "Gmk__Disperse__SetScriptParam", size = 0xA4 }
 0x82343CF0 = { name = "bdGmkMecharoboLoadStep", size = 0x434 }
 0x82353878 = { name = "SelMesWinConfig_Init", size = 0xB8 }
