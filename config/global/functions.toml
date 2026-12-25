@@ -21,6 +21,7 @@
 0x82403E30 = { name = "issCamera__ProcessCommand" }
 0x82401448 = { name = "issFrame__Draw" }
 0x824025A8 = { name = "issFrame__DrawFade" }
+0x824013F0 = { name = "issFrame__Update" }
 0x822C1810 = { name = "LipPlayerSample" }
 0x8213A8B0 = { name = "Visual__Eff__Task__Draw" }
 0x8219CB28 = { name = "ScriptManTask__SetBGM" }
