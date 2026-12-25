@@ -61,7 +61,8 @@ REX_STATIC_ASSERT_SIZE(DoubleBuffer_t, 0x20);
 struct VisualObject_t {
   /* 0x0000 */ u8 _pad0000[0x740];
   /* 0x0740 */ be_i32 renderPass;
-  /* 0x0744 */ u8 _pad0744[0x74C - 0x744];
+  /* 0x0744 */ u8 _pad0744[0x748 - 0x744];
+  /* 0x0748 */ be_u32 alphaBlend; // how the model blends with the scene
   /* 0x074C */ be_i32 boneCount;
   /* 0x0750 */ u8 unk_0x750[0x754 - 0x750];
   /* 0x0754 */ be_i32 animLoop;
@@ -88,6 +89,7 @@ struct VisualObject_t {
   /* 0x0D5C */ u8 unk_0xD5C[0x1228 - 0xD5C];
 };
 static_assert(offsetof(VisualObject_t, renderPass) == 0x740);
+static_assert(offsetof(VisualObject_t, alphaBlend) == 0x748);
 static_assert(offsetof(VisualObject_t, boneCount) == 0x74C);
 static_assert(offsetof(VisualObject_t, animLoop) == 0x754);
 static_assert(offsetof(VisualObject_t, animLoopCount) == 0x758);

@@ -60,6 +60,9 @@ std::atomic<u32> g_stageEpoch{0};
 // Anything faster is a flash or a reset, and shows at once.
 constexpr f32 kFadeAlphaCut = 0.3f;
 constexpr f32 kFadeColorCut = 0.55f;
+// The red PlyTask__Draw gives a party member that takes damage. The next hit
+// can come before the color has recovered, and still flashes at once.
+constexpr f32 kDamageFlash[3] = {1.0f, 0.2f, 0.2f};
 
 struct BoneBlend {
   bool snap = false;
@@ -159,8 +162,9 @@ namespace {
 
 std::optional<VisualObject::HostState> g_host;
 
-// The color of each object submitted this tick, by its address.
-TickSteps<4> g_colors;
+// The color, the alpha and the blend mode of each object submitted this tick,
+// by its address.
+TickSteps<5> g_colors;
 
 // The task being drawn, if its draw is tracked. The render thread waits then.
 u32 g_drawer = 0;
@@ -350,25 +354,29 @@ void VisualObject::SampleColor() const {
   auto *self = InterpolationActive() ? Self<VisualObject_t>() : nullptr;
   if (!self)
     return;
-  const Color live = LoadFloats<4>(
-      {&self->diffuse[0], &self->diffuse[1], &self->diffuse[2], &self->alpha});
+  const TickStep<5>::Values live = {self->diffuse[0], self->diffuse[1],
+                                    self->diffuse[2], self->alpha,
+                                    static_cast<f32>(u32(self->alphaBlend))};
   auto &step = g_colors.At(address_);
   if (!step.Sample(live))
     return;
-  for (size_t i = 0; i < live.size(); ++i) {
-    if (std::fabs(live[i] - step.from[i]) >
-        (i < 3 ? kFadeColorCut : kFadeAlphaCut)) {
-      step.Snap();
-      return;
-    }
-  }
+  // The alpha means something else in another blend mode.
+  bool jump = live[4] != step.from[4] ||
+              std::equal(std::begin(kDamageFlash), std::end(kDamageFlash),
+                         live.begin());
+  for (size_t i = 0; i < 4; ++i)
+    jump = jump || std::fabs(live[i] - step.from[i]) >
+                       (i < 3 ? kFadeColorCut : kFadeAlphaCut);
+  if (jump)
+    step.Snap();
 }
 
 std::optional<VisualObject::Color> VisualObject::ShownColor() const {
   const auto *step = g_colors.Find(address_);
   if (!step || !step->Current())
     return std::nullopt;
-  return FrameInterp::Get().CutThisTick() ? step->to : step->Now();
+  const auto shown = FrameInterp::Get().CutThisTick() ? step->to : step->Now();
+  return Color{shown[0], shown[1], shown[2], shown[3]};
 }
 
 void VisualObject::RegisterBones() {

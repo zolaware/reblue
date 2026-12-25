@@ -27,10 +27,12 @@ namespace bd::engine {
 template <size_t N> struct TickStep {
   using Values = std::array<f32, N>;
 
+  static constexpr u64 kLiveTicks = 4;
+
   Values from{};
   Values to{};
   u64 tick = ~0ull - 1; // so that no tick follows it
-  bool rewritten = false;
+  u64 rewrittenTick = ~0ull;
 
   // Around the code that steps the values. A second step in the same tick
   // continues the first, unless something else wrote the values in between.
@@ -45,20 +47,20 @@ template <size_t N> struct TickStep {
   // Where the values are drawn, for a step there is no hook around. Returns
   // true on the first draw of a tick, which is when to test for a jump. An
   // object not drawn in the tick before starts at its live values, and so does
-  // one whose values also change between ticks.
+  // one whose values also change between ticks. That one stays live for a
+  // while, since a tick with a single frame does not show the change.
   bool Sample(const Values &live) {
     const u64 now = TickCount();
     if (tick == now) {
       if (live != to) {
         from = to = live;
-        rewritten = true;
+        rewrittenTick = now;
       }
       return false;
     }
-    from = tick + 1 == now && !rewritten ? to : live;
+    from = tick + 1 == now && now - rewrittenTick > kLiveTicks ? to : live;
     to = live;
     tick = now;
-    rewritten = false;
     return true;
   }
 
