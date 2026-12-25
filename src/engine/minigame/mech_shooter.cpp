@@ -7,6 +7,7 @@
  * @license   BSD 3-Clause License
  *            See LICENSE file in the project root for full license text.
  */
+#include <cmath>
 #include <cstddef>
 
 #include <rex/ppc/context.h>
@@ -21,8 +22,10 @@
 #include "engine/d2anime/d2anime_task.h"
 #include "engine/graphics/camera_view.h"
 #include "engine/graphics/frame_clock.h"
+#include "engine/graphics/interp_track.h"
 #include "engine/graphics/tick_step.h"
 #include "engine/task.h"
+#include "gpu/output.h"
 
 namespace bd::engine {
 
@@ -72,6 +75,43 @@ static_assert(offsetof(GaugeRender_t, hud) == 0x120);
 static_assert(offsetof(GaugeRender_t, layout) == 0x128);
 
 TickSteps<2> g_crosshairs;
+
+struct LockonTarget_t {
+  /* 0x00 */ u8 _pad00[0xE0];
+  /* 0xE0 */ be_f32 point[3]; // in the world
+};
+static_assert(offsetof(LockonTarget_t, point) == 0xE0);
+
+// The marker's place on the screen, the point it marks and how far that point
+// moved in the tick. By the marker's AnimeData, since each lock-on target has a
+// layout of its own.
+TickSteps<6> g_lockonMarkers;
+
+// Half the screen in one tick is not a turn.
+constexpr f32 kMarkerMaxStep = gpu::kDesignCanvasWidth * 0.5f;
+
+// The marker follows its enemy and the camera. When either jumps, so does the
+// marker.
+void RecordLockonMarker(u32 anime, f32 y, const LockonTarget_t &target) {
+  const u32 address = AnimeData(anime).FindVar("LockPos");
+  const auto *var = mem::try_at<const AnimeVar_t>(address);
+  if (!var || !var->Is(AnimeVarType::Element))
+    return;
+  const f32 x = var->element[0];
+  const f32 point[3] = {target.point[0], target.point[1], target.point[2]};
+  auto &step = g_lockonMarkers.At(anime);
+  const f32 moved =
+      step.tick + 1 == TickCount()
+          ? std::hypot(point[0] - step.to[2], point[1] - step.to[3],
+                       point[2] - step.to[4])
+          : 0.0f;
+  if (step.Sample({x, y, point[0], point[1], point[2], moved}) &&
+      (CameraView::MainCut() || StepGauge::Discontinuous(moved, step.from[5]) ||
+       std::hypot(x - step.from[0], y - step.from[1]) > kMarkerMaxStep))
+    step.Snap();
+  RecordVarStep(anime, address, 0, step.from[0], x);
+  RecordVarStep(anime, address, 1, step.from[1], y);
+}
 
 // Notes the step of one float variable, from `before` to its value now.
 void RecordFloat(const AnimeData &hud, const char *name, f32 before) {
@@ -138,3 +178,18 @@ REX_MIDASM_HOOK(bdMechatCrosshairHook,
 }
 REX_MIDASM_AT(bdMechatCrosshairHook, kbdMechatCrosshairHook, before, f12, f13,
               r31);
+
+// Once per tick, where Update stores y. It has just stored x. A tick with the
+// target hidden or behind the camera does not come here, so the marker then
+// starts at its new position.
+REX_MIDASM_HOOK(bdMechatLockonMarkerHook,
+                (u32 anime, PPCRegister & y, u32 target)) {
+  const auto *lockon =
+      bd::engine::InterpolationActive()
+          ? bd::mem::at<const bd::engine::LockonTarget_t>(target)
+          : nullptr;
+  if (lockon)
+    bd::engine::RecordLockonMarker(anime, static_cast<f32>(y.f64), *lockon);
+}
+REX_MIDASM_AT(bdMechatLockonMarkerHook, kbdMechatLockonMarkerHook, before, r3,
+              f1, r31);

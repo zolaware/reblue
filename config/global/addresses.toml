@@ -224,6 +224,7 @@ kbdLuaEffectApplyHook_Target                   = 0x8237DD7C
 kbdMechatAimHook                               = 0x820FE7A0
 kbdMechatAimTakeHook                           = 0x820FE5C8
 kbdMechatCrosshairHook                         = 0x821064A8
+kbdMechatLockonMarkerHook                      = 0x82125098
 kbdMechatPlayerUpdateHook                      = 0x820F3B40
 kbdMessWinUpdateHook                           = 0x82383E58
 kbdMindowsStoreCharacterHook                   = 0x820D02D4
