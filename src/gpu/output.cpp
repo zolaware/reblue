@@ -22,6 +22,7 @@
 #include "core/cvar_table.h"
 #include "core/logging.h"
 #include "gpu/device.h"
+#include "gpu/pipeline/pso_recorder.h"
 #include "platform/platform.h"
 
 namespace bd::gpu {
@@ -40,6 +41,10 @@ void Watch() {
   g_watches.push_back(
       REX_UI()->GetSettings().resolution.OnChange(
           [](const std::string &) { Output::Recompute(); }));
+  g_watches.push_back(c.msaa.OnChange([](const i32 &now) {
+    if (now != 0)
+      RequeueBootCache();
+  }));
 }
 
 struct AspectShape {

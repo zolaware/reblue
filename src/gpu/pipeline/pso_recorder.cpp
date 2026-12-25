@@ -371,6 +371,14 @@ void ReplayBootCache() {
   }
 }
 
+void RequeueBootCache() {
+  std::lock_guard<std::mutex> lock(g_replayMutex);
+  if (!g_replayActive)
+    return;
+  for (const auto &entry : g_pipelineStateCache)
+    TryResolveAndEnqueueLocked(entry);
+}
+
 void FlushPSOCapture() {
 #ifdef REBLUE_PSO_CAP
   if (g_writer.joinable()) {

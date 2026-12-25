@@ -28,6 +28,10 @@ void RecordPipelineState(const PipelineState &state, u32 renderPassId);
 // device and main pipeline layout are ready.
 void ReplayBootCache();
 
+// Queues the resolvable entries again after an MSAA change. States that were
+// queued before are skipped.
+void RequeueBootCache();
+
 // Write the pending miss capture now (shutdown). No-op outside REBLUE_PSO_CAP,
 // and when nothing new arrived since the last periodic flush.
 void FlushPSOCapture();
