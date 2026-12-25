@@ -55,7 +55,8 @@ void DrainResolveLinksLocked(VideoState &s, GuestTexture *tex,
   DetachSourceSurfaceLocked(s, tex);
   for (GuestTexture *dst : tex->destinationTextures) {
     if (dst && dst->sourceSurface == tex) {
-      if (!dst->pendingDestroy) {
+      if (s.ready && !s.shutting_down.load(std::memory_order_acquire) &&
+          !dst->pendingDestroy) {
         REXBD_WARN_FIRST(8, "unmaterialized resolve link into {}x{} fmt={} dropped "
                             "(content lost)",
                          dst->width, dst->height, u32(dst->format));
