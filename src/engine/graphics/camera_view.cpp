@@ -26,6 +26,7 @@
 #include "core/cvar_table.h"
 #include "core/mem.h"
 #include "engine/battle/battle_camera_task.h"
+#include "engine/cutscene/cutscene_pause.h"
 #include "engine/game/game.h"
 #include "engine/graphics/field_camera.h"
 #include "engine/graphics/frame_clock.h"
@@ -476,6 +477,16 @@ REX_DETOUR(bdRenderViewSubmit, void, (u32 view)) {
 }
 
 REX_HOOK(bdSphereInView, bd::engine::CameraViewParams::SphereInView);
+
+// The blur follows the way the camera moved since the last tick. After a cut
+// that is the way from the old shot to the new one, so only the first frame
+// shows it. A paused cutscene has no movement to blur.
+REX_DETOUR(bdCameraRenderMotionBlur, void, (u32 viewParams)) {
+  const bool cut =
+      !bd::engine::TickDue() && bd::engine::FrameInterp::Get().CutThisTick();
+  if (!cut && !bd::engine::CutscenePause::Get().Frozen())
+    original(viewParams);
+}
 
 REX_MIDASM_HOOK(bdDofFocusLerpHook, (u32 slot)) {
   if (!bd::engine::InterpolationActive())

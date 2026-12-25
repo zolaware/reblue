@@ -224,6 +224,10 @@ REX_MIDASM_AT(bdTickGateHook, kbdTickGateHook_14, before,
               kbdTickGateHook_14_Target);
 REX_MIDASM_AT(bdTickGateHook, kbdTickGateHook_15, before,
               kbdTickGateHook_15_Target);
+// The motion blur compares the camera with the one a tick ago, so its history
+// moves once per tick. The blur itself is still worked out on every frame.
+REX_MIDASM_AT(bdTickGateHook, kbdTickGateHook_16, before,
+              kbdTickGateHook_16_Target);
 
 REX_MIDASM_HOOK(bdFrameStepScaleHook, (PPCRegister &step)) {
   step.f64 *= bd::engine::FrameStepRatio();
