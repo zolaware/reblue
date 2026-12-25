@@ -327,6 +327,11 @@ void VisualRender::PruneAnchors(const FrameInterp::Lock &lock) {
   g_host->hudAnchors.BeginFrame(FrameInterp::Get().Frame(lock));
 }
 
+void VisualRender::DropAnchors() {
+  FrameInterp::Lock lock;
+  g_host->hudAnchors = {};
+}
+
 f32 VisualRender::SceneRenderScale() {
   const f32 rate = Get().RenderRate();
   return rate > 0.0f ? rate : 1.0f;

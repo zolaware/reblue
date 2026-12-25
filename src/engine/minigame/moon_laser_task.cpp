@@ -1,6 +1,7 @@
 /**
  * @file    engine/minigame/moon_laser_task.cpp
- * @brief   Blends the HUD of the Moon Laser between ticks.
+ * @brief   Blends the HUD and the target marker of the Moon Laser between
+ *          ticks.
  *
  * @copyright Copyright (c) 2026 Tom Clay <tomc@tctechstuff.com>
  *            All rights reserved.
@@ -18,7 +19,11 @@
 #include "engine/d2anime/anime_var_step.h"
 #include "engine/d2anime/d2anime_task.h"
 #include "engine/graphics/frame_clock.h"
+#include "engine/graphics/visual_render.h"
 #include "engine/task.h"
+
+REX_IMPORT(__imp__MoonLaserTask__UpdateCursor, UpdateCursor_MoonLaser,
+           void(u32));
 
 namespace bd::engine {
 
@@ -31,11 +36,14 @@ constexpr f32 kChargeBarWidth = 234.0f;
 constexpr f32 kDrainSlack = 0.01f;
 
 struct PlayerControl_t {
-  /* 0x000 */ u8 _pad000[0x200];
+  /* 0x000 */ u8 _pad000[0x1F8];
+  /* 0x1F8 */ be_i32 charge;
+  /* 0x1FC */ u8 _pad1FC[0x04];
   /* 0x200 */ be_i32 chargeMax;
   /* 0x204 */ u8 _pad204[0x0C];
   /* 0x210 */ be_i32 chargeDrain; // per tick while not aiming
 };
+static_assert(offsetof(PlayerControl_t, charge) == 0x1F8);
 static_assert(offsetof(PlayerControl_t, chargeMax) == 0x200);
 static_assert(offsetof(PlayerControl_t, chargeDrain) == 0x210);
 
@@ -43,11 +51,17 @@ struct MoonLaserTask_t {
   /* 0x000 */ Task_t base;
   /* 0x068 */ u8 _pad068[0x04];
   /* 0x06C */ be_u32 player; // PlayerControl_t
-  /* 0x070 */ u8 _pad070[0x14];
+  /* 0x070 */ u8 _pad070[0x08];
+  /* 0x078 */ be_u32 target; // index of the marked enemy
+  /* 0x07C */ u8 _pad07C[0x08];
   /* 0x084 */ be_u32 hud; // D2AnimeTask
+  /* 0x088 */ u8 _pad088[0x04];
+  /* 0x08C */ be_u32 cursor; // D2AnimeTask
 };
 static_assert(offsetof(MoonLaserTask_t, player) == 0x06C);
+static_assert(offsetof(MoonLaserTask_t, target) == 0x078);
 static_assert(offsetof(MoonLaserTask_t, hud) == 0x084);
+static_assert(offsetof(MoonLaserTask_t, cursor) == 0x08C);
 
 // How far the bar falls in one tick as the charge drains. A shot, a hit or a
 // new target empties it at once.
@@ -56,6 +70,13 @@ f32 DrainStep(const PlayerControl_t &player) {
              kChargeBarWidth +
          kDrainSlack;
 }
+
+// What the target marker was last placed with.
+struct MarkerState {
+  i32 charge = 0;   // in Update, where it also sets the color of the charge bar
+  u32 target = ~0u; // in Draw
+};
+MarkerState g_marker;
 
 } // namespace
 
@@ -89,4 +110,43 @@ REX_DETOUR(MoonLaserTask__UpdateHud, void, (u32 task)) {
   const f32 pointsAfter = points->value;
   if (pointsAfter < pointsBefore)
     RecordVarStep(hud.Address(), pointsVar, 0, pointsBefore, pointsAfter);
+}
+
+REX_DETOUR(MoonLaserTask__UpdateCursor, void, (u32 task)) {
+  original(task);
+  const auto *self = bd::mem::at<const bd::engine::MoonLaserTask_t>(task);
+  const auto *player =
+      self ? bd::mem::at<const bd::engine::PlayerControl_t>(self->player)
+           : nullptr;
+  if (player)
+    bd::engine::g_marker.charge = player->charge;
+}
+
+// Update places the cursor before this tick's camera is set, and only once.
+// bdWorldToScreenPos4 projects with the interpolated camera, so place it again.
+// A visible cursor has been placed at least once, so its enemy exists.
+REX_DETOUR(MoonLaserTask__Draw, void, (u32 task)) {
+  using namespace bd::engine;
+  const auto *self = InterpolationActive()
+                         ? bd::mem::try_at<const MoonLaserTask_t>(task)
+                         : nullptr;
+  auto *player =
+      self ? bd::mem::try_at<PlayerControl_t>(self->player) : nullptr;
+  D2AnimeTask cursor(self ? u32(self->cursor) : 0);
+  if (player && cursor && !(cursor.Flags() & kTaskFlagHidden)) {
+    // A new target is marked at once, however close it is to the last one.
+    if (g_marker.target != self->target) {
+      VisualRender::DropAnchors();
+      g_marker.target = self->target;
+    }
+    // The call also steps the cursor's animation speed, once per tick, and
+    // colors it by the charge, which has moved on since Update.
+    const f32 speed = cursor.AnimSpeed();
+    const i32 charge = player->charge;
+    player->charge = g_marker.charge;
+    UpdateCursor_MoonLaser(task);
+    player->charge = charge;
+    cursor.SetAnimSpeed(speed);
+  }
+  original(task);
 }

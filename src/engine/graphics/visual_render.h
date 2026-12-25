@@ -54,6 +54,9 @@ public:
 
   static void PruneAnchors(const FrameInterp::Lock &);
 
+  // Every HUD anchor starts over at its live point. Takes the lock.
+  static void DropAnchors();
+
   // Once at startup. Hands the renderer the engine state it reads.
   static void Init();
 

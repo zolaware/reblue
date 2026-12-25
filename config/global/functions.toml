@@ -133,6 +133,8 @@
 0x820D19A0 = { name = "bdMoonLaserTaskConstruct", size = 0x394 }
 0x820D1F10 = { name = "bdMoonLaserResourceInit", size = 0x1D8 }
 0x820D31F8 = { name = "MoonLaserTask__UpdateHud", size = 0x64C }
+0x820D3848 = { name = "MoonLaserTask__Draw", size = 0x154 }
+0x820D5118 = { name = "MoonLaserTask__UpdateCursor", size = 0x1A4 }
 0x820D5358 = { name = "AnimeVarBag_SetStringVar", size = 0xB0 }
 0x820D5838 = { name = "GameTask_FactoryWithStageID", size = 0x4C }
 0x820DA4B8 = { name = "MoonLaser__ResultTask__SetRank", size = 0x140 }
