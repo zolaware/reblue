@@ -5,10 +5,11 @@ Inputs are CSV files or folders to scan recursively, so this can be pointed
 straight at the cache dir where per-session pso_misses_<timestamp>.csv files
 land. Rows with a zero vsHash (unresolvable runtime hcg-HLSL shaders) or a
 non-1 sampleCount (MSAA forced off at runtime) are dropped, both from new CSV
-rows and from lines already in the output header.
+rows and from entries already in the output header.
 """
 import argparse
 import csv
+import re
 import sys
 from pathlib import Path
 
@@ -130,32 +131,38 @@ def emit_line(row):
     return "{ " + ", ".join(parts) + " },"
 
 
-# Substrings marking a dead header line. New rows are filtered earlier from
-# parsed CSV values; this scrubs lines already emitted into the header.
+# Substrings marking a dead header entry. New rows are filtered earlier from
+# parsed CSV values; this scrubs entries already in the header.
 DEAD_VERTEX_SHADER = ".vertexShader = reinterpret_cast<GuestShader*>(0x0000000000000000)"
 DEAD_SAMPLE_COUNT = ".sampleCount = "
 
+# One entry on any number of lines. The only nested braces are vertexStrides.
+ENTRY = re.compile(r"[{]([^{}]*(?:[{][^{}]*[}][^{}]*)*)[}],")
 
-def is_dead_entry_line(line):
-    return DEAD_VERTEX_SHADER in line or DEAD_SAMPLE_COUNT in line
+
+def is_dead_entry(entry):
+    return DEAD_VERTEX_SHADER in entry or DEAD_SAMPLE_COUNT in entry
 
 
 def read_existing_entries(path):
-    """Return the `{ ... },` PSO entry lines already in an output header.
+    """Return the PSO entries already in an output header, one line each.
 
     Re-running accumulates coverage instead of replacing it. The emit is
     deterministic from the dedup key, so deduping at the emitted-line level is
-    equivalent to deduping the source rows.
+    equivalent to deduping the source rows. The checked in header is wrapped by
+    clang-format, so each entry is put back into the form emit_line gives it.
     """
     entries = set()
     try:
-        with open(path, newline="") as fh:
-            for line in fh:
-                s = line.strip()
-                if s.startswith("{") and s.endswith("},") and not is_dead_entry_line(s):
-                    entries.add(s)
+        with open(path) as fh:
+            text = fh.read()
     except FileNotFoundError:
-        pass
+        return entries
+    for match in ENTRY.finditer(text):
+        body = " ".join(match[1].split()).replace(" *>", "*>")
+        entry = "{ " + body + " },"
+        if not is_dead_entry(entry):
+            entries.add(entry)
     return entries
 
 
