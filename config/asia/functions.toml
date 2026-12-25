@@ -141,6 +141,7 @@
 0x820E3ED8 = { name = "bdMatrix4x4Copy", size = 0x84 }
 0x820F6A68 = { name = "noop_return0", size = 0x8 }
 0x820F8608 = { name = "bdMechaSuitParameterLoadStep", size = 0xD4 }
+0x820F8890 = { name = "mgMS__GuageRender__Update", size = 0x78 }
 0x820FBDD8 = { name = "bdDoubleBufferAcquire" }
 0x8210EBB8 = { name = "mgMS__helper_F1D8" }
 0x8211AFA0 = { name = "bdForEachVisualCallback", size = 0x68 }

@@ -94,6 +94,9 @@ public:
 
   std::optional<f32> Float(const char *name) const;
 
+  // The AnimeVar_t address, zero when the layout has no such variable.
+  u32 FindVar(const char *name) const;
+
   static std::vector<std::string> WrapText(std::string_view utf8,
                                            int fontWidth, f32 maxWidth,
                                            size_t maxLines);

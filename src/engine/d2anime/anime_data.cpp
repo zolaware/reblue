@@ -289,6 +289,14 @@ std::optional<f32> AnimeData::Float(const char *name) const {
   return static_cast<f32>(var->value);
 }
 
+u32 AnimeData::FindVar(const char *name) const {
+  const u32 bag = Address();
+  if (!bag)
+    return 0;
+  rex::ppc::StackFrame frame;
+  return VarBag_FindVar(bag, frame.PushString(name).GetGuestAddress());
+}
+
 } // namespace bd::engine
 
 REX_MIDASM_HOOK(bdAnimeChainEnableActiveHook, (u32 anime)) {
