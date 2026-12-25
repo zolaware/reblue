@@ -7,6 +7,7 @@
  * @license     BSD 3-Clause - see LICENSE
  */
 #include <cmath>
+#include <numbers>
 #include <string>
 #include <vector>
 
@@ -15,9 +16,12 @@
 #include <rex/types.h>
 
 #include "core/mem.h"
+#include "engine/chara/chara.h"
 #include "engine/chara/field_player_entity.h"
 #include "engine/game/game.h"
 #include "engine/gmk/gimmicks.h"
+#include "engine/graphics/interp_track.h"
+#include "engine/graphics/tick_step.h"
 #include "engine/hud/design_canvas.h"
 #include "engine/hud/hud_fade.h"
 #include "engine/map/mini_map_task.h"
@@ -215,6 +219,34 @@ void MiniMapMarkers::Draw(const MiniMapTask &miniMap) {
                       kMarkerSize, heading, arrow);
 }
 
+// Where the leader stands and faces, which the map, the arrow and the markers
+// are all drawn from: position x and z, and the yaw.
+constexpr size_t kLeaderYaw = 2;
+TickStep<3> g_leaderStep;
+u32 g_leader = 0;
+
+GuestFloats<3> LeaderFields(Chara_t &leader) {
+  return {&leader.position[0], &leader.position[2], &leader.rotation[1]};
+}
+
+void SampleLeader(u32 address, const TickStep<3>::Values &live) {
+  const bool changed = address != g_leader;
+  g_leader = address;
+  TickStep<3> &step = g_leaderStep;
+  if (!step.Sample(live))
+    return;
+  const f32 dx = step.to[0] - step.from[0];
+  const f32 dz = step.to[1] - step.from[1];
+  if (changed || !(dx * dx + dz * dz <= kCutDistance * kCutDistance)) {
+    step.Snap();
+    return;
+  }
+  // Turns the short way round.
+  constexpr f32 kTurn = 2.0f * std::numbers::pi_v<f32>;
+  f32 &yaw = step.from[kLeaderYaw];
+  yaw += std::round((step.to[kLeaderYaw] - yaw) / kTurn) * kTurn;
+}
+
 } // namespace
 
 } // namespace bd::engine
@@ -227,6 +259,23 @@ REX_DETOUR(MiniMapTask__DrawWidget, void, (u32 taskVA)) {
         area == bd::engine::AreaCategory::Bi)
       return;
   }
-  original(taskVA);
-  bd::engine::MiniMapMarkers::Get().Draw(miniMap);
+  const auto draw = [&] {
+    original(taskVA);
+    bd::engine::MiniMapMarkers::Get().Draw(miniMap);
+  };
+  const u32 address = bd::engine::Game::Get()
+                          .FieldPlayerEntity()
+                          .Leader()
+                          .Chara()
+                          .Address();
+  auto *leader = bd::mem::at<bd::engine::Chara_t>(address);
+  if (!leader) {
+    draw();
+    return;
+  }
+  // The floor is picked from the lent position too, so it always fits the map.
+  const auto fields = bd::engine::LeaderFields(*leader);
+  bd::engine::SampleLeader(address, bd::engine::LoadFloats(fields));
+  const bd::engine::DrawLoan<3> loan(fields, bd::engine::g_leaderStep);
+  draw();
 }
