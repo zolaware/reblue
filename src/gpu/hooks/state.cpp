@@ -13,7 +13,7 @@
 #include "gpu/d3d.h"
 #include "gpu/device.h"
 #include "gpu/format.h"
-#include "gpu/host_resource_heap.h"
+#include "gpu/host_heap.h"
 #include "gpu/native_texture_mirror.h"
 #include "gpu/physical_buffers.h"
 
@@ -67,7 +67,8 @@ void D3DDevice_SetRenderTarget_hook(
   if (RenderTargetIndex != 0)
     return;
 
-  bd::gpu::Video::PromoteForGPUWrite(surface);
+  if (surface)
+    surface->PromoteForGPUWrite();
   auto &s = bd::gpu::state();
 
   // FlushRenderState bakes the new RT's format into the PSO, so the bound
@@ -102,7 +103,8 @@ void D3DDevice_SetDepthStencilSurface_hook(
       surface = nullptr;
   }
 
-  bd::gpu::Video::PromoteForGPUWrite(surface);
+  if (surface)
+    surface->PromoteForGPUWrite();
   auto &s = bd::gpu::state();
 
   if (s.depth_stencil != surface)
@@ -156,8 +158,8 @@ void D3DDevice_SetTexture_hook(u32 /*device*/, u32 sampler, u32 texture_guest) {
 
 void D3DDevice_SetStreamSource_hook(u32 /*device*/, u32 stream,
                                     u32 buffer_guest, u32 offset, u32 stride) {
-  auto *buf = bd::gpu::ResolveGuestBuffer(buffer_guest,
-                                          bd::gpu::ResourceType::VertexBuffer);
+  auto *buf = bd::gpu::PhysicalBuffers::Get().Resolve(
+      buffer_guest, bd::gpu::ResourceType::VertexBuffer);
   // An offset past the end reads zero, as an empty slot does.
   if (buf && buf->hasBuffer() && offset < buf->dataSize)
     bd::gpu::Video::SetVertexStream(stream, buf->bufferRef(offset), stride);
@@ -166,7 +168,7 @@ void D3DDevice_SetStreamSource_hook(u32 /*device*/, u32 stream,
 }
 
 void D3DDevice_SetIndices_hook(u32 /*device*/, u32 indices_guest) {
-  bd::gpu::Video::SetIndices(bd::gpu::ResolveGuestBuffer(
+  bd::gpu::Video::SetIndices(bd::gpu::PhysicalBuffers::Get().Resolve(
       indices_guest, bd::gpu::ResourceType::IndexBuffer));
 }
 

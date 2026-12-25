@@ -11,7 +11,8 @@
 #include <cmath>
 #include <cstddef>
 #include <cstring>
-#include <utility>
+#include <memory>
+#include <span>
 #include <vector>
 
 #include <imgui.h>
@@ -24,7 +25,6 @@
 #include "gpu/constant_buffers.h"
 #include "gpu/device.h"
 #include "gpu/nri_interface.h"
-#include "gpu/texture_upload.h"
 
 #if defined(REBLUE_D3D12)
 #include "src/gpu/shaders/hlsl/imgui_ps.hlsl.dxil.h"
@@ -46,14 +46,6 @@ struct OverlayConstants {
   u32 samplerSlot;
 };
 REX_STATIC_ASSERT_SIZE(OverlayConstants, 24);
-
-constexpr u32 kDefaultSamplerSlot = 0;
-
-struct ImmediateTexture {
-  u32 slot;
-  NRIPtr<nri::Texture> texture;
-  NRIPtr<nri::Descriptor> view;
-};
 
 NRIPtr<nri::Pipeline> BuildOverlayPipeline(const nri::PipelineLayout &layout,
                                            nri::Format format) {
@@ -105,81 +97,23 @@ NRIPtr<nri::Pipeline> BuildOverlayPipeline(const nri::PipelineLayout &layout,
   return CreateHostGraphicsPipeline(desc, "imgui-overlay");
 }
 
+std::unique_ptr<GuestTexture> UploadRGBA8Locked(u32 width, u32 height,
+                                                std::span<const u8> rows,
+                                                u32 row_pitch) {
+  const TextureLevel level{
+      .data = rows.data(), .size = rows.size(), .row_pitch = row_pitch};
+  return GuestTexture::CreateUploadedLocked(
+      state(),
+      {.format = rex::xenos::TextureFormat::k_8_8_8_8,
+       .width = width,
+       .height = height},
+      {&level, 1}, "imgui-overlay");
+}
+
 } // namespace
 
 ImGuiOverlayDrawer::ImGuiOverlayDrawer() = default;
 ImGuiOverlayDrawer::~ImGuiOverlayDrawer() = default;
-
-bool ImGuiOverlayDrawer::UploadRGBA8Texture(u32 w, u32 h, const u8 *rgba,
-                                            NRIPtr<nri::Texture> &out_tex,
-                                            NRIPtr<nri::Descriptor> &out_view,
-                                            u32 &out_slot) {
-  nri::TextureDesc desc{};
-  desc.type = nri::TextureType::TEXTURE_2D;
-  desc.usage = nri::TextureUsageBits::SHADER_RESOURCE;
-  desc.format = nri::Format::RGBA8_UNORM;
-  desc.width = static_cast<nri::Dim_t>(w);
-  desc.height = static_cast<nri::Dim_t>(h);
-  desc.depth = 1;
-  desc.mipNum = 1;
-  desc.layerNum = 1;
-  desc.sampleNum = 1;
-  NRIPtr<nri::Texture> tex = CreateHostTexture(desc, "imgui-overlay");
-  if (!tex)
-    return false;
-
-  nri::TextureViewDesc view_desc{};
-  view_desc.texture = tex.get();
-  view_desc.type = nri::TextureView::TEXTURE;
-  view_desc.format = desc.format;
-  view_desc.mipNum = 1;
-  view_desc.layerNum = 1;
-  view_desc.sliceNum = 1;
-  NRIPtr<nri::Descriptor> view =
-      CreateHostTextureView(view_desc, "imgui-overlay");
-  if (!view)
-    return false;
-
-  // Upload before allocating the bindless slot so a failure can't leak a slot.
-  const u32 bytes_per_row = w * 4;
-  const u32 row_pitch = rex::RoundUpPow2(bytes_per_row, kUploadRowAlignment);
-  ConstantAllocation up;
-  if (row_pitch == bytes_per_row) {
-    up = UploadHostBytes(rgba, row_pitch * h, kUploadPlacementAlignment);
-  } else {
-    std::vector<u8> padded(static_cast<size_t>(row_pitch) * h, 0);
-    for (u32 y = 0; y < h; ++y) {
-      std::memcpy(padded.data() + static_cast<size_t>(y) * row_pitch,
-                  rgba + static_cast<size_t>(y) * bytes_per_row, bytes_per_row);
-    }
-    up = UploadHostBytes(padded.data(), row_pitch * h,
-                         kUploadPlacementAlignment);
-  }
-  if (!up.memory) {
-    REXBD_WARN("ImGui overlay: pixel upload allocation failed ({}x{})", w, h);
-    return false;
-  }
-
-  const u32 slot = Video::AllocateBindlessSlot();
-  if (slot == kInvalidDescriptorIndex) {
-    REXBD_ERROR("ImGui overlay: bindless texture slot pool exhausted");
-    return false;
-  }
-  const nri::Descriptor *const descriptor = view.get();
-  NRIInterface::Get().WriteDescriptors(state().texture_descriptor_set, slot,
-                                       {&descriptor, 1});
-
-  nri::AccessLayoutStage tex_state = kStateUndefined;
-  cmd_->Transition(tex.get(), tex_state, kStateCopyDestination);
-  cmd_->UploadTexture(tex.get(), {}, up.ref.buffer,
-                      UploadLayout(up.ref.offset, row_pitch, h));
-  cmd_->Transition(tex.get(), tex_state, kStateShaderRead);
-
-  out_tex = std::move(tex);
-  out_view = std::move(view);
-  out_slot = slot;
-  return true;
-}
 
 bool ImGuiOverlayDrawer::TryInitDeviceResources() {
   const auto &s = state();
@@ -196,9 +130,12 @@ bool ImGuiOverlayDrawer::TryInitDeviceResources() {
   }
 
   // 1x1 white for null texture (solid color) draws.
-  static constexpr u8 kWhite[4] = {0xFF, 0xFF, 0xFF, 0xFF};
-  if (!white_texture_ && !UploadRGBA8Texture(1, 1, kWhite, white_texture_,
-                                             white_view_, white_slot_)) {
+  if (!white_texture_) {
+    std::array<u8, kUploadRowAlignment> white;
+    white.fill(0xFF);
+    white_texture_ = UploadRGBA8Locked(1, 1, white, kUploadRowAlignment);
+  }
+  if (!white_texture_) {
     REXBD_ERROR("ImGui overlay: white texture upload failed");
     return false;
   }
@@ -212,13 +149,9 @@ void ImGuiOverlayDrawer::SetTarget(CommandList &cmd, u32 width, u32 height) {
 }
 
 void ImGuiOverlayDrawer::RetireTexture(ImTextureData &texture) {
-  auto *old = static_cast<ImmediateTexture *>(texture.BackendUserData);
-  if (!old)
-    return;
-  Video::FreeBindlessSlotLocked(old->slot);
-  Video::ParkTextureUntilFenceLocked(std::move(old->texture));
-  Video::ParkTextureUntilFenceLocked(std::move(old->view));
-  delete old;
+  std::unique_ptr<GuestTexture> old(
+      static_cast<GuestTexture *>(texture.BackendUserData));
+  GuestTexture::RetireLocked(old);
 }
 
 // An atlas update replaces the whole image. The font atlas changes rarely, so a
@@ -237,30 +170,28 @@ void ImGuiOverlayDrawer::UpdateTexture(ImTextureData &texture) {
 
   const u32 w = static_cast<u32>(texture.Width);
   const u32 h = static_cast<u32>(texture.Height);
-  std::vector<u8> rgba(static_cast<size_t>(w) * h * 4);
+  const u32 row_pitch = rex::RoundUpPow2(w * 4, kUploadRowAlignment);
+  std::vector<u8> rgba(size_t(row_pitch) * h);
   const u8 *src = static_cast<const u8 *>(texture.GetPixels());
-  if (texture.Format == ImTextureFormat_Alpha8) {
-    for (size_t i = 0; i < size_t(w) * h; ++i) {
-      rgba[i * 4 + 0] = 0xFF;
-      rgba[i * 4 + 1] = 0xFF;
-      rgba[i * 4 + 2] = 0xFF;
-      rgba[i * 4 + 3] = src[i];
+  for (u32 y = 0; y < h; ++y) {
+    u8 *row = rgba.data() + size_t(y) * row_pitch;
+    if (texture.Format != ImTextureFormat_Alpha8) {
+      std::memcpy(row, src + size_t(y) * w * 4, size_t(w) * 4);
+      continue;
     }
-  } else {
-    std::memcpy(rgba.data(), src, rgba.size());
+    std::memset(row, 0xFF, size_t(w) * 4);
+    for (u32 x = 0; x < w; ++x)
+      row[x * 4 + 3] = src[size_t(y) * w + x];
   }
 
-  NRIPtr<nri::Texture> tex;
-  NRIPtr<nri::Descriptor> view;
-  u32 slot = 0;
-  if (!UploadRGBA8Texture(w, h, rgba.data(), tex, view, slot)) {
+  auto uploaded = UploadRGBA8Locked(w, h, rgba, row_pitch);
+  if (!uploaded) {
     REXBD_WARN("ImGui overlay: texture upload failed ({}x{})", w, h);
     return;
   }
   RetireTexture(texture);
-  texture.BackendUserData =
-      new ImmediateTexture{slot, std::move(tex), std::move(view)};
-  texture.SetTexID(static_cast<ImTextureID>(slot));
+  texture.SetTexID(static_cast<ImTextureID>(uploaded->descriptorIndex));
+  texture.BackendUserData = uploaded.release();
   texture.SetStatus(ImTextureStatus_OK);
 }
 
@@ -336,7 +267,8 @@ void ImGuiOverlayDrawer::RenderOverlays(ImDrawData &draw_data) {
                         static_cast<nri::Dim_t>(bottom - top)});
 
       const ImTextureID id = pcmd.GetTexID();
-      constants.textureSlot = id ? static_cast<u32>(id) : white_slot_;
+      constants.textureSlot = id ? static_cast<u32>(id)
+                                 : white_texture_->descriptorIndex;
       cmd_->SetRootConstants(kRootConstantsIndex, &constants, sizeof(constants),
                              kHostConstantsOffset);
       cmd_->DrawIndexed({pcmd.ElemCount, 1, pcmd.IdxOffset,

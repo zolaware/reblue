@@ -17,30 +17,9 @@
 
 namespace bd::gpu {
 
-// Full guest D3DFMT words. The Alt spellings are alternate encodings of the
-// same format that BD also emits.
-enum class D3DFormat : u32 {
-  kA16B16G16R16F = 0x1A22AB60,
-  kA2B10G10R10FEDRAM = 0x1A2201BF,
-  kA8B8G8R8 = 0x1A200186,
-  kA8R8G8B8 = 0x18280186,
-  kX8R8G8B8 = 0x28280086,
-  kBD8888 = 0x28280106,
-  kBD8888Alt = 0x28280186,
-  kBD2101010As16161616 = 0x182801B6,
-  // BD also reaches ConvertGuestFormat with the raw GPUTEXTUREFORMAT byte.
-  kBare2101010As16161616 =
-      u32(rex::xenos::TextureFormat::k_2_10_10_10_AS_16_16_16_16),
-  kD24FS8 = 0x1A220197,
-  kD24S8 = 0x2D200196,
-  kR32F = 0x2DA2ABA4,
-  kG16R16F = 0x2D22AB9F,
-  kG16R16FAlt = 0x2D20AB8D,
+enum class D3DIndexFormat : u32 {
   kIndex16 = 1,
   kIndex32 = 6,
-  kL8 = 0x28000102,
-  kL8Alt = 0x28000002,
-  kA8 = 0x04900102,
 };
 
 // X360 D3DCULL.
@@ -93,12 +72,12 @@ enum class D3DDeclType : u32 {
   kUnused = 0xFFFFFFFF,
 };
 
-// D3DFMT / Xenos dword -> host format. UNKNOWN (logged) for unmapped values.
-// Takes the raw guest word: the value is untrusted, so the D3DFormat cast
-// happens inside, past the point where an unmapped word is caught.
+nri::Format ConvertTextureFormat(rex::xenos::TextureFormat format);
+
+// D3DFMT word -> host format. UNKNOWN (logged) for unmapped values and for the
+// BCn formats, whose blocks the lock pitch and the mapped upload do not handle.
 nri::Format ConvertGuestFormat(u32 guest_format);
 
-// Whitelist of RT-capable formats ConvertGuestFormat emits.
 bool IsRenderTargetCapable(nri::Format format);
 
 // The 7e3 HDR surfaces.
@@ -124,10 +103,6 @@ u32 FormatStride(nri::Format format);
 // A sampled 2D texture with one mip level and one layer. A pass can also draw to
 // it when the format is a depth format or IsRenderTargetCapable.
 nri::TextureDesc HostTextureDesc(nri::Format format, u32 width, u32 height);
-
-// GPUTEXTUREFORMAT byte -> BCn UNORM. Returns false for unsupported
-// bytes.
-bool BCFormatFromGuestByte(u32 guest_format, nri::Format &out);
 
 nri::BlendFactor ConvertBlendMode(rex::xenos::BlendFactor value);
 nri::BlendOp ConvertBlendOp(rex::xenos::BlendOp value);

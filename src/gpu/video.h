@@ -87,23 +87,6 @@ public:
   // stays on the render thread at the frame boundary.
   static void RequestResize();
 
-  static void ResizeTexture(GuestTexture *tex, u32 width, u32 height);
-  static void ResizeTexture(u32 texture_va, u32 width, u32 height);
-
-  // Recreates the host resource at the texture's current logical size and
-  // scale. Contents are dropped.
-  static void RecreateTexture(GuestTexture *tex);
-
-  // Before the engine's first GPU write to a texture: gives it the host scale
-  // once if it is a plain render-capable 2D texture nothing has written yet.
-  static void PromoteForGPUWrite(GuestTexture *tex);
-
-  // Puts a host scaled texture back to scale 1 before its first CPU write.
-  static void DemoteForCPUWrite(GuestTexture *tex);
-
-  // Drops a texture from the promoted set. Call before it is freed.
-  static void ForgetPromoted(GuestTexture *tex);
-
   // Once per Output generation step: moves every host-scaled texture and
   // surface to the new per-axis scale. The engine never sees a size change.
   static void ApplyHostScaleChange();
@@ -133,15 +116,6 @@ public:
   // BeginCommandList force-dirties every stream slot, so a view left naming a
   // retired buffer would re-bind through it. Takes s.mutex.
   static void ScrubBufferBindings(const nri::Buffer *buffer);
-
-  // UINT32_MAX if full. Needs exclusive VideoState: hold state().mutex, or run
-  // while the render thread is parked holding it.
-  static u32 AllocateBindlessSlot();
-
-  // Rewrites the slot's SRV to the 2D null sentinel so stale indices still
-  // sample a live descriptor. Same access contract as the allocator. No-op for
-  // UINT32_MAX / sentinels.
-  static void FreeBindlessSlotLocked(u32 slot);
 
   // Invoked from Present after the gamma composite with the list, whose target
   // is the back buffer, and its size. No-op if unset.
@@ -261,16 +235,11 @@ public:
                                 u32 count, u32 stride);
 
   // The other in-flight list may still reference it. Freed when its slot is
-  // reused. Takes state().mutex.
-  static void ParkTextureUntilFence(NRIPtr<nri::Texture> tex);
-  static void ParkTextureUntilFence(NRIPtr<nri::Descriptor> view);
-
-  // The ParkTextureUntilFence pair for a caller that already has exclusive
-  // VideoState. Take no lock.
+  // reused.
   static void ParkTextureUntilFenceLocked(NRIPtr<nri::Texture> tex);
   static void ParkTextureUntilFenceLocked(NRIPtr<nri::Descriptor> view);
 
-  // The same for an owned vertex or index buffer.
+  // The same for an owned vertex or index buffer. Takes state().mutex.
   static void ParkBufferUntilFence(NRIPtr<nri::Buffer> buffer);
 
   // ALPHAREF feeds the SharedConstants cbuffer. Set by bdSetRenderState (arg

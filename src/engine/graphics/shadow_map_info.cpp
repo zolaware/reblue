@@ -533,8 +533,12 @@ REX_MIDASM_HOOK(bdShadowMapTextureResizeHook,
                 (bd::engine::ShadowMapInfo_t * info)) {
   if (!info || !bd::engine::g_host)
     return;
+  auto *texture = bd::gpu::HostResourceHeap::FromGuest<bd::gpu::GuestTexture>(
+      static_cast<u32>(info->texture));
+  if (!texture)
+    return;
   const u32 d = static_cast<u32>(bd::engine::g_host->dimension.load());
-  bd::gpu::Video::ResizeTexture(static_cast<u32>(info->texture), d, d);
+  texture->Resize(d, d);
 }
 REX_MIDASM_AT(bdShadowMapTextureResizeHook, kbdShadowMapTextureResizeHook,
               before, r31);

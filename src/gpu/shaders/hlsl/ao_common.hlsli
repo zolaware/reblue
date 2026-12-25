@@ -3,8 +3,8 @@
 #define BINDLESS_TEXEL float
 #include "host_bindings.hlsli"
 
-// Matches AOPushConstants in gpu/frame.h. Scalars only, so the D3D and the
-// Vulkan layouts pack the same 16 dwords.
+// Matches AOPushConstants in gpu/ambient_occlusion.cpp. Scalars only, so the
+// D3D and the Vulkan layouts pack the same 16 dwords.
 struct AOPushConstants
 {
     HOST_CONSTANTS_BEGIN uint DepthDescriptorIndex;
@@ -27,7 +27,7 @@ struct AOPushConstants
 
 HOST_CONSTANTS(AOPushConstants);
 
-// AOPushConstants flags, as in gpu/frame.h.
+// AOPushConstants flags, as in gpu/ambient_occlusion.cpp.
 static const uint  kFlagFullResolution = 1u;
 static const uint  kFlagSecondBlur     = 2u;
 

@@ -19,7 +19,6 @@
 #include <span>
 #include <string>
 #include <string_view>
-#include <unordered_map>
 #include <unordered_set>
 #include <utility>
 #include <vector>
@@ -27,6 +26,7 @@
 #include "gpu/nri_interface.h"
 
 #include "gpu/command_list.h"
+#include "gpu/descriptors.h"
 #include "gpu/occlusion.h"
 #include "gpu/output.h"
 #include "gpu/pipeline/pipeline_state.h"
@@ -165,144 +165,36 @@ struct SwapChain {
   bool vsync = false;
 };
 
-struct VideoState {
-  // Released, never destroyed, by Shutdown.
-  NRIPtr<nri::Device> device;
-  nri::Queue *queue = nullptr;
-  // command_list is a NON-owning alias to command_lists[frame], repointed on
-  // every advance so intra-frame s.command_list-> sites are unchanged. frame is
-  // read on guest threads (QueueResourceDestroy) so it is atomic.
-  CommandList command_lists[kNumFrames];
-  CommandList *command_list = nullptr;
-  // See CommandList::Init.
-  NRIPtr<nri::Buffer> zero_buffer;
-  // Timeline of every submit. A slot is idle once the fence reaches its value.
-  NRIPtr<nri::Fence> frame_fence;
-  u64 last_submitted_value = 0;
-  u64 slot_fence_value[kNumFrames] = {};
-  NRIPtr<nri::Fence> acquire_semaphores[kNumFrames];
-  std::atomic<u32> frame{0};
-  u32 next_frame = 1 % kNumFrames;
-  // The slot AdvanceFrame is waiting for and draining, or -1.
-  std::atomic<i32> reclaiming_slot{-1};
-  // Per-slot history mirrors index by this.
-  u32 recording_slot() const { return frame.load(std::memory_order_relaxed); }
+enum class FullscreenOutput : u8 {
+  Copy,
+  // Neither writes alpha.
+  ReplaceRGB,
+  MultiplyRGB,
+};
 
-  nri::Window window{};
-  SwapChain swap_chain;
+// Pipelines that draw one triangle over a target, built on first use. A build
+// that failed is tried again on the next call.
+class FullscreenPipelines {
+public:
+  // The pass writes depth when the format is a depth format.
+  const nri::Pipeline *GetOrCreate(const void *bytecode, u64 size,
+                                   nri::Format format, const char *tag,
+                                   FullscreenOutput output =
+                                       FullscreenOutput::Copy,
+                                   nri::Sample_t samples = 1);
 
-  // The one layout every pipeline uses, see gpu/backend.h for its slots. The
-  // shadow comparison sampler is part of it.
-  NRIPtr<nri::PipelineLayout> pipeline_layout;
-  bool shadow_comparison_supported = false;
-  // The near sun map the view being drawn samples, set by
-  // Video::SetSunShadowNear. A null texture means the view has none.
-  struct SunShadowNear {
-    GuestTexture *texture = nullptr;
-    f32 uv[4]{};
-    f32 depth[2]{};
-    f32 band = 0.0f;
-  } sun_shadow_near;
-  NRIPtr<nri::Pipeline> gamma_correction_pipeline;
-  // Exponent of the guest's scanout gamma ramp, set by
-  // Video::SetGammaExponent: BD uploads ramp(x) = x^((2-sub)*mul/2) via
-  // SetGammaRamp, default settings give x^0.5. Applied at present.
-  float guest_gamma = 0.5f;
+private:
+  struct Entry {
+    const void *bytecode;
+    nri::Format format;
+    FullscreenOutput output;
+    nri::Sample_t samples;
+    NRIPtr<nri::Pipeline> pipeline;
+  };
+  std::vector<Entry> entries_;
+};
 
-  // Per slot, so a pipelined frame cannot clobber an in-flight copy.
-  NRIPtr<nri::Buffer> occlusion_counter[kNumFrames];
-  NRIPtr<nri::Descriptor> occlusion_counter_view[kNumFrames];
-  NRIPtr<nri::Buffer> occlusion_readback[kNumFrames];
-  bool occlusion_counting = false; // between D3DQuery_Issue BEGIN and END
-  bool occlusion_result_pending[kNumFrames] =
-      {}; // per-slot: counter->readback copy in flight
-  u32 occlusion_last_count = kOcclusionFullCount; // default = visible
-  // Keyed by destination depth format.
-  std::unordered_map<nri::Format, NRIPtr<nri::Pipeline>>
-      copy_depth_pipelines_by_format;
-  std::unordered_map<nri::Format, NRIPtr<nri::Pipeline>>
-      resolve_msaa_pipelines_by_format;
-  // Keyed by destination RT format (resolve destinations often differ from the
-  // back buffer). Built on demand by ResolveRtToTexture.
-  std::unordered_map<nri::Format, NRIPtr<nri::Pipeline>>
-      resolve_pipelines_by_format;
-  NRIPtr<nri::Pipeline> ao_occlusion_pipeline;
-  NRIPtr<nri::Pipeline> gtao_occlusion_pipeline;
-  NRIPtr<nri::Pipeline> ao_blur_pipeline;
-  // Keyed by AOCompositeKey(target format, sample count, view).
-  std::unordered_map<u64, NRIPtr<nri::Pipeline>> ao_composite_pipelines;
-
-  // Bit N set means N samples per pixel work for color and depth targets.
-  u32 supported_sample_mask = 1;
-
-  NRIPtr<nri::DescriptorPool> descriptor_pool;
-  // Slots 0..2 are valid null Texture2D/3D/Cube descriptors, and real
-  // allocation starts after kNullTextureDescriptorCount.
-  nri::DescriptorSet *texture_descriptor_set = nullptr;
-  std::vector<bool> descriptor_slot_used;
-  NRIPtr<nri::Texture> null_textures[kNullTextureDescriptorCount];
-  NRIPtr<nri::Descriptor> null_texture_views[kNullTextureDescriptorCount];
-  nri::AccessLayoutStage null_texture_states[kNullTextureDescriptorCount] = {
-      kStateUndefined, kStateUndefined, kStateUndefined};
-
-  // Slot 0 holds a default linear-clamp sampler used by every draw.
-  nri::DescriptorSet *sampler_descriptor_set = nullptr;
-  std::vector<bool> sampler_descriptor_used;
-  NRIPtr<nri::Descriptor> default_sampler;
-  NRIPtr<nri::Descriptor> point_sampler;
-
-  Video::OverlayDrawHook overlay_draw_hook;
-
-  nri::Viewport viewport{0.0f, 0.0f, kDesignCanvasWidth, kDesignCanvasHeight,
-                         0.0f, 1.0f};
-  PipelineState pipelineState{};
-  DirtyStates dirtyStates{true};
-  // The engine's pending masks folded since the last VS and PS upload, one bit
-  // per 4-register group, c0 to c3 in the top bit.
-  u64 vsConstantGroups = 0;
-  u64 psConstantGroups = 0;
-  // Last PSO bound to the open list, so FlushRenderState can skip lookup +
-  // setPipeline when pipelineState is clean. Reset in BeginCommandList (list
-  // begin drops the bound pipeline).
-  const nri::Pipeline *current_pso = nullptr;
-  // The sanitized state current_pso was bound for, stencil reference included.
-  // Valid while current_pso is set.
-  PipelineState bound_pipeline_state{};
-
-  std::mutex mutex;
-  bool ready = false;
-
-  // Deliberately not 'ready': clearing that would switch Present over to the
-  // pre-Runtime overlay path instead of stopping it.
-  std::atomic<bool> shutting_down{false};
-
-  // True between BeginCommandList() and executeCommandLists() in Present().
-  // Lets Present() begin on demand if no Clear/draw opened it yet (the first
-  // few boot frames).
-  bool command_list_open = false;
-
-  // Sampled from bd.devmode at present. open_events is the stack of group names
-  // and is touched only under mutex.
-  std::atomic<bool> events_enabled{false};
-  std::vector<std::string> open_events;
-  bool command_list_submitted[kNumFrames] =
-      {}; // per-slot: submitted, fence value not yet awaited at reuse
-
-  bool draw_framebuffer_bound = false;
-  // What the last sampled texture transition walk ran against.
-  bool sources_transitioned = false;
-  u64 sources_generation = 0;
-  GuestTexture *sources_rt = nullptr;
-  GuestTexture *sources_ds = nullptr;
-  GuestTexture *bound_fb_rt = nullptr;
-  GuestTexture *bound_fb_ds = nullptr;
-
-  bool frame_present_committed = false;
-
-  // Set by Video::RequestResize from the UI thread, consumed by Present at the
-  // frame boundary alongside its own window size check.
-  std::atomic<bool> resize_requested{false};
-
+struct DrawState {
   // Shadows the engine's guest device intent so draws have a coherent pipeline
   // state to lower.
   GuestTexture *render_target = nullptr;
@@ -332,6 +224,164 @@ struct VideoState {
   u32 index_base = 0;
   nri::IndexType index_type = nri::IndexType::UINT16;
 
+  bool draw_framebuffer_bound = false;
+  // What the last sampled texture transition walk ran against.
+  bool sources_transitioned = false;
+  u64 sources_generation = 0;
+  GuestTexture *sources_rt = nullptr;
+  GuestTexture *sources_ds = nullptr;
+  GuestTexture *bound_fb_rt = nullptr;
+  GuestTexture *bound_fb_ds = nullptr;
+
+  bool frame_present_committed = false;
+
+  nri::Viewport viewport{0.0f, 0.0f, kDesignCanvasWidth, kDesignCanvasHeight,
+                         0.0f, 1.0f};
+  PipelineState pipelineState{};
+  DirtyStates dirtyStates{true};
+  // The engine's pending masks folded since the last VS and PS upload, one bit
+  // per 4-register group, c0 to c3 in the top bit.
+  u64 vsConstantGroups = 0;
+  u64 psConstantGroups = 0;
+  // Last PSO bound to the open list, so FlushRenderState can skip lookup +
+  // setPipeline when pipelineState is clean. Reset in BeginCommandList (list
+  // begin drops the bound pipeline).
+  const nri::Pipeline *current_pso = nullptr;
+  // The sanitized state current_pso was bound for, stencil reference included.
+  // Valid while current_pso is set.
+  PipelineState bound_pipeline_state{};
+
+  // The stack of group names, touched only under mutex.
+  std::vector<std::string> open_events;
+
+  // The near sun map the view being drawn samples, set by
+  // Video::SetSunShadowNear. A null texture means the view has none.
+  struct SunShadowNear {
+    GuestTexture *texture = nullptr;
+    f32 uv[4]{};
+    f32 depth[2]{};
+    f32 band = 0.0f;
+  } sun_shadow_near;
+
+  // Exponent of the guest's scanout gamma ramp, set by
+  // Video::SetGammaExponent: BD uploads ramp(x) = x^((2-sub)*mul/2) via
+  // SetGammaRamp, default settings give x^0.5. Applied at present.
+  float guest_gamma = 0.5f;
+
+  bool occlusion_counting = false; // between D3DQuery_Issue BEGIN and END
+  u32 occlusion_last_count = kOcclusionFullCount; // default = visible
+
+  void BindTextureSlot(u32 index, GuestTexture *texture) {
+    if (textures[index] == texture)
+      return;
+    textures[index] = texture;
+    GuestTexture::MarkStateChanged();
+  }
+};
+
+struct FrameSlot {
+  CommandList command_list;
+  NRIPtr<nri::Fence> acquire_semaphore;
+  u64 fence_value = 0;
+  bool submitted = false; // fence value not yet awaited at reuse
+
+  // Per slot, so a pipelined frame cannot clobber an in-flight copy.
+  NRIPtr<nri::Buffer> occlusion_counter;
+  NRIPtr<nri::Descriptor> occlusion_counter_view;
+  NRIPtr<nri::Buffer> occlusion_readback;
+  // The last access of the counter. It carries over from frame to frame.
+  nri::AccessStage occlusion_counter_access{};
+  bool occlusion_result_pending = false; // counter->readback copy in flight
+
+  // Cleared on the slot's fence, which on a single queue also covers the other
+  // slot's earlier submission.
+  std::vector<NRIPtr<nri::Texture>> retired_textures;
+  std::vector<NRIPtr<nri::Descriptor>> retired_views;
+  std::vector<NRIPtr<nri::Buffer>> retired_buffers;
+
+  // The null rewrite must not happen at release: descriptors are read at GPU
+  // execution, and the other in-flight list holds draws whose SharedConstants
+  // still index the slot.
+  struct RetiredDescriptor {
+    u32 slot;
+    u32 null_index; // dimension-matched null sentinel to install
+  };
+  std::vector<RetiredDescriptor> retired_descriptors;
+
+  // Callable only once the slot's fence has been awaited.
+  void ReleaseRetiredLocked(VideoState &s);
+};
+
+struct VideoState : DrawState {
+  // Released, never destroyed, by Shutdown.
+  NRIPtr<nri::Device> device;
+  nri::Queue *queue = nullptr;
+  FrameSlot slots[kNumFrames];
+  // command_list is a NON-owning alias to the list of slots[frame], repointed
+  // on every advance so intra-frame s.command_list-> sites are unchanged. frame
+  // is read on guest threads (QueueResourceDestroy) so it is atomic.
+  CommandList *command_list = nullptr;
+  // See CommandList::Init.
+  NRIPtr<nri::Buffer> zero_buffer;
+  // Timeline of every submit. A slot is idle once the fence reaches its value.
+  NRIPtr<nri::Fence> frame_fence;
+  u64 last_submitted_value = 0;
+  std::atomic<u32> frame{0};
+  u32 next_frame = 1 % kNumFrames;
+  // The slot AdvanceFrame is waiting for and draining, or -1.
+  std::atomic<i32> reclaiming_slot{-1};
+  // Per-slot history mirrors index by this.
+  u32 recording_slot() const { return frame.load(std::memory_order_relaxed); }
+  FrameSlot &RecordingSlot() { return slots[recording_slot()]; }
+
+  nri::Window window{};
+  SwapChain swap_chain;
+
+  // The one layout every pipeline uses, see gpu/backend.h for its slots. The
+  // shadow comparison sampler is part of it.
+  NRIPtr<nri::PipelineLayout> pipeline_layout;
+  bool shadow_comparison_supported = false;
+  const nri::Pipeline *gamma_correction_pipeline = nullptr;
+  FullscreenPipelines fullscreen_pipelines;
+
+  // Bit N set means N samples per pixel work for color and depth targets.
+  u32 supported_sample_mask = 1;
+
+  NRIPtr<nri::DescriptorPool> descriptor_pool;
+  // Slots 0..2 are valid null Texture2D/3D/Cube descriptors, and real
+  // allocation starts after kNullTextureDescriptorCount.
+  DescriptorSlots texture_slots;
+  NRIPtr<nri::Texture> null_textures[kNullTextureDescriptorCount];
+  NRIPtr<nri::Descriptor> null_texture_views[kNullTextureDescriptorCount];
+  nri::AccessLayoutStage null_texture_states[kNullTextureDescriptorCount] = {
+      kStateUndefined, kStateUndefined, kStateUndefined};
+
+  DescriptorSlots sampler_slots;
+  SamplerCache sampler_cache;
+  NRIPtr<nri::Descriptor> default_sampler;
+  NRIPtr<nri::Descriptor> point_sampler;
+
+  Video::OverlayDrawHook overlay_draw_hook;
+
+  std::mutex mutex;
+  bool ready = false;
+
+  // Deliberately not 'ready': clearing that would switch Present over to the
+  // pre-Runtime overlay path instead of stopping it.
+  std::atomic<bool> shutting_down{false};
+
+  // True between BeginCommandList() and executeCommandLists() in Present().
+  // Lets Present() begin on demand if no Clear/draw opened it yet (the first
+  // few boot frames).
+  bool command_list_open = false;
+
+  // Sampled from bd.devmode at present.
+  std::atomic<bool> events_enabled{false};
+
+  // Set by Video::RequestResize from the UI thread, consumed by Present at the
+  // frame boundary alongside its own window size check.
+  std::atomic<bool> resize_requested{false};
+
   // Textures PromoteForGPUWrite accepted, rescaled by ApplyHostScaleChange.
   // Guarded by promoted_mutex, never by mutex.
   std::mutex promoted_mutex;
@@ -342,32 +392,7 @@ struct VideoState {
 
   DeferredDestroyQueue deferred_destroy;
 
-  // Cleared on the slot's fence, which on a single queue also covers the other
-  // slot's earlier submission.
-  std::vector<NRIPtr<nri::Texture>> texture_graveyard[kNumFrames];
-  std::vector<NRIPtr<nri::Descriptor>> texture_view_graveyard[kNumFrames];
-
-  // Vertex and index buffers released while this slot recorded, held one extra
-  // cycle for the same reason as texture_graveyard.
-  std::vector<NRIPtr<nri::Buffer>> buffer_graveyard[kNumFrames];
-
   std::vector<NRIPtr<nri::Texture>> texture_free_backlog;
-
-  // The null rewrite must not happen at release: descriptors are read at GPU
-  // execution, and the other in-flight list holds draws whose SharedConstants
-  // still index the slot.
-  struct RetiredDescriptorSlot {
-    u32 slot;
-    u32 null_index; // dimension-matched null sentinel to install
-  };
-  std::vector<RetiredDescriptorSlot> descriptor_graveyard[kNumFrames];
-
-  void BindTextureSlot(u32 index, GuestTexture *texture) {
-    if (textures[index] == texture)
-      return;
-    textures[index] = texture;
-    GuestTexture::MarkStateChanged();
-  }
 };
 
 // Reference stable for program lifetime.
@@ -381,35 +406,16 @@ bool BuildCopyPipeline(VideoState &s);
 // images while the window has no area. The open command list must not use an
 // image. False on an error.
 bool BuildSwapChain(VideoState &s, u32 width, u32 height);
-bool BuildHostTexture(GuestTexture *tex, std::string_view tag);
 u32 BindTextureSRVLocked(VideoState &s, GuestTexture *tex);
 void ReleaseTextureSRVLocked(VideoState &s, GuestTexture *tex);
 void RetireTextureBindingsLocked(VideoState &s, GuestTexture *dead);
-// Null-rewrite and free every slot parked in descriptor_graveyard[slot].
-// Callable only once that slot's fence has been awaited.
-void DrainDescriptorSlotsLocked(VideoState &s, u32 slot);
-const nri::Pipeline *GetOrCreateCopyDepthPipeline(VideoState &s,
-                                                  nri::Format fmt);
-const nri::Pipeline *GetOrCreateResolvePipeline(VideoState &s,
-                                                nri::Format format);
-const nri::Pipeline *GetOrCreateResolveMSAAPipeline(VideoState &s,
-                                                    nri::Format format);
-const nri::Pipeline *GetOrCreateAOOcclusionPipeline(VideoState &s, bool gtao);
-const nri::Pipeline *GetOrCreateAOBlurPipeline(VideoState &s);
-// With view set, the composite writes the occlusion term in place of the
-// scene instead of multiplying the scene by it.
-const nri::Pipeline *
-GetOrCreateAOCompositePipeline(VideoState &s, nri::Format format,
-                               nri::Sample_t samples, bool view);
 enum class DroppedDraw : u8 { NoShader, NoPipeline, NoTarget, NoSeed };
 bool DiagShouldLog(DroppedDraw kind, const GuestTexture *t, u32 *n_out);
 // Only once the GPU finished with them. Takes state().mutex.
 void DestroyResources(std::span<const ResourceEntry> entries);
-// Each sets a hook file's state to its value before the first title launch.
+// Sets a hook file's state to its value before the first title launch.
 // Addresses are zeroed, never freed.
-void ResetSurfaceLevels();
 void ResetBeginVertices();
-void ParkTextureGPUObjects(GuestTexture *tex);
 nri::Color32f ArgbToColor(u32 argb);
 
 } // namespace bd::gpu

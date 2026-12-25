@@ -19,8 +19,8 @@
 #include "core/logging.h"
 #include "gpu/device.h"
 #include "gpu/format.h"
-#include "gpu/host_resource_heap.h"
-#include "gpu/pipeline/pso_recorder.h"
+#include "gpu/host_heap.h"
+#include "gpu/pipeline/pipeline_precache.h"
 
 #define SHADER_COMMON_HOST
 #include <shader_common.h>
@@ -152,7 +152,7 @@ GuestVertexDeclaration *CreateVertexDeclaration(GuestVertexElement *elements) {
   }
 
   // Let boot cache replay enqueue any pending PSO waiting on this decl hash.
-  DrainReplayPending();
+  PipelinePrecache::Get().DrainPending();
 
   return decl;
 }

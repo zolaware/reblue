@@ -44,7 +44,7 @@ REX_MIDASM_HOOK(bdSceneGraphDestroyHook,
     return;
   if (!obj)
     return;
-  bd::gpu::PhysicalBuffers::RemoveBlock(block_base, obj->BlockSize());
+  bd::gpu::PhysicalBuffers::Get().RemoveBlock(block_base, obj->BlockSize());
 }
 REX_MIDASM_AT(bdSceneGraphDestroyHook, kbdSceneGraphDestroyHook, before, r3,
               r31);
@@ -61,6 +61,6 @@ REX_MIDASM_HOOK(bdSceneGraphBuildHook,
   const u32 block_size = obj->BlockSize();
   if (!block_size)
     return;
-  bd::gpu::PhysicalBuffers::AddBlock(block_base, block_size);
+  bd::gpu::PhysicalBuffers::Get().AddBlock(block_base, block_size);
 }
 REX_MIDASM_AT(bdSceneGraphBuildHook, kbdSceneGraphBuildHook, before, r31);

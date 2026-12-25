@@ -1,8 +1,8 @@
 /**
  * @file    gpu/device_pipelines.cpp
  * @brief   Null texture descriptors, the pipeline layout every draw shares,
- *          and the copy and resolve pipelines built from the renderer's own
- *          shader blobs.
+ *          and the fullscreen pipelines built from the renderer's own shader
+ *          blobs.
  *
  * @copyright Copyright (c) 2026 Tom Clay <tomc@tctechstuff.com>
  *            All rights reserved.
@@ -16,33 +16,16 @@
 
 #include "core/logging.h"
 #include "gpu/backend.h"
-#include "gpu/bindless_allocator.h"
 #include "gpu/format.h"
 #include "gpu/frame.h"
 #include "gpu/nri_interface.h"
 
 #if defined(REBLUE_D3D12)
-#include "src/gpu/shaders/hlsl/ao_blur_ps.hlsl.dxil.h"
-#include "src/gpu/shaders/hlsl/ao_composite_ps.hlsl.dxil.h"
-#include "src/gpu/shaders/hlsl/ao_occlusion_ps.hlsl.dxil.h"
-#include "src/gpu/shaders/hlsl/copy_color_ps.hlsl.dxil.h"
-#include "src/gpu/shaders/hlsl/copy_depth_ps.hlsl.dxil.h"
 #include "src/gpu/shaders/hlsl/copy_vs.hlsl.dxil.h"
-#include "src/gpu/shaders/hlsl/gtao_occlusion_ps.hlsl.dxil.h"
 #include "src/gpu/shaders/hlsl/gamma_correction_ps.hlsl.dxil.h"
-#include "src/gpu/shaders/hlsl/resolve_msaa_color_ps.hlsl.dxil.h"
-#include "src/gpu/shaders/hlsl/resolve_msaa_depth_ps.hlsl.dxil.h"
 #else
-#include "src/gpu/shaders/hlsl/ao_blur_ps.hlsl.spirv.h"
-#include "src/gpu/shaders/hlsl/ao_composite_ps.hlsl.spirv.h"
-#include "src/gpu/shaders/hlsl/ao_occlusion_ps.hlsl.spirv.h"
-#include "src/gpu/shaders/hlsl/copy_color_ps.hlsl.spirv.h"
-#include "src/gpu/shaders/hlsl/copy_depth_ps.hlsl.spirv.h"
 #include "src/gpu/shaders/hlsl/copy_vs.hlsl.spirv.h"
-#include "src/gpu/shaders/hlsl/gtao_occlusion_ps.hlsl.spirv.h"
 #include "src/gpu/shaders/hlsl/gamma_correction_ps.hlsl.spirv.h"
-#include "src/gpu/shaders/hlsl/resolve_msaa_color_ps.hlsl.spirv.h"
-#include "src/gpu/shaders/hlsl/resolve_msaa_depth_ps.hlsl.spirv.h"
 #endif
 
 namespace bd::gpu {
@@ -56,16 +39,8 @@ constexpr nri::DescriptorRangeBits kBindlessRange =
     nri::DescriptorRangeBits::ARRAY |
     nri::DescriptorRangeBits::ALLOW_UPDATE_AFTER_SET;
 
-// Sampler slots the host passes read. Slot 0 is the D3D9 reset state.
-constexpr u32 kDefaultSamplerSlot = 0;
-constexpr u32 kPointSamplerSlot = 1;
-
 // Past the last mip of any texture size.
 constexpr f32 kMaxSamplerLOD = 16.0f;
-
-constexpr nri::ShaderDesc PixelShader(const void *bytecode, u64 size) {
-  return ShaderStage(nri::StageBits::FRAGMENT_SHADER, bytecode, size);
-}
 
 nri::SamplerDesc ClampSamplerDesc(nri::Filter filter, nri::Filter mip) {
   nri::SamplerDesc desc{};
@@ -93,7 +68,6 @@ bool BuildNullDescriptors(VideoState &s) {
                                             nri::TextureView::TEXTURE_CUBE,
                                             kCubeFaces};
 
-  std::array<const nri::Descriptor *, kNullTextureDescriptorCount> views{};
   for (u32 i = 0; i < kNullTextureDescriptorCount; ++i) {
     nri::TextureDesc desc{};
     desc.type = kinds[i].type;
@@ -128,28 +102,24 @@ bool BuildNullDescriptors(VideoState &s) {
       REXBD_ERROR("Create null texture view descriptor {} failed", i);
       return false;
     }
-    views[i] = s.null_texture_views[i].get();
+    s.texture_slots.Write(i, s.null_texture_views[i].get());
   }
 
-  NRIInterface::Get().WriteDescriptors(s.texture_descriptor_set, 0, views);
   return true;
 }
 
 bool BuildReservedSampler(VideoState &s, u32 slot, nri::Filter filter,
                           NRIPtr<nri::Descriptor> &out) {
-  const auto &nri = NRIInterface::Get();
   nri::Descriptor *sampler = nullptr;
-  const nri::Result result =
-      nri.CreateSampler(*s.device, ClampSamplerDesc(filter, filter), sampler);
+  const nri::Result result = NRIInterface::Get().CreateSampler(
+      *s.device, ClampSamplerDesc(filter, filter), sampler);
   if (result != nri::Result::SUCCESS) {
     REXBD_ERROR("Create sampler for slot {} failed ({})", slot,
                 static_cast<i32>(result));
     return false;
   }
   out.reset(sampler);
-  const nri::Descriptor *const descriptor = sampler;
-  nri.WriteDescriptors(s.sampler_descriptor_set, slot, {&descriptor, 1});
-  s.sampler_descriptor_used[slot] = true;
+  s.sampler_slots.Write(slot, sampler);
   return true;
 }
 
@@ -162,88 +132,6 @@ bool AllocateSet(VideoState &s, u32 index, nri::DescriptorSet *&out) {
               static_cast<i32>(result));
   return false;
 }
-
-constexpr nri::ColorAttachmentDesc CopyOutput(nri::Format format) {
-  return {.format = format, .colorWriteMask = nri::ColorWriteBits::RGBA};
-}
-
-// Multiplies the scene color by the occlusion term, or with view set replaces
-// it. Alpha is never written.
-constexpr nri::ColorAttachmentDesc AOCompositeOutput(nri::Format format,
-                                                     bool view) {
-  nri::ColorAttachmentDesc output{.format = format,
-                                  .colorWriteMask = nri::ColorWriteBits::RGB};
-  if (!view) {
-    output.colorBlend = {nri::BlendFactor::ZERO, nri::BlendFactor::SRC_COLOR,
-                         nri::BlendOp::ADD};
-    output.alphaBlend = {nri::BlendFactor::ZERO, nri::BlendFactor::ONE,
-                         nri::BlendOp::ADD};
-    output.blendEnabled = true;
-  }
-  return output;
-}
-
-// A null 'color' makes the pass write depth in 'depth_format'.
-NRIPtr<nri::Pipeline>
-BuildFullscreenPipeline(VideoState &s, const nri::ShaderDesc &ps,
-                        const nri::ColorAttachmentDesc *color,
-                        nri::Format depth_format, const char *tag,
-                        nri::Sample_t samples = 1) {
-  const std::array shaders{
-      ShaderStage(nri::StageBits::VERTEX_SHADER, REBLUE_SHADER_BLOB(copy_vs)),
-      ps};
-  nri::MultisampleDesc multisample{};
-  multisample.sampleMask = nri::ALL;
-  multisample.sampleNum = samples;
-
-  nri::GraphicsPipelineDesc desc{};
-  desc.pipelineLayout = s.pipeline_layout.get();
-  desc.inputAssembly.topology = nri::Topology::TRIANGLE_LIST;
-  desc.rasterization.fillMode = nri::FillMode::SOLID;
-  desc.rasterization.cullMode = nri::CullMode::NONE;
-  desc.multisample = &multisample;
-  desc.shaders = shaders.data();
-  desc.shaderNum = static_cast<u32>(shaders.size());
-  if (color) {
-    desc.outputMerger.colors = color;
-    desc.outputMerger.colorNum = 1;
-  } else {
-    desc.outputMerger.depth.compareOp = nri::CompareOp::ALWAYS;
-    desc.outputMerger.depth.write = true;
-    desc.outputMerger.depthStencilFormat = depth_format;
-  }
-  return CreateHostGraphicsPipeline(desc, tag);
-}
-
-NRIPtr<nri::Pipeline> BuildColorPipeline(VideoState &s,
-                                         const nri::ShaderDesc &ps,
-                                         nri::Format format, const char *tag) {
-  const nri::ColorAttachmentDesc output = CopyOutput(format);
-  return BuildFullscreenPipeline(s, ps, &output, nri::Format::UNKNOWN, tag);
-}
-
-NRIPtr<nri::Pipeline> BuildDepthPipeline(VideoState &s,
-                                         const nri::ShaderDesc &ps,
-                                         nri::Format format, const char *tag) {
-  return BuildFullscreenPipeline(s, ps, nullptr, format, tag);
-}
-
-u64 AOCompositeKey(nri::Format format, nri::Sample_t samples, bool view) {
-  return (static_cast<u64>(format) << 16) | (static_cast<u64>(samples) << 1) |
-         (view ? 1u : 0u);
-}
-
-const nri::Pipeline *GetOrCreateAOPipeline(VideoState &s,
-                                           NRIPtr<nri::Pipeline> &pipeline,
-                                           const nri::ShaderDesc &ps,
-                                           const char *tag) {
-  if (!pipeline)
-    pipeline = BuildColorPipeline(s, ps, kAOFormat, tag);
-  return pipeline.get();
-}
-
-// What s.gamma_correction_pipeline was built for.
-nri::Format g_gammaFormat = nri::Format::UNKNOWN;
 
 } // namespace
 
@@ -315,122 +203,92 @@ bool BuildPipelineLayout(VideoState &s) {
   }
   s.pipeline_layout.reset(layout);
 
-  if (!AllocateSet(s, 0, s.texture_descriptor_set) ||
-      !AllocateSet(s, kSamplerSetIndex, s.sampler_descriptor_set))
+  nri::DescriptorSet *texture_set = nullptr;
+  nri::DescriptorSet *sampler_set = nullptr;
+  if (!AllocateSet(s, 0, texture_set) ||
+      !AllocateSet(s, kSamplerSetIndex, sampler_set))
     return false;
+  s.texture_slots.Init(texture_set, kBindlessTextureCount,
+                       kNullTextureDescriptorCount);
+  s.sampler_slots.Init(sampler_set, kBindlessSamplerCount,
+                       kReservedSamplerCount);
 
-  s.descriptor_slot_used.assign(kBindlessTextureCount, false);
-  for (u32 i = 0; i < kNullTextureDescriptorCount; ++i)
-    s.descriptor_slot_used[i] = true;
   if (!BuildNullDescriptors(s))
     return false;
 
   // The linear slot on a same-size blit blurs the scene every frame, so the
   // host blits read the point slot.
-  s.sampler_descriptor_used.assign(kBindlessSamplerCount, false);
   return BuildReservedSampler(s, kDefaultSamplerSlot, nri::Filter::LINEAR,
                               s.default_sampler) &&
          BuildReservedSampler(s, kPointSamplerSlot, nri::Filter::NEAREST,
                               s.point_sampler);
 }
 
+const nri::Pipeline *
+FullscreenPipelines::GetOrCreate(const void *bytecode, u64 size,
+                                 nri::Format format, const char *tag,
+                                 FullscreenOutput output,
+                                 nri::Sample_t samples) {
+  for (const Entry &entry : entries_) {
+    if (entry.bytecode == bytecode && entry.format == format &&
+        entry.output == output && entry.samples == samples)
+      return entry.pipeline.get();
+  }
+
+  const std::array shaders{
+      ShaderStage(nri::StageBits::VERTEX_SHADER, REBLUE_SHADER_BLOB(copy_vs)),
+      ShaderStage(nri::StageBits::FRAGMENT_SHADER, bytecode, size)};
+  nri::MultisampleDesc multisample{};
+  multisample.sampleMask = nri::ALL;
+  multisample.sampleNum = samples;
+
+  nri::ColorAttachmentDesc color{};
+  color.format = format;
+  color.colorWriteMask = output == FullscreenOutput::Copy
+                             ? nri::ColorWriteBits::RGBA
+                             : nri::ColorWriteBits::RGB;
+  if (output == FullscreenOutput::MultiplyRGB) {
+    color.colorBlend = {nri::BlendFactor::ZERO, nri::BlendFactor::SRC_COLOR,
+                        nri::BlendOp::ADD};
+    color.alphaBlend = {nri::BlendFactor::ZERO, nri::BlendFactor::ONE,
+                        nri::BlendOp::ADD};
+    color.blendEnabled = true;
+  }
+
+  nri::GraphicsPipelineDesc desc{};
+  desc.pipelineLayout = Video::MainPipelineLayout();
+  desc.inputAssembly.topology = nri::Topology::TRIANGLE_LIST;
+  desc.rasterization.fillMode = nri::FillMode::SOLID;
+  desc.rasterization.cullMode = nri::CullMode::NONE;
+  desc.multisample = &multisample;
+  desc.shaders = shaders.data();
+  desc.shaderNum = static_cast<u32>(shaders.size());
+  if (IsDepthFormat(format)) {
+    desc.outputMerger.depth.compareOp = nri::CompareOp::ALWAYS;
+    desc.outputMerger.depth.write = true;
+    desc.outputMerger.depthStencilFormat = format;
+  } else {
+    desc.outputMerger.colors = &color;
+    desc.outputMerger.colorNum = 1;
+  }
+  auto pipeline = CreateHostGraphicsPipeline(desc, tag);
+  if (!pipeline)
+    return nullptr;
+  entries_.push_back({bytecode, format, output, samples, std::move(pipeline)});
+  return entries_.back().pipeline.get();
+}
+
 // Runs again after each swap chain rebuild, with the GPU idle.
 bool BuildCopyPipeline(VideoState &s) {
-  const nri::Format format = s.swap_chain.format;
-  if (format == nri::Format::UNKNOWN ||
-      (s.gamma_correction_pipeline && format == g_gammaFormat))
+  if (s.swap_chain.format == nri::Format::UNKNOWN)
     return true;
-  auto pipeline = BuildColorPipeline(
-      s, PixelShader(REBLUE_SHADER_BLOB(gamma_correction_ps)), format,
+  const nri::Pipeline *pipeline = s.fullscreen_pipelines.GetOrCreate(
+      REBLUE_SHADER_BLOB(gamma_correction_ps), s.swap_chain.format,
       "gamma-correction");
   if (!pipeline)
     return false;
-  s.gamma_correction_pipeline = std::move(pipeline);
-  g_gammaFormat = format;
+  s.gamma_correction_pipeline = pipeline;
   return true;
-}
-
-const nri::Pipeline *GetOrCreateCopyDepthPipeline(VideoState &s,
-                                                  nri::Format fmt) {
-  if (!IsDepthFormat(fmt))
-    return nullptr;
-  auto it = s.copy_depth_pipelines_by_format.find(fmt);
-  if (it != s.copy_depth_pipelines_by_format.end())
-    return it->second.get();
-  auto pipeline = BuildDepthPipeline(
-      s, PixelShader(REBLUE_SHADER_BLOB(copy_depth_ps)), fmt, "copy-depth");
-  if (!pipeline)
-    return nullptr;
-  return s.copy_depth_pipelines_by_format.emplace(fmt, std::move(pipeline))
-      .first->second.get();
-}
-
-// D3DDevice_Resolve targets can be any format, and one pipeline cannot cover
-// all of them.
-const nri::Pipeline *GetOrCreateResolvePipeline(VideoState &s,
-                                                nri::Format format) {
-  auto it = s.resolve_pipelines_by_format.find(format);
-  if (it != s.resolve_pipelines_by_format.end())
-    return it->second.get();
-  auto pipeline = BuildColorPipeline(
-      s, PixelShader(REBLUE_SHADER_BLOB(copy_color_ps)), format, "resolve");
-  if (!pipeline)
-    return nullptr;
-  return s.resolve_pipelines_by_format.emplace(format, std::move(pipeline))
-      .first->second.get();
-}
-
-const nri::Pipeline *GetOrCreateResolveMSAAPipeline(VideoState &s,
-                                                    nri::Format format) {
-  auto it = s.resolve_msaa_pipelines_by_format.find(format);
-  if (it != s.resolve_msaa_pipelines_by_format.end())
-    return it->second.get();
-  auto pipeline =
-      IsDepthFormat(format)
-          ? BuildDepthPipeline(
-                s, PixelShader(REBLUE_SHADER_BLOB(resolve_msaa_depth_ps)),
-                format, "resolve-msaa")
-          : BuildColorPipeline(
-                s, PixelShader(REBLUE_SHADER_BLOB(resolve_msaa_color_ps)),
-                format, "resolve-msaa");
-  if (!pipeline)
-    return nullptr;
-  return s.resolve_msaa_pipelines_by_format.emplace(format, std::move(pipeline))
-      .first->second.get();
-}
-
-const nri::Pipeline *GetOrCreateAOOcclusionPipeline(VideoState &s, bool gtao) {
-  if (gtao) {
-    return GetOrCreateAOPipeline(
-        s, s.gtao_occlusion_pipeline,
-        PixelShader(REBLUE_SHADER_BLOB(gtao_occlusion_ps)), "gtao-occlusion");
-  }
-  return GetOrCreateAOPipeline(s, s.ao_occlusion_pipeline,
-                               PixelShader(REBLUE_SHADER_BLOB(ao_occlusion_ps)),
-                               "ao-occlusion");
-}
-
-const nri::Pipeline *GetOrCreateAOBlurPipeline(VideoState &s) {
-  return GetOrCreateAOPipeline(s, s.ao_blur_pipeline,
-                               PixelShader(REBLUE_SHADER_BLOB(ao_blur_ps)),
-                               "ao-blur");
-}
-
-const nri::Pipeline *
-GetOrCreateAOCompositePipeline(VideoState &s, nri::Format format,
-                               nri::Sample_t samples, bool view) {
-  const u64 key = AOCompositeKey(format, samples, view);
-  auto it = s.ao_composite_pipelines.find(key);
-  if (it != s.ao_composite_pipelines.end())
-    return it->second.get();
-  const nri::ColorAttachmentDesc output = AOCompositeOutput(format, view);
-  auto pipeline = BuildFullscreenPipeline(
-      s, PixelShader(REBLUE_SHADER_BLOB(ao_composite_ps)), &output,
-      nri::Format::UNKNOWN, "ao-composite", samples);
-  if (!pipeline)
-    return nullptr;
-  return s.ao_composite_pipelines.emplace(key, std::move(pipeline))
-      .first->second.get();
 }
 
 } // namespace bd::gpu

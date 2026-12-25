@@ -23,8 +23,8 @@
 
 #include "core/logging.h"
 #include "gpu/backend.h"
-#include "gpu/host_resource_heap.h"
-#include "gpu/pipeline/pso_recorder.h"
+#include "gpu/host_heap.h"
+#include "gpu/pipeline/pipeline_precache.h"
 #include "gpu/shaders/shader_cache.h"
 
 #if !defined(REBLUE_D3D12)
@@ -160,7 +160,7 @@ GuestShader *CreateShader(const be_u32 *function, ResourceType type) {
   }
   // Let boot cache replay enqueue any pending PSO that was waiting on this
   // shader's microcode hash now that its host object exists.
-  DrainReplayPending();
+  PipelinePrecache::Get().DrainPending();
   return shader;
 }
 

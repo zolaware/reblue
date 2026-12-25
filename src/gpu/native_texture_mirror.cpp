@@ -29,9 +29,8 @@
 #include "core/mem.h"
 #include "gpu/d3d.h"
 #include "gpu/device.h"
-#include "gpu/host_resource_heap.h"
+#include "gpu/host_heap.h"
 #include "gpu/lookup_cache.h"
-#include "gpu/texture_upload.h"
 
 namespace bd::gpu {
 
@@ -216,12 +215,12 @@ BuildVolumeMirror(const MirrorLayout &L, const u8 *src, u32 guest_va) {
   const TextureLevel volume{.data = staging.data(),
                             .size = staging.size(),
                             .row_pitch = L.staging_row_bytes};
-  auto tex = CreateMirrorTexture({.dimension = TextureDimension::k3D,
-                                  .format = u32(L.format),
-                                  .width = L.width,
-                                  .height = L.height,
-                                  .depth = L.depth},
-                                 {&volume, 1});
+  auto tex = GuestTexture::CreateMirror({.dimension = TextureDimension::k3D,
+                                         .format = L.format,
+                                         .width = L.width,
+                                         .height = L.height,
+                                         .depth = L.depth},
+                                        {&volume, 1});
   if (!tex) {
     REXBD_WARN("native texture va=0x{:08X}: volume mirror build failed "
             "({}x{}x{} fmt=0x{:X})",
@@ -234,8 +233,8 @@ BuildVolumeMirror(const MirrorLayout &L, const u8 *src, u32 guest_va) {
   const TextureLevel slice{.data = staging.data(),
                            .size = slice_size,
                            .row_pitch = L.staging_row_bytes};
-  auto slice0 = CreateMirrorTexture(
-      {.format = u32(L.format), .width = L.width, .height = L.height},
+  auto slice0 = GuestTexture::CreateMirror(
+      {.format = L.format, .width = L.width, .height = L.height},
       {&slice, 1});
   if (slice0) {
     tex->SetCompanion2D(std::move(slice0));
@@ -261,11 +260,11 @@ BuildCubeMirror(const MirrorLayout &L, const u8 *src, u32 guest_va) {
                     .layer = face};
   }
 
-  auto tex = CreateMirrorTexture({.dimension = TextureDimension::kCube,
-                                  .format = u32(L.format),
-                                  .width = L.width,
-                                  .height = L.height},
-                                 levels);
+  auto tex = GuestTexture::CreateMirror({.dimension = TextureDimension::kCube,
+                                         .format = L.format,
+                                         .width = L.width,
+                                         .height = L.height},
+                                        levels);
   if (!tex) {
     REXBD_WARN("native texture va=0x{:08X}: cube mirror build failed "
             "({}x{} fmt=0x{:X})",
@@ -337,11 +336,11 @@ BuildMippedMirror(const MirrorLayout &L, const xe::TextureFetch &fetch,
                       .mip = lvl});
   }
 
-  return CreateMirrorTexture({.format = u32(L.format),
-                              .width = L.width,
-                              .height = L.height,
-                              .mip_levels = u32(levels.size())},
-                             levels);
+  return GuestTexture::CreateMirror({.format = L.format,
+                                     .width = L.width,
+                                     .height = L.height,
+                                     .mip_levels = u32(levels.size())},
+                                    levels);
 }
 
 // BD ships static reflection cubes (cube_*) as a 2D DXT atlas of six square
@@ -373,11 +372,11 @@ void SliceCubeAtlas(const MirrorLayout &L, GuestTexture &tex,
                  .layer = f};
   }
 
-  auto cube = CreateMirrorTexture({.dimension = TextureDimension::kCube,
-                                   .format = u32(L.format),
-                                   .width = L.height,
-                                   .height = L.height},
-                                  levels);
+  auto cube = GuestTexture::CreateMirror({.dimension = TextureDimension::kCube,
+                                          .format = L.format,
+                                          .width = L.height,
+                                          .height = L.height},
+                                         levels);
   if (cube) {
     tex.SetCompanionCube(std::move(cube));
   } else {
@@ -398,8 +397,8 @@ Build2DMirror(const MirrorLayout &L, const u8 *src,
     const TextureLevel base{.data = staging.data(),
                             .size = staging.size(),
                             .row_pitch = L.staging_row_bytes};
-    tex = CreateMirrorTexture(
-        {.format = u32(L.format), .width = L.width, .height = L.height},
+    tex = GuestTexture::CreateMirror(
+        {.format = L.format, .width = L.width, .height = L.height},
         {&base, 1});
   }
   if (!tex) {
@@ -684,7 +683,7 @@ void DrainEvictedMirrors(u32 slot) {
     Video::NotifyTextureDestroyed(tex.get());
     // Only fence(slot) was awaited, and the other in-flight slot may still
     // reference the image/view, so park them instead of freeing here.
-    ParkTextureGPUObjects(tex.get());
+    tex->ParkGPUObjects();
   }
 }
 

@@ -3,14 +3,12 @@ file(GLOB_RECURSE reblue_all RELATIVE "${CMAKE_CURRENT_SOURCE_DIR}"
 
 set(reblue_backend_only
     engine/graphics/shader_system.cpp
+    gpu/ambient_occlusion.cpp
     gpu/command_list.cpp
     gpu/device.cpp
     gpu/device_pipelines.cpp
-    gpu/device_resources.cpp
     gpu/device_shutdown.cpp
     gpu/draw.cpp
-    gpu/draw_framebuffer.cpp
-    gpu/frame_gpu_timer.cpp
     gpu/frame_ring.cpp
     gpu/gpu_profiling.cpp
     gpu/imgui_overlay_drawer.cpp

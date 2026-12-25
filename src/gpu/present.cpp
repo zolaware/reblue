@@ -28,7 +28,6 @@
 #include "core/frame_meter.h"
 #include "core/logging.h"
 #include "gpu/backend.h"
-#include "gpu/frame_gpu_timer.h"
 #include "gpu/gpu_profiling.h"
 #include "gpu/nri_interface.h"
 #include "gpu/output.h"
@@ -140,7 +139,6 @@ void UpdateSwapChain(VideoState &s) {
 SwapChainImage *AcquireImage(VideoState &s) {
   REX_PROFILE_SCOPE("AcquireTexture");
   constexpr u32 kAttempts = 2;
-  const u32 cur = s.recording_slot();
   for (u32 attempt = 0; attempt < kAttempts; ++attempt) {
     if (attempt)
       RebuildSwapChain(s, CurrentWindowSize());
@@ -148,7 +146,7 @@ SwapChainImage *AcquireImage(VideoState &s) {
       return nullptr;
     u32 index = 0;
     const nri::Result result = NRIInterface::Get().AcquireNextTexture(
-        *s.swap_chain.chain, *s.acquire_semaphores[cur], index);
+        *s.swap_chain.chain, *s.RecordingSlot().acquire_semaphore, index);
     if (result == nri::Result::SUCCESS) {
       SwapChainImage &image = s.swap_chain.images[index];
       // Orders the first barrier after the semaphore wait, which covers this
@@ -260,9 +258,10 @@ bool BuildSwapChain(VideoState &s, u32 width, u32 height) {
   s.swap_chain = {};
   // Replaced with the images, since a submit that failed leaves its semaphore
   // signaled.
-  for (auto &semaphore : s.acquire_semaphores) {
-    semaphore = CreateHostFence(nri::SWAPCHAIN_SEMAPHORE, "acquire");
-    if (!semaphore)
+  for (FrameSlot &slot : s.slots) {
+    slot.acquire_semaphore =
+        CreateHostFence(nri::SWAPCHAIN_SEMAPHORE, "acquire");
+    if (!slot.acquire_semaphore)
       return false;
   }
   if (!width || !height)
@@ -407,7 +406,7 @@ void Video::Present(GuestTexture *frontBuffer) {
   RecordPresentPass(s, rt, *image);
   const u32 slot = s.recording_slot();
   ReflectionVisibility::Get().EndFrame(*s.command_list, slot);
-  GpuTimerEnd(*s.command_list, slot);
+  GPUFrameTimer::Get().End(*s.command_list, slot);
   SubmitAndPresentLocked(s, *image);
   s.frame_present_committed = true;
   AdvanceFrame(s, lock);

@@ -18,13 +18,10 @@
 #include "gpu/constant_buffers.h"
 #include "gpu/frame.h"
 #include "gpu/host_heap.h"
-#include "gpu/host_resource_heap.h"
 #include "gpu/native_texture_mirror.h"
 #include "gpu/physical_buffers.h"
 #include "gpu/pipeline/pipeline_cache.h"
-#include "gpu/pipeline/pso_precache.h"
-#include "gpu/pipeline/pso_recorder.h"
-#include "gpu/pipeline/vulkan_pipeline_cache.h"
+#include "gpu/pipeline/pipeline_precache.h"
 #include "gpu/reflection_visibility.h"
 #include "gpu/surface_registry.h"
 #include "gpu/vertex_declaration.h"
@@ -53,39 +50,11 @@ void ResetVideoStateLocked(VideoState &s) {
     s.command_list->End();
     s.command_list_open = false;
   }
-  s.open_events.clear();
-  s.render_target = nullptr;
-  s.depth_stencil = nullptr;
-  s.back_buffer_surface = nullptr;
-  s.last_drawn_rt = nullptr;
-  s.last_resolved_dst = nullptr;
-  s.fullscreen_chain_head = nullptr;
-  s.prefiltered_slot0 = nullptr;
-  s.bound_fb_rt = nullptr;
-  s.bound_fb_ds = nullptr;
-  s.draw_framebuffer_bound = false;
-  s.sources_transitioned = false;
-  for (u32 i = 0; i < 16; ++i)
-    s.BindTextureSlot(i, nullptr);
-  for (nri::VertexBufferDesc &view : s.vertex_views)
-    view = {};
-  s.index_view = {};
-  s.index_base = 0;
-  s.index_type = nri::IndexType::UINT16;
-  s.pipelineState = PipelineState{};
-  s.dirtyStates = DirtyStates(true);
-  s.vsConstantGroups = 0;
-  s.psConstantGroups = 0;
-  s.current_pso = nullptr;
-  s.viewport = {0.0f, 0.0f, kDesignCanvasWidth, kDesignCanvasHeight,
-                0.0f, 1.0f};
-  s.frame_present_committed = false;
-  s.occlusion_counting = false;
-  for (bool &pending : s.occlusion_result_pending)
-    pending = false;
-  s.occlusion_last_count = kOcclusionFullCount;
+  static_cast<DrawState &>(s) = DrawState{};
+  GuestTexture::MarkStateChanged();
+  for (FrameSlot &slot : s.slots)
+    slot.occlusion_result_pending = false;
   (void)ReflectionVisibility::Get().HiddenLocked(nullptr);
-  s.guest_gamma = 0.5f;
 }
 
 } // namespace
@@ -98,13 +67,13 @@ void Video::BeginShutdown() {
 }
 
 void Video::Shutdown() {
-  FlushPSOCapture();
-  StopPSOPrecache();
+  PipelinePrecache::Get().Flush();
+  PipelinePrecache::Get().Stop();
 
   auto &s = state();
 
 #if !defined(REBLUE_D3D12)
-  ShutdownVulkanCache();
+  PipelineCache::Get().ShutdownVulkanCache();
 #endif
 
   std::unique_lock lock(s.mutex, std::defer_lock);
@@ -140,8 +109,8 @@ void Video::Shutdown() {
   // the swap chain that holds their textures.
   s.swap_chain.images.clear();
   s.swap_chain.chain.reset();
-  for (u32 i = 0; i < kNumFrames; ++i)
-    s.acquire_semaphores[i].reset();
+  for (FrameSlot &slot : s.slots)
+    slot.acquire_semaphore.reset();
 }
 
 void Video::DetachTitle() {
@@ -149,7 +118,7 @@ void Video::DetachTitle() {
   if (!s.device)
     return;
   // The compiler threads read the shaders destroyed below.
-  SuspendPSOPrecache();
+  PipelinePrecache::Get().Suspend();
   {
     std::unique_lock lock(s.mutex, std::defer_lock);
     if (!LockRenderer(lock)) {
@@ -159,6 +128,7 @@ void Video::DetachTitle() {
     // Cleared before any destroy. With ready set, a drained resolve link
     // records a copy into a new command list.
     s.ready = false;
+    s.sun_shadow_near = {};
     if (DeviceIsLost()) {
       REXBD_WARN("DetachTitle: device lost, title GPU objects left alive");
       return;
@@ -168,7 +138,6 @@ void Video::DetachTitle() {
   }
 
   DrainAllSlots(s);
-  s.sun_shadow_near = {};
   SurfaceRegistry::Clear();
   EvictAllNativeTextures();
   DestroyResources(HostResourceHeap::Entries());
@@ -191,14 +160,12 @@ void Video::Reset() {
   s.deferred_destroy.Clear();
   HostResourceHeap::Reset();
   HostHeap::Get().Shutdown();
-  ResetPipelineCache();
-  ResetBootReplay();
-  ResetPSOPrecache();
+  PipelineCache::Get().Reset();
+  PipelinePrecache::Get().Reset();
   ResetShaderCacheEntries();
   ResetVertexDeclarations();
-  ResetSurfaceLevels();
   ResetBeginVertices();
-  ResetPhysicalBuffers();
+  PhysicalBuffers::Get().Reset();
   ResetConstantShadows();
   SetAlphaThreshold(0.0f);
   SetColorWriteOverride(-1);

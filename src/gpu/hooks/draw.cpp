@@ -33,7 +33,7 @@
 #include "gpu/device.h"
 #include "gpu/format.h"
 #include "gpu/frame.h"
-#include "gpu/host_resource_heap.h"
+#include "gpu/host_heap.h"
 #include "gpu/reflection_visibility.h"
 #include "gpu/shaders/shader_cache.h"
 
@@ -286,7 +286,7 @@ void ResolveIntoTexture(const char *hook, u32 flags, u32 dest_va, u32 level,
     return;
   }
   if (level == 0)
-    bd::gpu::Video::PromoteForGPUWrite(dst);
+    dst->PromoteForGPUWrite();
   bd::gpu::Video::TrackResolveSource(flags, dst, level, face);
   bd::gpu::Video::ResolveRtToTexture(dst);
 }

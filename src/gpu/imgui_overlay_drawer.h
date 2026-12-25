@@ -43,12 +43,6 @@ private:
   // state lock.
   void RetireTexture(ImTextureData &texture);
 
-  // Requires an open Present command list.
-  bool UploadRGBA8Texture(u32 w, u32 h, const u8 *rgba,
-                          NRIPtr<nri::Texture> &out_tex,
-                          NRIPtr<nri::Descriptor> &out_view,
-                          u32 &out_slot);
-
   u32 rt_w_ = 0;
   u32 rt_h_ = 0;
   CommandList *cmd_ = nullptr;
@@ -56,9 +50,7 @@ private:
   NRIPtr<nri::Pipeline> pipeline_;
   // The swap chain format pipeline_ was built for.
   nri::Format pipeline_format_ = nri::Format::UNKNOWN;
-  NRIPtr<nri::Texture> white_texture_;
-  NRIPtr<nri::Descriptor> white_view_;
-  u32 white_slot_ = 0;
+  std::unique_ptr<GuestTexture> white_texture_;
 };
 
 } // namespace bd::gpu

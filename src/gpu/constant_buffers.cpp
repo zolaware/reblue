@@ -30,8 +30,7 @@
 #include "gpu/device.h"
 #include "gpu/format.h"
 #include "gpu/frame.h"
-#include "gpu/host_resource_heap.h"
-#include "gpu/sampler_cache.h"
+#include "gpu/host_heap.h"
 #include "gpu/shaders/shader_cache.h"
 
 #if defined(REX_ARCH_AMD64)
@@ -461,8 +460,8 @@ ConstantAllocation UploadSharedConstants(u32 device_guest) {
   auto &s = upload_state();
   if (!s.ready)
     return {};
-  // bd_anisotropy participates in DecodeFromFetch's output, so a live change
-  // must miss the per-slot cache so stale sampler indices are re-resolved.
+  // bd.anisotropy changes what SamplerCache::Decode returns, so a live change
+  // must miss the per-slot cache.
   const i32 aniso_now = bd::cvars::Get().anisotropy.Get();
 
   // vs.textures is authoritative: our SetTexture hook replaces BD's recompiled
@@ -535,7 +534,7 @@ ConstantAllocation UploadSharedConstants(u32 device_guest) {
           (!flagged || std::memcmp(sc.fc, &fc_be, sizeof(sc.fc)) == 0)) {
         s.shared.samplerIndices[i] = sc.sampler;
       } else {
-        auto desc = DecodeFromFetch(fc_be.Decode());
+        auto desc = SamplerCache::Decode(fc_be.Decode());
 
         // Shell fur volumes encode shell depth in W, and X360-default WRAP
         // wraps a z=0 fetch's second tap to the tip slice and halves density,
@@ -543,7 +542,7 @@ ConstantAllocation UploadSharedConstants(u32 device_guest) {
         if (clamp3d) {
           desc.addressModes.w = nri::AddressMode::CLAMP_TO_EDGE;
         }
-        const u32 resolved = ResolveSlotLocked(desc);
+        const u32 resolved = vs.sampler_cache.SlotLocked(desc);
         std::memcpy(sc.fc, &fc_be, sizeof(sc.fc));
         sc.sampler = resolved;
         sc.aniso = aniso_now;

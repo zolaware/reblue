@@ -25,18 +25,6 @@ bool NRIInterface::Load(const nri::Device &device) {
              nri::Result::SUCCESS;
 }
 
-void NRIInterface::WriteDescriptors(
-    nri::DescriptorSet *set, u32 first,
-    std::span<const nri::Descriptor *const> views) const {
-  const nri::UpdateDescriptorRangeDesc update{
-      .descriptorSet = set,
-      .rangeIndex = 0,
-      .baseDescriptor = first,
-      .descriptors = views.data(),
-      .descriptorNum = static_cast<u32>(views.size())};
-  UpdateDescriptorRanges(&update, 1);
-}
-
 void NRIDeleter::operator()(nri::Device *object) const {
   nri::nriDestroyDevice(object);
 }

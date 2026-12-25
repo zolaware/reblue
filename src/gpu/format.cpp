@@ -13,6 +13,9 @@ namespace bd::gpu {
 namespace {
 namespace xe = rex::xenos;
 
+// The low bits of a D3DFMT word hold its Xenos texture format.
+constexpr u32 kTextureFormatMask = 0x3F;
+
 void WarnUnmapped(const char *what, u32 value) {
   REXBD_WARN_FIRST(8, "{}: no host mapping for value {}, using the neutral default",
                    what, value);
@@ -143,69 +146,48 @@ nri::FillMode ConvertFillMode(u32 value) {
   }
 }
 
-bool BCFormatFromGuestByte(u32 guest_format, nri::Format &out) {
-  switch (static_cast<xe::TextureFormat>(guest_format)) {
-  case xe::TextureFormat::k_DXT1:
-    out = nri::Format::BC1_RGBA_UNORM;
-    return true;
-  case xe::TextureFormat::k_DXT2_3:
-    out = nri::Format::BC2_RGBA_UNORM;
-    return true;
-  case xe::TextureFormat::k_DXT4_5:
-    out = nri::Format::BC3_RGBA_UNORM;
-    return true;
+nri::Format ConvertTextureFormat(xe::TextureFormat format) {
+  switch (format) {
+  case xe::TextureFormat::k_8:
+    return nri::Format::R8_UNORM;
   case xe::TextureFormat::k_8_8_8_8:
-    out = nri::Format::RGBA8_UNORM;
-    return true;
+    return nri::Format::RGBA8_UNORM;
+  case xe::TextureFormat::k_16_16_EDRAM:
+  case xe::TextureFormat::k_16_16_FLOAT:
+    return nri::Format::RG16_SFLOAT;
+  case xe::TextureFormat::k_16_16_16_16_FLOAT:
+    return nri::Format::RGBA16_SFLOAT;
+  case xe::TextureFormat::k_32_FLOAT:
+    return nri::Format::R32_SFLOAT;
+  // 7e3 HDR data. UNORM would clamp it.
+  case xe::TextureFormat::k_2_10_10_10_AS_16_16_16_16:
+  case xe::TextureFormat::k_2_10_10_10_FLOAT_EDRAM:
+    return kSceneColorFormat;
+  case xe::TextureFormat::k_24_8:
+  case xe::TextureFormat::k_24_8_FLOAT:
+    return kDepthStencilFormat;
+  case xe::TextureFormat::k_DXT1:
+    return nri::Format::BC1_RGBA_UNORM;
+  case xe::TextureFormat::k_DXT2_3:
+    return nri::Format::BC2_RGBA_UNORM;
+  case xe::TextureFormat::k_DXT4_5:
+    return nri::Format::BC3_RGBA_UNORM;
   default:
-    return false;
+    return nri::Format::UNKNOWN;
   }
 }
 
 nri::Format ConvertGuestFormat(u32 guest_format) {
-  switch (static_cast<D3DFormat>(guest_format)) {
-  case D3DFormat::kA16B16G16R16F:
-    return nri::Format::RGBA16_SFLOAT;
-  case D3DFormat::kA2B10G10R10FEDRAM:
-    // 7e3 float EDRAM data needs a float target.
-    return nri::Format::RGBA16_SFLOAT;
-  case D3DFormat::kA8B8G8R8:
-  case D3DFormat::kA8R8G8B8:
-  case D3DFormat::kX8R8G8B8:
-  case D3DFormat::kBD8888:
-  case D3DFormat::kBD8888Alt:
-    return nri::Format::RGBA8_UNORM;
-  case D3DFormat::kBD2101010As16161616:
-  case D3DFormat::kBare2101010As16161616:
-    // X360 7e3 HDR EDRAM format. It must stay float: UNORM would clamp the
-    // HDR scene the posteff chain relies on.
-    return kSceneColorFormat;
-  case D3DFormat::kD24FS8:
-  case D3DFormat::kD24S8:
-    return kDepthStencilFormat;
-  case D3DFormat::kR32F:
-    return nri::Format::R32_SFLOAT;
-  case D3DFormat::kG16R16F:
-  case D3DFormat::kG16R16FAlt:
-    return nri::Format::RG16_SFLOAT;
-  case D3DFormat::kIndex16:
-    return nri::Format::R16_UINT;
-  case D3DFormat::kIndex32:
-    return nri::Format::R32_UINT;
-  case D3DFormat::kL8:
-  case D3DFormat::kL8Alt:
-  case D3DFormat::kA8:
-    // A8 stores as single-channel R8_UNORM, and the shader swizzles at sample
-    // time.
-    return nri::Format::R8_UNORM;
-  default:
-    // Never invent a format: callers make RT capability decisions off the
-    // result. UNKNOWN forces a clean failure at the actual problem site.
+  const nri::Format format = ConvertTextureFormat(
+      static_cast<xe::TextureFormat>(guest_format & kTextureFormatMask));
+  if (format == nri::Format::UNKNOWN ||
+      nri::nriGetFormatProps(format)->isCompressed) {
     REXBD_ERROR(
         "ConvertGuestFormat: unknown guest format 0x{:08X}, returning UNKNOWN",
         guest_format);
     return nri::Format::UNKNOWN;
   }
+  return format;
 }
 
 bool IsRenderTargetCapable(nri::Format format) {

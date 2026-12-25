@@ -8,10 +8,7 @@
  *            See LICENSE file in the project root for full license text.
  */
 #include <algorithm>
-#include <cstring>
 #include <format>
-#include <mutex>
-#include <unordered_set>
 
 #include <rex/memory.h>
 #include <rex/ppc/hook.h>
@@ -22,13 +19,12 @@
 #include "gpu/d3d.h"
 #include "gpu/device.h"
 #include "gpu/format.h"
-#include "gpu/host_resource_heap.h"
+#include "gpu/host_heap.h"
 #include "gpu/native_texture_mirror.h"
 #include "gpu/nri_interface.h"
 #include "gpu/output.h"
 #include "gpu/physical_buffers.h"
 #include "gpu/surface_registry.h"
-#include "gpu/texture_upload.h"
 
 namespace {
 
@@ -93,31 +89,14 @@ bd::gpu::GuestTexture *D3DDevice_CreateTexture_hook(u32 width, u32 height,
   texture->guestFormat = format;
   texture->SetViewDimension(view_dimension);
 
-  // BD binds CreateTexture(usage=0) textures as render targets
-  // (R16G16B16A16_UNORM HDR intermediates), so every format that supports it
-  // gets the attachment usage.
-  nri::TextureDesc desc = bd::gpu::HostTextureDesc(
-      host_format, texture->hostWidth, texture->hostHeight);
-  desc.mipNum = static_cast<nri::Dim_t>(std::max(levels, 1u));
-  if (is_volume) {
-    desc.type = nri::TextureType::TEXTURE_3D;
-    desc.usage = nri::TextureUsageBits::SHADER_RESOURCE;
-    desc.depth = static_cast<nri::Dim_t>(std::max(depth, 1u));
-  } else if (is_cube) {
-    // Guest cube creation passes depth=6. A resolve writes one face at a time,
-    // and InitializeTargetLocked clears the others.
-    desc.layerNum = 6;
-  }
-
   if (bd::gpu::Video::HostDevice()) {
-    texture->textureHolder = bd::gpu::CreateHostTexture(
-        desc, std::format("texture {}x{}", texture->hostWidth,
-                          texture->hostHeight));
-    texture->SetTexture(texture->textureHolder.get());
+    const bool created = texture->SetTexture(bd::gpu::CreateHostTexture(
+        texture->HostDesc(), std::format("texture {}x{}", texture->hostWidth,
+                                         texture->hostHeight)));
     // Without a descriptorIndex the copy_color path in Present can't sample an
     // RT and falls back to clear-only (black). A depth texture gets its
     // descriptor from the first resolve that samples it.
-    if (texture->texture && (is_volume || !is_depth))
+    if (created && (is_volume || !is_depth))
       bd::gpu::Video::BindTextureSRV(texture);
   } else {
     REXBD_ERROR("CreateTexture fired before Video host device exists");
@@ -154,7 +133,7 @@ u32 LockBufferMirror(u32 buffer, u32 offset_to_lock,
                      bd::gpu::ResourceType type) {
   // The mirror reflection plane fetch (mcl_mirror_FetchReflectionPlaneTri)
   // locks an engine-owned struct and reads the result without a null check.
-  auto *b = bd::gpu::ResolveGuestBuffer(buffer, type);
+  auto *b = bd::gpu::PhysicalBuffers::Get().Resolve(buffer, type);
   if (!b || !b->guestMirrorVa)
     return 0;
   return b->guestMirrorVa + offset_to_lock;
@@ -180,7 +159,7 @@ bd::gpu::GuestBuffer *D3DDevice_CreateIndexBuffer_hook(u32 length,
     return nullptr;
   // The engine also creates "untyped" IBs with format=0 (D3DFMT_UNKNOWN), which
   // draw as 16-bit.
-  b->indexType = format == u32(bd::gpu::D3DFormat::kIndex32)
+  b->indexType = format == u32(bd::gpu::D3DIndexFormat::kIndex32)
                      ? nri::IndexType::UINT32
                      : nri::IndexType::UINT16;
   return b;
@@ -219,8 +198,8 @@ void UnlockGuestBuffer(bd::gpu::GuestBuffer *b, u32 stride_bytes) {
       return;
   }
 
-  bd::gpu::UploadSwapped(*b->buffer, 0, b->guestMirrorVa, b->dataSize,
-                         stride_bytes);
+  bd::gpu::PhysicalBuffers::UploadSwapped(*b->buffer, 0, b->guestMirrorVa,
+                                          b->dataSize, stride_bytes);
 }
 
 u32 D3DVertexBuffer_Unlock_hook(u32 buffer) {
@@ -236,53 +215,12 @@ u32 D3DIndexBuffer_Unlock_hook(u32 buffer) {
   return 0;
 }
 
-// D3DTexture_GetSurfaceLevel hands the engine a raw 0x30 surface struct
-// (refcount at +0x04, parent texture VA at +0x18), not a HostResourceHeap
-// resource. Track them so Release/Destroy honor the in-struct refcount and free
-// the struct to HostHeap at zero instead of leaking it.
-namespace {
-std::mutex g_surface_level_mutex;
-std::unordered_set<u32> g_surface_levels;
-
-void RegisterSurfaceLevel(u32 va) {
-  std::lock_guard<std::mutex> lk(g_surface_level_mutex);
-  g_surface_levels.insert(va);
-}
-bool IsSurfaceLevel(u32 va) {
-  std::lock_guard<std::mutex> lk(g_surface_level_mutex);
-  return g_surface_levels.count(va) != 0;
-}
-bool TakeSurfaceLevel(u32 va) {
-  std::lock_guard<std::mutex> lk(g_surface_level_mutex);
-  return g_surface_levels.erase(va) != 0;
-}
-
-// Frees the struct to HostHeap at zero. Untracked VAs return 0 (matching the
-// unknown-resource path in D3DResource_Release_hook).
-u32 ReleaseSurfaceLevel(rex::memory::MappedPtr<bd::gpu::D3DResource> res) {
-  const u32 surface_va = res.GetGuestAddress();
-  if (!IsSurfaceLevel(surface_va))
-    return 0;
-  const u32 prev = res->ReferenceCount;
-  if (prev == 0)
-    return 0;
-  const u32 next = prev - 1;
-  res->ReferenceCount = next;
-  if (next == 0) {
-    TakeSurfaceLevel(surface_va);
-    bd::gpu::HostHeap::Get().FreeGuest(surface_va);
-  }
-  return next;
-}
-} // namespace
-
 u32 D3DResource_Release_hook(rex::memory::MappedPtr<bd::gpu::D3DResource> res) {
   if (!res)
     return 0;
   bd::gpu::ResourceType type;
-  if (!bd::gpu::HostResourceHeap::GetType(res.GetGuestAddress(), &type)) {
-    return ReleaseSurfaceLevel(res);
-  }
+  if (!bd::gpu::HostResourceHeap::GetType(res.GetGuestAddress(), &type))
+    return 0;
   const u32 prev = res->ReferenceCount;
   if (prev == 0)
     return 0;
@@ -298,10 +236,8 @@ u32 D3DResource_AddRef_hook(rex::memory::MappedPtr<bd::gpu::D3DResource> res) {
   if (!res)
     return 0;
   bd::gpu::ResourceType ignored;
-  if (!bd::gpu::HostResourceHeap::GetType(res.GetGuestAddress(), &ignored)) {
-    if (!IsSurfaceLevel(res.GetGuestAddress()))
-      return 0; // same in-struct refcount
-  }
+  if (!bd::gpu::HostResourceHeap::GetType(res.GetGuestAddress(), &ignored))
+    return 0;
   const u32 next = u32(res->ReferenceCount) + 1;
   res->ReferenceCount = next;
   return next;
@@ -311,13 +247,8 @@ void D3DResource_Destroy_hook(u32 res_guest) {
   if (!res_guest)
     return;
   bd::gpu::ResourceType type;
-  if (!bd::gpu::HostResourceHeap::GetType(res_guest, &type)) {
-    if (TakeSurfaceLevel(res_guest)) {
-      bd::gpu::HostHeap::Get().FreeGuest(res_guest);
-    }
-    return;
-  }
-  bd::gpu::Video::QueueResourceDestroy(res_guest, type);
+  if (bd::gpu::HostResourceHeap::GetType(res_guest, &type))
+    bd::gpu::Video::QueueResourceDestroy(res_guest, type);
 }
 
 u32 D3DResource_GetType_hook(u32 res_guest) {
@@ -352,28 +283,17 @@ u32 D3DResource_GetType_hook(u32 res_guest) {
   return 0;
 }
 
-// The size the recompiled body's own XMemAlloc asks for.
-constexpr u32 kD3DSurfaceAllocSize = 0x30;
-constexpr u32 kD3DSurfaceAllocAlign = 0x10;
-
-u32 D3DTexture_GetSurfaceLevel_hook(u32 texture_guest, u32 level) {
-  // HostHeap-allocated and tracked, so Release/Destroy free it rather than
-  // leak.
-  const u32 surface_guest = bd::gpu::HostHeap::Get().AllocGuest(
-      kD3DSurfaceAllocSize, kD3DSurfaceAllocAlign);
-  if (!surface_guest)
-    return 0;
-  auto *surf = bd::mem::at<bd::gpu::D3DSurface>(surface_guest);
+bd::gpu::GuestSurfaceLevel *D3DTexture_GetSurfaceLevel_hook(u32 texture_guest,
+                                                            u32 level) {
+  auto *surf = bd::gpu::HostResourceHeap::Alloc<bd::gpu::GuestSurfaceLevel>();
   if (!surf)
-    return 0;
-  RegisterSurfaceLevel(surface_guest);
-  std::memset(surf, 0, sizeof(*surf));
-  surf->resource.Common = 0x44100004u;
-  surf->resource.ReferenceCount = 1u;
-  surf->resource.BaseFlush = 0xFFFF0000u;
-  surf->SurfaceInfo = texture_guest; // parent texture VA
-  surf->DepthInfo = level << 28;     // encodes mip level
-  return surface_guest;
+    return nullptr;
+  surf->x360.resource.Common = 0x44100004u;
+  surf->x360.resource.ReferenceCount = 1u;
+  surf->x360.resource.BaseFlush = 0xFFFF0000u;
+  surf->x360.SurfaceInfo = texture_guest;
+  surf->x360.DepthInfo = level << 28; // encodes mip level
+  return surf;
 }
 
 void WarnIfScaled(const bd::gpu::GuestTexture *tex, const char *what) {
@@ -397,7 +317,7 @@ void LockTexture(u32 texture_guest,
     return;
   tex->cpuWritten = true;
   WarnIfScaled(tex, "LockRect");
-  const u32 pitch = bd::gpu::ComputeTexturePitch(tex);
+  const u32 pitch = tex->LockPitch();
   const u32 slice_pitch = pitch * tex->height;
   if (!slice_pitch)
     return;
@@ -412,7 +332,6 @@ void LockTexture(u32 texture_guest,
 void D3DSurface_LockRect_hook(rex::memory::MappedPtr<const bd::gpu::D3DSurface> surface,
                               rex::memory::MappedPtr<bd::gpu::D3DLockedRect> locked,
                               u32 /*rect*/, u32 /*flags*/) {
-  // SurfaceInfo holds the parent texture VA (D3DTexture_GetSurfaceLevel_hook).
   LockTexture(surface ? u32(surface->SurfaceInfo) : 0u, locked);
 }
 
@@ -429,18 +348,12 @@ void D3DLineTexture_LockRect_hook(u32 texture_guest, u32 /*level*/,
 u32 D3DResource_Unlock_hook(u32 resource, u32 /*a2*/, u32 /*a3*/) {
   auto *tex =
       bd::gpu::HostResourceHeap::FromGuest<bd::gpu::GuestTexture>(resource);
-  if (tex && tex->mappedMemory) {
-    bd::gpu::UploadTextureFromMapped(tex);
-  }
+  if (tex)
+    tex->UploadMapped();
   return 0;
 }
 
 } // namespace
-
-void bd::gpu::ResetSurfaceLevels() {
-  std::lock_guard<std::mutex> lk(g_surface_level_mutex);
-  g_surface_levels.clear();
-}
 
 REX_HOOK(D3DDevice_CreateSurface, D3DDevice_CreateSurface_hook);
 REX_HOOK(D3DDevice_CreateTexture, D3DDevice_CreateTexture_hook);

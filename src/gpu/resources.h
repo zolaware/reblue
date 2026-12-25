@@ -18,9 +18,13 @@
 #include <atomic>
 #include <bitset>
 #include <cmath>
+#include <cstddef>
 #include <memory>
 #include <rex/types.h>
 #include <rex/utility.h>
+#include <rex/xenos/format.h>
+#include <span>
+#include <string_view>
 #include <unordered_set>
 #include <utility>
 #include <vector>
@@ -32,6 +36,8 @@
 
 namespace bd::gpu {
 
+struct VideoState;
+
 enum class ResourceType : u32 {
   Texture = 0,
   VolumeTexture = 1,
@@ -42,6 +48,7 @@ enum class ResourceType : u32 {
   VertexDeclaration = 6,
   VertexShader = 7,
   PixelShader = 8,
+  SurfaceLevel = 9,
 };
 
 constexpr bool IsTexture(ResourceType type) {
@@ -70,13 +77,34 @@ enum class TextureDimension : u8 {
   kCube,
 };
 
+// The D3D12 texture data pitch alignment.
+constexpr u32 kUploadRowAlignment = 256;
+
+// row_pitch is a multiple of kUploadRowAlignment.
+struct TextureLevel {
+  const void *data = nullptr;
+  size_t size = 0;
+  u32 row_pitch = 0;
+  u32 mip = 0;
+  u32 layer = 0;
+};
+
+struct UploadedTextureDesc {
+  TextureDimension dimension = TextureDimension::k2D;
+  rex::xenos::TextureFormat format = rex::xenos::TextureFormat::k_8_8_8_8;
+  u32 width = 0;
+  u32 height = 0;
+  u32 depth = 0;
+  u32 mip_levels = 1;
+};
+
 struct GuestTexture : rex::NonCopyable {
   GuestTextureX360 x360;
 
   ResourceType type = ResourceType::Texture;
 
-  NRIPtr<nri::Texture> textureHolder;
   // Written only through SetTexture.
+  NRIPtr<nri::Texture> textureHolder;
   nri::Texture *texture = nullptr;
   NRIPtr<nri::Descriptor> textureView;
   // The render or depth target view, created by Target on first use.
@@ -145,6 +173,47 @@ struct GuestTexture : rex::NonCopyable {
   // cannot be created. Valid while the texture keeps its host resource.
   Attachment Target();
 
+  // A texture that holds the levels, readable by shaders. nullptr on failure.
+  static std::unique_ptr<GuestTexture>
+  CreateMirror(const UploadedTextureDesc &desc,
+               std::span<const TextureLevel> levels);
+  // Records into the open command list.
+  static std::unique_ptr<GuestTexture>
+  CreateUploadedLocked(VideoState &s, const UploadedTextureDesc &desc,
+                       std::span<const TextureLevel> levels, const char *tag);
+
+  // A sampled color target that a host pass writes and a later one reads.
+  // nullptr on failure.
+  static std::unique_ptr<GuestTexture>
+  CreateScratchLocked(u32 width, u32 height, nri::Format format,
+                      std::string_view tag);
+  static void RetireLocked(std::unique_ptr<GuestTexture> &t);
+
+  nri::TextureDesc HostDesc() const;
+
+  // Recreates the host resource at the current logical size and scale. Contents
+  // are dropped.
+  void Recreate();
+  void Resize(u32 w, u32 h);
+
+  // Hands the host objects to the current frame slot, which frees them after
+  // its fence.
+  void ParkGPUObjects();
+  void ParkGPUObjectsLocked();
+
+  // Before the engine's first GPU write: gives the texture the host scale once
+  // if it is a plain render-capable 2D texture nothing has written yet.
+  void PromoteForGPUWrite();
+  // Puts a host scaled texture back to scale 1 before its first CPU write.
+  void DemoteForCPUWrite();
+  // Call before a promoted texture is freed.
+  void ForgetPromoted();
+
+  // Row pitch in bytes of mappedMemory, 0 for an unknown format.
+  u32 LockPitch() const;
+  // Copies mappedMemory into subresource 0 through the upload ring.
+  void UploadMapped();
+
   // Steps on every change to any texture's host resource, state, resolve
   // link, descriptor, view dimension, sample count, scale or companions, on
   // every texture destroyed and on every texture slot bind. The draw path
@@ -165,9 +234,15 @@ struct GuestTexture : rex::NonCopyable {
     sampleGeneration.fetch_add(1, std::memory_order_relaxed);
     MarkStateChanged();
   }
-  void SetTexture(nri::Texture *t) {
-    texture = t;
+  // False for a null texture. The caller parked the objects of the old one.
+  bool SetTexture(NRIPtr<nri::Texture> host) {
+    textureHolder = std::move(host);
+    texture = textureHolder.get();
+    state = kStateUndefined;
+    fresh = true;
+    roleNamed = false;
     MarkSampleChanged();
+    return texture != nullptr;
   }
   void SetSourceSurface(GuestTexture *src) {
     sourceSurface = src;
@@ -186,7 +261,7 @@ struct GuestTexture : rex::NonCopyable {
     MarkSampleChanged();
   }
   // Leaves hostWidth and hostHeight as they are. Callers follow with SetSize
-  // or RecreateTexture.
+  // or Recreate.
   void SetScale(float x, float y) {
     scaleX = x;
     scaleY = y;
@@ -305,6 +380,14 @@ struct GuestVertexDeclaration : rex::NonCopyable {
   GuestVertexDeclaration() = default;
 };
 
+// What D3DTexture_GetSurfaceLevel returns. SurfaceInfo holds the parent texture
+// VA.
+struct GuestSurfaceLevel {
+  D3DSurface x360;
+
+  ResourceType type = ResourceType::SurfaceLevel;
+};
+
 // Reserved bindless descriptors for unbound textures: a shader may legally
 // index these for dimensions it does not use.
 enum : u32 {
@@ -316,10 +399,6 @@ enum : u32 {
 
 // Sentinel for "not registered with the bindless heap yet".
 constexpr u32 kInvalidDescriptorIndex = ~u32{0};
-
-// 256-aligned (PITCH_ALIGNMENT 0x100) row pitch in bytes for one mip-0 row of
-// 'tex'. Drives the LockRect scratch size and the upload footprint.
-u32 ComputeTexturePitch(const GuestTexture *tex);
 
 GuestShader *CreateShader(const be_u32 *function, ResourceType type);
 

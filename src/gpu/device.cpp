@@ -2,7 +2,8 @@
  * @file    gpu/device.cpp
  * @brief   Starting the host device. The adapter choice, the NRI device and
  *          its queue, the per-frame objects, the back buffer placeholder,
- *          and the device accessors.
+ *          host resource creation, the device loss report, and the device
+ *          accessors.
  *
  * @copyright Copyright (c) 2026 Tom Clay <tomc@tctechstuff.com>
  *            All rights reserved.
@@ -11,10 +12,12 @@
  */
 #include "gpu/device.h"
 
+#include <atomic>
 #include <chrono>
 #include <cstring>
 #include <format>
 #include <iterator>
+#include <memory>
 #include <mutex>
 #include <optional>
 #include <string>
@@ -22,6 +25,7 @@
 #include <unordered_map>
 #include <utility>
 
+#include <rex/app/app.h>
 #include <rex/kernel/title_runtime.h>
 #include <rex/platform/native_window.h>
 #include <rex/ui/style.h>
@@ -35,16 +39,14 @@
 #include "core/logging.h"
 #include "core/mem.h"
 #include "gpu/backend.h"
-#include "gpu/bindless_allocator.h"
 #include "gpu/constant_buffers.h"
 #include "gpu/format.h"
 #include "gpu/frame.h"
 #include "gpu/gpu_profiling.h"
 #include "gpu/host_heap.h"
-#include "gpu/host_resource_heap.h"
 #include "gpu/output.h"
-#include "gpu/pipeline/pso_recorder.h"
-#include "gpu/pipeline/vulkan_pipeline_cache.h"
+#include "gpu/pipeline/pipeline_cache.h"
+#include "gpu/pipeline/pipeline_precache.h"
 #include "platform/platform.h"
 
 #if defined(REBLUE_D3D12)
@@ -63,6 +65,8 @@ namespace {
 constexpr nri::GraphicsAPI kGraphicsAPI =
     g_vulkan ? nri::GraphicsAPI::VK : nri::GraphicsAPI::D3D12;
 constexpr u64 kZeroBufferSize = 4096;
+
+std::atomic<bool> g_device_lost_reported{false};
 
 #if defined(NDEBUG)
 constexpr bool kDebugLayers = false;
@@ -257,14 +261,15 @@ bool CreateFrameObjects(VideoState &s) {
   // The names identify the queue and the lists in device loss diagnostics.
   nri.SetDebugName(s.queue, "reblue direct queue");
   for (u32 i = 0; i < kNumFrames; ++i) {
-    if (!s.command_lists[i].Init(*s.queue, *s.zero_buffer)) {
+    CommandList &list = s.slots[i].command_list;
+    if (!list.Init(*s.queue, *s.zero_buffer)) {
       REXBD_ERROR("Creating the command list of frame slot {} failed", i);
       return false;
     }
-    nri.SetDebugName(s.command_lists[i].Buffer(),
+    nri.SetDebugName(list.Buffer(),
                      std::format("reblue frame list {}", i).c_str());
   }
-  s.command_list = &s.command_lists[0];
+  s.command_list = &s.slots[0].command_list;
 
   s.frame_fence = CreateHostFence(0, "frame");
   if (!s.frame_fence)
@@ -357,7 +362,7 @@ bool Video::CreateHostDevice(const rex::NativeWindow &window, u32 window_w,
 #if defined(REBLUE_D3D12)
     DenyDebugMessages(*s.device);
 #else
-    InitVulkanCache(*s.device);
+    PipelineCache::Get().InitVulkanCache(*s.device);
 #endif
     s.shadow_comparison_supported = SupportsShadowComparison(*s.device);
     if (!s.shadow_comparison_supported)
@@ -429,7 +434,7 @@ bool Video::CreateHostDevice(const rex::NativeWindow &window, u32 window_w,
     bb->format = nri::Format::BGRA8_UNORM;
     bb->SetViewDimension(TextureDimension::k2D);
     // The per-Present blit samples this back buffer.
-    if (!BuildHostTexture(bb, "backbuffer-rt") ||
+    if (!bb->SetTexture(CreateHostTexture(bb->HostDesc(), "backbuffer-rt")) ||
         BindTextureSRVLocked(s, bb) == kInvalidDescriptorIndex) {
       REXBD_ERROR("Back-buffer initialization failed");
       HostResourceHeap::Free(bb);
@@ -453,7 +458,7 @@ bool Video::CreateHostDevice(const rex::NativeWindow &window, u32 window_w,
 
   // Background-precompile the static PSO cache. Entries whose shaders/decls do
   // not exist yet are deferred until CreateShader/CreateVertexDeclaration.
-  ReplayBootCache();
+  PipelinePrecache::Get().Replay();
   return true;
 }
 
@@ -481,6 +486,189 @@ const nri::PipelineLayout *Video::MainPipelineLayout() {
 
 u32 CurrentRenderPassId() {
   return bd::mem::global_load_fast(addr::kCurrentRenderPassId);
+}
+
+bool ReportDeviceLostResult(nri::Result result, const char *context) {
+  if (result != nri::Result::DEVICE_LOST)
+    return false;
+  if (g_device_lost_reported.exchange(true, std::memory_order_acq_rel))
+    return true;
+
+  REXBD_CRITICAL("graphics device removed (at {})", context);
+  // Before the dialog: this is the only window in which the runtime still holds
+  // the breadcrumb and page fault data for the dead device. NRI logs them
+  // through the message callback.
+  nri::DeviceLostDump dump{};
+  if (nri::nriReportDeviceLostInfo(*state().device, dump) !=
+      nri::Result::SUCCESS)
+    REXBD_WARN("No device lost diagnostics from this device");
+  rex::log::Flush();
+  bd::platform::HostUI::ShowFatal(
+      "Graphics Device Lost",
+      "The graphics device was lost. re:Blue has to close.\n\n"
+      "See the log file for details.");
+  rex::app::RequestShutdown(1);
+  return true;
+}
+
+bool CheckDeviceRemoved(const char *context) {
+  if (DeviceIsLost())
+    return true;
+  const auto &s = state();
+  if (!s.device || !s.queue)
+    return false;
+  return ReportDeviceLostResult(
+      NRIInterface::Get().QueueSubmit(*s.queue, nri::QueueSubmitDesc{}),
+      context);
+}
+
+bool DeviceIsLost() {
+  return g_device_lost_reported.load(std::memory_order_acquire);
+}
+
+bool FinishCreate(nri::Result result, nri::Object *object, const char *kind,
+                  std::string_view tag) {
+  if (result != nri::Result::SUCCESS) {
+    REXBD_ERROR("Creating {} '{}' failed with result {}", kind, tag,
+                static_cast<i32>(result));
+    // Every create fails on a removed device, so the loss is reported here
+    // instead of at the first null resource.
+    if (!ReportDeviceLostResult(result, kind))
+      CheckDeviceRemoved(kind);
+    return false;
+  }
+  NRIInterface::Get().SetDebugName(object, std::string(tag).c_str());
+  return true;
+}
+
+GuestTexture *GetOrCreateDebugTexture() {
+  auto &s = state();
+  std::lock_guard lock(s.mutex);
+  if (s.debug_texture)
+    return s.debug_texture;
+  if (!s.ready || !BeginCommandList(s))
+    return nullptr;
+
+  auto *t = new GuestTexture(ResourceType::RenderTarget);
+  t->SetSize(4, 4);
+  t->format = nri::Format::RGBA8_UNORM;
+  t->mipLevels = 1;
+  t->SetViewDimension(TextureDimension::k2D);
+
+  if (!t->SetTexture(CreateHostTexture(t->HostDesc(), "debug-fallback"))) {
+    delete t;
+    return nullptr;
+  }
+
+  // The slot comes last, so a failure has none to give back.
+  const Attachment target = t->Target();
+  if (!target || BindTextureSRVLocked(s, t) == kInvalidDescriptorIndex) {
+    REXBD_ERROR("GetOrCreateDebugTexture: no view or bindless slot for the "
+                "fallback texture");
+    delete t;
+    return nullptr;
+  }
+
+  s.command_list->SetTargets(target, {});
+  s.command_list->ClearColor({1.0f, 1.0f, 1.0f, 1.0f});
+  s.command_list->ClearTargets();
+  s.command_list->Transition(*t, kStateShaderRead);
+  s.draw_framebuffer_bound = false;
+
+  s.debug_texture = t;
+  return s.debug_texture;
+}
+
+NRIPtr<nri::Buffer> CreateHostBuffer(const nri::BufferDesc &desc,
+                                     nri::MemoryLocation location,
+                                     const char *tag) {
+  // The NRI heap macros expand to a null memory object with the location as the
+  // offset.
+  return CreateHostObject<nri::Buffer>(
+      "buffer", tag, [&](nri::Device &device, nri::Buffer *&buffer) {
+        return NRIInterface::Get().CreatePlacedBuffer(
+            device, nullptr, static_cast<u64>(location), desc, buffer);
+      });
+}
+
+NRIPtr<nri::Texture> CreateHostTexture(const nri::TextureDesc &desc,
+                                       std::string_view tag) {
+  nri::TextureDesc cleared = desc;
+  const bool depth =
+      (desc.usage & nri::TextureUsageBits::DEPTH_STENCIL_ATTACHMENT) != 0;
+  const bool color =
+      (desc.usage & nri::TextureUsageBits::COLOR_ATTACHMENT) != 0;
+  if (depth)
+    cleared.optimizedClearValue.depthStencil = {1.0f, 0};
+
+  return CreateHostObject<nri::Texture>(
+      "texture", tag, [&](nri::Device &device, nri::Texture *&texture) {
+        const auto &nri = NRIInterface::Get();
+        // Legacy D3D12 barriers cannot discard, and a suballocated attachment
+        // needs a discard or a clear of each subresource before its first use.
+        const bool committed =
+            !g_vulkan && (depth || color) &&
+            (desc.mipNum > 1 || desc.layerNum > 1) &&
+            !nri.GetDeviceDesc(device).features.enhancedBarriers;
+        const nri::Result result =
+            committed ? nri.CreateCommittedTexture(
+                            device, nri::MemoryLocation::DEVICE, 0.0f, cleared,
+                            texture)
+                      : nri.CreatePlacedTexture(device, NriDeviceHeap, cleared,
+                                                texture);
+        if (result != nri::Result::SUCCESS)
+          REXBD_ERROR("CreateHostTexture({}): {}x{} fmt={}", tag, desc.width,
+                      desc.height, static_cast<u32>(desc.format));
+        return result;
+      });
+}
+
+NRIPtr<nri::Descriptor> CreateHostTextureView(const nri::TextureViewDesc &desc,
+                                              const char *tag) {
+  return CreateHostObject<nri::Descriptor>(
+      "texture view", tag, [&](nri::Device &, nri::Descriptor *&view) {
+        return NRIInterface::Get().CreateTextureView(desc, view);
+      });
+}
+
+NRIPtr<nri::Descriptor> CreateHostBufferView(const nri::BufferViewDesc &desc,
+                                             const char *tag) {
+  return CreateHostObject<nri::Descriptor>(
+      "buffer view", tag, [&](nri::Device &, nri::Descriptor *&view) {
+        return NRIInterface::Get().CreateBufferView(desc, view);
+      });
+}
+
+NRIPtr<nri::Fence> CreateHostFence(u64 initial, const char *tag) {
+  return CreateHostObject<nri::Fence>(
+      "fence", tag, [&](nri::Device &device, nri::Fence *&fence) {
+        return NRIInterface::Get().CreateFence(
+            device, {.initialValue = initial}, fence);
+      });
+}
+
+NRIPtr<nri::Pipeline>
+CreateHostGraphicsPipeline(const nri::GraphicsPipelineDesc &desc,
+                           std::string_view tag) {
+  return CreateHostObject<nri::Pipeline>(
+      "pipeline", tag, [&](nri::Device &device, nri::Pipeline *&pipeline) {
+        return PipelineCache::Get().CreatePipeline(device, desc, pipeline);
+      });
+}
+
+nri::MemoryLocation GeometryMemory(GeometryClass cls) {
+  const nri::Device *device = Video::HostDevice();
+  if (!device || cls != GeometryClass::Static)
+    return nri::MemoryLocation::HOST_UPLOAD;
+  // Without resizable BAR, Vulkan reports a window of about 256 MB as the
+  // device upload heap, which is too small for the static geometry.
+  const nri::DeviceDesc &desc = NRIInterface::Get().GetDeviceDesc(*device);
+  const bool device_upload =
+      desc.adapterDesc.architecture == nri::Architecture::INTEGRATED ||
+      (desc.memory.deviceUploadHeapSize != 0 &&
+       desc.memory.deviceUploadHeapSize >= desc.adapterDesc.videoMemorySize / 2);
+  return device_upload ? nri::MemoryLocation::DEVICE_UPLOAD
+                       : nri::MemoryLocation::HOST_UPLOAD;
 }
 
 } // namespace bd::gpu

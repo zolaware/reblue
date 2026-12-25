@@ -218,7 +218,7 @@ REX_MIDASM_HOOK(bdSsScatterTextureResizeHook, (u32 textureVA)) {
   u32 w = 0;
   u32 h = 0;
   bd::engine::SsScatterPrepassSize(w, h);
-  bd::gpu::Video::ResizeTexture(texture, w, h);
+  texture->Resize(w, h);
 }
 REX_MIDASM_AT(bdSsScatterTextureResizeHook, kbdSsScatterTextureResizeHook,
               before, r6);

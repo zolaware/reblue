@@ -39,18 +39,15 @@ constexpr nri::AccessStage kCounterDraw{
 constexpr nri::AccessStage kCounterRead{nri::AccessBits::COPY_SOURCE,
                                         nri::StageBits::COPY};
 
-// The last access of each slot's counter. It carries over from frame to frame.
-nri::AccessStage g_counterAccess[kNumFrames];
-
-void MoveCounter(VideoState &s, u32 slot, const nri::AccessStage &after) {
-  s.command_list->Transition(s.occlusion_counter[slot].get(),
-                             g_counterAccess[slot], after);
-  g_counterAccess[slot] = after;
+void MoveCounter(FrameSlot &slot, const nri::AccessStage &after) {
+  slot.command_list.Transition(slot.occlusion_counter.get(),
+                               slot.occlusion_counter_access, after);
+  slot.occlusion_counter_access = after;
 }
 
 // Creates the slot's counter and readback buffer on first use.
-bool CreateSlotBuffers(VideoState &s, u32 slot) {
-  if (s.occlusion_counter_view[slot] && s.occlusion_readback[slot])
+bool CreateSlotBuffers(FrameSlot &slot) {
+  if (slot.occlusion_counter_view && slot.occlusion_readback)
     return true;
 
   nri::BufferDesc counter{};
@@ -75,10 +72,11 @@ bool CreateSlotBuffers(VideoState &s, u32 slot) {
   if (!counter_view || !readback_buffer)
     return false;
 
-  s.occlusion_counter[slot] = std::move(buffer);
-  s.occlusion_counter_view[slot] = std::move(counter_view);
-  s.occlusion_readback[slot] = std::move(readback_buffer);
-  g_counterAccess[slot] = {nri::AccessBits::NONE, nri::StageBits::NONE};
+  slot.occlusion_counter = std::move(buffer);
+  slot.occlusion_counter_view = std::move(counter_view);
+  slot.occlusion_readback = std::move(readback_buffer);
+  slot.occlusion_counter_access = {nri::AccessBits::NONE,
+                                   nri::StageBits::NONE};
   return true;
 }
 
@@ -93,9 +91,8 @@ void Occlusion::Begin() {
   if (!s.command_list_open)
     return;
 
-  const u32 slot = s.recording_slot();
-
-  if (!CreateSlotBuffers(s, slot))
+  FrameSlot &slot = s.RecordingSlot();
+  if (!CreateSlotBuffers(slot))
     return;
 
   // Read back this slot's last count: its counter->readback copy executed the
@@ -103,11 +100,11 @@ void Occlusion::Begin() {
   // this frame began (AdvanceFrame), so the readback is complete.
   // Latency is kNumFrames frames, and per-slot buffers keep a pipelined frame
   // from clobbering an in-flight copy. All on the render thread.
-  if (s.occlusion_result_pending[slot]) {
-    s.occlusion_result_pending[slot] = false;
+  if (slot.occlusion_result_pending) {
+    slot.occlusion_result_pending = false;
     // The map fails on a lost device. The last count keeps the sun visible.
     const auto &nri = NRIInterface::Get();
-    nri::Buffer &readback = *s.occlusion_readback[slot];
+    nri::Buffer &readback = *slot.occlusion_readback;
     if (const void *mapped = nri.MapBuffer(readback, 0, nri::WHOLE_SIZE)) {
       const u32 count = *static_cast<const u32 *>(mapped);
       nri.UnmapBuffer(readback);
@@ -125,16 +122,15 @@ void Occlusion::Begin() {
       s.occlusion_last_count = std::min(normalized, kOcclusionFullCount);
     } else {
       REXBD_ERROR("occlusion readback map failed (slot {}), keeping count {}",
-               slot, s.occlusion_last_count);
+               s.recording_slot(), s.occlusion_last_count);
     }
   }
 
-  MoveCounter(s, slot, kCounterClear);
-  s.command_list->ZeroBuffer({s.occlusion_counter[slot].get(), 0},
-                             kCounterSize);
-  MoveCounter(s, slot, kCounterDraw);
+  MoveCounter(slot, kCounterClear);
+  s.command_list->ZeroBuffer({slot.occlusion_counter.get(), 0}, kCounterSize);
+  MoveCounter(slot, kCounterDraw);
   s.command_list->SetRootDescriptor(kOcclusionCounterRoot,
-                                    s.occlusion_counter_view[slot].get(), 0);
+                                    slot.occlusion_counter_view.get(), 0);
 
   s.occlusion_counting = true;
   Video::SetDirtyValue(s.dirtyStates.pipelineState, s.pipelineState.occlusionCounting,
@@ -147,18 +143,17 @@ void Occlusion::End() {
   s.occlusion_counting = false;
   Video::SetDirtyValue(s.dirtyStates.pipelineState, s.pipelineState.occlusionCounting,
                 false);
-  const u32 slot = s.recording_slot();
-  if (!s.ready || !s.command_list_open || !s.occlusion_counter[slot] ||
-      !s.occlusion_readback[slot]) {
+  FrameSlot &slot = s.RecordingSlot();
+  if (!s.ready || !s.command_list_open || !slot.occlusion_counter ||
+      !slot.occlusion_readback) {
     return;
   }
   // Copy the counted samples into this slot's readback buffer, mapped the next
   // time this slot records (Begin).
-  MoveCounter(s, slot, kCounterRead);
-  s.command_list->CopyBuffer({s.occlusion_readback[slot].get(), 0},
-                             {s.occlusion_counter[slot].get(), 0},
-                             kCounterSize);
-  s.occlusion_result_pending[slot] = true;
+  MoveCounter(slot, kCounterRead);
+  s.command_list->CopyBuffer({slot.occlusion_readback.get(), 0},
+                             {slot.occlusion_counter.get(), 0}, kCounterSize);
+  slot.occlusion_result_pending = true;
 }
 
 u32 Occlusion::Count() { return state().occlusion_last_count; }

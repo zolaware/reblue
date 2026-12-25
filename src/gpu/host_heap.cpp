@@ -10,6 +10,8 @@
 #include <atomic>
 #include <memory>
 #include <mutex>
+#include <shared_mutex>
+#include <unordered_map>
 
 #include <rex/platform/perf.h>
 #include <rex/memory.h>
@@ -35,7 +37,7 @@ struct HeapState {
   bool oom_logged = false;
 };
 
-HeapState &state() {
+HeapState &heap_state() {
   static HeapState s;
   return s;
 }
@@ -43,6 +45,12 @@ HeapState &state() {
 // Shutdown leaves these set. A VA registered before Shutdown tests as inside.
 std::atomic<u32> g_block_base{0};
 std::atomic<u32> g_block_size{0};
+
+// FromGuest rejects unregistered (sentinel) VAs, and the stored type lets
+// Release/DestroyByType dispatch without a uniform offset runtime type field
+// (the X360 prefix size differs per resource kind).
+std::shared_mutex g_registry_mutex;
+std::unordered_map<u32, ResourceType> g_registry;
 
 } // namespace
 
@@ -52,7 +60,7 @@ HostHeap &HostHeap::Get() {
 }
 
 bool HostHeap::Init() {
-  HeapState &s = state();
+  HeapState &s = heap_state();
   std::lock_guard<std::mutex> lock(s.mutex);
   if (s.allocator)
     return true;
@@ -79,7 +87,7 @@ bool HostHeap::Init() {
 }
 
 void HostHeap::Shutdown() {
-  HeapState &s = state();
+  HeapState &s = heap_state();
   std::lock_guard<std::mutex> lock(s.mutex);
   if (!s.allocator)
     return;
@@ -91,7 +99,7 @@ void HostHeap::Shutdown() {
 
 void *HostHeap::Alloc(std::size_t size, std::size_t alignment) {
   REX_PROFILE_SCOPE("HostHeap::Alloc");
-  HeapState &s = state();
+  HeapState &s = heap_state();
   std::lock_guard<std::mutex> lock(s.mutex);
   if (!s.allocator) {
     REXBD_ERROR("HostHeap::Alloc before Init or after Shutdown");
@@ -131,7 +139,7 @@ void HostHeap::Free(void *host_ptr) {
   if (!host_ptr)
     return;
   REX_PROFILE_SCOPE("HostHeap::Free");
-  HeapState &s = state();
+  HeapState &s = heap_state();
   std::lock_guard<std::mutex> lock(s.mutex);
   if (!s.allocator)
     return;
@@ -160,6 +168,39 @@ void HostHeap::FreeGuest(u32 guest_va) {
   if (!host)
     return;
   Free(host);
+}
+
+void HostResourceHeap::Register(u32 guest_va, ResourceType type) {
+  std::unique_lock lock(g_registry_mutex);
+  g_registry[guest_va] = type;
+}
+
+void HostResourceHeap::Unregister(u32 guest_va) {
+  std::unique_lock lock(g_registry_mutex);
+  g_registry.erase(guest_va);
+}
+
+bool HostResourceHeap::GetType(u32 guest_va, ResourceType *out_type) {
+  std::shared_lock lock(g_registry_mutex);
+  auto it = g_registry.find(guest_va);
+  if (it == g_registry.end())
+    return false;
+  *out_type = it->second;
+  return true;
+}
+
+void HostResourceHeap::Reset() {
+  std::unique_lock lock(g_registry_mutex);
+  g_registry.clear();
+}
+
+std::vector<ResourceEntry> HostResourceHeap::Entries() {
+  std::shared_lock lock(g_registry_mutex);
+  std::vector<ResourceEntry> entries;
+  entries.reserve(g_registry.size());
+  for (const auto &[va, type] : g_registry)
+    entries.push_back({va, type});
+  return entries;
 }
 
 } // namespace bd::gpu

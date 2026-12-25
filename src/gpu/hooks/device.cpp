@@ -22,7 +22,7 @@
 #include "core/mem.h"
 #include "gpu/d3d.h"
 #include "gpu/device.h"
-#include "gpu/host_resource_heap.h"
+#include "gpu/host_heap.h"
 #include "gpu/occlusion.h"
 #include "gpu/output.h"
 

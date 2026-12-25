@@ -10,7 +10,6 @@
 #pragma once
 
 #include <memory>
-#include <span>
 
 #include <NRI.h>
 
@@ -27,9 +26,6 @@ struct NRIInterface : nri::CoreInterface, nri::SwapChainInterface {
   static NRIInterface &Get();
 
   bool Load(const nri::Device &device);
-
-  void WriteDescriptors(nri::DescriptorSet *set, u32 first,
-                        std::span<const nri::Descriptor *const> views) const;
 };
 
 struct NRIDeleter {

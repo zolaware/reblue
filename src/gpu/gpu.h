@@ -8,7 +8,6 @@
 
 #include "gpu/format.h"
 #include "gpu/host_heap.h"
-#include "gpu/host_resource_heap.h"
 #include "gpu/imgui_overlay_drawer.h"
 #include "gpu/native_texture.h"
 #include "gpu/output.h"

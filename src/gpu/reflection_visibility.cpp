@@ -12,7 +12,7 @@
 
 #include "gpu/command_list.h"
 #include "gpu/device.h"
-#include "gpu/host_resource_heap.h"
+#include "gpu/host_heap.h"
 #include "gpu/nri_interface.h"
 
 namespace bd::gpu {

@@ -21,7 +21,7 @@
 #include "gpu/d3d.h"
 #include "gpu/device.h"
 #include "gpu/format.h"
-#include "gpu/host_resource_heap.h"
+#include "gpu/host_heap.h"
 #include "gpu/nri_interface.h"
 #include "gpu/output.h"
 #include "gpu/resources.h"
@@ -108,19 +108,13 @@ GuestTexture *CreateSurface(u32 width, u32 height, u32 guest_format,
   surface->SetViewDimension(TextureDimension::k2D);
   surface->SetSampleCount(static_cast<nri::Sample_t>(sample_count));
 
-  nri::TextureDesc desc =
-      HostTextureDesc(format, surface->hostWidth, surface->hostHeight);
-  if (!is_depth)
-    desc.usage |= nri::TextureUsageBits::COLOR_ATTACHMENT;
-  desc.sampleNum = surface->sampleCount;
-
   if (Video::HostDevice()) {
-    surface->textureHolder = CreateHostTexture(
-        desc, std::format("surface {}x{} x{} {}", surface->hostWidth,
-                          surface->hostHeight, sample_count,
-                          is_depth ? "depth" : "color"));
-    surface->SetTexture(surface->textureHolder.get());
-    if (surface->texture && !is_depth)
+    const bool created = surface->SetTexture(CreateHostTexture(
+        surface->HostDesc(),
+        std::format("surface {}x{} x{} {}", surface->hostWidth,
+                    surface->hostHeight, sample_count,
+                    is_depth ? "depth" : "color")));
+    if (created && !is_depth)
       Video::BindTextureSRV(surface);
   } else {
     REXBD_ERROR("CreateSurface fired before Video host device exists");
@@ -132,7 +126,7 @@ GuestTexture *CreateSurface(u32 width, u32 height, u32 guest_format,
 // Same GuestTexture, new host resource at the new scale. Contents are dropped.
 void RecreateSurface(GuestTexture *surface, float scale_x, float scale_y) {
   surface->SetScale(scale_x, scale_y);
-  Video::RecreateTexture(surface);
+  surface->Recreate();
   if (!surface->texture) {
     REXBD_ERROR("surface rescale failed for {:08X}",
                  HostResourceHeap::ToGuest(surface));
@@ -169,39 +163,12 @@ void DestroySurfaces(const std::vector<GuestTexture *> &surfaces) {
   for (GuestTexture *surface : surfaces) {
     surface->registered = false;
     Video::NotifyTextureDestroyed(surface);
-    ParkTextureGPUObjects(surface);
+    surface->ParkGPUObjects();
     HostResourceHeap::Free(surface);
   }
 }
 
 } // namespace
-
-Attachment GuestTexture::Target() {
-  if (!texture)
-    return {};
-  const bool depth = IsDepthFormat(format);
-  if (!attachmentView) {
-    // The view of a volume covers all of it on Vulkan and cannot be drawn to.
-    if (viewDimension == TextureDimension::k3D)
-      return {};
-    const nri::TextureUsageBits usage =
-        depth ? nri::TextureUsageBits::DEPTH_STENCIL_ATTACHMENT
-              : nri::TextureUsageBits::COLOR_ATTACHMENT;
-    if (!(NRIInterface::Get().GetTextureDesc(*texture).usage & usage))
-      return {};
-    attachmentView = CreateHostTextureView(
-        {.texture = texture,
-         .type = depth ? nri::TextureView::DEPTH_STENCIL_ATTACHMENT
-                       : nri::TextureView::COLOR_ATTACHMENT,
-         .format = format,
-         .mipNum = 1,
-         .layerNum = 1},
-        "target");
-    if (!attachmentView)
-      return {};
-  }
-  return {texture, attachmentView.get(), &state, HasStencil(format)};
-}
 
 GuestTexture *SurfaceRegistry::Get(u32 width, u32 height, u32 guest_format,
                                    u32 sample_count) {

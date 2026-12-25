@@ -32,36 +32,6 @@ struct CopyPushConstants {
 // passes write CopyPushConstants into its first 12 bytes.
 inline constexpr u32 kCopyPushConstantBlockSize = 64;
 
-// Matches AOPushConstants in ao_common.hlsli.
-struct AOPushConstants {
-  u32 depthDescriptorIndex;
-  u32 occlusionDescriptorIndex;
-  f32 params[12];
-  u32 quality;
-  u32 flags;
-};
-REX_STATIC_ASSERT_SIZE(AOPushConstants, kCopyPushConstantBlockSize);
-
-// AOPushConstants::flags bits, as in ao_common.hlsli.
-inline constexpr u32 kAOFlagFullResolution = 1u << 0;
-inline constexpr u32 kAOFlagSecondBlur = 1u << 1;
-
-inline constexpr nri::Format kAOFormat = nri::Format::R8_UNORM;
-
-// AOPushConstants::params indices. Linear view depth is m43 / (d + m33).
-inline constexpr u32 kAOParamProjectionM11 = 0;
-inline constexpr u32 kAOParamProjectionM22 = 1;
-inline constexpr u32 kAOParamProjectionM33 = 2;
-inline constexpr u32 kAOParamProjectionM43 = 3;
-inline constexpr u32 kAOParamInverseDepthWidth = 4;
-inline constexpr u32 kAOParamInverseDepthHeight = 5;
-inline constexpr u32 kAOParamInverseOcclusionWidth = 6;
-inline constexpr u32 kAOParamInverseOcclusionHeight = 7;
-inline constexpr u32 kAOParamRadius = 8;
-inline constexpr u32 kAOParamStrength = 9;
-inline constexpr u32 kAOParamFadeStart = 10;
-inline constexpr u32 kAOParamFadeEnd = 11;
-
 bool BeginCommandList(VideoState &s);
 
 // Every open list calls this immediately before End().
@@ -111,6 +81,10 @@ void DetachSourceSurfaceLocked(VideoState &s, GuestTexture *texture);
 // Clears a target whose content is undefined, so a sample, resolve source or
 // partial upload is legal. Unbinds the draw targets when it does.
 void InitializeTargetLocked(VideoState &s, GuestTexture *t);
-bool FullscreenChainClassLocked(const VideoState &s, const GuestTexture *t);
+// Draws one triangle over the whole of target, or over the resolve level and
+// face of a cube, and leaves nothing bound.
+bool DrawFullscreenLocked(VideoState &s, GuestTexture &target,
+                          const nri::Pipeline &pipeline, const void *constants,
+                          u32 constants_size);
 
 } // namespace bd::gpu

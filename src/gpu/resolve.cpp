@@ -1,7 +1,8 @@
 /**
  * @file    gpu/resolve.cpp
  * @brief   EDRAM resolve emulation: surface-to-texture copy, the lazy resolve
- *          alias, and the fullscreen composite chain seeding.
+ *          alias, the per-draw target bind and the fullscreen composite chain
+ *          seeding.
  *
  * @copyright Copyright (c) 2026 Tom Clay <tomc@tctechstuff.com>
  *            All rights reserved.
@@ -16,21 +17,32 @@
 #include <memory>
 #include <mutex>
 #include <string>
-#include <string_view>
 #include <utility>
 #include <vector>
 
 #include <rex/platform/perf.h>
 
-#include "core/cvar_table.h"
 #include "core/logging.h"
 #include "core/mem.h"
 #include "gpu/backend.h"
 #include "gpu/d3d.h"
 #include "gpu/format.h"
-#include "gpu/host_resource_heap.h"
+#include "gpu/gpu_profiling.h"
+#include "gpu/host_heap.h"
 #include "gpu/nri_interface.h"
 #include "gpu/output.h"
+
+#if defined(REBLUE_D3D12)
+#include "src/gpu/shaders/hlsl/copy_color_ps.hlsl.dxil.h"
+#include "src/gpu/shaders/hlsl/copy_depth_ps.hlsl.dxil.h"
+#include "src/gpu/shaders/hlsl/resolve_msaa_color_ps.hlsl.dxil.h"
+#include "src/gpu/shaders/hlsl/resolve_msaa_depth_ps.hlsl.dxil.h"
+#else
+#include "src/gpu/shaders/hlsl/copy_color_ps.hlsl.spirv.h"
+#include "src/gpu/shaders/hlsl/copy_depth_ps.hlsl.spirv.h"
+#include "src/gpu/shaders/hlsl/resolve_msaa_color_ps.hlsl.spirv.h"
+#include "src/gpu/shaders/hlsl/resolve_msaa_depth_ps.hlsl.spirv.h"
+#endif
 
 namespace bd::gpu {
 
@@ -57,44 +69,6 @@ NRIPtr<nri::Descriptor> CreateTargetView(const GuestTexture &t, nri::Dim_t mip,
        .layerOffset = layer,
        .layerNum = 1},
       "target");
-}
-
-// Draws one triangle over the whole of target, or of the resolve level and face
-// of a cube, and leaves nothing bound.
-bool DrawFullscreenLocked(VideoState &s, GuestTexture &target,
-                          const nri::Pipeline &pipeline, const void *constants,
-                          u32 constants_size) {
-  auto &cmd = *s.command_list;
-  Attachment attachment = target.Target();
-  u32 width = target.hostWidth;
-  u32 height = target.hostHeight;
-  NRIPtr<nri::Descriptor> view;
-  if (target.viewDimension == TextureDimension::kCube) {
-    view = CreateTargetView(target,
-                            static_cast<nri::Dim_t>(target.resolveLevel),
-                            static_cast<nri::Dim_t>(target.resolveFace));
-    if (!view)
-      return false;
-    attachment.view = view.get();
-    width = std::max(width >> target.resolveLevel, 1u);
-    height = std::max(height >> target.resolveLevel, 1u);
-  }
-  if (IsDepthFormat(target.format))
-    cmd.SetTargets({}, attachment);
-  else
-    cmd.SetTargets(attachment, {});
-  cmd.SetFullViewport(width, height);
-  cmd.SetPipeline(pipeline);
-  cmd.SetRootConstants(kRootConstantsIndex, constants, constants_size,
-                       kHostConstantsOffset);
-  cmd.Draw({.vertexNum = 3, .instanceNum = 1});
-  cmd.ClearTargets();
-  Video::ParkTextureUntilFenceLocked(std::move(view));
-
-  s.current_pso = nullptr;
-  s.dirtyStates.pipelineState = true;
-  s.draw_framebuffer_bound = false;
-  return true;
 }
 
 // Clears every mip level and layer, depth to 1 and stencil to 0, and leaves the
@@ -145,6 +119,42 @@ bool CanAliasResolveLocked(const GuestTexture *src, const GuestTexture *dst) {
 constexpr float kAreaFilterParam = -1.0f;
 
 } // namespace
+
+bool DrawFullscreenLocked(VideoState &s, GuestTexture &target,
+                          const nri::Pipeline &pipeline, const void *constants,
+                          u32 constants_size) {
+  auto &cmd = *s.command_list;
+  Attachment attachment = target.Target();
+  u32 width = target.hostWidth;
+  u32 height = target.hostHeight;
+  NRIPtr<nri::Descriptor> view;
+  if (target.viewDimension == TextureDimension::kCube) {
+    view = CreateTargetView(target,
+                            static_cast<nri::Dim_t>(target.resolveLevel),
+                            static_cast<nri::Dim_t>(target.resolveFace));
+    if (!view)
+      return false;
+    attachment.view = view.get();
+    width = std::max(width >> target.resolveLevel, 1u);
+    height = std::max(height >> target.resolveLevel, 1u);
+  }
+  if (IsDepthFormat(target.format))
+    cmd.SetTargets({}, attachment);
+  else
+    cmd.SetTargets(attachment, {});
+  cmd.SetFullViewport(width, height);
+  cmd.SetPipeline(pipeline);
+  cmd.SetRootConstants(kRootConstantsIndex, constants, constants_size,
+                       kHostConstantsOffset);
+  cmd.Draw({.vertexNum = 3, .instanceNum = 1});
+  cmd.ClearTargets();
+  Video::ParkTextureUntilFenceLocked(std::move(view));
+
+  s.current_pso = nullptr;
+  s.dirtyStates.pipelineState = true;
+  s.draw_framebuffer_bound = false;
+  return true;
+}
 
 void DetachSourceSurfaceLocked(VideoState &s, GuestTexture *texture) {
   if (!texture || !texture->sourceSurface)
@@ -235,12 +245,21 @@ bool CopySurfaceToTextureLocked(VideoState &s, GuestTexture *src,
       return false;
 
     const nri::Pipeline *pipeline = nullptr;
+    FullscreenPipelines &pipelines = s.fullscreen_pipelines;
     if (src->sampleCount != 1) {
-      pipeline = GetOrCreateResolveMSAAPipeline(s, dst->format);
+      pipeline = depth_dst
+                     ? pipelines.GetOrCreate(
+                           REBLUE_SHADER_BLOB(resolve_msaa_depth_ps),
+                           dst->format, "resolve-msaa")
+                     : pipelines.GetOrCreate(
+                           REBLUE_SHADER_BLOB(resolve_msaa_color_ps),
+                           dst->format, "resolve-msaa");
     } else if (depth_dst) {
-      pipeline = GetOrCreateCopyDepthPipeline(s, dst->format);
+      pipeline = pipelines.GetOrCreate(REBLUE_SHADER_BLOB(copy_depth_ps),
+                                       dst->format, "copy-depth");
     } else {
-      pipeline = GetOrCreateResolvePipeline(s, dst->format);
+      pipeline = pipelines.GetOrCreate(REBLUE_SHADER_BLOB(copy_color_ps),
+                                       dst->format, "resolve");
     }
     if (!pipeline) {
       REXBD_ERROR_FIRST(8, "{}: no pipeline for dst format {}", reason,
@@ -339,21 +358,6 @@ void MaterializeInboundLocked(VideoState &s, GuestTexture *dst) {
   }
 }
 
-bool FullscreenChainClassLocked(const VideoState &s, const GuestTexture *t) {
-  const GuestTexture *bb = s.back_buffer_surface;
-  if (!t || !bb || t == bb || IsDepthFormat(t->format) || t->reflection)
-    return false;
-  constexpr u32 kDesignWidth = static_cast<u32>(kDesignCanvasWidth);
-  const u32 min_full_width =
-      bb->width > kDesignWidth ? kDesignWidth : bb->width;
-  if (t->width < min_full_width)
-    return false;
-  const u64 a = u64(t->width) * bb->height;
-  const u64 b = u64(t->height) * bb->width;
-  const u64 diff = a > b ? a - b : b - a;
-  return diff * 100ull <= b * 3ull;
-}
-
 void Video::TrackResolveSource(u32 flags, GuestTexture *dst, u32 level,
                                u32 face) {
   if (!dst || !dst->texture)
@@ -387,6 +391,21 @@ void Video::TrackResolveSource(u32 flags, GuestTexture *dst, u32 level,
 }
 
 namespace {
+
+bool FullscreenChainClassLocked(const VideoState &s, const GuestTexture *t) {
+  const GuestTexture *bb = s.back_buffer_surface;
+  if (!t || !bb || t == bb || IsDepthFormat(t->format) || t->reflection)
+    return false;
+  constexpr u32 kDesignWidth = static_cast<u32>(kDesignCanvasWidth);
+  const u32 min_full_width =
+      bb->width > kDesignWidth ? kDesignWidth : bb->width;
+  if (t->width < min_full_width)
+    return false;
+  const u64 a = u64(t->width) * bb->height;
+  const u64 b = u64(t->height) * bb->width;
+  const u64 diff = a > b ? a - b : b - a;
+  return diff * 100ull <= b * 3ull;
+}
 
 void NoteTileContentLocked(VideoState &s, GuestTexture *dst) {
   if (!dst || !dst->texture || !FullscreenChainClassLocked(s, dst))
@@ -432,36 +451,6 @@ constexpr f32 kPrefilterMinStep = 1.25f;
 constexpr f32 kPrefilterMaxStep = 16.0f;
 constexpr f32 kZeroTapLength = 1.0e-3f;
 
-// A sampled color target that a host pass writes and a later one reads. nullptr
-// on failure.
-std::unique_ptr<GuestTexture> CreateScratchLocked(VideoState &s, u32 width,
-                                                  u32 height,
-                                                  nri::Format format,
-                                                  std::string_view tag) {
-  auto t = std::make_unique<GuestTexture>(ResourceType::RenderTarget);
-  t->SetSize(width, height);
-  t->format = format;
-  t->SetViewDimension(TextureDimension::k2D);
-  t->textureHolder =
-      CreateHostTexture(HostTextureDesc(format, width, height), tag);
-  if (!t->textureHolder)
-    return nullptr;
-  t->SetTexture(t->textureHolder.get());
-  if (BindTextureSRVLocked(s, t.get()) == kInvalidDescriptorIndex)
-    return nullptr;
-  return t;
-}
-
-void RetireScratchLocked(VideoState &s, std::unique_ptr<GuestTexture> &t) {
-  if (!t)
-    return;
-  RetireTextureBindingsLocked(s, t.get());
-  Video::ParkTextureUntilFenceLocked(std::move(t->textureHolder));
-  Video::ParkTextureUntilFenceLocked(std::move(t->textureView));
-  Video::ParkTextureUntilFenceLocked(std::move(t->attachmentView));
-  t.reset();
-}
-
 // Every size a pass asked for, until the render size moves. Past the cap the
 // whole set is dropped, which bounds what live quality changes leave behind.
 constexpr size_t kMaxBlurScratch = 32;
@@ -477,19 +466,19 @@ BlurScratch &blur_scratch() {
   return b;
 }
 
-void RetireBlurScratchLocked(VideoState &s) {
+void RetireBlurScratchLocked() {
   auto &cache = blur_scratch();
   for (auto &t : cache.textures)
-    RetireScratchLocked(s, t);
+    GuestTexture::RetireLocked(t);
   cache.textures.clear();
 }
 
-GuestTexture *GetOrCreateBlurScratchLocked(VideoState &s, u32 width, u32 height,
+GuestTexture *GetOrCreateBlurScratchLocked(u32 width, u32 height,
                                            nri::Format format) {
   auto &cache = blur_scratch();
   const u32 generation = Output::Generation();
   if (generation != cache.generation) {
-    RetireBlurScratchLocked(s);
+    RetireBlurScratchLocked();
     cache.generation = generation;
   }
   for (auto &t : cache.textures) {
@@ -497,9 +486,10 @@ GuestTexture *GetOrCreateBlurScratchLocked(VideoState &s, u32 width, u32 height,
       return t.get();
   }
   if (cache.textures.size() >= kMaxBlurScratch)
-    RetireBlurScratchLocked(s);
+    RetireBlurScratchLocked();
 
-  auto t = CreateScratchLocked(s, width, height, format, "blur-prefilter");
+  auto t = GuestTexture::CreateScratchLocked(width, height, format,
+                                             "blur-prefilter");
   if (!t)
     return nullptr;
   return cache.textures.emplace_back(std::move(t)).get();
@@ -565,8 +555,8 @@ bool Video::PrefilterBlurSourceLocked(u32 device_guest) {
       (bound->sourceSurface == rt || bound->sourceSurface == ds))
     MaterializeInboundLocked(s, bound);
 
-  GuestTexture *scratch = GetOrCreateBlurScratchLocked(s, width, height,
-                                                       src->format);
+  GuestTexture *scratch =
+      GetOrCreateBlurScratchLocked(width, height, src->format);
   if (!scratch) {
     REXBD_WARN_FIRST(4, "blur prefilter: scratch {}x{} fmt={} unavailable",
                      width, height, static_cast<u32>(src->format));
@@ -579,202 +569,160 @@ bool Video::PrefilterBlurSourceLocked(u32 device_guest) {
   return true;
 }
 
-namespace {
-
-// D3DX matrix elements in a row major float[16].
-constexpr u32 kProjection11 = 0;
-constexpr u32 kProjection22 = 5;
-constexpr u32 kProjection33 = 10;
-constexpr u32 kProjection34 = 11;
-constexpr u32 kProjection43 = 14;
-
-// A right handed D3DX perspective projection carries -1 in _34. An orthographic
-// one carries 0, and its depth is not view distance.
-constexpr f32 kPerspectiveW = -1.0f;
-constexpr f32 kPerspectiveWTolerance = 1.0e-3f;
-
-// Shortest fade band, in view distance. smoothstep over an empty band is
-// undefined.
-constexpr f32 kMinFadeBand = 1.0e-3f;
-
-struct AOScratch {
-  std::unique_ptr<GuestTexture> occlusion;
-  std::unique_ptr<GuestTexture> blur;
-  u32 width = 0;
-  u32 height = 0;
-  u32 generation = 0;
-  // A failed target or pipeline is retried only after the size or the
-  // generation changes.
-  bool failed = false;
-  bool gtao_failed = false;
-};
-
-// Leaked like VideoState. A static that holds GPU objects at exit aborts.
-AOScratch &ao_scratch() {
-  static AOScratch &a = *new AOScratch;
-  return a;
+void ResolveEffectiveTargets(VideoState &s, GuestTexture *&rt,
+                             GuestTexture *&ds) {
+  rt = s.render_target;
+  ds = s.depth_stencil;
+  if (rt && !rt->texture)
+    rt = nullptr;
+  if (ds && !ds->texture)
+    ds = nullptr;
+  if (!rt && !ds && s.back_buffer_surface && s.back_buffer_surface->texture) {
+    rt = s.back_buffer_surface;
+  }
 }
 
-bool GetOrCreateAOScratchLocked(VideoState &s, u32 width, u32 height) {
-  auto &cache = ao_scratch();
-  const u32 generation = Output::Generation();
-  if (generation != cache.generation || width != cache.width ||
-      height != cache.height) {
-    RetireScratchLocked(s, cache.occlusion);
-    RetireScratchLocked(s, cache.blur);
-    cache.width = width;
-    cache.height = height;
-    cache.generation = generation;
-    cache.failed = false;
-    cache.gtao_failed = false;
+void BoundTargetScale(VideoState &s, float &kx, float &ky) {
+  GuestTexture *rt = nullptr;
+  GuestTexture *ds = nullptr;
+  ResolveEffectiveTargets(s, rt, ds);
+  const GuestTexture *target = rt ? rt : ds;
+  kx = target && target->width
+           ? static_cast<float>(target->hostWidth) / target->width
+           : 1.0f;
+  ky = target && target->height
+           ? static_cast<float>(target->hostHeight) / target->height
+           : 1.0f;
+}
+
+namespace {
+
+void TransitionSources(VideoState &s, const GuestTexture *rt,
+                       const GuestTexture *ds) {
+  for (GuestTexture *t : s.textures) {
+    // A bound texture BD has not written yet (no upload, resolve or draw) is
+    // still sampled through its bindless slot.
+    if (t && t != rt && t != ds)
+      InitializeTargetLocked(s, t);
+    GuestTexture *src = t ? t->Content() : nullptr;
+    if (src == t)
+      continue;
+    if (src == rt || src == ds)
+      continue;
+    InitializeTargetLocked(s, src);
+    s.command_list->Transition(*src, kStateShaderRead);
   }
-  if (cache.failed)
-    return false;
-  if (!cache.occlusion)
-    cache.occlusion =
-        CreateScratchLocked(s, width, height, kAOFormat, "ao-occlusion");
-  if (!cache.blur)
-    cache.blur = CreateScratchLocked(s, width, height, kAOFormat, "ao-blur");
-  cache.failed = !cache.occlusion || !cache.blur;
-  return !cache.failed;
+}
+
+void SeedFreshColorTarget(VideoState &s, GuestTexture *rt, bool full_screen) {
+  GuestTexture *seed_src = nullptr;
+  const char *starved = nullptr;
+  if (full_screen) {
+    GuestTexture *head = s.fullscreen_chain_head;
+    if (head == rt && rt->texture)
+      return;
+    if (!head) {
+      starved = "head null";
+    } else if (!head->texture) {
+      starved = "head has no texture";
+    } else if (!FullscreenChainClassLocked(s, head)) {
+      starved = "head not fullscreen class";
+    } else {
+      seed_src = head;
+    }
+  }
+  if (seed_src && seed_src->Content() != rt)
+    seed_src = seed_src->Content();
+  if (seed_src &&
+      CopySurfaceToTextureLocked(s, seed_src, rt, "CompositeChainSeed"))
+    return;
+  if (full_screen) {
+    u32 n;
+    if (DiagShouldLog(DroppedDraw::NoSeed, rt, &n)) {
+      REXBD_WARN("composite-seed #{} fullscreen {}x{} composite DISCARDED "
+                 "({})",
+                 n, rt->width, rt->height,
+                 starved ? starved : "seed copy failed");
+    }
+  }
 }
 
 } // namespace
 
-void Video::DrawAmbientOcclusion(u32 depth_texture_va, const f32 *projection) {
-  auto &settings = ::bd::cvars::AOTable::Get();
-  if (!::bd::cvars::Get().ambient_occlusion.Get() || !projection)
-    return;
-  const f64 strength = settings.strength.Get();
-  const f64 radius = settings.radius.Get();
-  if (!(strength > 0.0) || !(radius > 0.0))
-    return;
-
-  const f32 m11 = projection[kProjection11];
-  const f32 m22 = projection[kProjection22];
-  const f32 m33 = projection[kProjection33];
-  const f32 m43 = projection[kProjection43];
-  if (!(std::fabs(projection[kProjection34] - kPerspectiveW) <=
-        kPerspectiveWTolerance) ||
-      !std::isfinite(m11) || !(m11 > 0.0f) || !std::isfinite(m22) ||
-      !(m22 > 0.0f) || !std::isfinite(m33) || !std::isfinite(m43))
-    return;
-
-  GuestTexture *depth =
-      HostResourceHeap::FromGuest<GuestTexture>(depth_texture_va);
-  if (!depth)
-    return;
-
+bool Video::BindDrawFramebufferLocked(bool color_clear_follows) {
   auto &s = state();
-  std::lock_guard lock(s.mutex);
-  if (!s.ready)
-    return;
+  if (!s.ready || !s.command_list_open)
+    return false;
 
-  // An aliased resolve left the depth in the surface it came from.
-  GuestTexture *depth_src = depth->Content();
-  if (!depth_src->texture ||
-      depth_src->sampleCount != 1 ||
-      depth_src->fresh)
-    return;
   GuestTexture *rt = nullptr;
   GuestTexture *ds = nullptr;
   ResolveEffectiveTargets(s, rt, ds);
-  if (!rt || !rt->texture || IsDepthFormat(rt->format) ||
-      rt->fresh || rt == depth_src)
-    return;
 
-  if (!BeginCommandList(s))
-    return;
-  EventScopeLocked event_scope(s, "Ambient occlusion");
-
-  const bool full_res = settings.full_res.Get();
-  const u32 width =
-      full_res ? rt->hostWidth : std::max<u32>(1u, Video::OutputWidth() / 2u);
-  const u32 height =
-      full_res ? rt->hostHeight : std::max<u32>(1u, Video::OutputHeight() / 2u);
-  if (!GetOrCreateAOScratchLocked(s, width, height)) {
-    REXBD_WARN_FIRST(1, "ambient occlusion: {}x{} targets unavailable", width,
-                     height);
-    return;
-  }
-  GuestTexture *occlusion = ao_scratch().occlusion.get();
-  GuestTexture *blur = ao_scratch().blur.get();
-
-  if (BindTextureSRVLocked(s, depth_src) == kInvalidDescriptorIndex) {
-    REXBD_WARN_FIRST(1, "ambient occlusion: depth fmt={} not sampleable",
-                     static_cast<u32>(depth_src->format));
-    return;
+  for (GuestTexture *t : {rt, ds}) {
+    if (!t)
+      continue;
+    MaterializeInboundLocked(s, t);
+    MaterializeOutboundLocked(s, t);
   }
 
-  const bool view = settings.view.Get() && ::bd::cvars::Get().devmode.Get();
-  const bool gtao = settings.gtao.Get();
-  if (gtao && ao_scratch().gtao_failed)
-    return;
-  const nri::Pipeline *occlusion_pipeline =
-      GetOrCreateAOOcclusionPipeline(s, gtao);
-  if (gtao && !occlusion_pipeline) {
-    ao_scratch().gtao_failed = true;
-    REXBD_WARN_FIRST(1, "ambient occlusion: GTAO pipeline unavailable");
-    return;
-  }
-  const nri::Pipeline *blur_pipeline = GetOrCreateAOBlurPipeline(s);
-  const nri::Pipeline *composite_pipeline =
-      GetOrCreateAOCompositePipeline(s, rt->format, rt->sampleCount, view);
-  if (!occlusion_pipeline || !blur_pipeline || !composite_pipeline ||
-      !occlusion->Target() || !blur->Target() || !rt->Target()) {
-    REXBD_WARN_FIRST(1, "ambient occlusion: pipeline or target for fmt={} "
-                        "samples={} unavailable",
-                     static_cast<u32>(rt->format),
-                     static_cast<u32>(rt->sampleCount));
-    ao_scratch().failed = true;
-    return;
+  // Read before the walk. A change made during the walk forces the next one.
+  const u64 generation = GuestTexture::StateGeneration();
+  if (!s.sources_transitioned || rt != s.sources_rt || ds != s.sources_ds ||
+      generation != s.sources_generation) {
+    TransitionSources(s, rt, ds);
+    s.sources_transitioned = true;
+    s.sources_generation = generation;
+    s.sources_rt = rt;
+    s.sources_ds = ds;
   }
 
-  AOPushConstants push{};
-  push.depthDescriptorIndex = depth_src->descriptorIndex;
-  push.quality = static_cast<u32>(settings.quality.Get());
-  push.flags = full_res ? kAOFlagFullResolution : 0u;
-  push.params[kAOParamProjectionM11] = m11;
-  push.params[kAOParamProjectionM22] = m22;
-  push.params[kAOParamProjectionM33] = m33;
-  push.params[kAOParamProjectionM43] = m43;
-  push.params[kAOParamInverseDepthWidth] =
-      1.0f / static_cast<f32>(std::max<u32>(1u, depth_src->hostWidth));
-  push.params[kAOParamInverseDepthHeight] =
-      1.0f / static_cast<f32>(std::max<u32>(1u, depth_src->hostHeight));
-  push.params[kAOParamInverseOcclusionWidth] = 1.0f / static_cast<f32>(width);
-  push.params[kAOParamInverseOcclusionHeight] =
-      1.0f / static_cast<f32>(height);
-  push.params[kAOParamRadius] = static_cast<f32>(radius);
-  push.params[kAOParamStrength] = static_cast<f32>(strength);
-  const f32 fade_start = static_cast<f32>(settings.fade_start.Get());
-  push.params[kAOParamFadeStart] = fade_start;
-  push.params[kAOParamFadeEnd] =
-      std::max(static_cast<f32>(settings.fade_end.Get()),
-               fade_start + kMinFadeBand);
+  if (s.draw_framebuffer_bound && rt == s.bound_fb_rt && ds == s.bound_fb_ds) {
+    return true;
+  }
+  BD_GPU_ZONE("BindDrawFramebuffer");
 
-  auto &cmd = *s.command_list;
-  cmd.Transition(*depth_src, kStateShaderRead);
-  DrawFullscreenLocked(s, *occlusion, *occlusion_pipeline, &push, sizeof(push));
+  if (!rt && !ds) {
+    u32 n;
+    if (DiagShouldLog(DroppedDraw::NoTarget, s.render_target, &n)) {
+      REXBD_WARN("draw-diag #{} draw dropped: no effective RT/DS "
+                 "(s.render_target={} s.depth_stencil={})",
+                 n, static_cast<void *>(s.render_target),
+                 static_cast<void *>(s.depth_stencil));
+    }
+    return false;
+  }
 
-  cmd.Transition(*occlusion, kStateShaderRead);
-  push.occlusionDescriptorIndex = occlusion->descriptorIndex;
-  DrawFullscreenLocked(s, *blur, *blur_pipeline, &push, sizeof(push));
+  // Cleared before the seed, whose copy would otherwise initialize the target
+  // it is about to fill.
+  const bool fresh_rt = rt && rt->fresh;
+  if (rt)
+    rt->fresh = false;
+  if (ds)
+    ds->fresh = false;
 
-  // Blur a second time, back into the occlusion target. Two small blurs cross
-  // the polygon edges of a round shape, where one wide blur would stop.
-  cmd.Transition(*blur, kStateShaderRead);
-  push.occlusionDescriptorIndex = blur->descriptorIndex;
-  push.flags |= kAOFlagSecondBlur;
-  DrawFullscreenLocked(s, *occlusion, *blur_pipeline, &push, sizeof(push));
+  const bool full_screen = FullscreenChainClassLocked(s, rt);
+  const bool msaa_rt = rt && rt->sampleCount != 1;
+  if (fresh_rt && !msaa_rt && !color_clear_follows)
+    SeedFreshColorTarget(s, rt, full_screen);
+  if (full_screen)
+    s.fullscreen_chain_head = rt;
 
-  // A draw onto the target pays its pending resolve links first, as the
-  // engine's own draws do in BindDrawFramebufferLocked.
-  MaterializeInboundLocked(s, rt);
-  MaterializeOutboundLocked(s, rt);
-  cmd.Transition(*occlusion, kStateShaderRead);
-  push.occlusionDescriptorIndex = occlusion->descriptorIndex;
-  DrawFullscreenLocked(s, *rt, *composite_pipeline, &push, sizeof(push));
+  const Attachment color = rt ? rt->Target() : Attachment{};
+  const Attachment depth = ds ? ds->Target() : Attachment{};
+  if ((rt && !color) || (ds && !depth))
+    return false;
+  s.command_list->SetTargets(color, depth);
+  s.dirtyStates.viewport = true;
+  s.dirtyStates.scissorRect = true;
+  Video::FlushViewport();
+  if (fresh_rt && msaa_rt && !color_clear_follows)
+    s.command_list->ClearColor({});
+  s.draw_framebuffer_bound = true;
+  s.bound_fb_rt = rt;
+  s.bound_fb_ds = ds;
+  if (rt)
+    s.last_drawn_rt = rt;
+  return true;
 }
 
 } // namespace bd::gpu
