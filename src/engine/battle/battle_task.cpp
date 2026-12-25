@@ -91,7 +91,8 @@ struct BattleTask_t {
   /* 0x078 */ be_u32 partyHead; // chain PlyTask_t::nextParty
   /* 0x07C */ be_u32 enemyGroups;
   /* 0x080 */ be_u32 loadState;
-  /* 0x084 */ u8 _pad084[0x094 - 0x084];
+  /* 0x084 */ be_f32 screenFade; // scales the alpha of the screen fade
+  /* 0x088 */ u8 _pad088[0x094 - 0x088];
   /* 0x094 */ be_u32 phase;
   /* 0x098 */ be_u32 subPhase;
   /* 0x09C */ u8 _pad09C[0x0A8 - 0x09C];
@@ -118,6 +119,7 @@ static_assert(offsetof(BattleTask_t, combinedNum) == 0x074);
 static_assert(offsetof(BattleTask_t, partyHead) == 0x078);
 static_assert(offsetof(BattleTask_t, enemyGroups) == 0x07C);
 static_assert(offsetof(BattleTask_t, loadState) == 0x080);
+static_assert(offsetof(BattleTask_t, screenFade) == 0x084);
 static_assert(offsetof(BattleTask_t, phase) == 0x094);
 static_assert(offsetof(BattleTask_t, subPhase) == 0x098);
 static_assert(offsetof(BattleTask_t, stepTime) == 0x0A8);
@@ -222,6 +224,21 @@ void RecordStepTime(const BattleTask_t &battle, f32 before) {
   if (battle.actionStep != kActionStepSkillRoulette || after < before ||
       after > before + 1.0f)
     g_stepTime.Snap();
+}
+
+// The screen fades rise by up to 1/15 a tick and fall by up to 2/15. More is
+// the start of another one.
+constexpr f32 kScreenFadeMaxRise = 0.07f;
+constexpr f32 kScreenFadeMaxFall = 0.14f;
+
+TickStep<1> g_screenFade;
+
+void RecordScreenFade(const BattleTask_t &battle, f32 before) {
+  const f32 after = battle.screenFade;
+  g_screenFade.Record({before}, {after});
+  if (after > before + kScreenFadeMaxRise ||
+      after < before - kScreenFadeMaxFall)
+    g_screenFade.Snap();
 }
 
 BattleTask Captured() {
@@ -686,11 +703,13 @@ REX_DETOUR(bdBattleSceneUpdate, void, (u32 battle)) {
     return;
   }
   const f32 stepTime = self->stepTime;
+  const f32 screenFade = self->screenFade;
   original(battle);
   bd::engine::RecordStepTime(*self, stepTime);
+  bd::engine::RecordScreenFade(*self, screenFade);
 }
 
-// Draws the skill roulette from the time between two ticks.
+// Draws the skill roulette and the screen fade from between two ticks.
 REX_DETOUR(BattleTask__Draw, void, (u32 battle)) {
   auto *self = bd::mem::at<bd::engine::BattleTask_t>(battle);
   if (!self) {
@@ -699,6 +718,8 @@ REX_DETOUR(BattleTask__Draw, void, (u32 battle)) {
   }
   const bd::engine::DrawLoan<1> stepTime({&self->stepTime},
                                          bd::engine::g_stepTime);
+  const bd::engine::DrawLoan<1> screenFade({&self->screenFade},
+                                           bd::engine::g_screenFade);
   original(battle);
 }
 
