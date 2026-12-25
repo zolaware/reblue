@@ -234,6 +234,10 @@ REX_MIDASM_AT(bdTickGateHook, kbdTickGateHook_17, before,
 // ActEv07 sways the camera while it draws, once Shu is defeated.
 REX_MIDASM_AT(bdTickGateHook, kbdTickGateHook_18, before,
               kbdTickGateHook_18_Target);
+// The star over an empty search point fades while it draws. Only the store is
+// skipped, so the frames in between draw the next tick's value.
+REX_MIDASM_AT(bdTickGateHook, kbdTickGateHook_19, before,
+              kbdTickGateHook_19_Target);
 
 REX_MIDASM_HOOK(bdFrameStepScaleHook, (PPCRegister &step)) {
   step.f64 *= bd::engine::FrameStepRatio();
