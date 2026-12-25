@@ -48,7 +48,7 @@ constexpr u32 kPatternIndexCount =
 // Built once at a fixed size, since a rebuild mid-frame would free a buffer the
 // open command list uses.
 nri::Buffer *PatternIndexBuffer() {
-  static NRIPtr<nri::Buffer> s_buffer;
+  static auto &s_buffer = *new NRIPtr<nri::Buffer>;
   static std::once_flag s_once;
   std::call_once(s_once, []() {
     if (!Video::HostDevice())
