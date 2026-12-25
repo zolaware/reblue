@@ -10,7 +10,7 @@
 
 namespace bd::gpu {
 
-// Never destroyed. Statics that hold NRI objects free them during teardown.
+// Never destroyed, since statics free NRI objects during teardown.
 NRIInterface &NRIInterface::Get() {
   static NRIInterface &table = *new NRIInterface{};
   return table;

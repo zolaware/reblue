@@ -22,20 +22,18 @@ struct ImTextureData;
 
 namespace bd::gpu {
 
-// Binds the device lazily because it exists before reblue's device.
+// Created before reblue's device, so it binds the device lazily.
 class ImGuiOverlayDrawer final : public rex::IOverlayRenderer {
 public:
   ImGuiOverlayDrawer();
   ~ImGuiOverlayDrawer() override;
 
-  // The list the next RenderOverlays draws into. Its bound target is the back
-  // buffer.
   void SetTarget(CommandList &cmd, u32 width, u32 height);
 
   void RenderOverlays(ImDrawData &draw_data) override;
 
 private:
-  bool TryInitDeviceResources(); // lazy GPU init, false if device not ready
+  bool TryInitDeviceResources();
 
   void UpdateTexture(ImTextureData &texture);
 
@@ -48,7 +46,6 @@ private:
   CommandList *cmd_ = nullptr;
 
   NRIPtr<nri::Pipeline> pipeline_;
-  // The swap chain format pipeline_ was built for.
   nri::Format pipeline_format_ = nri::Format::UNKNOWN;
   std::unique_ptr<GuestTexture> white_texture_;
 };

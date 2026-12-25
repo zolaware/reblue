@@ -43,19 +43,17 @@ namespace bd::gpu {
 
 namespace {
 
-// std::vector (not a C array) so an empty include still compiles.
+// A vector, since the include can be empty.
 const std::vector<PipelineState> g_pipelineStateCache = {
 #include "gpu/pipeline/cache/pipeline_state_cache.h"
 };
+
+constexpr unsigned kGameThreads = 3;
 
 u64 HashFromPtr(const void *p) {
   return static_cast<u64>(reinterpret_cast<uintptr_t>(p));
 }
 
-// Content hash identity of a pipeline, independent of live pointers and the
-// MSAA config axis the capture masks. Lets a render thread compile be told
-// apart: present in the static residual (its background compile just lost the
-// race to this draw) vs a genuine coverage gap.
 u64 ResidualKey(PipelineState s, u64 vsHash, u64 psHash, u64 declHash) {
   s.vertexShader = reinterpret_cast<GuestShader *>(vsHash);
   s.pixelShader = reinterpret_cast<GuestShader *>(psHash);
@@ -65,7 +63,6 @@ u64 ResidualKey(PipelineState s, u64 vsHash, u64 psHash, u64 declHash) {
 }
 
 bool InResidual(u64 residualKey) {
-  // Header entries already carry content hash pointers + sanitized POD.
   static const std::unordered_set<u64> keys = [] {
     std::unordered_set<u64> k;
     k.reserve(g_pipelineStateCache.size());
@@ -78,11 +75,8 @@ bool InResidual(u64 residualKey) {
   return keys.contains(residualKey);
 }
 
-// Templates and captures carry a sampleCount of 1 so they stay
-// config-independent, but under bd.msaa the scene pass draws at the setting's
-// count and its PSO key includes sampleCount. The scene signature, the only
-// surface pair BD multisamples, needs this twin or every scene PSO compiles on
-// the render thread at first draw.
+// Entries carry a sample count of 1, and the scene surfaces are the only pair
+// BD multisamples.
 std::optional<PipelineState> SceneMSAATwin(const PipelineState &state,
                                            nri::Sample_t msaa) {
   if (msaa == 1 || state.renderTargetFormat != kSceneColorFormat ||
@@ -99,10 +93,10 @@ class MissCapture : public rex::NonCopyable {
 public:
   struct Entry {
     u64 vsHash = 0;
-    u64 psHash = 0; // zero when the draw binds no pixel shader
+    u64 psHash = 0;
     u64 declHash = 0;
     u32 renderPassId = 0;
-    PipelineState state; // POD fields authoritative, pointers ignored
+    PipelineState state;
   };
 
   static MissCapture &Get() {
@@ -111,11 +105,9 @@ public:
   }
 
   void Add(u64 residualKey, Entry entry) {
-    // A debug wireframe session would otherwise bake a wireframe twin of every
-    // scene PSO into the shipped precache, which no normal run ever binds.
+    // A wireframe debug session would add pipelines that no normal run binds.
     if (entry.state.fillMode != nri::FillMode::SOLID)
       return;
-    // Mask config-dependent fields so captures are user-config-independent.
     entry.state.sampleCount = 1;
     {
       std::lock_guard lock(mutex_);
@@ -143,9 +135,7 @@ public:
 private:
   MissCapture() = default;
 
-  // Schema shared with the cache header generator: enums as ints, bools 0/1,
-  // hashes 16-hex, vertexStrides 16 ints joined by '|'. builtMiss is always 1
-  // (only render thread misses are captured), kept for schema compatibility.
+  // tools/shader_cache/pso_cache_to_header.py reads these columns.
   template <typename F> static void Visit(const Entry &e, F &&column) {
     const auto hash = [&](const char *name, u64 value) {
       column(name, std::format("{:016X}", value));
@@ -244,8 +234,6 @@ private:
     }
   }
 
-  // Periodic flush. The shutdown sequence writes a final one, so the last 10
-  // seconds of a session survive a normal quit too.
   void WriterLoop(const std::stop_token &stop) {
     std::mutex wait;
     std::condition_variable_any wake;
@@ -259,15 +247,13 @@ private:
     }
   }
 
-  // Per-session file: no runtime accumulate/load, so stale rows from older code
-  // versions cannot pollute the dump. The aggregation tool accepts multiple
-  // CSVs.
+  // One file per session, so rows of older code versions cannot mix in.
   const std::filesystem::path path_ = PipelineCache::FilePath(
       std::format("pso_misses_{:%Y%m%d-%H%M%S}.csv",
                   std::chrono::floor<std::chrono::seconds>(
                       std::chrono::system_clock::now())));
   std::mutex mutex_;
-  std::unordered_map<u64, Entry> entries_; // keyed by ResidualKey
+  std::unordered_map<u64, Entry> entries_;
   bool dirty_ = false;
   std::once_flag writerOnce_;
   std::jthread writer_;
@@ -300,8 +286,7 @@ void PipelinePrecache::Compile(const PipelineState &state) {
 }
 
 void PipelinePrecache::WorkerLoop(const std::stop_token &stop) {
-  // A load hands every worker an 8ms link at once, and at normal priority that
-  // convoy preempts the render thread and the frame stretches to 300ms.
+  // At normal priority the workers preempt the render thread.
   rex::platform::SetCurrentThreadPriority(
       rex::platform::ThreadPriority::kLowest);
   while (!stop.stop_requested()) {
@@ -329,8 +314,8 @@ void PipelinePrecache::StartWorkers() {
   std::call_once(startOnce_, [this] {
     const unsigned hw = rex::platform::GetLogicalProcessorCount();
     unsigned count = hw > 3 ? (hw * 2u) / 3u : 2u;
-    if (hw > 5u && count > hw - 3u)
-      count = hw - 3u; // leave 3 for the game
+    if (hw > 5u && count > hw - kGameThreads)
+      count = hw - kGameThreads;
     if (count < 2u)
       count = 2u;
     std::lock_guard lock(queueMutex_);
@@ -377,7 +362,6 @@ void Video::PrecachePipeline(const PipelineState &state, bool priority) {
   PipelinePrecache::Get().Enqueue(state, priority);
 }
 
-// Returns false (leaving the entry for later) if any shader/decl is missing.
 bool PipelinePrecache::ResolveAndEnqueue(const PipelineState &entry) {
   GuestShader *vs = FindGuestShaderByHash(HashFromPtr(entry.vertexShader));
   if (!vs)
@@ -442,16 +426,9 @@ void PipelinePrecache::RecordMiss(const PipelineState &state,
   const u64 residualKey = ResidualKey(state, vsHash, psHash, declHash);
   const bool inResidual = vsHash != 0 && InResidual(residualKey);
 
-  // Shipping health metric: every PSO must be residual-compiled or predicted,
-  // and a render thread compile is a coverage gap. Once per pipeline.
   if (warned_.insert(state.Hash()).second) {
-    // Only a genuine coverage gap warrants WARN. The other two cases are
-    // expected and not fixable by capturing/importing:
-    //   vsHash==0: a runtime-compiled hcg-HLSL shader (2D/UI/movie blit) with
-    //     no content hash, so it can never be in the residual.
-    //   inResidual: the pipeline IS in the static residual, and its ungated
-    //     background compile just lost the race to this draw (one-time compile,
-    //     then cached).
+    // A shader compiled from HLSL at run time has no content hash. A pipeline
+    // in the residual lost the race between its background build and this draw.
     if (vsHash == 0) {
       REXBD_TRACE("pso: render-thread compile (hcg-HLSL, uncapturable) pass={} "
                   "ps=0x{:016X} decl=0x{:016X}",
@@ -464,9 +441,6 @@ void PipelinePrecache::RecordMiss(const PipelineState &state,
   }
 
 #ifdef REBLUE_PSO_CAP
-  // hcg-HLSL VS draws have no content hash and cannot be replayed, and
-  // residual-race compiles are already covered by the residual: exclude both
-  // so a non-empty CSV means a genuine coverage gap.
   if (vsHash != 0 && !inResidual)
     MissCapture::Get().Add(
         residualKey, {vsHash, psHash, declHash, renderPassId, state});

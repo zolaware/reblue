@@ -35,7 +35,6 @@ struct ReflectionVisibility::Queries {
   };
 
   NRIPtr<nri::QueryPool> pool;
-  // The results of slot i start at i * kSlotBytes.
   NRIPtr<nri::Buffer> readback;
   Slot slots[kNumFrames];
   bool createTried = false;
@@ -46,7 +45,7 @@ ReflectionVisibility::ReflectionVisibility()
 
 ReflectionVisibility::~ReflectionVisibility() = default;
 
-// Never destroyed, like the VideoState whose device made the queries.
+// Never destroyed, since statics free NRI objects during teardown.
 ReflectionVisibility &ReflectionVisibility::Get() {
   static ReflectionVisibility &visibility = *new ReflectionVisibility();
   return visibility;

@@ -27,7 +27,6 @@ namespace bd::gpu {
 
 namespace {
 
-// 64 MiB in the 512 MiB vA0000000 window.
 constexpr u32 kHeapSize = 64u * 1024u * 1024u;
 constexpr u32 kPageSize64K = 64u * 1024u;
 
@@ -42,13 +41,10 @@ HeapState &heap_state() {
   return s;
 }
 
-// Shutdown leaves these set. A VA registered before Shutdown tests as inside.
+// Shutdown leaves these set, so Contains works after it.
 std::atomic<u32> g_block_base{0};
 std::atomic<u32> g_block_size{0};
 
-// FromGuest rejects unregistered (sentinel) VAs, and the stored type lets
-// Release/DestroyByType dispatch without a uniform offset runtime type field
-// (the X360 prefix size differs per resource kind).
 std::shared_mutex g_registry_mutex;
 std::unordered_map<u32, ResourceType> g_registry;
 
@@ -91,8 +87,7 @@ void HostHeap::Shutdown() {
   std::lock_guard<std::mutex> lock(s.mutex);
   if (!s.allocator)
     return;
-  // The title memory, this block included, is gone by the time this runs.
-  // The allocator object is leaked rather than destroyed.
+  // Leaked because its destructor would free title memory that is gone.
   (void)s.allocator.release();
   s.oom_logged = false;
 }
@@ -111,8 +106,6 @@ void *HostHeap::Alloc(std::size_t size, std::size_t alignment) {
     REXBD_ERROR("HostHeap::Alloc size {} exceeds the heap", size);
     return nullptr;
   }
-  // The allocator only guarantees kBlockAlignment (16), so reject larger to
-  // avoid silent under-alignment.
   constexpr std::size_t kMaxAlignment =
       rex::kernel::GuestAllocator::kBlockAlignment;
   if (alignment > kMaxAlignment) {

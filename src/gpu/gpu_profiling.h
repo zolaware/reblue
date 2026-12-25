@@ -41,8 +41,7 @@ ID3D12GraphicsCommandList *GPUProfilerCommandList();
                       TracyConcat(gpu_zone, TracyLine),                        \
                       bd::gpu::GPUProfilerCommandList(), name, TracyIsStarted)
 
-#else // profiling without D3D12: GPU zones degrade to CPU zones (Tracy-Vk
-      // deferred)
+#else
 
 #define BD_GPU_ZONE(name) REX_PROFILE_SCOPE(name)
 
@@ -58,22 +57,18 @@ namespace bd::gpu {
 
 class CommandList;
 
-// One GPU timestamp pair per frame for the perf overlay, from the start of the
-// frame's first command list to the end of its last. Every call needs the video
-// state mutex held. Each is a no-op while the overlay is off or the device has
-// no timestamp support.
+// Every call needs state().mutex held.
 class GPUFrameTimer : public rex::NonCopyable {
 public:
   static GPUFrameTimer &Get();
 
-  // Resets the pool and writes the start timestamp. Call after a command list
-  // begins, outside a render pass.
+  // Call after a command list begins, outside a render pass.
   void Begin(CommandList &cmd);
 
-  // Writes the end timestamp. Call before the list that presents ends.
+  // Call before the list that presents ends.
   void End(CommandList &cmd, u32 fenceSlot);
 
-  // Reads back every finished pair of the slot. Call after its fence signaled.
+  // Call after the slot's fence signaled.
   void Collect(u32 fenceSlot);
 
 private:
@@ -91,7 +86,6 @@ private:
   void Disable();
 
   NRIPtr<nri::QueryPool> pool_;
-  // The timestamps of pair i start at i * kPairBytes.
   NRIPtr<nri::Buffer> readback_;
   Pair pairs_[kPairs];
   u32 next_ = 0;

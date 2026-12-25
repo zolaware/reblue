@@ -22,8 +22,7 @@ namespace bd::gpu {
 struct GuestShader;
 struct GuestVertexDeclaration;
 
-// pack(1): PipelineState is hashed by raw bytes (XXH3_64bits over sizeof),
-// so padding would leak undefined bytes into the hash.
+// Packed because the raw bytes are hashed.
 REX_PACKED_STRUCT(PipelineState, {
   GuestShader *vertexShader = nullptr;
   GuestShader *pixelShader = nullptr;
@@ -63,27 +62,15 @@ REX_PACKED_STRUCT(PipelineState, {
   nri::Format renderTargetFormat{};
   nri::Format depthStencilFormat{};
   nri::Sample_t sampleCount = 1;
-  // Selects the pixel shader that discards on the alpha test.
   bool alphaTest = false;
-  // When set, the pipeline cache swaps the guest PS for occlusion_count_ps.
-  // Hashed so the counting variant is its own PSO. Off for normal draws.
   bool occlusionCounting = false;
 
-  // Zero dead fields so functionally identical pipelines hash identically. A
-  // miss only inflates the cache, never breaks correctness.
   void Sanitize();
 
-  // Caller must Sanitize first.
+  // Call Sanitize first.
   u64 Hash() const;
 })
 
-// PipelineState is hashed by raw bytes (XXH3 over sizeof) and embedded by value
-// into the PSO cache, so it must stay a trivially copyable POD. A sizeof
-// change tripwire lives next to the hash in the pipeline cache. sizeof/padding
-// drift is itself safe (the on-disk capture is a field-named CSV plus a
-// designated-initializer header, not a byte image), but any field
-// add/remove/reorder must be matched in MissCapture::Visit and in the cache
-// and template generators, then the generated caches regenerated.
 static_assert(std::is_trivially_copyable_v<PipelineState>,
               "PipelineState must stay trivially copyable (raw-byte hashed).");
 

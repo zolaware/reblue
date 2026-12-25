@@ -1,8 +1,7 @@
 /**
  * @file    gpu/present.cpp
- * @brief   End of frame: the deferred clear, the swapchain
- * acquire/blit/present, and the pre-Runtime overlay-only present the installer
- * uses.
+ * @brief   End of frame: the swap chain, its acquire, blit and present, and
+ *          the overlay present the installer uses before the runtime exists.
  *
  * @copyright Copyright (c) 2026 Tom Clay <tomc@tctechstuff.com>
  *            All rights reserved.
@@ -86,7 +85,6 @@ void AbandonFrame(VideoState &s, std::unique_lock<std::mutex> &lock) {
   AdvanceFrame(s, lock);
 }
 
-// Zero while the window has no area or is closed.
 rex::ui::WindowSize CurrentWindowSize() {
   auto *ui = REX_UI();
   if (!ui)
@@ -97,7 +95,6 @@ rex::ui::WindowSize CurrentWindowSize() {
   return bd::platform::WindowPixelSize(*native);
 }
 
-// The open command list stays open. It must not use a swap chain image yet.
 void RebuildSwapChain(VideoState &s, const rex::ui::WindowSize &window) {
   if (!BuildSwapChain(s, window.width_px, window.height_px)) {
     if (!CheckDeviceRemoved("swapchain rebuild"))
@@ -133,9 +130,8 @@ void UpdateSwapChain(VideoState &s) {
     RebuildSwapChain(s, window);
 }
 
-// Null when there is no image to draw to. The open list must reach
-// SubmitAndPresentLocked after a success, because only its submit waits on the
-// semaphore the acquire signals.
+// After a success the open list must reach SubmitAndPresentLocked, because only
+// its submit waits on the semaphore the acquire signals.
 SwapChainImage *AcquireImage(VideoState &s) {
   REX_PROFILE_SCOPE("AcquireTexture");
   constexpr u32 kAttempts = 2;
@@ -162,7 +158,6 @@ SwapChainImage *AcquireImage(VideoState &s) {
   return nullptr;
 }
 
-// Requests a new swap chain when the image cannot be presented.
 void SubmitAndPresentLocked(VideoState &s, SwapChainImage &image) {
   const bool submitted = SubmitOpenListLocked(s, &image);
   s.open_events.clear();
@@ -180,7 +175,6 @@ void SubmitAndPresentLocked(VideoState &s, SwapChainImage &image) {
     s.resize_requested.store(true, std::memory_order_release);
 }
 
-// Draws the overlay over the bound image, then hands the image to the present.
 void FinishImage(VideoState &s, SwapChainImage &image) {
   CommandList &cmd = *s.command_list;
   cmd.SetFullViewport(s.swap_chain.width, s.swap_chain.height);
@@ -256,7 +250,7 @@ bool BuildSwapChain(VideoState &s, u32 width, u32 height) {
   // The views go before the chain that holds their images.
   s.swap_chain.images.clear();
   s.swap_chain = {};
-  // Replaced with the images, since a submit that failed leaves its semaphore
+  // Replaced with the images, since a failed submit leaves its semaphore
   // signaled.
   for (FrameSlot &slot : s.slots) {
     slot.acquire_semaphore =

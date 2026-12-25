@@ -43,9 +43,6 @@ std::unordered_map<u32, std::unique_ptr<GuestTexture>> g_native_mirrors;
 std::atomic<u32> g_mirror_generation{1};
 thread_local LookupCache<GuestTexture> t_mirror_cache;
 
-// Asset name per live mirror, normalized to a lowercased basename, so the
-// engine can find the loaded instance of a texture it serves and rewrite it.
-// The sequence number distinguishes allocations that reuse a VA.
 struct NamedNativeTexture {
   std::string name;
   u64 seq = 0;
@@ -63,12 +60,9 @@ std::string NormalizeTextureName(std::string_view raw) {
   return rex::string::utf8_lower_ascii(raw);
 }
 
-// Evicted (guest thread) but not yet freed. Held per slot until the post-fence
-// drain so freeing the texture + rewriting its descriptor can't race an
-// in-flight command list.
+// Held until the slot's fence, since a command list in flight can use them.
 std::vector<std::unique_ptr<GuestTexture>> g_pending_native_destroy[kNumFrames];
 
-// Derived once from the fetch constant and the format's block geometry.
 struct MirrorLayout {
   xe::TextureFormat format = xe::TextureFormat::k_8_8_8_8;
   xe::Endian endian = xe::Endian::kNone;
@@ -84,7 +78,7 @@ struct MirrorLayout {
   u32 aligned_w = 0;
   u32 aligned_h = 0;
   u32 staging_row_bytes = 0;
-  // A dimension <= 16 sits offset inside the level-0 tile, not at its origin.
+  // A dimension of 16 or less sits at an offset inside the level 0 tile.
   int pack_off_x = 0;
   int pack_off_y = 0;
 };
@@ -228,8 +222,6 @@ BuildVolumeMirror(const MirrorLayout &L, const u8 *src, u32 guest_va) {
     return nullptr;
   }
 
-  // A tfetch2D shader on a 3D resource samples slice 0, and SetTexture routes
-  // the volume into both index tables.
   const TextureLevel slice{.data = staging.data(),
                            .size = slice_size,
                            .row_pitch = L.staging_row_bytes};
@@ -246,8 +238,8 @@ BuildVolumeMirror(const MirrorLayout &L, const u8 *src, u32 guest_va) {
   return tex;
 }
 
-// 6 faces packed consecutively from the base address, per-face stride being
-// the exact tiled mip-0 footprint with no mip tail or padding between faces.
+// The six faces follow each other from the base address, with no mip tail or
+// padding between them.
 std::unique_ptr<GuestTexture>
 BuildCubeMirror(const MirrorLayout &L, const u8 *src, u32 guest_va) {
   std::vector<u8> faces[6];
@@ -273,8 +265,8 @@ BuildCubeMirror(const MirrorLayout &L, const u8 *src, u32 guest_va) {
   return tex;
 }
 
-// Levels 1..mip_max live at mip_address, with a packed tail for the <=16-texel
-// levels. nullptr leaves the caller on the single-level path.
+// Levels 1 to mip_max start at mip_address, with a packed tail for the levels
+// of 16 texels or less.
 std::unique_ptr<GuestTexture>
 BuildMippedMirror(const MirrorLayout &L, const xe::TextureFetch &fetch,
                   const std::vector<u8> &base_staging) {
@@ -290,7 +282,8 @@ BuildMippedMirror(const MirrorLayout &L, const xe::TextureFetch &fetch,
       /*has_packed_levels=*/fetch.packed_mips != 0u, /*has_base=*/true,
       mip_max_level);
 
-  // packed_level 0 means the base is in the tail too, so there is no chain.
+  // A packed_level of 0 means the base level is in the tail and there is no
+  // chain.
   if (layout.packed_level == 0u)
     return nullptr;
 
@@ -343,10 +336,8 @@ BuildMippedMirror(const MirrorLayout &L, const xe::TextureFetch &fetch,
                                     levels);
 }
 
-// BD ships static reflection cubes (cube_*) as a 2D DXT atlas of six square
-// faces left to right, but the water/glass fetch is a hardware cube (RefEnv,
-// fetch slot 5), which would otherwise read the null placeholder. Slice the
-// untiled mip-0 atlas into the TextureCube companion that slot publishes.
+// cube_* files are a 2D DXT atlas of six faces from left to right, sampled as a
+// cube in fetch slot 5.
 void SliceCubeAtlas(const MirrorLayout &L, GuestTexture &tex,
                     const std::vector<u8> &staging, u32 guest_va) {
   const u32 face_blocks_w =
@@ -441,16 +432,15 @@ GuestTexture *BuildMirrorLocked(u32 guest_va, std::string_view name) {
   const bool dxt = (fetch.format == xe::TextureFormat::k_DXT1 ||
                     fetch.format == xe::TextureFormat::k_DXT2_3 ||
                     fetch.format == xe::TextureFormat::k_DXT4_5);
-  // Uncompressed k_8_8_8_8 (color ramps / UI atlases BD stores raw, e.g. the
-  // cloud sky LUT dg03_cbr01). 2D only: cube/volume assume DXT blocks.
+  // BD stores color ramps and UI atlases as raw k_8_8_8_8. The cube and volume
+  // paths assume DXT blocks.
   const bool rgba8 = fetch.format == xe::TextureFormat::k_8_8_8_8 &&
                      fetch.dimension <= xe::DataDimension::k2DOrStacked;
   const bool supported_dim = fetch.dimension != xe::DataDimension::k1D;
-  // DXT ships endian kNone/k8in16, and k_8_8_8_8 ships k8in32 (full word swap).
+  // DXT data is kNone or k8in16, k_8_8_8_8 data is k8in32.
   const bool endian_ok =
       fetch.endianness <= (dxt ? xe::Endian::k8in16 : xe::Endian::k8in32);
 
-  // Non-tiled is rejected: the deswizzlers only handle tiled data.
   if (fetch.type != xe::FetchConstantType::kTexture || !supported_dim ||
       !(dxt || rgba8) || !endian_ok || !fetch.tiled) {
     REXBD_WARN("native texture rejected name='{}' va=0x{:08X} type={} dim={} "
@@ -462,8 +452,6 @@ GuestTexture *BuildMirrorLocked(u32 guest_va, std::string_view name) {
     return nullptr;
   }
 
-  // The XPhysicalAllocEx VA the engine wrote through, so the heap-aware
-  // accessor matches how the data was written.
   const auto *src = bd::mem::at<const u8>(fetch.base_address << 12);
   if (!src) {
     REXBD_WARN("native texture va=0x{:08X}: base address 0x{:08X} does not "
@@ -523,7 +511,7 @@ TextureContent TextureContent::Scan(u32 guest_va) {
   const u32 blocks =
       fetch.tiled ? L.aligned_w * L.aligned_h : L.block_w * L.block_h;
   const auto *src = bd::mem::try_at<const u8>(base);
-  // Both ends, since try_at validates an address and not a range.
+  // try_at validates an address, not a range.
   if (!src || !bd::mem::try_at<const u8>(base + blocks * L.bytes_per_block - 1))
     return whole;
 
@@ -575,9 +563,7 @@ GuestTexture *ResolveGuestTexture(u32 guest_va) {
     return host;
   }
 
-  // Pure lookup, since mirrors are built eagerly at alloc time. Building on
-  // demand would mis-decode arbitrary bytes as a fetch constant and overread
-  // small allocations.
+  // Lookup only. Arbitrary bytes would decode as a fetch constant.
   if (auto *cached = t_mirror_cache.Find(
           guest_va, g_mirror_generation.load(std::memory_order_acquire)))
     return cached;
@@ -641,8 +627,6 @@ bool NativeTexture::Replace(std::span<const u8> header,
               sizeof(newConstant));
   const xe::TextureFetch newFetch = newConstant.Decode();
 
-  // Same geometry or nothing: the physical allocation was sized for the live
-  // texture, and the mirror build below trusts the live fetch constant.
   if (newFetch.format != fetch.format ||
       newFetch.size_2d.width != fetch.size_2d.width ||
       newFetch.size_2d.height != fetch.size_2d.height ||
@@ -678,11 +662,11 @@ void DrainEvictedMirrors(u32 slot) {
     std::lock_guard<std::mutex> lock(g_mirror_mutex);
     dead.swap(g_pending_native_destroy[slot]);
   }
-  // Lock released before NotifyTextureDestroyed, which takes Video's mutex.
+  // The lock is released first, since NotifyTextureDestroyed takes the renderer
+  // mutex.
   for (auto &tex : dead) {
     Video::NotifyTextureDestroyed(tex.get());
-    // Only fence(slot) was awaited, and the other in-flight slot may still
-    // reference the image/view, so park them instead of freeing here.
+    // Only this slot's fence was awaited, and the other slot can use the image.
     tex->ParkGPUObjects();
   }
 }

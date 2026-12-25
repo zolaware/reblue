@@ -198,11 +198,9 @@ void Output::ComputeFit(u32 swapW, u32 swapH, double aspect, u32 &fitW,
   if (swapW && swapH && aspect > 0.0) {
     const double ar = aspect;
     if (static_cast<double>(swapW) >= static_cast<double>(swapH) * ar) {
-      // Wider than the target ratio, so limit by height and pillarbox.
       h = swapH;
       w = static_cast<u32>(static_cast<double>(swapH) * ar + 0.5);
     } else {
-      // Narrower, so limit by width and letterbox.
       w = swapW;
       h = static_cast<u32>(static_cast<double>(swapW) / ar + 0.5);
     }

@@ -22,22 +22,20 @@ namespace bd::gpu {
 constexpr u32 kBindlessTextureCount = 65536;
 constexpr u32 kBindlessSamplerCount = 1024;
 
-// Sampler slots the host passes read. Slot 0 is the D3D9 reset state.
+// Slot 0 is the D3D9 reset state.
 enum : u32 {
   kDefaultSamplerSlot = 0,
   kPointSamplerSlot = 1,
   kReservedSamplerCount = 2,
 };
 
-// A bindless descriptor set and its free slots. Caller holds state().mutex.
+// Caller holds state().mutex.
 class DescriptorSlots {
 public:
-  // Allocate never returns one of the first 'reserved' slots.
   void Init(nri::DescriptorSet *set, u32 count, u32 reserved);
 
   nri::DescriptorSet *Set() const { return set_; }
 
-  // kInvalidDescriptorIndex when the set is full.
   u32 Allocate();
   void Free(u32 slot);
   void Write(u32 slot, const nri::Descriptor *descriptor);
@@ -48,13 +46,11 @@ private:
   u32 reserved_ = 0;
 };
 
-// One sampler per unique configuration, created on first use. Caller holds
-// state().mutex.
+// Caller holds state().mutex.
 class SamplerCache {
 public:
   static nri::SamplerDesc Decode(const rex::xenos::TextureFetch &fetch);
 
-  // kDefaultSamplerSlot when the sampler cannot be created or the set is full.
   u32 SlotLocked(const nri::SamplerDesc &desc);
 
 private:

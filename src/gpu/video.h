@@ -41,33 +41,25 @@ public:
     }
   }
 
-  // Host setup runs pre-Runtime, and the guest tail completes after.
+  // Called before the runtime exists for the device, and at each title launch
+  // for the title objects.
   static bool CreateHostDevice(const rex::NativeWindow &window, u32 window_w,
                                u32 window_h);
 
-  // Shutdown stage 1: atomic store only, so it cannot deadlock against a guest
-  // thread parked inside the renderer. After it returns BeginCommandList
-  // refuses to open a list and every recording path no-ops.
   static void BeginShutdown();
 
-  // Device and queue are deliberately leaked. Destroying the device with live
-  // children is invalid on Vulkan.
+  // The device is leaked, since destroying it with live children is invalid on
+  // Vulkan.
   static void Shutdown();
 
-  // From the title unload, after every game thread has stopped and before
-  // game memory is freed. Waits for the GPU and destroys every host object
-  // the title created. Safe when nothing was created.
+  // Only after every game thread has stopped and before game memory is freed.
   static void DetachTitle();
 
-  // After DetachTitle, once the title memory is gone. Puts the renderer back
-  // to its state before the first title launch without touching game memory.
-  // The next CreateHostDevice keeps the device and swap chain, and rebuilds
-  // the host heap, the back buffer and the boot replay.
+  // Only after DetachTitle, once the title memory is gone.
   static void Reset();
 
-  // Group the commands recorded between the two calls under one name in a
-  // capture. Both return before locking while bd.devmode was off at the last
-  // present. A group open at a command list boundary continues on the next list.
+  // Both return before locking while bd.devmode was off at the last present. An
+  // open group continues on the next command list and ends at a present.
   static void BeginEvent(std::string_view name);
   static void EndEvent();
   static bool EventsEnabled();
@@ -80,22 +72,17 @@ public:
 
   static void SkipPresent();
 
-  // Pre-Runtime present (installer): clear back buffer + overlay hook only.
   static void PresentOverlayFrame();
 
-  // Called from the UI thread on window pixel size events. The rebuild itself
-  // stays on the render thread at the frame boundary.
+  // Called on the UI thread. The render thread rebuilds at the frame boundary.
   static void RequestResize();
 
-  // Once per Output generation step: moves every host-scaled texture and
-  // surface to the new per-axis scale. The engine never sees a size change.
   static void ApplyHostScaleChange();
 
   static void NotifyTextureDestroyed(GuestTexture *dead);
 
   static void ReissueSurface(GuestTexture *surface);
 
-  // The recreate path: keeps the texture's bound targets, slots and CPU memory.
   static void RetireTextureBindings(GuestTexture *tex);
 
   static void QueueResourceDestroy(u32 guest_va, ResourceType type);
@@ -110,45 +97,35 @@ public:
   static void SetPixelShader(GuestShader *shader);
   static void SetVertexDeclaration(GuestVertexDeclaration *decl);
   static void SetIndices(GuestBuffer *indices);
-  // An empty buffer clears the slot.
   static void SetVertexStream(u32 slot, const BufferRef &buffer, u32 stride);
 
-  // BeginCommandList force-dirties every stream slot, so a view left naming a
-  // retired buffer would re-bind through it. Takes s.mutex.
+  // BeginCommandList binds every stream slot again, so no slot may keep a
+  // retired buffer. Takes state().mutex.
   static void ScrubBufferBindings(const nri::Buffer *buffer);
 
-  // Invoked from Present after the gamma composite with the list, whose target
-  // is the back buffer, and its size. No-op if unset.
   using OverlayDrawHook =
       std::function<void(bd::gpu::CommandList &, u32 width, u32 height)>;
   static void SetOverlayDrawHook(OverlayDrawHook hook);
 
-  // The engine state the renderer reads, set once at startup before the title
-  // runs. An unset test reads as false and an unset source as 1.
-
-  // While true, the frame pace is 30 fps and the present keeps the design
-  // canvas ratio unless the output stretches.
+  // Set once at startup before the title runs.
   static void SetMoviePlayingTest(bool (*test)());
 
-  // Called once per Swap. True skips the frame rather than presenting it.
+  // Called once per Swap. True skips the frame.
   static void SetSparseFrameTest(bool (*test)());
 
-  // The render rate of the scene view.
   static void SetSceneRenderScaleSource(f32 (*source)());
 
   static void SetGammaExponent(f32 exponent);
 
   static void PrecachePipeline(const PipelineState &state, bool priority);
 
-  // Before the title launches. The code must outlive the renderer, and it has
+  // Call before the title launches. The code must outlive the renderer and has
   // no alpha test version.
   static void ReplacePixelShader(u64 hash, std::span<const u8> code);
 
-  // The near sun map the receivers of the view being drawn sample: the game
-  // texture it resolved into, and the far map's UV and depth mapped onto it
-  // (uv * uv[0..1] + uv[2..3], depth * depth[0] + depth[1]). The engine sets it
-  // after the near pass and clears it when the next view builds its far map.
-  // A texture of 0 means the view has none.
+  // The far map's UV and depth map onto the near map as uv * uv[0..1] +
+  // uv[2..3] and depth * depth[0] + depth[1]. A texture of 0 means the view has
+  // none.
   struct SunShadowNear {
     u32 texture = 0;
     f32 uv[4]{1.0f, 1.0f, 0.0f, 0.0f};
@@ -157,18 +134,15 @@ public:
   };
   static void SetSunShadowNear(const SunShadowNear &nearMap);
 
-  // Scales the filter kernel of the sun shadow receivers. Any thread.
+  // Any thread.
   static void SetShadowPcfScale(f32 scale);
 
-  // Around the near sun map's pass. Its depth surface comes from a pool of its
-  // own, so neither pass takes the surface the other's resolve still lives in
-  // and copies it out first. Begin detaches the near texture's last resolve
-  // without copying it, since the pass replaces it.
+  // The pass takes its depth surface from a pool of its own, so it never takes
+  // the one the far map's resolve lives in. Begin detaches the last resolve of
+  // the near texture without a copy.
   static void BeginSunShadowNearPass(u32 texture_va);
   static void EndSunShadowNearPass();
 
-  // Range of a persistent index buffer that draws a quad list or a triangle fan
-  // as a triangle list, 32-bit. 'indices' is nullptr when there is no buffer.
   struct IndexPattern {
     nri::Buffer *indices = nullptr;
     u32 startIndex = 0;
@@ -181,75 +155,52 @@ public:
 
   static nri::Device *HostDevice();
 
-  // Live swapchain dimensions, or 0 if no swapchain yet.
   static u32 OutputWidth();
   static u32 OutputHeight();
 
-  // "D3D12" / "Vulkan", known before any device exists.
   static const char *BackendName();
 
-  // bd_msaa (0/2/4/8) clamped to supported_sample_mask, or 1 when off or
-  // unsupported. Boot-latched, so runtime writes apply on the next reboot.
   static nri::Sample_t CvarMSAASampleCount();
 
-  // Shared by every pipeline so descriptor set bindings survive pipeline
-  // switches.
   static const nri::PipelineLayout *MainPipelineLayout();
 
-  // Allocate a bindless slot for host-owned 'tex' and bind its SHADER_READ
-  // view. UINT32_MAX if full. Re-allocates only when descriptorIndex is still
-  // UINT32_MAX.
   static u32 BindTextureSRV(GuestTexture *tex);
 
-  // D3DDevice_Resolve: copy the bound RT[0] into a CPU-sampleable destination
-  // (Xenos EDRAM-to-main-memory resolve, a CopyResource on D3D12). dst must be
-  // a non-null host-owned GuestTexture with a live host texture.
   static void TrackResolveSource(u32 flags, GuestTexture *dst, u32 level = 0,
                                  u32 face = 0);
   static void ResolveRtToTexture(GuestTexture *dst);
 
-  // Before a post blur draw: averages its slot 0 source down until the taps
-  // are one texel apart, and points prefiltered_slot0 at the result. Call
-  // before the draw's framebuffer bind, and clear prefiltered_slot0 after the
-  // draw. False when the draw needs no prefilter.
+  // Call before the draw binds its targets, and clear prefiltered_slot0 after
+  // the draw.
   static bool PrefilterBlurSourceLocked(u32 device_guest);
 
-  // Darkens the bound scene color target by screen space ambient occlusion.
-  // depth_texture_va is the guest address of the destination texture of the
-  // main view's depth resolve, and projection its 16 floats in host byte order,
-  // row major. Takes state().mutex. Does nothing with bd.ambient_occlusion off.
+  // projection holds 16 floats in host byte order, row major. Takes
+  // state().mutex.
   static void DrawAmbientOcclusion(u32 depth_texture_va, const f32 *projection);
 
-  // Reads count float4 vertex shader constants of the device. False when they
-  // do not resolve.
   static bool VertexShaderConstants(u32 device_guest, u32 reg,
                                     f32 (*values)[4], u32 count);
 
-  // Writes one float4 pixel shader constant of the device.
   static void SetPixelShaderConstant(u32 device_guest, u32 reg,
                                      const f32 (&value)[4]);
 
-  // Draws a triangle strip from host memory with the state bound on the device.
   // The vertices are in host byte order. Takes state().mutex.
   static void DrawTriangleStrip(u32 device_guest, const void *vertices,
                                 u32 count, u32 stride);
 
-  // The other in-flight list may still reference it. Freed when its slot is
-  // reused.
+  // Freed after the fence of the current slot, since the other list in flight
+  // can use it.
   static void ParkTextureUntilFenceLocked(NRIPtr<nri::Texture> tex);
   static void ParkTextureUntilFenceLocked(NRIPtr<nri::Descriptor> view);
 
-  // The same for an owned vertex or index buffer. Takes state().mutex.
+  // Takes state().mutex.
   static void ParkBufferUntilFence(NRIPtr<nri::Buffer> buffer);
 
-  // ALPHAREF feeds the SharedConstants cbuffer. Set by bdSetRenderState (arg
-  // 100), and read when SharedConstants is rebuilt.
   static void SetAlphaThreshold(float value);
   static float AlphaThreshold();
 
-  // The color write mask the device holds when it differs from BD's render
-  // state cache. Set by the ColorWriteEnable hook, cleared once bdSetRenderState
-  // really writes the state again. Negative means no override.
+  // The ColorWriteEnable hook writes the device without BD's render state
+  // cache. Negative means no override.
   static void SetColorWriteOverride(i32 value);
   static i32 ColorWriteOverride();
 
@@ -257,9 +208,6 @@ public:
 
   static void SetViewport(const nri::Viewport &viewport);
 
-  // Replaces the X360 guest SDK default viewport handling (D3D__SetSurfaceInfo
-  // INT32_MAX sentinel chain): sets host viewport to the full surface extent
-  // and mirrors it into device->viewport at D3DDevice byte offset 0x3058.
   static void SetDefaultViewport(D3DDevice *device, GuestTexture *surface);
 
   static void FlushViewport();
@@ -272,8 +220,7 @@ public:
                                     const GuestTexture *texture0);
   static void SetUpVerticesFilter(UpVerticesFilter filter);
 
-  // False means a precondition failed and the caller must skip the draw. The
-  // caller holds state().mutex.
+  // False means the caller must skip the draw. The caller holds state().mutex.
   static bool FlushRenderStateLocked(u32 device_guest);
 };
 

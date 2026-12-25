@@ -51,8 +51,7 @@ struct BufferRef {
   bool operator==(const BufferRef &) const = default;
 };
 
-// A texture a pass renders to. 'state' is the tracked state of the texture and
-// must outlive the binding.
+// 'state' is the tracked state of the texture and must outlive the binding.
 struct Attachment {
   nri::Texture *texture = nullptr;
   nri::Descriptor *view = nullptr;
@@ -66,38 +65,30 @@ struct Attachment {
 // Every call needs exclusive use of the VideoState.
 class CommandList : public rex::NonCopyable {
 public:
-  // 'zeroBuffer' backs vertex slots that have no buffer bound on Vulkan, where
-  // an empty binding needs an optional feature. Reads past its end return zero
-  // or its content.
+  // 'zeroBuffer' backs empty vertex slots on Vulkan, where an unbound slot
+  // needs an optional feature.
   bool Init(nri::Queue &queue, nri::Buffer &zeroBuffer);
 
   bool Begin(const nri::DescriptorPool &pool);
-  // Closes the pass and submits every pending barrier.
   bool End();
 
   nri::CommandBuffer *Buffer() const { return buffer_.get(); }
 
-  // Stores the targets. The first draw or clear after it opens the pass, moves
-  // the targets to their write states and clears one with undefined content,
-  // color to 0 and depth to 1.
+  // The first draw or clear after it opens the pass and clears a target with
+  // undefined content, color to 0 and depth to 1.
   void SetTargets(const Attachment &color, const Attachment &depth);
   void ClearTargets() { SetTargets({}, {}); }
-  // Unbinds a texture that is about to be freed.
   void RemoveTarget(const nri::Texture *texture);
 
   void ClearColor(const nri::Color32f &color);
-  // An empty value leaves that plane as it is.
   void ClearDepthStencil(std::optional<f32> depth, std::optional<u8> stencil);
 
-  // Queues a barrier for the whole texture and updates 'state'. Does nothing
-  // when the texture is in 'after'.
   void Transition(nri::Texture *texture, nri::AccessLayoutStage &state,
                   const nri::AccessLayoutStage &after);
   void Transition(GuestTexture &texture, const nri::AccessLayoutStage &after);
   void Transition(nri::Buffer *buffer, const nri::AccessStage &before,
                   const nri::AccessStage &after);
 
-  // Without regions the whole resource is copied.
   void CopyTexture(nri::Texture *dst, nri::Texture *src,
                    const nri::TextureRegionDesc *dstRegion = nullptr,
                    const nri::TextureRegionDesc *srcRegion = nullptr);
@@ -124,9 +115,8 @@ public:
   void BeginEvent(const char *name);
   void EndEvent();
 
-  // BeginQuery opens the pass of the bound targets and returns false when there
-  // is none. The query must end before anything that leaves the pass.
-  // EndQuery writes the timestamp of a timestamp pool.
+  // BeginQuery returns false without a bound target. The query must end before
+  // anything that leaves the pass.
   void ResetQueries(nri::QueryPool &pool, u32 first, u32 count);
   bool BeginQuery(nri::QueryPool &pool, u32 index);
   void EndQuery(nri::QueryPool &pool, u32 index);
@@ -139,10 +129,8 @@ private:
   bool ContentUndefined(const Attachment &target) const;
   void OpenPass();
   void ClosePass();
-  // Runs clears no draw picked up.
   void FlushClears();
   void FlushBarriers();
-  // For work that is illegal inside a pass.
   void LeavePass();
 
   NRIPtr<nri::CommandAllocator> allocator_;

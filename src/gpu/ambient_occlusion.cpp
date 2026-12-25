@@ -51,13 +51,11 @@ struct AOPushConstants {
 };
 REX_STATIC_ASSERT_SIZE(AOPushConstants, kCopyPushConstantBlockSize);
 
-// AOPushConstants::flags bits, as in ao_common.hlsli.
 constexpr u32 kAOFlagFullResolution = 1u << 0;
 constexpr u32 kAOFlagSecondBlur = 1u << 1;
 
 constexpr nri::Format kAOFormat = nri::Format::R8_UNORM;
 
-// AOPushConstants::params indices. Linear view depth is m43 / (d + m33).
 constexpr u32 kAOParamProjectionM11 = 0;
 constexpr u32 kAOParamProjectionM22 = 1;
 constexpr u32 kAOParamProjectionM33 = 2;
@@ -83,8 +81,7 @@ constexpr u32 kProjection43 = 14;
 constexpr f32 kPerspectiveW = -1.0f;
 constexpr f32 kPerspectiveWTolerance = 1.0e-3f;
 
-// Shortest fade band, in view distance. smoothstep over an empty band is
-// undefined.
+// smoothstep over an empty band is undefined.
 constexpr f32 kMinFadeBand = 1.0e-3f;
 
 struct AOScratch {
@@ -93,13 +90,11 @@ struct AOScratch {
   u32 width = 0;
   u32 height = 0;
   u32 generation = 0;
-  // A failed target or pipeline is retried only after the size or the
-  // generation changes.
   bool failed = false;
   bool gtao_failed = false;
 };
 
-// Leaked like VideoState. A static that holds GPU objects at exit aborts.
+// Never destroyed. A static that holds GPU objects at exit aborts.
 AOScratch &ao_scratch() {
   static AOScratch &a = *new AOScratch;
   return a;
@@ -161,7 +156,6 @@ void Video::DrawAmbientOcclusion(u32 depth_texture_va, const f32 *projection) {
   if (!s.ready)
     return;
 
-  // An aliased resolve left the depth in the surface it came from.
   GuestTexture *depth_src = depth->Content();
   if (!depth_src->texture ||
       depth_src->sampleCount != 1 ||
@@ -214,7 +208,6 @@ void Video::DrawAmbientOcclusion(u32 depth_texture_va, const f32 *projection) {
   }
   const nri::Pipeline *blur_pipeline = pipelines.GetOrCreate(
       REBLUE_SHADER_BLOB(ao_blur_ps), kAOFormat, "ao-blur");
-  // The view shows the occlusion term in place of the scene.
   const nri::Pipeline *composite_pipeline = pipelines.GetOrCreate(
       REBLUE_SHADER_BLOB(ao_composite_ps), rt->format, "ao-composite",
       view ? FullscreenOutput::ReplaceRGB : FullscreenOutput::MultiplyRGB,
@@ -260,15 +253,15 @@ void Video::DrawAmbientOcclusion(u32 depth_texture_va, const f32 *projection) {
   push.occlusionDescriptorIndex = occlusion->descriptorIndex;
   DrawFullscreenLocked(s, *blur, *blur_pipeline, &push, sizeof(push));
 
-  // Blur a second time, back into the occlusion target. Two small blurs cross
-  // the polygon edges of a round shape, where one wide blur would stop.
+  // Two small blurs cross the polygon edges of a round shape, where one wide
+  // blur would stop.
   cmd.Transition(*blur, kStateShaderRead);
   push.occlusionDescriptorIndex = blur->descriptorIndex;
   push.flags |= kAOFlagSecondBlur;
   DrawFullscreenLocked(s, *occlusion, *blur_pipeline, &push, sizeof(push));
 
-  // A draw onto the target pays its pending resolve links first, as the
-  // engine's own draws do in BindDrawFramebufferLocked.
+  // Pays the pending resolve links of the target, as BindDrawFramebufferLocked
+  // does for the engine's draws.
   MaterializeInboundLocked(s, rt);
   MaterializeOutboundLocked(s, rt);
   cmd.Transition(*occlusion, kStateShaderRead);

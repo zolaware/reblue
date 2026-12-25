@@ -120,8 +120,8 @@ bool ImGuiOverlayDrawer::TryInitDeviceResources() {
   if (!s.pipeline_layout || s.swap_chain.format == nri::Format::UNKNOWN)
     return false;
 
-  // The format changes only when the swap chain is rebuilt, and the GPU is idle
-  // then, so no list in flight uses the pipeline this replaces.
+  // The format changes only when the swap chain is rebuilt with the GPU idle,
+  // so no list in flight uses the old pipeline.
   if (!pipeline_ || pipeline_format_ != s.swap_chain.format) {
     pipeline_ = BuildOverlayPipeline(*s.pipeline_layout, s.swap_chain.format);
     if (!pipeline_)
@@ -129,7 +129,6 @@ bool ImGuiOverlayDrawer::TryInitDeviceResources() {
     pipeline_format_ = s.swap_chain.format;
   }
 
-  // 1x1 white for null texture (solid color) draws.
   if (!white_texture_) {
     std::array<u8, kUploadRowAlignment> white;
     white.fill(0xFF);
@@ -154,8 +153,6 @@ void ImGuiOverlayDrawer::RetireTexture(ImTextureData &texture) {
   GuestTexture::RetireLocked(old);
 }
 
-// An atlas update replaces the whole image. The font atlas changes rarely, so a
-// partial upload is not worth the copy region bookkeeping.
 void ImGuiOverlayDrawer::UpdateTexture(ImTextureData &texture) {
   if (texture.Status == ImTextureStatus_WantDestroy) {
     RetireTexture(texture);
@@ -196,8 +193,6 @@ void ImGuiOverlayDrawer::UpdateTexture(ImTextureData &texture) {
 }
 
 void ImGuiOverlayDrawer::RenderOverlays(ImDrawData &draw_data) {
-  // The device does not exist yet, or the frame has no open command list.
-  // Textures stay queued in ImGui and go up on a later frame.
   if (!cmd_ || !TryInitDeviceResources())
     return;
 
@@ -213,7 +208,6 @@ void ImGuiOverlayDrawer::RenderOverlays(ImDrawData &draw_data) {
 
   cmd_->SetPipeline(*pipeline_);
 
-  // Pixel space to clip space, y flipped.
   OverlayConstants constants{};
   constants.scale[0] = 2.0f / disp_w;
   constants.scale[1] = -2.0f / disp_h;

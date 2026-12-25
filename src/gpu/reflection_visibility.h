@@ -26,24 +26,19 @@ class ReflectionVisibility : public rex::NonCopyable {
 public:
   static ReflectionVisibility &Get();
 
-  // HiddenLocked for the texture at a title address. With reset it starts over
-  // first.
   static bool Hidden(u32 texture, bool reset);
-  // True once no draw showed a pixel of the texture for several frames in a
-  // row. A new texture starts over, and null is never hidden.
   bool HiddenLocked(const GuestTexture *texture);
-  // Starts over, for a change that makes the texture's content wrong.
   void Reset();
 
-  // After a command list begins, outside a render pass.
+  // Call after a command list begins, outside a render pass.
   void BeginList(CommandList &cmd, u32 slot);
-  // Around the draw call, once the draw's state is bound. End is called only
-  // after a Begin that returned true.
+  // Around the draw call, once the draw's state is bound. End only after a
+  // Begin that returned true.
   bool BeginDraw(const VideoState &s);
   void EndDraw(CommandList &cmd);
-  // Before the list that presents ends.
+  // Call before the list that presents ends.
   void EndFrame(CommandList &cmd, u32 slot);
-  // After the slot's fence signaled.
+  // Call after the slot's fence signaled.
   void Collect(u32 slot);
 
 private:
@@ -58,10 +53,8 @@ private:
   std::unique_ptr<Queries> queries_;
   const GuestTexture *texture_ = nullptr;
   u32 hiddenFrames_ = 0;
-  // The slot whose queries the open list can use, or -1.
   i32 activeSlot_ = -1;
   u32 used_ = 0;
-  // A draw that got no query counts as visible.
   bool uncounted_ = false;
 };
 

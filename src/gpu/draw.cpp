@@ -35,23 +35,18 @@
 namespace bd::gpu {
 namespace {
 
-// ALPHAREF mirror for SharedConstants. Set by the bdSetRenderState hook (arg
-// 100), and read when SharedConstants is rebuilt.
 std::atomic<u32> g_alpha_threshold_bits{0};
 std::atomic<i32> g_color_write_override{-1};
 f32 (*g_sceneRenderScale)() = nullptr;
 
-// The pattern index buffer holds the quads first and the fan triangles after.
 constexpr u32 kPatternMaxQuads = 16384;
 constexpr u32 kPatternMaxFanTriangles = 1024;
 constexpr u32 kFanPatternStart = kPatternMaxQuads * 6;
 constexpr u32 kPatternIndexCount =
     kFanPatternStart + kPatternMaxFanTriangles * 3;
 
-// Quad q's four vertices {4q..4q+3} become {4q+0,4q+1,4q+2, 4q+0,4q+2,4q+3}.
-// Fan triangle t becomes {0,t+1,t+2}, with the winding of the fan.
-// Fixed capacity, built once: rebuilding mid-frame would free a buffer the
-// open command list still references.
+// Built once at a fixed size, since a rebuild mid-frame would free a buffer the
+// open command list uses.
 nri::Buffer *PatternIndexBuffer() {
   static NRIPtr<nri::Buffer> s_buffer;
   static std::once_flag s_once;
@@ -94,9 +89,6 @@ nri::Buffer *PatternIndexBuffer() {
   return s_buffer.get();
 }
 
-// Blend state comes from the Xenos register shadow, where the guest SDK folds
-// AlphaBlendEnable and friends together across many call sites.
-// RB_COLORCONTROL bit 31 is the alpha master enable.
 void ReadDeviceRenderState(VideoState &s, u32 device_guest) {
   const auto *dev = bd::mem::at<const D3DDevice>(device_guest);
   if (!dev)
@@ -123,14 +115,12 @@ void ReadDeviceRenderState(VideoState &s, u32 device_guest) {
   Video::SetDirtyValue(dirty, ps.destBlendAlpha,
                        ConvertBlendMode(blend.alpha_destblend));
 
-  // Depth/cull/fill/color-write come from BD's own render state cache, not the
-  // register shadow, whose enable bits BD suppresses behind regs[3046]==0.
+  // Read from the title cache because the register enable bits are suppressed.
   const auto *rs = bd::mem::at<const BdRenderStateCache>(addr::kRenderStateCache);
   if (rs) {
     Video::SetDirtyValue(dirty, ps.zEnable, rs->zEnable != 0u);
-    // bdEngineInit seeds the cache from device getters reblue never fills, so
-    // an unwritten slot reads 0 rather than its runtime default, and ZFUNC 0 is
-    // D3DCMP_NEVER. Take the X360 defaults for the depth pair until it is set.
+    // An unwritten ZFUNC reads 0, which is NEVER. The runtime default is
+    // LESSEQUAL with depth writes on.
     const u32 z_func = rs->zFunc;
     Video::SetDirtyValue(dirty, ps.zFunc,
                          z_func ? ConvertCompareFunc(z_func)
@@ -138,9 +128,6 @@ void ReadDeviceRenderState(VideoState &s, u32 device_guest) {
     Video::SetDirtyValue(dirty, ps.zWriteEnable,
                          z_func == 0u || rs->zWriteEnable != 0u);
     Video::SetDirtyValue(dirty, ps.cullMode, ConvertCullMode(rs->cullMode));
-    // The debug wireframe toggle (Shift+F3) and the Visual prim recorder both
-    // reach the host only here: they bracket their draws in
-    // bdSetRenderState(D3DRS_FILLMODE) with no other host-visible signal.
     Video::SetDirtyValue(dirty, ps.fillMode, ConvertFillMode(rs->fillMode));
     const i32 color_write_override = Video::ColorWriteOverride();
     Video::SetDirtyValue(dirty, ps.colorWriteEnable,
@@ -171,9 +158,8 @@ void ReadDeviceRenderState(VideoState &s, u32 device_guest) {
   }
 }
 
-// Every writer of the float constant shadows ORs its register group into
-// m_Mask[0] (VS) or m_Mask[1] (PS), as the original draw prologue expects. The
-// hooked draws never clear them, so they are consumed here.
+// Every writer of the float constants flags its register group in these masks.
+// The hooked draws replace the prologue that cleared them.
 void FlushDirtyConstantMasks(VideoState &s, u32 device_guest) {
   auto *dev = bd::mem::at<D3DDevice>(device_guest);
   if (!dev)
@@ -190,7 +176,6 @@ void FlushDirtyConstantMasks(VideoState &s, u32 device_guest) {
   }
 }
 
-// 'root' is one of the constant block indices in gpu/backend.h.
 void BindConstants(CommandList &list, u32 root,
                    const ConstantAllocation &constants) {
   if constexpr (g_vulkan)
@@ -205,17 +190,14 @@ void BindConstants(CommandList &list, u32 root,
 void Video::SetTexture(u32 index, GuestTexture *texture) {
   if (index >= 16)
     return;
-  // A null SetTexture is not an unbind on Xenos: it clears a bookkeeping
-  // pointer and leaves the fetch constant alone, so the slot keeps its last
-  // non-null texture until a real bind replaces it.
+  // On Xenos a null SetTexture leaves the fetch constant, so the slot keeps its
+  // texture.
   if (texture == nullptr)
     return;
   auto &s = state();
   std::lock_guard lock(s.mutex);
   if (texture->texture) {
     BindTextureSRVLocked(s, texture);
-    // SharedConstants substitution samples the source as a Texture2D, which an
-    // MSAA descriptor cannot back.
     GuestTexture *content = texture->Content();
     if (content != texture && content->sampleCount == 1)
       BindTextureSRVLocked(s, content);
@@ -253,8 +235,6 @@ void Video::SetIndices(GuestBuffer *indices) {
   if (indices && indices->hasBuffer()) {
     new_view = indices->bufferRef(0);
     new_type = indices->indexType;
-    // Index buffers share large blocks, so a view of the whole block stays
-    // bound across them.
     const u64 index_size = new_type == nri::IndexType::UINT32 ? 4 : 2;
     if (new_view.offset % index_size == 0) {
       new_base = static_cast<u32>(new_view.offset / index_size);
@@ -290,9 +270,6 @@ void Video::SetVertexStream(u32 slot, const BufferRef &buffer, u32 stride) {
     return;
   auto &s = state();
   std::lock_guard lock(s.mutex);
-  // Expanding the dirty range only on a real change lets FlushRenderState skip
-  // the per-draw 16-slot vertex buffer bind, and bind just [first, last] when
-  // something did move.
   auto &view = s.vertex_views[slot];
   bool dirty = false;
   SetDirtyValue<const nri::Buffer *>(dirty, view.buffer, buffer.buffer);
@@ -415,7 +392,6 @@ void Video::FlushViewport() {
   }
 
   if (s.dirtyStates.scissorRect) {
-    // Scissor always tracks the viewport extent.
     const auto left = std::lround(s.viewport.x * kx);
     const auto top = std::lround(s.viewport.y * ky);
     const auto right = std::lround((s.viewport.x + s.viewport.width) * kx);
@@ -446,19 +422,16 @@ Video::IndexPattern Video::TriangleFanPattern(u32 vertexCount) {
 
 bool Video::FlushRenderStateLocked(u32 device_guest) {
   auto &s = state();
-  // A confirmed device-removed event is terminal: stop recording so the render
-  // thread cannot race the fatal dialog into a crash.
   if (DeviceIsLost())
     return false;
   if (!s.command_list_open)
     return false;
   if (!s.draw_framebuffer_bound)
     return false;
-  // CPU zone: a GPU zone here would add two GPU timestamps per draw.
+  // A GPU zone here would add two timestamps per draw.
   REX_PROFILE_SCOPE("FlushRenderState");
 
-  // The PSO's formats must match the targets BindDrawFramebuffer attached, so
-  // they come from the same ResolveEffectiveTargets pair it binds.
+  // The formats must match the targets BindDrawFramebufferLocked binds.
   {
     GuestTexture *rt = nullptr;
     GuestTexture *ds = nullptr;
@@ -471,13 +444,8 @@ bool Video::FlushRenderStateLocked(u32 device_guest) {
                   s.pipelineState.depthStencilFormat, ds_format);
   }
 
-  // RB_DEPTHCONTROL + RB_BLENDCONTROL0 + RB_STENCILREFMASK + the color control
-  // alpha enable bit. BD inlines its render state writes at LTCG-eligible sites
-  // and routes the rest through bdSetRenderState's dispatch table, so the
-  // register shadow merges both.
   ReadDeviceRenderState(s, device_guest);
 
-  // Anything missing here means the engine has not wired the pipeline up yet.
   if (!s.pipelineState.vertexShader || !s.pipelineState.vertexDeclaration) {
     u32 n;
     if (DiagShouldLog(DroppedDraw::NoShader, s.render_target, &n)) {
@@ -491,9 +459,6 @@ bool Video::FlushRenderStateLocked(u32 device_guest) {
     return false;
   }
 
-  // The bound pipeline stays bound across draws in a command list, so a clean
-  // pipelineState can skip both the cache lookup and the bind.
-  // BeginCommandList force-dirties this on every command list reset.
   if (s.dirtyStates.pipelineState) {
     PipelineState lookup = s.pipelineState;
     lookup.Sanitize();
@@ -515,9 +480,6 @@ bool Video::FlushRenderStateLocked(u32 device_guest) {
         }
         return false;
       }
-      // 'built' means this draw compiled the PSO synchronously, so neither
-      // residual nor predictor covered it. Warns once per pipeline, and
-      // REBLUE_PSO_CAP builds also capture it for the residual/template tooling.
       if (built)
         PipelinePrecache::Get().RecordMiss(lookup, CurrentRenderPassId());
       s.command_list->SetPipeline(*pso);
@@ -526,13 +488,9 @@ bool Video::FlushRenderStateLocked(u32 device_guest) {
       s.bound_pipeline_state = lookup;
     }
   } else if (!s.current_pso) {
-    // Clean dirty bits but no PSO bound: the first draw after a command list
-    // reset that lost the force-dirty.
     return false;
   }
 
-  // The engine's pending masks dirty-track these, so clean means the bound
-  // constants are still live and the 4 KiB byte swap upload can be skipped.
   if (device_guest) {
     FlushDirtyConstantMasks(s, device_guest);
     if (s.dirtyStates.vertexShaderConstants) {
@@ -549,33 +507,22 @@ bool Video::FlushRenderStateLocked(u32 device_guest) {
         BindConstants(*s.command_list, kPixelConstantsRoot, ps_alloc);
     }
 
-    // SharedConstants rebuilds every draw. The upload is skipped internally
-    // when the built block is byte-identical to the one already bound on this
-    // list.
     const auto sc_alloc = UploadSharedConstants(device_guest);
     if (sc_alloc.size)
       BindConstants(*s.command_list, kSharedConstantsRoot, sc_alloc);
   }
 
-  // Lens flare occlusion count: the counter UAV for the sun test quad draw
-  // bracketed by D3DQuery_Issue BEGIN/END. The pipeline cache swaps
-  // occlusion_count_ps in while counting.
   if (s.occlusion_counting) {
     if (auto *counter = s.RecordingSlot().occlusion_counter_view.get())
       s.command_list->SetRootDescriptor(kOcclusionCounterRoot, counter, 0);
   }
 
-  // Clean state is first=255, last=0, so 'first <= last' skips the call when
-  // nothing changed. BeginCommandList force-dirties the full range every
-  // command list reset, since vertex buffer bindings do not survive it.
   if (s.dirtyStates.vertexStreamFirst <= s.dirtyStates.vertexStreamLast) {
     const u32 first = s.dirtyStates.vertexStreamFirst;
     const u32 count = u32{s.dirtyStates.vertexStreamLast} - first + 1u;
     s.command_list->SetVertexBuffers(first, {s.vertex_views + first, count});
   }
 
-  // Re-binds only when SetIndices changed buffer/offset/type, or
-  // BeginCommandList force-dirtied after a command list reset.
   if (s.dirtyStates.indices && s.index_view.buffer) {
     s.command_list->SetIndexBuffer(s.index_view, s.index_type);
   }

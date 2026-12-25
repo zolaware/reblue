@@ -69,7 +69,6 @@ union GuestTextureX360 {
 };
 REX_STATIC_ASSERT_SIZE(GuestTextureX360, 0x34);
 
-// What a shader sees the texture as, which selects its bindless array.
 enum class TextureDimension : u8 {
   kUnknown,
   k2D,
@@ -103,18 +102,15 @@ struct GuestTexture : rex::NonCopyable {
 
   ResourceType type = ResourceType::Texture;
 
-  // Written only through SetTexture.
+  // A field whose setter steps the generations is written only through it.
   NRIPtr<nri::Texture> textureHolder;
   nri::Texture *texture = nullptr;
   NRIPtr<nri::Descriptor> textureView;
-  // The render or depth target view, created by Target on first use.
   NRIPtr<nri::Descriptor> attachmentView;
-  // width and height are what the engine asked for and what it reads back
-  // through the GetDesc calls. The host resource is hostWidth by hostHeight,
-  // the logical size times the per-axis scale.
+  // width and height are the size the engine asked for and reads back. The host
+  // resource is that size times the scale.
   u32 width = 0;
   u32 height = 0;
-  // Written only through SetScale.
   float scaleX = 1.0f;
   float scaleY = 1.0f;
   u32 hostWidth = 0;
@@ -123,18 +119,14 @@ struct GuestTexture : rex::NonCopyable {
   u32 mipLevels = 1;
   nri::Format format = nri::Format::UNKNOWN;
   u32 guestFormat = 0;
-  // Written only through SetDescriptorIndex.
   u32 descriptorIndex = ~u32{0};
   // Written by the CommandList that transitions the texture.
   nri::AccessLayoutStage state = kStateUndefined;
-  // Set when the surface is created or reissued, until something writes or
-  // reads it. The host resource of a reissued surface keeps its state.
+  // Set until something writes or reads the surface. The host resource of a
+  // reissued surface keeps its state.
   bool fresh = true;
-  // Written only through SetViewDimension.
   TextureDimension viewDimension = TextureDimension::kUnknown;
-  // Written only through SetSampleCount.
   nri::Sample_t sampleCount = 1;
-  // Written only through SetSourceSurface.
   GuestTexture *sourceSurface = nullptr;
   std::unordered_set<GuestTexture *> destinationTextures;
   float resolveExpScale = 1.0f;
@@ -143,17 +135,12 @@ struct GuestTexture : rex::NonCopyable {
   bool registered = false;
   bool pendingDestroy = false;
   bool reflection = false;
-  // Set by the shadow creation sites, which have a size setting of their own.
   bool scaleExempt = false;
-  // The SurfaceRegistry pool a surface was created in, 0 for the shared one.
   u8 surfacePool = 0;
-  // Any CPU write marks content that a recreate at another size would lose.
   bool cpuWritten = false;
-  // The first GPU write decides once whether this texture takes the host scale.
   bool scaleDecided = false;
   bool roleNamed = false;
   u32 mappedMemory = 0;
-  // Written only through SetCompanion2D and SetCompanionCube.
   std::unique_ptr<GuestTexture> companion2D;
   std::unique_ptr<GuestTexture> companionCube;
 
@@ -169,11 +156,9 @@ struct GuestTexture : rex::NonCopyable {
     hostHeight = HostExtent(h, scaleY);
   }
 
-  // The binding a pass renders to this texture through, empty when the view
-  // cannot be created. Valid while the texture keeps its host resource.
+  // Valid while the texture keeps its host resource.
   Attachment Target();
 
-  // A texture that holds the levels, readable by shaders. nullptr on failure.
   static std::unique_ptr<GuestTexture>
   CreateMirror(const UploadedTextureDesc &desc,
                std::span<const TextureLevel> levels);
@@ -182,8 +167,6 @@ struct GuestTexture : rex::NonCopyable {
   CreateUploadedLocked(VideoState &s, const UploadedTextureDesc &desc,
                        std::span<const TextureLevel> levels, const char *tag);
 
-  // A sampled color target that a host pass writes and a later one reads.
-  // nullptr on failure.
   static std::unique_ptr<GuestTexture>
   CreateScratchLocked(u32 width, u32 height, nri::Format format,
                       std::string_view tag);
@@ -191,42 +174,34 @@ struct GuestTexture : rex::NonCopyable {
 
   nri::TextureDesc HostDesc() const;
 
-  // Recreates the host resource at the current logical size and scale. Contents
-  // are dropped.
+  // Discards the content.
   void Recreate();
   void Resize(u32 w, u32 h);
 
-  // Hands the host objects to the current frame slot, which frees them after
-  // its fence.
+  // The objects are freed after the fence of the current frame slot.
   void ParkGPUObjects();
   void ParkGPUObjectsLocked();
 
-  // Before the engine's first GPU write: gives the texture the host scale once
-  // if it is a plain render-capable 2D texture nothing has written yet.
+  // Call before the engine's first GPU write.
   void PromoteForGPUWrite();
-  // Puts a host scaled texture back to scale 1 before its first CPU write.
+  // Call before the first CPU write.
   void DemoteForCPUWrite();
   // Call before a promoted texture is freed.
   void ForgetPromoted();
 
-  // Row pitch in bytes of mappedMemory, 0 for an unknown format.
   u32 LockPitch() const;
-  // Copies mappedMemory into subresource 0 through the upload ring.
   void UploadMapped();
 
-  // Steps on every change to any texture's host resource, state, resolve
-  // link, descriptor, view dimension, sample count, scale or companions, on
-  // every texture destroyed and on every texture slot bind. The draw path
-  // skips its sampled texture transitions while the value is unchanged.
+  // Steps on every change that can affect a sampled texture transition. The
+  // draw path skips the walk while it is unchanged.
   static u64 StateGeneration() {
     return stateGeneration.load(std::memory_order_relaxed);
   }
   static void MarkStateChanged() {
     stateGeneration.fetch_add(1, std::memory_order_relaxed);
   }
-  // Steps with StateGeneration on every change except a state change and a
-  // slot bind. The shared constants reuse their per-slot results while the
-  // value is unchanged.
+  // Steps on the same changes except a state change and a slot bind. The shared
+  // constants reuse their per-slot results while it is unchanged.
   static u64 SampleGeneration() {
     return sampleGeneration.load(std::memory_order_relaxed);
   }
@@ -234,7 +209,7 @@ struct GuestTexture : rex::NonCopyable {
     sampleGeneration.fetch_add(1, std::memory_order_relaxed);
     MarkStateChanged();
   }
-  // False for a null texture. The caller parked the objects of the old one.
+  // The caller has to park the old objects first.
   bool SetTexture(NRIPtr<nri::Texture> host) {
     textureHolder = std::move(host);
     texture = textureHolder.get();
@@ -260,8 +235,7 @@ struct GuestTexture : rex::NonCopyable {
     sampleCount = c;
     MarkSampleChanged();
   }
-  // Leaves hostWidth and hostHeight as they are. Callers follow with SetSize
-  // or Recreate.
+  // Callers follow with SetSize or Recreate.
   void SetScale(float x, float y) {
     scaleX = x;
     scaleY = y;
@@ -295,30 +269,24 @@ private:
 };
 
 struct GuestBuffer : rex::NonCopyable {
-  D3DVertexBuffer x360; // == D3DIndexBuffer layout
+  D3DVertexBuffer x360;
 
   ResourceType type = ResourceType::VertexBuffer;
 
   NRIPtr<nri::Buffer> buffer;
-  // Block mode: a physical mesh can be a non-owning offset view into a shared
-  // per-block host buffer (owned by physical_buffers' block map). Then
-  // draw/lock bind blockBuffer at blockOffset, 'buffer' stays null, and the
-  // block owns the lifetime. Host buffers leave blockBuffer null and own
-  // 'buffer'.
+  // A physical mesh is a view into the buffer of its block, which holds the
+  // lifetime. 'buffer' is null then.
   nri::Buffer *blockBuffer = nullptr;
   u32 blockOffset = 0;
-  // Guest memory scratch the engine Locks into. Host VB/IB: a reblue
-  // System heap block owned here (ownsMirror), freed on destroy. Physical
-  // buffers: aliases the engine's own base address (!ownsMirror).
+  // The memory the engine locks. A physical buffer points at the engine's own
+  // memory and leaves ownsMirror false.
   u32 guestMirrorVa = 0;
   bool ownsMirror = false;
   u32 dataSize = 0;
-  // Index buffers only.
   nri::IndexType indexType = nri::IndexType::UINT16;
 
-  // True once a host buffer (owned or block-shared) backs this buffer.
   bool hasBuffer() const { return blockBuffer != nullptr || buffer != nullptr; }
-  // 'offset' bytes in, past the block view's base. Caller checks hasBuffer().
+  // Call only when hasBuffer() is true.
   BufferRef bufferRef(u32 offset) const {
     return {blockBuffer ? blockBuffer : buffer.get(), blockOffset + offset};
   }
@@ -327,9 +295,8 @@ struct GuestBuffer : rex::NonCopyable {
   explicit GuestBuffer(ResourceType t) : type(t) {}
 };
 
-// VertexShader / PixelShader, both bare D3DResource (24 bytes).
 struct GuestShader : rex::NonCopyable {
-  D3DVertexShader x360; // == D3DPixelShader layout
+  D3DVertexShader x360;
 
   ResourceType type = ResourceType::VertexShader;
 
@@ -339,7 +306,6 @@ struct GuestShader : rex::NonCopyable {
   // Backs shaders[i].bytecode when the cache does not hold it decoded.
   std::vector<u8> bytecode[2];
   const ShaderCacheEntry *shaderCacheEntry = nullptr;
-  // The constant table declares ReflectTexture, the plane reflection.
   bool samplesReflection = false;
 
   GuestShader() = default;
@@ -380,16 +346,14 @@ struct GuestVertexDeclaration : rex::NonCopyable {
   GuestVertexDeclaration() = default;
 };
 
-// What D3DTexture_GetSurfaceLevel returns. SurfaceInfo holds the parent texture
-// VA.
+// SurfaceInfo holds the parent texture VA.
 struct GuestSurfaceLevel {
   D3DSurface x360;
 
   ResourceType type = ResourceType::SurfaceLevel;
 };
 
-// Reserved bindless descriptors for unbound textures: a shader may legally
-// index these for dimensions it does not use.
+// A shader may index these for dimensions it does not use.
 enum : u32 {
   kNullTexture2DDescriptorIndex = 0,
   kNullTexture3DDescriptorIndex = 1,
@@ -397,23 +361,16 @@ enum : u32 {
   kNullTextureDescriptorCount = 3,
 };
 
-// Sentinel for "not registered with the bindless heap yet".
 constexpr u32 kInvalidDescriptorIndex = ~u32{0};
 
 GuestShader *CreateShader(const be_u32 *function, ResourceType type);
 
-// alphaTest selects the version of a pixel shader that discards on the alpha
-// test, and a vertex shader ignores it. nullptr on failure.
 const nri::ShaderDesc *GetOrCreateShader(GuestShader *shader, bool alphaTest);
 
-// By microcode hash (== ShaderCacheEntry::hash). nullptr if not yet created.
 GuestShader *FindGuestShaderByHash(u64 hash);
 
-// Unlinks every cache entry from the shader a title load created for it.
 void ResetShaderCacheEntries();
 
-// 4x4 neutral-white, process lifetime. SetTexture substitutes it for content
-// textures reblue cannot resolve.
 GuestTexture *GetOrCreateDebugTexture();
 
 } // namespace bd::gpu

@@ -7,11 +7,8 @@ static const float kMinLengthSq = 1e-8;
 // Keep depth quantization and texel snapping from turning tangent samples into blockers.
 static const float kSurfaceBias = 0.05;
 
-// The normals of this many surrounding points are averaged into a pixel's own.
 static const uint kNormalTapCount = 4u;
-// How far those points lie, as a fraction of the AO radius.
 static const float kNormalReach = 0.3;
-// Cosines between two normals at which the average starts to and fully takes a point.
 static const float kNormalCosStart = 0.0;
 static const float kNormalCosFull = 0.4;
 // Only decides where no surrounding point counts. More would keep the polygon edges.
@@ -48,7 +45,6 @@ float3 ClosestTangent(float2 uv, float2 step, float2 texel, float3 p)
     return before;
 }
 
-// Normal of the polygon at p, facing the camera. Zero where the depth gives none.
 float3 PolygonNormal(float2 uv, float2 texel, float3 p)
 {
     float3 dx = ClosestTangent(uv, float2(texel.x, 0.0), texel, p);
@@ -116,7 +112,6 @@ float SearchHorizon(float2 uv, float2 ray, float2 texel, float3 p, float3 normal
         if (dot(direction, normal) <= kSurfaceBias)
             continue;
 
-        // Fade distant samples toward the unoccluded tangent horizon.
         float sampleCos = dot(direction, toCamera);
         float falloff = 1.0 - distanceSq / radiusSq;
         horizonCos = max(horizonCos, lerp(openCos, sampleCos, falloff));
@@ -143,7 +138,6 @@ float main(in float4 position : SV_Position, in float2 texCoord : TEXCOORD) : SV
         return 1.0;
 
     float3 p = ViewPosition(uv, LinearDepth(d));
-    // The composite fades this pixel out entirely.
     if (p.z >= g_PushConstants.FadeEnd)
         return 1.0;
     float radius = g_PushConstants.Radius;
@@ -183,7 +177,6 @@ float main(in float4 position : SV_Position, in float2 texCoord : TEXCOORD) : SV
         if (projectionLengthSq <= kMinLengthSq)
             continue;
 
-        // Each side begins at the tangent plane and searches toward the view vector.
         float openCos = clamp(-normalSide * rsqrt(projectionLengthSq), -1.0, 1.0);
         float2 ray = float2(axis.x, -axis.y) * march;
         float positiveHorizon = SearchHorizon(uv, ray, texel, p, n, toCamera,

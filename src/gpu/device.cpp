@@ -77,7 +77,7 @@ constexpr bool kDebugLayers = true;
 void NRI_CALL OnNRIMessage(nri::Message type, const char * /*file*/,
                            uint32_t /*line*/, const char *message,
                            void * /*userArg*/) {
-  // Device loss diagnostics arrive as INFO with this tag.
+  // NRI reports device loss diagnostics as INFO with this tag.
   if (std::string_view(message).find("[DeviceLost]") != std::string_view::npos) {
     REXBD_CRITICAL("{}", message);
     return;
@@ -153,9 +153,8 @@ ID3D12Device *NativeDevice(const nri::Device &device) {
 }
 #endif
 
-// D3D12 has no single version number, so the highest feature level the device
-// accepts stands in for one. NRI does not expose the Vulkan device version, so
-// that backend gives the driver version.
+// D3D12 has no version number, so the highest feature level stands in for one.
+// NRI does not expose the Vulkan device version.
 std::string DescribeBackend(const nri::Device &device) {
 #if defined(REBLUE_D3D12)
   static const D3D_FEATURE_LEVEL kLevels[] = {
@@ -188,8 +187,6 @@ std::string DescribeBackend(const nri::Device &device) {
 }
 
 #if defined(REBLUE_D3D12)
-// Adds to the filter NRI pushes. Without the debug layer the device has no info
-// queue and this does nothing.
 void DenyDebugMessages(const nri::Device &device) {
   ID3D12InfoQueue *queue = nullptr;
   if (FAILED(NativeDevice(device)->QueryInterface(IID_PPV_ARGS(&queue))))
@@ -229,7 +226,6 @@ bool SupportsShadowComparison(const nri::Device &device) {
 #endif
 }
 
-// Bit N set means N samples per pixel.
 u32 SampleCounts(const nri::Device &device, nri::Format format) {
   const nri::FormatSupportBits support =
       NRIInterface::Get().GetFormatSupport(device, format);
@@ -258,7 +254,6 @@ bool CreateFrameObjects(VideoState &s) {
   std::memset(zero, 0, kZeroBufferSize);
   nri.UnmapBuffer(*s.zero_buffer);
 
-  // The names identify the queue and the lists in device loss diagnostics.
   nri.SetDebugName(s.queue, "reblue direct queue");
   for (u32 i = 0; i < kNumFrames; ++i) {
     CommandList &list = s.slots[i].command_list;
@@ -275,7 +270,6 @@ bool CreateFrameObjects(VideoState &s) {
   if (!s.frame_fence)
     return false;
 
-  // One texture set and one sampler set, allocated by BuildPipelineLayout.
   s.descriptor_pool = CreateHostObject<nri::DescriptorPool>(
       "descriptor pool", "bindless",
       [&](nri::Device &device, nri::DescriptorPool *&pool) {
@@ -304,10 +298,8 @@ nri::Sample_t Video::CvarMSAASampleCount() {
   return usable ? static_cast<nri::Sample_t>(requested) : nri::Sample_t{1};
 }
 
-// Per-signature time throttle, so a sustained failure stays visible for its
-// whole duration instead of going dark after a fixed count, and one noisy site
-// cannot drown out another. The printed occurrence number carries the
-// suppressed volume.
+// Limits by time and not by count, so a sustained failure stays visible and one
+// site cannot hide another.
 bool DiagShouldLog(DroppedDraw kind, const GuestTexture *t, u32 *n_out) {
   *n_out = 0;
   if (!state().events_enabled.load(std::memory_order_relaxed))
@@ -334,8 +326,7 @@ bool DiagShouldLog(DroppedDraw kind, const GuestTexture *t, u32 *n_out) {
   return false;
 }
 
-// Never destroyed: globals that own NRI objects free them during static
-// teardown, so the device must outlive every one of them.
+// Never destroyed, since statics free NRI objects during teardown.
 VideoState &state() {
   static VideoState &s = *new VideoState;
   return s;
@@ -349,7 +340,7 @@ bool Video::CreateHostDevice(const rex::NativeWindow &window, u32 window_w,
     return true;
   }
 
-  if (!s.device) { // pre-Runtime path: no guest memory required
+  if (!s.device) {
     Output::Init(window_w, window_h);
     const std::optional<nri::Window> native_window =
         bd::platform::ToNRIWindow(window);
@@ -372,8 +363,6 @@ bool Video::CreateHostDevice(const rex::NativeWindow &window, u32 window_w,
              .GetDeviceDesc(*s.device)
              .features.dynamicDepthBias)
       REXBD_WARN("Dynamic depth bias unavailable, shadow pipelines can fail");
-    // bd_msaa is clamped to the color/depth intersection. Everything
-    // shader-resolves, so no hardware resolve capability is needed.
     const u32 color_counts = SampleCounts(*s.device, kSceneColorFormat);
     const u32 depth_counts = SampleCounts(*s.device, kDepthStencilFormat);
     s.supported_sample_mask = color_counts & depth_counts;
@@ -406,7 +395,7 @@ bool Video::CreateHostDevice(const rex::NativeWindow &window, u32 window_w,
   }
 
   if (!REX_RUNTIME()) {
-    return true; // guest tail waits for the post-Runtime call
+    return true;
   }
 
   // Must precede any HostResourceHeap::Alloc.
@@ -415,9 +404,8 @@ bool Video::CreateHostDevice(const rex::NativeWindow &window, u32 window_w,
     return false;
   }
 
-  // Implicit back buffer placeholder. BD draws post-bloom menu/UI without ever
-  // calling SetRenderTarget (RT[0] is implicitly the back buffer on X360), so
-  // BindDrawFramebuffer falls back to s.back_buffer_surface for such draws.
+  // BD draws menus without SetRenderTarget, which on X360 targets the back
+  // buffer.
   {
     auto *bb = bd::gpu::HostResourceHeap::Alloc<bd::gpu::GuestTexture>(
         bd::gpu::ResourceType::RenderTarget);
@@ -433,7 +421,6 @@ bool Video::CreateHostDevice(const rex::NativeWindow &window, u32 window_w,
                 static_cast<u32>(kDesignCanvasHeight));
     bb->format = nri::Format::BGRA8_UNORM;
     bb->SetViewDimension(TextureDimension::k2D);
-    // The per-Present blit samples this back buffer.
     if (!bb->SetTexture(CreateHostTexture(bb->HostDesc(), "backbuffer-rt")) ||
         BindTextureSRVLocked(s, bb) == kInvalidDescriptorIndex) {
       REXBD_ERROR("Back-buffer initialization failed");
@@ -443,7 +430,7 @@ bool Video::CreateHostDevice(const rex::NativeWindow &window, u32 window_w,
 
     s.back_buffer_surface = bb;
   }
-  // Default viewport = the BD-believed backbuffer, not the raw swapchain.
+  // The engine's back buffer size, not the swap chain's.
   s.viewport.width = static_cast<float>(s.back_buffer_surface->width);
   s.viewport.height = static_cast<float>(s.back_buffer_surface->height);
   s.dirtyStates.viewport = true;
@@ -456,8 +443,6 @@ bool Video::CreateHostDevice(const rex::NativeWindow &window, u32 window_w,
            static_cast<u32>(s.viewport.height),
            s.swap_chain.images.size(), kBindlessTextureCount);
 
-  // Background-precompile the static PSO cache. Entries whose shaders/decls do
-  // not exist yet are deferred until CreateShader/CreateVertexDeclaration.
   PipelinePrecache::Get().Replay();
   return true;
 }
@@ -495,9 +480,7 @@ bool ReportDeviceLostResult(nri::Result result, const char *context) {
     return true;
 
   REXBD_CRITICAL("graphics device removed (at {})", context);
-  // Before the dialog: this is the only window in which the runtime still holds
-  // the breadcrumb and page fault data for the dead device. NRI logs them
-  // through the message callback.
+  // Before the dialog, since the runtime holds the fault data only until then.
   nri::DeviceLostDump dump{};
   if (nri::nriReportDeviceLostInfo(*state().device, dump) !=
       nri::Result::SUCCESS)
@@ -531,8 +514,6 @@ bool FinishCreate(nri::Result result, nri::Object *object, const char *kind,
   if (result != nri::Result::SUCCESS) {
     REXBD_ERROR("Creating {} '{}' failed with result {}", kind, tag,
                 static_cast<i32>(result));
-    // Every create fails on a removed device, so the loss is reported here
-    // instead of at the first null resource.
     if (!ReportDeviceLostResult(result, kind))
       CheckDeviceRemoved(kind);
     return false;
@@ -560,7 +541,6 @@ GuestTexture *GetOrCreateDebugTexture() {
     return nullptr;
   }
 
-  // The slot comes last, so a failure has none to give back.
   const Attachment target = t->Target();
   if (!target || BindTextureSRVLocked(s, t) == kInvalidDescriptorIndex) {
     REXBD_ERROR("GetOrCreateDebugTexture: no view or bindless slot for the "
@@ -582,8 +562,7 @@ GuestTexture *GetOrCreateDebugTexture() {
 NRIPtr<nri::Buffer> CreateHostBuffer(const nri::BufferDesc &desc,
                                      nri::MemoryLocation location,
                                      const char *tag) {
-  // The NRI heap macros expand to a null memory object with the location as the
-  // offset.
+  // A null memory object takes the memory location as the offset.
   return CreateHostObject<nri::Buffer>(
       "buffer", tag, [&](nri::Device &device, nri::Buffer *&buffer) {
         return NRIInterface::Get().CreatePlacedBuffer(
@@ -604,8 +583,8 @@ NRIPtr<nri::Texture> CreateHostTexture(const nri::TextureDesc &desc,
   return CreateHostObject<nri::Texture>(
       "texture", tag, [&](nri::Device &device, nri::Texture *&texture) {
         const auto &nri = NRIInterface::Get();
-        // Legacy D3D12 barriers cannot discard, and a suballocated attachment
-        // needs a discard or a clear of each subresource before its first use.
+        // Legacy D3D12 barriers cannot discard, which a suballocated attachment
+        // needs before its first use.
         const bool committed =
             !g_vulkan && (depth || color) &&
             (desc.mipNum > 1 || desc.layerNum > 1) &&

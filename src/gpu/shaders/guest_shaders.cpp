@@ -42,9 +42,8 @@ ShaderCacheEntry *FindShaderCacheEntry(u64 hash) {
   return (result != end && result->hash == hash) ? result : nullptr;
 }
 
-// Guards GuestShader::shaders and bytecode lookups+inserts, and
-// ShaderCacheEntry::guestShader. Decoding runs unlocked so precache workers
-// build in parallel.
+// Guards GuestShader::shaders, its bytecode and ShaderCacheEntry::guestShader.
+// Decoding runs unlocked, so the precache workers build in parallel.
 std::mutex g_shader_mutex;
 
 std::once_flag g_shader_code_once;
@@ -90,9 +89,6 @@ const ReplacedShader *FindReplacedShader(u64 hash) {
   return it != g_replacedShaders.end() ? &*it : nullptr;
 }
 
-// Publishes the first bytecode built for gs, a concurrent builder's copy is
-// dropped before any caller can observe it. 'owned' backs 'blob' unless the
-// blob lives for the whole process.
 const nri::ShaderDesc *PublishShader(GuestShader *gs, u32 variant,
                                      const void *blob, size_t size,
                                      std::vector<u8> owned) {
@@ -136,8 +132,7 @@ u64 ShaderHash(const GuestShader *s) {
 }
 
 GuestShader *CreateShader(const be_u32 *function, ResourceType type) {
-  // The cache key hashes the whole container, matching how XenosRecomp keyed
-  // the entries it generated.
+  // XenosRecomp keys the cache by the hash of the whole container.
   const auto *container = reinterpret_cast<const ShaderContainer *>(function);
   const u32 hash_len = container->virtualSize + container->physicalSize;
   const u64 hash = rex::HashXXH3(
@@ -158,8 +153,6 @@ GuestShader *CreateShader(const be_u32 *function, ResourceType type) {
     REXBD_WARN("Shader cache miss: hash=0x{:016X} len={} type={}", hash, hash_len,
             static_cast<u32>(type));
   }
-  // Let boot cache replay enqueue any pending PSO that was waiting on this
-  // shader's microcode hash now that its host object exists.
   PipelinePrecache::Get().DrainPending();
   return shader;
 }
@@ -167,7 +160,7 @@ GuestShader *CreateShader(const be_u32 *function, ResourceType type) {
 const nri::ShaderDesc *GetOrCreateShader(GuestShader *gs, bool alphaTest) {
   if (!gs)
     return nullptr;
-  // hcg*ShaderCreateByHlsl path: shader populated directly, no cache entry.
+  // A shader compiled from HLSL has no cache entry.
   const ShaderCacheEntry *entry = gs->shaderCacheEntry;
   if (!entry)
     return gs->shaders[0].bytecode ? &gs->shaders[0] : nullptr;

@@ -123,7 +123,6 @@ GuestTexture *CreateSurface(u32 width, u32 height, u32 guest_format,
   return surface;
 }
 
-// Same GuestTexture, new host resource at the new scale. Contents are dropped.
 void RecreateSurface(GuestTexture *surface, float scale_x, float scale_y) {
   surface->SetScale(scale_x, scale_y);
   surface->Recreate();

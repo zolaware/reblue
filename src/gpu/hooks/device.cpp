@@ -30,9 +30,7 @@ namespace {
 
 bool (*g_sparseFrame)() = nullptr;
 
-// Z is in f1 and still takes the r8 slot, so Stencil is r9. The SDK counts
-// that slot itself. A Stencil read one register off floods the door blackout
-// volume (stencil NOTEQUAL 0 over a 0-cleared buffer) through walls.
+// Z is in f1 and still takes the r8 slot, so Stencil is r9.
 u32 D3DDevice_Clear_hook(u32 /*device*/, u32 /*count*/, u32 /*rects*/,
                          u32 flags, u32 color, f64 z, u32 stencil,
                          u32 /*edram_clear*/) {
@@ -40,9 +38,7 @@ u32 D3DDevice_Clear_hook(u32 /*device*/, u32 /*count*/, u32 /*rects*/,
   return 0;
 }
 
-// D3DDevice_Swap(D3DDevice*, D3DBaseTexture* pFrontBuffer, scaler params).
-// pFrontBuffer is the resolved finished frame, so present it exactly rather
-// than guessing from draw history.
+// pFrontBuffer is the resolved finished frame.
 u32 D3DDevice_Swap_hook(u32 /*device*/, u32 front_buffer_va,
                         u32 /*pParameters*/) {
   auto *front_buffer =
@@ -55,13 +51,13 @@ u32 D3DDevice_Swap_hook(u32 /*device*/, u32 front_buffer_va,
   return 0;
 }
 
+constexpr u32 kIssueEnd = 1;
+constexpr u32 kIssueBegin = 2;
+
 u32 D3DQuery_Issue_hook(u32 /*pThis*/, u32 dwIssueFlags) {
-  // X360 D3DISSUE_BEGIN=2, D3DISSUE_END=1. bdLightScatterDraw brackets the sun
-  // occlusion test quad, so drive the GPU occlusion counter and the lens flare
-  // fades behind geometry. See Occlusion::Begin/End.
-  if (dwIssueFlags == 2) {
+  if (dwIssueFlags == kIssueBegin) {
     bd::gpu::Occlusion::Begin();
-  } else if (dwIssueFlags == 1) {
+  } else if (dwIssueFlags == kIssueEnd) {
     bd::gpu::Occlusion::End();
   }
   return 0;
@@ -69,10 +65,8 @@ u32 D3DQuery_Issue_hook(u32 /*pThis*/, u32 dwIssueFlags) {
 
 u32 D3DQuery_GetData_hook(u32 /*pThis*/, rex::memory::MappedPtr<u8> pData, u32 size,
                           u32 /*flags*/) {
-  // Sun OCCLUSION query: the consumer builds a 64-bit count from dword[0] (low)
-  // + dword[3] (high), /16384.0 (128x128 test quad) -> 0..1 fraction of sun
-  // visible scaling the lens flare. The high dword MUST stay 0: nonzero
-  // overflows the count -> flare alpha NaN -> ghost quads render black.
+  // BD reads a 64-bit count from dwords 0 and 3, and a nonzero dword 3 turns
+  // the flare black.
   if (pData && size >= 16) {
     auto *q = reinterpret_cast<be_u32 *>(static_cast<u8 *>(pData));
     q[0] = bd::gpu::Occlusion::Count();
@@ -87,8 +81,6 @@ u32 D3DQuery_GetData_hook(u32 /*pThis*/, rex::memory::MappedPtr<u8> pData, u32 s
   return 0;
 }
 
-// BD's real D3DDevice allocation size (D3D_AllocAlignedZeroed at
-// Direct3D_CreateDevice 0x8246B710), which is also sizeof(D3DDevice).
 constexpr u32 kGuestDeviceSize = bd::gpu::kD3DDeviceAllocSize;
 
 template <size_t N>
@@ -103,13 +95,12 @@ void CopyDispatchTable(u32 table_addr, be_u32 (&getCall)[N],
   }
 }
 
-constexpr u32 kBlendControlNoBlend = 0x00010001; // src=ONE dst=ZERO
+constexpr u32 kBlendControlNoBlend = 0x00010001;
 
 void SeedDeviceRenderState(u32 device_guest) {
   auto *device = bd::mem::at<bd::gpu::D3DDevice>(device_guest);
   if (!device)
     return;
-  // RB_BLENDCONTROL0..3 (engine reads/writes all four): seed to no-blend.
   device->rbBlendControl0 = kBlendControlNoBlend;
   device->rbBlendControl1 = kBlendControlNoBlend;
   device->rbBlendControl2 = kBlendControlNoBlend;
@@ -133,7 +124,6 @@ u32 Direct3D_CreateDevice_hook(u32 /*adapter*/, u32 /*deviceType*/,
 
   SeedDeviceRenderState(device_guest);
 
-  // D3DDevice viewport is at offset 0x3058, and the rest is zeroed above.
   if (device) {
     device->viewport.Width = static_cast<u32>(bd::gpu::kDesignCanvasWidth);
     device->viewport.Height = static_cast<u32>(bd::gpu::kDesignCanvasHeight);
@@ -146,14 +136,9 @@ u32 Direct3D_CreateDevice_hook(u32 /*adapter*/, u32 /*deviceType*/,
   return 0;
 }
 
-// D3DPRESENT_PARAMETERS (D3DDevice_Reset arg): width@dword0, height@dword1,
-// config flag@dword17 (0x44). reblue copies the 124-byte block into the device.
 constexpr u32 kPresentParamsConfigDword = 17;
 
-// D3DDevice_Reset / SetResolution: mirror what
-// D3D::InitializePresentationParameters writes into the device struct so
-// downstream code sees a populated device, but skip
-// the PM4 path + surface allocations (NRI holds the swapchain).
+// Writes the fields D3D::InitializePresentationParameters writes.
 u32 D3DDevice_SetResolution_hook(rex::memory::MappedPtr<bd::gpu::D3DDevice> device,
                                  MappedU32 params) {
   if (!device || !params)

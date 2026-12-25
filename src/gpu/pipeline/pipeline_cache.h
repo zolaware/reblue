@@ -31,27 +31,22 @@ class PipelineCache : public rex::NonCopyable {
 public:
   static PipelineCache &Get();
 
-  // Returns a native pipeline matching 'state' (Sanitize first), nullptr on
-  // failure. out_created is set true on a cache miss (built on the calling
-  // thread), so the caller can flag draws whose PSO was not precached.
+  // Call Sanitize on 'state' first.
   const nri::Pipeline *GetOrCreate(const PipelineState &state,
                                    bool *out_created = nullptr);
 
-  // The keys hold shader and declaration pointers, which a new title load
-  // reuses. Only while the GPU is idle.
+  // Only while the GPU is idle. The keys hold pointers that a new title load
+  // reuses.
   void Reset();
 
-  // Loads the saved cache and starts the periodic saver. Call after device
-  // creation and before any pipeline is compiled.
+  // Call after device creation and before any pipeline is compiled.
   void InitVulkanCache(nri::Device &device);
 
-  // Builds a pipeline through the Vulkan cache, or without one before
-  // InitVulkanCache. Any thread.
+  // Any thread.
   nri::Result CreatePipeline(nri::Device &device,
                              nri::GraphicsPipelineDesc desc,
                              nri::Pipeline *&pipeline);
 
-  // Stops the saver and writes a final save if the cache grew.
   void ShutdownVulkanCache();
 
   static std::filesystem::path FilePath(std::string_view name);

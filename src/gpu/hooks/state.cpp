@@ -52,18 +52,13 @@ void D3DDevice_SetRenderTarget_hook(
   auto *surface = bd::gpu::HostResourceHeap::FromGuest<bd::gpu::GuestTexture>(
       pRenderTarget.GetGuestAddress());
 
-  // Maintain the device RT shadow the recompiled D3DDevice_GetRenderTarget
-  // reads: the RT stack push/pop (every Sofdec movie frame) saves via the
-  // getter and restores via Set, so a stale shadow un-binds the real RT after
-  // each stack pop.
+  // The recompiled D3DDevice_GetRenderTarget reads this shadow.
   if (pDevice && RenderTargetIndex < 4) {
     pDevice->renderTargetShadow[RenderTargetIndex] =
         pRenderTarget.GetGuestAddress();
   }
 
-  // MRT is not modeled. BD issues SetRenderTarget(idx=1..3, NULL) every frame
-  // after binding RT[0], and writing those into state would clobber the real
-  // RT[0].
+  // BD sets targets 1 to 3 to null every frame after it binds target 0.
   if (RenderTargetIndex != 0)
     return;
 
@@ -71,8 +66,6 @@ void D3DDevice_SetRenderTarget_hook(
     surface->PromoteForGPUWrite();
   auto &s = bd::gpu::state();
 
-  // FlushRenderState bakes the new RT's format into the PSO, so the bound
-  // targets have to change with it.
   if (s.render_target != surface)
     s.draw_framebuffer_bound = false;
 
@@ -89,8 +82,6 @@ void D3DDevice_SetDepthStencilSurface_hook(
     rex::memory::MappedPtr<bd::gpu::D3DSurface> pZStencilSurface) {
   auto *surface = bd::gpu::HostResourceHeap::FromGuest<bd::gpu::GuestTexture>(
       pZStencilSurface.GetGuestAddress());
-  // Shadow for the recompiled D3DDevice_GetDepthStencilSurface (+0x2F98). Raw
-  // VA as given, the pop's re-Set re-applies the type filter below.
   if (pDevice) {
     pDevice->depthStencilShadow = pZStencilSurface.GetGuestAddress();
   }
@@ -121,8 +112,7 @@ void D3DDevice_SetScissorRect_hook(
   if (!pRect) {
     return;
   }
-  // Scissor always tracks the viewport extent in FlushViewport, so the rect
-  // values are unused, and only the dirty mark matters.
+  // The scissor follows the viewport extent, so only the dirty mark matters.
   bd::gpu::state().dirtyStates.scissorRect = true;
 }
 
@@ -150,7 +140,6 @@ void D3DDevice_SetTexture_hook(u32 /*device*/, u32 sampler, u32 texture_guest) {
   auto *tex = bd::gpu::ResolveGuestTexture(texture_guest);
   const bool unresolved = (!tex && texture_guest);
   if (unresolved) {
-    // Unresolved (e.g. outside the supported native format set): green marker.
     tex = bd::gpu::GetOrCreateDebugTexture();
   }
   bd::gpu::Video::SetTexture(sampler, tex);
@@ -174,12 +163,8 @@ void D3DDevice_SetIndices_hook(u32 /*device*/, u32 indices_guest) {
 
 } // namespace
 
-// SetSamplerState is deliberately NOT hooked: its recompiled body writes the
-// device fetch constants and flags them in m_Mask[2], which
-// UploadSharedConstants consumes. Constant uploads are gated by the engine's
-// own m_Mask[0] and m_Mask[1], which FlushDirtyConstantMasks consumes at draw
-// time.
-
+// SetSamplerState stays unhooked. Its own body fills the fetch constants and
+// m_Mask[2].
 REX_HOOK(D3DDevice_SetViewport, D3DDevice_SetViewport_hook);
 REX_HOOK(D3DDevice_SetRenderTarget, D3DDevice_SetRenderTarget_hook);
 REX_HOOK(D3DDevice_SetDepthStencilSurface,

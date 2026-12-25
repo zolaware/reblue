@@ -26,7 +26,7 @@ namespace {
 
 namespace xe = rex::xenos;
 
-// Only these fields ever vary, so they form the key, not the full desc.
+// Holds only the fields that vary. A new one has to go in here.
 u64 SamplerKey(const nri::SamplerDesc &d) {
   u64 key = 0;
   key |= static_cast<u64>(d.addressModes.u);
@@ -62,8 +62,6 @@ nri::AddressMode ConvertClamp(xe::ClampMode mode) {
   return A::CLAMP_TO_EDGE;
 }
 
-// Only kPoint is nearest: kLinear, kBaseMap and kUseFetchConst all sample
-// linearly.
 nri::Filter ConvertFilter(xe::TextureFilter filter) {
   return filter == xe::TextureFilter::kPoint ? nri::Filter::NEAREST
                                              : nri::Filter::LINEAR;
@@ -98,10 +96,6 @@ void DescriptorSlots::Write(u32 slot, const nri::Descriptor *descriptor) {
   NRIInterface::Get().UpdateDescriptorRanges(&update, 1);
 }
 
-// Retire a GuestTexture's bindless slot. The slot keeps its live SRV until the
-// fence-deferred drain rewrites it to the dimension-matched null sentinel, and
-// descriptorIndex is invalidated immediately so no new reference is recorded.
-// Caller holds s.mutex.
 void ReleaseTextureSRVLocked(VideoState &s, GuestTexture *tex) {
   if (!tex || tex->descriptorIndex == kInvalidDescriptorIndex)
     return;
@@ -172,10 +166,8 @@ nri::SamplerDesc SamplerCache::Decode(const xe::TextureFetch &fetch) {
   d.filters.mip = ConvertFilter(fetch.mip_filter);
   d.mipMax = std::numeric_limits<f32>::max();
 
-  // Anisotropy is off by default, as BD's fetch constant sets aniso_filter to
-  // 0. bd.anisotropy opts in, and only when every filter is already LINEAR:
-  // D3D12_FILTER_ANISOTROPIC hardcodes LINEAR min/mag, so enabling aniso on a
-  // POINT sampler silently upgrades it to bilinear on D3D12 but not on Vulkan.
+  // D3D12 anisotropic filters force LINEAR, so a POINT sampler never gets
+  // anisotropy.
   const i32 aniso = bd::cvars::Get().anisotropy.Get();
   const bool aniso_on = aniso > 0 && d.filters.mip == nri::Filter::LINEAR &&
                         d.filters.min == nri::Filter::LINEAR &&
@@ -192,7 +184,6 @@ u32 SamplerCache::SlotLocked(const nri::SamplerDesc &desc) {
   if (!s.ready || !s.sampler_slots.Set())
     return kDefaultSamplerSlot;
 
-  // The border color is dead without a border mode.
   nri::SamplerDesc wanted = desc;
   constexpr auto kBorder = nri::AddressMode::CLAMP_TO_BORDER;
   if (wanted.addressModes.u != kBorder && wanted.addressModes.v != kBorder &&

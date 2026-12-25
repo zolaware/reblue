@@ -34,13 +34,12 @@ namespace bd::gpu {
 
 namespace {
 constexpr u32 kMaxVertexSlots = 16;
-// Holds the inputs a declaration omits, see CreateVertexDeclaration.
+// The stream CreateVertexDeclaration gives the inputs a declaration omits.
 constexpr u32 kOmittedInputSlot = 15;
 
 constexpr auto kSaveInterval = std::chrono::seconds(60);
 constexpr std::string_view kVulkanCacheFile = "vulkan_pipeline_cache.bin";
 
-// Null when the driver refuses the data. An empty blob makes an empty cache.
 nri::PipelineCache *CreateVulkanCache(nri::Device &device,
                                       std::span<const u8> blob) {
   nri::PipelineCache *cache = nullptr;
@@ -61,21 +60,14 @@ u64 CacheDataSize(nri::PipelineCache &cache) {
 }
 } // namespace
 
-// Size tripwire next to the raw-byte hash: forces a deliberate review on any
-// PipelineState field add/remove/reorder. Replace the literal if the struct
-// legitimately changes (and update the CSV schema + regenerate the PSO cache).
 static_assert(sizeof(PipelineState) == 0x55,
               "PipelineState size changed: update MissCapture::Visit + "
               "tools/shader_cache/pso_cache_to_header.py and regenerate "
               "cache/pipeline_state_cache.h.");
 
 void PipelineState::Sanitize() {
-  // No color render target -> the output merger color path is inactive, so
-  // renderTargetCount is 0. A PSO that enables blend (or a color write mask)
-  // against slot 0 while its RTV format is UNKNOWN is rejected by
-  // CreateGraphicsPipelineState (mirrors the depth rule below). Depth-only
-  // passes (shadow, z-prepass) reach here with the guest's blend register
-  // shadow still set, so neutralize it and the depth-only PSO is valid.
+  // A depth pass arrives with the engine's blend state set, which D3D12 rejects
+  // without a color target.
   if (renderTargetFormat == nri::Format::UNKNOWN) {
     alphaBlendEnable = false;
     colorWriteEnable = 0;
@@ -89,9 +81,7 @@ void PipelineState::Sanitize() {
     destBlendAlpha = nri::BlendFactor::ZERO;
     blendOpAlpha = nri::BlendOp::ADD;
   } else {
-    // X360 accepts *_COLOR factors in the alpha channel, but D3D12 rejects them
-    // (#114, scalar alpha unit). .a of a *_COLOR factor is the same value,
-    // so remapping to the alpha equivalent is identical.
+    // The X360 accepts color factors in the alpha blend, D3D12 rejects them.
     auto remap_alpha = [](nri::BlendFactor b) {
       switch (b) {
       case nri::BlendFactor::SRC_COLOR:
@@ -110,8 +100,7 @@ void PipelineState::Sanitize() {
     destBlendAlpha = remap_alpha(destBlendAlpha);
   }
 
-  // No depth stencil target -> depth unit cannot run, and leaving it enabled
-  // trips #680. Disabling is correct: reads of an absent buffer are undefined.
+  // D3D12 rejects an enabled depth unit without a depth target.
   if (depthStencilFormat == nri::Format::UNKNOWN) {
     zEnable = false;
     stencilEnable = false;
@@ -138,7 +127,6 @@ void PipelineState::Sanitize() {
     stencilWriteMask = 0xFFu;
     stencilRef = 0;
   } else if (!stencilTwoSided) {
-    // Two-sided off: back face fields are dead, so mirror front into back.
     stencilFuncCCW = stencilFunc;
     stencilFailCCW = stencilFail;
     stencilZFailCCW = stencilZFail;
@@ -169,8 +157,6 @@ NRIPtr<nri::Pipeline> PipelineCache::Build(const PipelineState &state) {
   if (!vs)
     return nullptr;
   shaders[shaderCount++] = *vs;
-  // Sun occlusion count draw swaps the guest PS for the counter PS, whose
-  // [earlydepthstencil] tallies depth-passing pixels into the root UAV.
   if (state.occlusionCounting) {
     shaders[shaderCount++] = Occlusion::CountPS();
   } else if (state.pixelShader) {
@@ -180,8 +166,8 @@ NRIPtr<nri::Pipeline> PipelineCache::Build(const PipelineState &state) {
     shaders[shaderCount++] = *ps;
   }
 
-  // One stream per slot the declaration reads. The declaration stores the slot
-  // in streamIndex, NRI expects an index into the stream array there.
+  // The declaration holds the slot in streamIndex, where NRI expects an index
+  // into the stream array.
   std::vector<nri::VertexAttributeDesc> attributes =
       state.vertexDeclaration->attributes;
   std::array<nri::VertexStreamDesc, kMaxVertexSlots> streams{};
@@ -294,7 +280,7 @@ const nri::Pipeline *PipelineCache::GetOrCreate(const PipelineState &state,
   if (!p)
     return nullptr;
   std::lock_guard lock(mutex_);
-  // try_emplace handles a concurrent build of the same key (lock was dropped).
+  // Another thread can have built the same key while the lock was released.
   auto [it, inserted] = pipelines_.try_emplace(key, std::move(p));
   return it->second.get();
 }
@@ -360,7 +346,6 @@ void PipelineCache::ShutdownVulkanCache() {
   SaveIfGrown();
 }
 
-// Empty unless the cache grew since the last save.
 std::vector<u8> PipelineCache::ReadGrownCacheData() {
   std::unique_lock lock(vulkanCacheMutex_);
   if (!vulkanCache_)

@@ -71,8 +71,6 @@ NRIPtr<nri::Descriptor> CreateTargetView(const GuestTexture &t, nri::Dim_t mip,
       "target");
 }
 
-// Clears every mip level and layer, depth to 1 and stencil to 0, and leaves the
-// texture readable by shaders.
 void ClearTargetLocked(VideoState &s, GuestTexture &t,
                        const nri::Color32f &color) {
   const nri::TextureDesc &desc = NRIInterface::Get().GetTextureDesc(*t.texture);
@@ -196,8 +194,7 @@ bool CopySurfaceToTextureLocked(VideoState &s, GuestTexture *src,
 
   s.draw_framebuffer_bound = false;
 
-  // A source BD never drew reads uninitialized memory. The copy covers the
-  // whole of a destination that has one subresource.
+  // The copy covers the whole of a destination that has one subresource.
   InitializeTargetLocked(s, src);
   if (!HasOneSubresource(*dst))
     InitializeTargetLocked(s, dst);
@@ -297,8 +294,7 @@ void InitializeTargetLocked(VideoState &s, GuestTexture *t) {
     return;
   if (!BeginCommandList(s))
     return;
-  // A color target read before BD ever wrote it reads zero, as it did from a
-  // zeroed heap.
+  // A color target read before BD wrote it reads zero, as from a zeroed heap.
   ClearTargetLocked(s, *t, {});
 }
 
@@ -444,15 +440,12 @@ void Video::ResolveRtToTexture(GuestTexture *dst) {
 
 namespace {
 
-// Tap steps in host texels. At or under the minimum the taps hit
-// neighboring texels, so 720p without supersampling keeps its exact frame. The
-// maximum is copy_color_ps's kMaxBoxTaps.
+// In host texels. At or under the minimum the taps hit neighboring texels. The
+// maximum is kMaxBoxTaps in copy_color_ps.
 constexpr f32 kPrefilterMinStep = 1.25f;
 constexpr f32 kPrefilterMaxStep = 16.0f;
 constexpr f32 kZeroTapLength = 1.0e-3f;
 
-// Every size a pass asked for, until the render size moves. Past the cap the
-// whole set is dropped, which bounds what live quality changes leave behind.
 constexpr size_t kMaxBlurScratch = 32;
 
 struct BlurScratch {
@@ -460,7 +453,7 @@ struct BlurScratch {
   u32 generation = 0;
 };
 
-// Leaked like VideoState: a static still owning GPU objects at exit aborts.
+// Never destroyed. A static that holds GPU objects at exit aborts.
 BlurScratch &blur_scratch() {
   static BlurScratch &b = *new BlurScratch;
   return b;
@@ -495,7 +488,6 @@ GuestTexture *GetOrCreateBlurScratchLocked(u32 width, u32 height,
   return cache.textures.emplace_back(std::move(t)).get();
 }
 
-// The shortest nonzero tap offset, in host texels of the texture it samples.
 f32 ShortestTapStep(const D3DDevice &dev, const GuestTexture &src) {
   const f32 count =
       static_cast<f32>(dev.psFloatConstants[kMsWeightCountReg][0]);
@@ -549,8 +541,8 @@ bool Video::PrefilterBlurSourceLocked(u32 device_guest) {
   if (width >= src->hostWidth && height >= src->hostHeight)
     return false;
 
-  // The bind would copy the bound target into this texture before the draw,
-  // so the copy has to happen before the prefilter reads it.
+  // The bind copies the bound target into this texture, and the prefilter reads
+  // it before the bind.
   if (src == bound && bound->sourceSurface &&
       (bound->sourceSurface == rt || bound->sourceSurface == ds))
     MaterializeInboundLocked(s, bound);
@@ -600,8 +592,8 @@ namespace {
 void TransitionSources(VideoState &s, const GuestTexture *rt,
                        const GuestTexture *ds) {
   for (GuestTexture *t : s.textures) {
-    // A bound texture BD has not written yet (no upload, resolve or draw) is
-    // still sampled through its bindless slot.
+    // A bound texture BD has not written is sampled through its bindless slot
+    // too.
     if (t && t != rt && t != ds)
       InitializeTargetLocked(s, t);
     GuestTexture *src = t ? t->Content() : nullptr;
@@ -665,7 +657,7 @@ bool Video::BindDrawFramebufferLocked(bool color_clear_follows) {
     MaterializeOutboundLocked(s, t);
   }
 
-  // Read before the walk. A change made during the walk forces the next one.
+  // Read before the walk, so a change made during the walk forces the next one.
   const u64 generation = GuestTexture::StateGeneration();
   if (!s.sources_transitioned || rt != s.sources_rt || ds != s.sources_ds ||
       generation != s.sources_generation) {
@@ -692,8 +684,8 @@ bool Video::BindDrawFramebufferLocked(bool color_clear_follows) {
     return false;
   }
 
-  // Cleared before the seed, whose copy would otherwise initialize the target
-  // it is about to fill.
+  // Cleared before the copy, which would otherwise initialize the target it
+  // fills.
   const bool fresh_rt = rt && rt->fresh;
   if (rt)
     rt->fresh = false;

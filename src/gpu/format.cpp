@@ -48,7 +48,6 @@ nri::BlendFactor ConvertBlendMode(xe::BlendFactor value) {
     return B::ONE_MINUS_DST_ALPHA;
   case xe::BlendFactor::kSrcAlphaSaturate:
     return B::SRC_ALPHA_SATURATE;
-  // The constant-color/alpha factors need a blend constant nothing feeds.
   default:
     WarnUnmapped("ConvertBlendMode", u32(value));
     return B::ZERO;
@@ -94,7 +93,7 @@ nri::CompareOp ConvertCompareFunc(u32 value) {
   case xe::CompareFunction::kAlways:
     return F::ALWAYS;
   default:
-    return F::LESS_EQUAL; // the D3D9 default
+    return F::LESS_EQUAL;
   }
 }
 
@@ -122,8 +121,7 @@ nri::StencilOp ConvertStencilOp(u32 value) {
   }
 }
 
-// reblue keeps the D3D9 default front winding (frontFace=CLOCKWISE), so CW
-// culls front and CCW culls back.
+// Front faces are clockwise, as in D3D9.
 nri::CullMode ConvertCullMode(u32 value) {
   switch (static_cast<D3DCull>(value)) {
   case D3DCull::kCW:
@@ -191,7 +189,6 @@ nri::Format ConvertGuestFormat(u32 guest_format) {
 }
 
 bool IsRenderTargetCapable(nri::Format format) {
-  // BCn is not RT-capable (D3D12 rejects RENDER_TARGET on it).
   switch (format) {
   case nri::Format::R8_UNORM:
   case nri::Format::RGBA8_UNORM:

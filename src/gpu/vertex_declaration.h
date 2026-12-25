@@ -17,12 +17,9 @@ namespace bd::gpu {
 struct GuestVertexElement;
 struct GuestVertexDeclaration;
 
-// Walks a guest D3DVERTEXELEMENT9 array (terminated by stream=0xFF,
-// type=D3DDECLTYPE_UNUSED) into a GuestVertexDeclaration.
+// The array ends at an element with stream 0xFF.
 GuestVertexDeclaration *CreateVertexDeclaration(GuestVertexElement *elements);
 
-// Resolve a serialized PSO's decl back to its live host object by element hash
-// (== GuestVertexDeclaration::hash). nullptr if not yet created.
 GuestVertexDeclaration *FindVertexDeclarationByHash(u64 hash);
 
 void ResetVertexDeclarations();

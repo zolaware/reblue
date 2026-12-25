@@ -45,7 +45,6 @@ void MoveCounter(FrameSlot &slot, const nri::AccessStage &after) {
   slot.occlusion_counter_access = after;
 }
 
-// Creates the slot's counter and readback buffer on first use.
 bool CreateSlotBuffers(FrameSlot &slot) {
   if (slot.occlusion_counter_view && slot.occlusion_readback)
     return true;
@@ -95,11 +94,8 @@ void Occlusion::Begin() {
   if (!CreateSlotBuffers(slot))
     return;
 
-  // Read back this slot's last count: its counter->readback copy executed the
-  // previous time this slot recorded, and that frame's fence was awaited before
-  // this frame began (AdvanceFrame), so the readback is complete.
-  // Latency is kNumFrames frames, and per-slot buffers keep a pipelined frame
-  // from clobbering an in-flight copy. All on the render thread.
+  // The slot's fence was awaited before this frame began, so the copy is
+  // complete.
   if (slot.occlusion_result_pending) {
     slot.occlusion_result_pending = false;
     // The map fails on a lost device. The last count keeps the sun visible.
@@ -108,10 +104,8 @@ void Occlusion::Begin() {
     if (const void *mapped = nri.MapBuffer(readback, 0, nri::WHOLE_SIZE)) {
       const u32 count = *static_cast<const u32 *>(mapped);
       nri.UnmapBuffer(readback);
-      // The query draws into the host-scaled scene target, so the host scale
-      // multiplies the count along with supersampling. MSAA does not, but it
-      // counts edge pixels whole and pixels on the quad's diagonal twice, so a
-      // visible sun can exceed the full count.
+      // The host scale and supersampling multiply the count. MSAA does not, but it
+      // counts edge pixels whole and pixels on the quad's diagonal twice.
       const f32 ss = SceneRenderScale();
       f32 kx = 1.0f;
       f32 ky = 1.0f;
@@ -148,8 +142,6 @@ void Occlusion::End() {
       !slot.occlusion_readback) {
     return;
   }
-  // Copy the counted samples into this slot's readback buffer, mapped the next
-  // time this slot records (Begin).
   MoveCounter(slot, kCounterRead);
   s.command_list->CopyBuffer({slot.occlusion_readback.get(), 0},
                              {slot.occlusion_counter.get(), 0}, kCounterSize);

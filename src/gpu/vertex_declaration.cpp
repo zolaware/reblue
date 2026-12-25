@@ -28,10 +28,6 @@
 namespace bd::gpu {
 
 namespace {
-// Element hash -> live GuestVertexDeclaration, so the PSO recorder/replay can
-// resolve a serialized decl hash back to its host object. Written by
-// CreateVertexDeclaration, read by FindVertexDeclarationByHash on the
-// background replay thread, hence its own mutex.
 std::mutex g_declByHashMutex;
 std::unordered_map<u64, GuestVertexDeclaration *> g_declByHash;
 // The table the recompiler tags [[vk::location]] from.
@@ -106,7 +102,6 @@ GuestVertexDeclaration *CreateVertexDeclaration(GuestVertexElement *elements) {
     const D3DDeclType type = decl_type_of(e);
     const auto usage = static_cast<D3DDeclUsage>(e.usage);
     const u32 usage_index = e.usageIndex;
-    // Off the table means no shader declares it.
     const u32 location = resolve_location(usage, usage_index);
     if (location == kNoLocation)
       continue;
@@ -129,10 +124,7 @@ GuestVertexDeclaration *CreateVertexDeclaration(GuestVertexElement *elements) {
          .streamIndex = e.stream});
   }
 
-  // Every input the shaders can declare needs an element: D3D12 wants one per
-  // declared VS input (STATE_CREATION MISSINGELEMENT #65) and Vulkan wants an
-  // attribute at every declared location. The omitted ones read slot 15, and
-  // decodeVertexInput ignores the value.
+  // D3D12 and Vulkan both need an element for every input a shader declares.
   for (const auto &loc : kLocations) {
     if (decl->vertexInputTypes[loc.location] == 0) {
       decl->attributes.push_back(
@@ -146,12 +138,9 @@ GuestVertexDeclaration *CreateVertexDeclaration(GuestVertexElement *elements) {
 
   {
     std::lock_guard<std::mutex> lock(g_declByHashMutex);
-    // First creation wins: identical element arrays hash equal and build an
-    // equivalent declaration, so a later duplicate need not overwrite.
     g_declByHash.try_emplace(hash, decl);
   }
 
-  // Let boot cache replay enqueue any pending PSO waiting on this decl hash.
   PipelinePrecache::Get().DrainPending();
 
   return decl;

@@ -52,7 +52,6 @@ float4 main(in float4 position : SV_Position, in float2 texCoord : TEXCOORD) : S
     if (amount <= 0.0)
         return float4(1.0, 1.0, 1.0, 1.0);
 
-    // At scene resolution the AO and color pixels already line up.
     float ao;
     [branch] if ((g_PushConstants.Flags & kFlagFullResolution) != 0u)
         ao = SampleOcclusion(texCoord);

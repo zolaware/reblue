@@ -39,7 +39,6 @@ constexpr nri::DescriptorRangeBits kBindlessRange =
     nri::DescriptorRangeBits::ARRAY |
     nri::DescriptorRangeBits::ALLOW_UPDATE_AFTER_SET;
 
-// Past the last mip of any texture size.
 constexpr f32 kMaxSamplerLOD = 16.0f;
 
 nri::SamplerDesc ClampSamplerDesc(nri::Filter filter, nri::Filter mip) {
@@ -86,7 +85,6 @@ bool BuildNullDescriptors(VideoState &s) {
       return false;
     }
 
-    // The swizzle makes every read zero, whatever the texel holds.
     nri::TextureViewDesc view{};
     view.texture = s.null_textures[i].get();
     view.type = kinds[i].view;
@@ -154,8 +152,8 @@ bool BuildPipelineLayout(VideoState &s) {
   sets[kSamplerSetIndex] = {
       .registerSpace = kSamplerSetIndex, .ranges = &samplers, .rangeNum = 1};
 
-  // Vulkan numbers the root constants, root descriptors and root samplers of
-  // the root space as one binding range: the counter is 0, the sampler is 1.
+  // Vulkan numbers the root constants, root descriptors and root samplers as
+  // one binding range. The counter is 0, the sampler is 1.
   const nri::RootConstantDesc constants{
       .registerIndex = g_vulkan ? 0u : 3u,
       .size = kHostConstantsOffset + kCopyPushConstantBlockSize,
@@ -175,7 +173,6 @@ bool BuildPipelineLayout(VideoState &s) {
     descriptors[i] = constant_buffer(i);
   descriptors[kOcclusionCounterRoot] = counter;
 
-  // Excludes comparison state from the game's sampler cache.
   nri::RootSamplerDesc shadow{};
   shadow.registerIndex = g_vulkan ? 1 : 0;
   shadow.desc = ClampSamplerDesc(nri::Filter::LINEAR, nri::Filter::NEAREST);
@@ -216,8 +213,6 @@ bool BuildPipelineLayout(VideoState &s) {
   if (!BuildNullDescriptors(s))
     return false;
 
-  // The linear slot on a same-size blit blurs the scene every frame, so the
-  // host blits read the point slot.
   return BuildReservedSampler(s, kDefaultSamplerSlot, nri::Filter::LINEAR,
                               s.default_sampler) &&
          BuildReservedSampler(s, kPointSamplerSlot, nri::Filter::NEAREST,
@@ -278,7 +273,6 @@ FullscreenPipelines::GetOrCreate(const void *bytecode, u64 size,
   return entries_.back().pipeline.get();
 }
 
-// Runs again after each swap chain rebuild, with the GPU idle.
 bool BuildCopyPipeline(VideoState &s) {
   if (s.swap_chain.format == nri::Format::UNKNOWN)
     return true;

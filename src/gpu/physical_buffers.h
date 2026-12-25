@@ -36,7 +36,7 @@ public:
                 ResourceType type, u32 base);
   GuestBuffer *Resolve(u32 va, ResourceType type);
 
-  // Frees every physical buffer and block. Only while the GPU is idle.
+  // Only while the GPU is idle.
   void Reset();
 
   static bool UploadSwapped(nri::Buffer &buffer, u64 offset, u32 guest_va,
@@ -52,13 +52,12 @@ private:
     u32 ElementSize() const;
   };
 
-  // One entry per live XPhysical geometry block, living exactly as long as the
-  // model. Each owns one host buffer plus the per-mesh views into it, keyed
-  // by byte offset from the block base.
+  // One XPhysical block, which holds the geometry of one model. meshes is keyed
+  // by byte offset from base.
   struct Block {
     u32 base = 0;
     u32 size = 0;
-    NRIPtr<nri::Buffer> buffer; // lazy, vertex and index usage
+    NRIPtr<nri::Buffer> buffer;
     std::unordered_map<u32, std::unique_ptr<GuestBuffer>> meshes;
   };
 
@@ -77,15 +76,10 @@ private:
 
   std::mutex mutex_;
   std::unordered_map<u32, std::unique_ptr<GuestBuffer>> buffers_;
-  // SetIndices and SetStreamSource get the struct VA, never a
-  // HostResourceHeap::Alloc'd one, so FromGuest misses. Struct address reuse
-  // for a different base is unhandled.
   std::unordered_map<u32, GuestBuffer *> structs_;
-  // Ordered so a draw-time base resolves by interval lookup.
   std::map<u32, Block> blocks_;
   std::atomic<u32> generation_{1};
   u64 uploadBytes_ = 0;
-  // Never decreases, so steady-state churn stays quiet.
   u64 watermark_ = kWatermarkStep;
 };
 

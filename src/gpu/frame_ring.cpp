@@ -181,7 +181,6 @@ void DrainAllSlots(VideoState &s) {
 
 namespace {
 
-// Returns once the GPU reached the slot's value or the device is lost.
 void WaitSubmitted(VideoState &s, FrameSlot &slot) {
   slot.submitted = false;
   const auto &nri = NRIInterface::Get();
@@ -192,7 +191,7 @@ void WaitSubmitted(VideoState &s, FrameSlot &slot) {
   while (!reached()) {
     if (DeviceIsLost())
       return;
-    // Gives up after 5 seconds.
+    // NRI gives up after 5 seconds.
     nri.Wait(*s.frame_fence, slot.fence_value);
     if (reached() || CheckDeviceRemoved("frame fence wait"))
       return;

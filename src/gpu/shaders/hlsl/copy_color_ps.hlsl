@@ -2,8 +2,7 @@
 
 static const uint kMaxBoxTaps = 16u;
 
-// A negative Param1 asks for an area-weighted average over the destination
-// pixel's footprint, for a ratio that is not a whole number.
+// Selected by a negative Param1, for a ratio that is not a whole number.
 float4 AreaAverage(Texture2D<float4> tex, float2 position, float2 uvPerPixel)
 {
     uint2 dims;

@@ -2,7 +2,6 @@
 
 static const float kTwoPi            = 6.28318530718;
 static const float kNoisePeriod      = 4.0;
-// Largest march length, as a fraction of the screen.
 static const float kMaxScreenRadius  = 0.1;
 static const float kBias             = 0.1;
 static const float kIntensity        = 1.5;
@@ -23,7 +22,6 @@ float main(in float4 position : SV_Position, in float2 texCoord : TEXCOORD) : SV
 
     float2 texel = float2(g_PushConstants.InverseDepthWidth, g_PushConstants.InverseDepthHeight);
     float3 p = ViewPosition(texCoord, LinearDepth(d));
-    // The composite fades this pixel out entirely.
     if (p.z >= g_PushConstants.FadeEnd)
         return 1.0;
 

@@ -36,7 +36,6 @@ constexpr u32 kUploadPlacementAlignment = 512;
 
 struct BufferToTextureCopy {
   nri::TextureRegionDesc dst;
-  // data.offset starts at the beginning of src.
   nri::Buffer *src = nullptr;
   nri::TextureDataLayoutDesc data;
 };
@@ -47,8 +46,7 @@ nri::TextureDataLayoutDesc UploadLayout(u64 offset, u32 row_pitch, u32 rows) {
       .offset = offset, .rowPitch = row_pitch, .slicePitch = row_pitch * rows};
 }
 
-// Leaves the texture readable by shaders. Subresources the copies do not cover
-// must have been initialized.
+// Subresources the copies do not cover must have been initialized.
 void CopyBufferToTextureLocked(CommandList &cmd, GuestTexture &texture,
                                std::span<const BufferToTextureCopy> copies) {
   cmd.Transition(texture, kStateCopyDestination);
@@ -57,8 +55,6 @@ void CopyBufferToTextureLocked(CommandList &cmd, GuestTexture &texture,
   cmd.Transition(texture, kStateShaderRead);
 }
 
-// Adds copies of zeros for everything in the texture except slice 0 of the
-// first mip level and layer. False when the zeros do not fit an upload.
 bool AppendZeroCopies(const nri::TextureDesc &desc, u32 row_pitch,
                       std::vector<BufferToTextureCopy> &copies) {
   if (desc.mipNum == 1 && desc.layerNum == 1 && desc.depth == 1)
@@ -89,7 +85,6 @@ bool AppendZeroCopies(const nri::TextureDesc &desc, u32 row_pitch,
   return true;
 }
 
-// On failure the old texture stays in use, and the next present tries again.
 void RescaleBackBuffer(GuestTexture *bb, float kx, float ky) {
   if (!bb || (bb->scaleX == kx && bb->scaleY == ky))
     return;
@@ -130,7 +125,7 @@ Attachment GuestTexture::Target() {
     return {};
   const bool is_depth = IsDepthFormat(format);
   if (!attachmentView) {
-    // The view of a volume covers all of it on Vulkan and cannot be drawn to.
+    // On Vulkan a volume view covers all slices and cannot be drawn to.
     if (viewDimension == TextureDimension::k3D)
       return {};
     const nri::TextureUsageBits usage =
@@ -213,8 +208,6 @@ GuestTexture::CreateUploadedLocked(VideoState &s, const UploadedTextureDesc &d,
 }
 
 u32 GuestTexture::LockPitch() const {
-  // X360 texture pitch alignment is 0x100. The stride of UNKNOWN is 0, which
-  // the callers treat as "skip this texture".
   constexpr u32 kPitchAlignment = 0x100u;
   return rex::RoundUpPow2(width * FormatStride(format), kPitchAlignment);
 }
@@ -232,22 +225,19 @@ void GuestTexture::UploadMapped() {
   if (!s.ready || !BeginCommandList(s))
     return;
 
-  // Full-subresource CPU upload replaces any deferred resolve into this
-  // texture, so drop the link and a later materialization cannot clobber it.
+  // The upload replaces any deferred resolve into this texture.
   DetachSourceSurfaceLocked(s, this);
 
   const u32 pitch = LockPitch();
   if (!pitch)
     return;
 
-  // No byte swap: X360 texture texels are not dword-swapped, so this is a
-  // plain copy. Per-format channel order is not yet handled.
+  // Lockable texture texels are not byte swapped.
   const ConstantAllocation up =
       UploadGuestBytes(mappedMemory, pitch * height, kUploadPlacementAlignment);
   if (!up.memory)
     return;
 
-  // The mapped memory holds slice 0 of the first mip level and layer.
   std::vector<BufferToTextureCopy> copies(1);
   copies[0].dst.depth = 1;
   copies[0].src = up.ref.buffer;
@@ -395,8 +385,7 @@ void Video::ApplyHostScaleChange() {
     }
     tex->SetScale(kx, ky);
     tex->Recreate();
-    // A reflection texture is seeded opaque when created, since it can be
-    // sampled before it is ever rendered.
+    // A reflection texture can be sampled before it is ever rendered.
     if (tex->reflection && !IsDepthFormat(tex->format))
       ClearTexture(tex, kOpaqueBlackArgb);
     ++textures;

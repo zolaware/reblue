@@ -26,9 +26,8 @@ ID3D12GraphicsCommandList *s_cmd = nullptr;
 } // namespace
 
 void InitGPUProfiler(const nri::Device &device, const nri::Queue &queue) {
-  // Leaving s_ctx null when the profiler was never started is what keeps the
-  // GPU zones and the per-frame collect off the un-started profiler. A title
-  // relaunch keeps the context of the first launch.
+  // A null s_ctx disables the GPU zones and the collect while the profiler is
+  // not started. A title relaunch keeps the context of the first launch.
   if (s_ctx || !TracyIsStarted)
     return;
   const auto &nri = NRIInterface::Get();

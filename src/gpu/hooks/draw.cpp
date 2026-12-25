@@ -64,9 +64,6 @@ nri::Topology MapPrimitiveType(u32 prim) {
   case xe::PrimitiveType::kQuadList:
     return nri::Topology::TRIANGLE_LIST;
   default: {
-    // Unmapped X360 primitive type (e.g. kRectangleList). Drawing as a
-    // triangle list is almost certainly wrong, so warn rather than fail
-    // silently.
     REXBD_WARN_FIRST(4, "MapPrimitiveType: unmapped X360 primitive type {} drawn as "
                         "TRIANGLE_LIST - rect/unknown topology not implemented",
                      prim);
@@ -78,8 +75,6 @@ nri::Topology MapPrimitiveType(u32 prim) {
 void DispatchDraw(u32 device_guest, u32 primitive_type, const char *name,
                   const DrawArgs &args = {}) {
 #if defined(REXGLUE_ENABLE_PROFILING)
-  // Per-draw pass/shader attribution, only formatted while a profiler is
-  // connected (TRACY_ON_DEMAND).
   char zone_name[64] = "Draw";
   if (REX_PROFILE_IS_CONNECTED()) {
     const u64 ps_hash =
@@ -88,18 +83,15 @@ void DispatchDraw(u32 device_guest, u32 primitive_type, const char *name,
                   bd::gpu::CurrentRenderPassId(),
                   static_cast<unsigned long long>(ps_hash));
   }
-  // CPU zone only: per-draw GPU timestamps serialize the GPU and poison every
-  // GPU number in the capture. Coarse GPU cost comes from the per-frame zones.
+  // GPU timestamps per draw serialize the GPU, so this is a CPU zone.
   REX_PROFILE_SCOPE_DYNAMIC(std::string_view(zone_name));
 #endif
-  // One lock across the whole recording sequence: loader threads record texture
-  // uploads and Present records under the same mutex, and the per-frame command
-  // list they all write is single-producer.
+  // One lock for the whole draw, since loader threads record uploads into the
+  // same command list.
   auto &s = bd::gpu::state();
   std::unique_lock<std::mutex> lock(s.mutex);
   bd::gpu::BeginCommandList(s);
 
-  // PSO key includes topology, so set it before any flush.
   bd::gpu::Video::SetDirtyValue<nri::Topology>(
       s.dirtyStates.pipelineState, s.pipelineState.primitiveTopology,
       MapPrimitiveType(primitive_type));
@@ -112,7 +104,7 @@ void DispatchDraw(u32 device_guest, u32 primitive_type, const char *name,
     return;
   }
   if (!bd::gpu::Video::FlushRenderStateLocked(device_guest)) {
-    return; // FlushRenderState logs its own reason
+    return;
   }
 
   auto *cmd_list = s.command_list;
@@ -137,14 +129,9 @@ void DispatchDraw(u32 device_guest, u32 primitive_type, const char *name,
                              .instanceNum = 1,
                              .baseIndex = pattern.startIndex,
                              .baseVertex = base});
-      // The pattern replaced the tracked guest IB on the command list, and
-      // without re-dirtying the next indexed draw reads pattern indices.
       s.dirtyStates.indices = true;
     }
   } else if (args.indexed) {
-    // No IB bound on an indexed draw: FlushRenderState skipped the bind
-    // and D3D12 fires EXECUTION WARNING #211, every index reads as 0,
-    // geometry collapses, scene goes black.
     if (!s.index_view.buffer) {
       REXBD_WARN_FIRST(16, "draw indexed draw with no IB bound: {} count={} "
                            "startI={} baseV={}",
@@ -169,8 +156,8 @@ bool UploadAndBindUpVertices(u32 primitiveType, u32 pVertexData,
   if (!pVertexData || !vertexCount || !vertexStride)
     return false;
   const u32 totalSize = vertexCount * vertexStride;
-  // The filter reads the vertices back, so it runs on a host copy rather than
-  // on the write-combined upload.
+  // The filter reads the vertices back, so it runs on a host copy and not on
+  // the write combined upload.
   thread_local std::vector<u8> t_verts;
   t_verts.resize(totalSize);
   bd::gpu::ByteSwap32ToHost(t_verts.data(), pVertexData, totalSize);
@@ -198,13 +185,11 @@ u32 D3DDevice_DrawVerticesUP_hook(u32 device_guest, u32 primitiveType,
   return 0;
 }
 
-// The streaming draw-up pair. Their recompiled bodies drive the PM4 ring buffer
-// reblue stubs out, so an unhooked BeginVertices spins forever in
-// D3DDevice_RingBufferFlush. EndVertices copies synchronously, so the grow-only
-// scratch is free again for the next BeginVertices.
+// Unhooked, BeginVertices spins on the ring buffer. EndVertices copies the
+// data, so the scratch is free again for the next BeginVertices.
 struct {
-  u32 va = 0;       // guest VA of the scratch buffer, 0 until first use
-  u32 capacity = 0; // bytes currently allocated
+  u32 va = 0;
+  u32 capacity = 0;
 } g_begin_vertices_scratch;
 
 struct {
@@ -212,7 +197,7 @@ struct {
   u32 primitive_type = 0;
   u32 vertex_count = 0;
   u32 stride = 0;
-  u32 data_va = 0; // 0 when nothing is pending to draw
+  u32 data_va = 0;
 } g_begin_vertices_pending;
 
 u32 D3DDevice_BeginVertices_hook(u32 device_guest, u32 primitiveType,
@@ -220,14 +205,11 @@ u32 D3DDevice_BeginVertices_hook(u32 device_guest, u32 primitiveType,
   g_begin_vertices_pending = {};
   const u64 size =
       static_cast<u64>(vertexCount) * static_cast<u64>(vertexStride);
-  // Nothing to draw: return null so the caller skips its memcpy + EndVertices
-  // (Visual__DrawVerticesUP gates both on a non-null BeginVertices result).
+  // Visual__DrawVerticesUP skips its copy and EndVertices on null.
   if (size == 0 || size > 0xFFFFFFFFull)
     return 0;
 
   if (g_begin_vertices_scratch.capacity < size) {
-    // Safe to free the old block here: EndVertices copies the bytes out
-    // synchronously, so nothing references the previous scratch by now.
     const u32 new_capacity = static_cast<u32>(size);
     const u32 va = bd::mem::SystemAlloc(new_capacity, 0x20);
     if (!va)
@@ -248,7 +230,7 @@ u32 D3DDevice_BeginVertices_hook(u32 device_guest, u32 primitiveType,
 
 u32 D3DDevice_EndVertices_hook(u32 /*device_guest*/) {
   const auto p = g_begin_vertices_pending;
-  g_begin_vertices_pending = {}; // consume: a stray EndVertices must not redraw
+  g_begin_vertices_pending = {}; // a stray EndVertices must not redraw
   if (!p.data_va || !p.vertex_count)
     return 0;
 
@@ -262,8 +244,6 @@ u32 D3DDevice_EndVertices_hook(u32 /*device_guest*/) {
   return 0;
 }
 
-// All five params must be marshaled: a 4-arg signature drops the real
-// IndexCount in r7 and submits zero count draws.
 u32 D3DDevice_DrawIndexedVertices_hook(u32 device_guest, u32 primitiveType,
                                        u32 baseVertexIndex, u32 startIndex,
                                        u32 indexCount) {

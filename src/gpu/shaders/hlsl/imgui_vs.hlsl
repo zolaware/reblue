@@ -3,7 +3,7 @@
 struct VS_IN {
   float2 pos : POSITION;
   float2 uv  : TEXCOORD0;
-  float4 col : COLOR0;     // IA decodes R8G8B8A8_UNORM -> rgba (IM_COL32 order)
+  float4 col : COLOR0;
 };
 
 struct VS_OUT {

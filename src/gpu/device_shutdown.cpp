@@ -30,8 +30,7 @@ namespace bd::gpu {
 
 namespace {
 
-// Bounded. A ReX thread terminated while it held s.mutex leaves it held, and
-// skipping the drain beats a shutdown that hangs.
+// Bounded, since a thread terminated while it held s.mutex leaves it held.
 bool LockRenderer(std::unique_lock<std::mutex> &lock) {
   using Clock = std::chrono::steady_clock;
   const auto deadline = Clock::now() + std::chrono::milliseconds(250);
@@ -60,9 +59,8 @@ void ResetVideoStateLocked(VideoState &s) {
 } // namespace
 
 void Video::BeginShutdown() {
-  // No lock: a guest thread parked inside Present (its overlay hook marshals to
-  // the UI thread, which is the thread running the shutdown) holds s.mutex, so
-  // taking it here would deadlock stage 1 of the sequence.
+  // No lock, since a thread inside Present can hold it while waiting for this
+  // thread.
   state().shutting_down.store(true, std::memory_order_release);
 }
 
@@ -84,29 +82,22 @@ void Video::Shutdown() {
 
   s.ready = false;
 
-  // Fences never signal on a removed device, and the swap chain is already
-  // invalid, so flushing anything here would just hang until the watchdog.
+  // Fences never signal on a removed device.
   if (DeviceIsLost()) {
     REXBD_WARN("Shutdown: device lost, skipping GPU drain");
     return;
   }
 
-  // Whatever the guest was recording is abandoned. The list is closed and never
-  // submitted.
   if (s.command_list_open && s.command_list) {
     EndOpenEventsLocked(s);
     s.command_list->End();
     s.command_list_open = false;
   }
 
-  // The drain proper. Same wait the resize path uses, over every slot with work
-  // outstanding, so nothing is still executing when the process dies.
   WaitSubmittedLists(s);
 
-  // Released while the device is still alive, so the surface goes back to the
-  // compositor before the process dies. Everything else is left for process
-  // teardown on purpose. See the Shutdown() contract. The image views go before
-  // the swap chain that holds their textures.
+  // The image views go before the swap chain that holds their textures.
+  // Everything else is left for process teardown.
   s.swap_chain.images.clear();
   s.swap_chain.chain.reset();
   for (FrameSlot &slot : s.slots)
@@ -125,8 +116,8 @@ void Video::DetachTitle() {
       REXBD_WARN("DetachTitle: renderer busy, title GPU objects left alive");
       return;
     }
-    // Cleared before any destroy. With ready set, a drained resolve link
-    // records a copy into a new command list.
+    // Cleared before any destroy, since a drained resolve link records a copy
+    // while it is set.
     s.ready = false;
     s.sun_shadow_near = {};
     if (DeviceIsLost()) {

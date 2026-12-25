@@ -1,6 +1,5 @@
-// Lens-flare sun-visibility counter (128x128 quad). [earlydepthstencil] counts only
-// depth-passing fragments, so the atomic == visible sun pixels (0..16384).
-// D3D12: root UAV u0, space4. Vulkan: binding 0 of the root set 4.
+// The sun test quad is 128x128. [earlydepthstencil] counts only the fragments
+// that pass the depth test.
 #ifdef __spirv__
 [[vk::binding(0, 4)]]
 #endif

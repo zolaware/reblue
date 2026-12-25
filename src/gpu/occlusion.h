@@ -18,14 +18,11 @@ inline constexpr u32 kOcclusionFullCount = 16384;
 
 class Occlusion {
 public:
-  // Begin and End bracket the sun test quad draw.
   static void Begin();
   static void End();
 
-  // Feeds D3DQuery_GetData.
   static u32 Count();
 
-  // The counting PS the pipeline cache swaps in while a query is open.
   static nri::ShaderDesc CountPS();
 };
 

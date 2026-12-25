@@ -17,11 +17,10 @@ namespace bd::gpu {
 
 // Declared thread_local beside a registry that a mutex guards. The registry
 // holds an atomic generation, starts it at 1 and increments it under the mutex
-// each time a key loses or changes its value. A result from another generation
-// is a miss.
+// each time a key loses or changes its value.
 template <typename T> class LookupCache {
 public:
-  // va is never 0. Null on a miss.
+  // va is never 0.
   T *Find(u32 va, u32 generation) const {
     const Slot &slot = slots_[Index(va)];
     return slot.va == va && slot.generation == generation ? slot.value

@@ -15,9 +15,7 @@
 
 namespace {
 
-// Replaces the engine's declaration struct with a HostResourceHeap
-// GuestVertexDeclaration so SetVertexDeclaration_hook can FromGuest it. The
-// engine only stores and forwards the pointer, so the layout need not match.
+// The engine only keeps and forwards the pointer, so the layout need not match.
 bd::gpu::GuestVertexDeclaration *hcgCreateVertexDeclaration_hook(
     rex::memory::MappedPtr<bd::gpu::GuestVertexElement> elements) {
   if (!elements)

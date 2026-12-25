@@ -7,9 +7,8 @@ static const int kBlurFirstTap = -2;
 static const int kSecondBlurFirstTap = -1;
 static const int kBlurTapCount = 4;
 
-// A tap below this closeness is tested for a bend.
 static const float kBendTestCloseness = 0.9;
-// Farthest a bend's sides may lie off each other's plane, in plane tolerances.
+// In plane tolerances.
 static const float kBendMaxOffset = 8.0;
 
 // True where two surfaces meet between the center and the tap, as the flat sides

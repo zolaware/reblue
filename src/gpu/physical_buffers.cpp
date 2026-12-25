@@ -28,11 +28,6 @@
 REX_IMPORT(__imp__XGOffsetResourceAddress, OriginalXGOffsetResourceAddress,
            void(u32, u32));
 
-// Block mirroring: one host buffer per model load (XPhysical) block with
-// each mesh bound as an offset view, collapsing a model's thousands of tiny
-// VB/IB allocations into one buffer. Physical buffers outside any block
-// (UI/effects) keep the per-buffer path.
-
 namespace bd::gpu {
 
 namespace {
@@ -74,11 +69,8 @@ void PhysicalBuffers::AddBlock(u32 base, u32 size) {
   block.size = size;
 }
 
-// The engine frees a model's whole VB/IB block at once, so the host mirrors
-// must go with it or the UPLOAD heap grows without bound. Serialized against
-// the render thread's draw-time lookups by the BD DrawStart/DrawEnd handshake.
-// The guest block memory is the engine's, freed by the following
-// XPhysicalFree.
+// The engine calls this before its XPhysicalFree. Its DrawStart and DrawEnd
+// handshake excludes draws on the render thread meanwhile.
 void PhysicalBuffers::RemoveBlock(u32 base, u32 size) {
   if (!base || !size)
     return;
@@ -86,8 +78,6 @@ void PhysicalBuffers::RemoveBlock(u32 base, u32 size) {
   std::vector<NRIPtr<nri::Buffer>> retired;
   {
     std::lock_guard lock(mutex_);
-    // Exact base: the destroy hook passes the same obj+0x18 the build hook
-    // registered.
     const auto block = blocks_.find(base);
     const nri::Buffer *block_buffer =
         block != blocks_.end() ? block->second.buffer.get() : nullptr;
@@ -128,8 +118,6 @@ PhysicalBuffers::Block *PhysicalBuffers::FindBlockLocked(u32 va) {
   return va - block.base < block.size ? &block : nullptr;
 }
 
-// Null on any failure, so the caller falls back to the per-buffer path. A
-// cached mesh is already byte-swapped.
 GuestBuffer *PhysicalBuffers::GetOrCreateMeshLocked(Block &block,
                                                     const Geometry &geometry) {
   const u32 offset = geometry.base - block.base;
@@ -159,8 +147,7 @@ GuestBuffer *PhysicalBuffers::GetOrCreateMeshLocked(Block &block,
   auto mesh = std::make_unique<GuestBuffer>(geometry.type);
   mesh->blockBuffer = block.buffer.get();
   mesh->blockOffset = offset;
-  // The base so a read-only Lock returns base+off and reads the pristine
-  // guest bytes. A mirror lock wants guest data, not the swapped host copy.
+  // A lock reads the engine's own bytes, not the swapped host copy.
   mesh->guestMirrorVa = geometry.base;
   mesh->dataSize = geometry.size;
   mesh->indexType = geometry.indexType;
@@ -284,7 +271,7 @@ GuestBuffer *PhysicalBuffers::Resolve(u32 va, ResourceType type) {
 }
 
 // 16-bit indices swap per index. Vertex data swaps per dword and the shader
-// undoes the pair order (decodeVertexInput).
+// undoes the pair order.
 bool PhysicalBuffers::UploadSwapped(nri::Buffer &buffer, u64 offset,
                                     u32 guest_va, u32 size, u32 element_size) {
   const auto *src = bd::mem::at<const u8>(guest_va);
@@ -323,10 +310,9 @@ void PhysicalBuffers::Reset() {
 
 namespace {
 
-// The engine hands every physical vertex and index buffer here once its data
-// sits in the geometry block. The base is patched the way the original does, by
-// the Common type bits and not through D3DResource_GetType, which the host
-// answers with 0 for these structs. Nothing else calls this function.
+// The engine passes every physical vertex and index buffer through here. The
+// type comes from Common, since the D3DResource_GetType hook returns 0 for
+// these structs.
 void XGOffsetResourceAddress_hook(u32 resource, u32 base) {
   auto *header = bd::mem::at<D3DVertexBuffer>(resource);
   if (!header) {
