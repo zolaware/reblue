@@ -18,7 +18,6 @@
 #include "engine/chara/field_player_entity.h"
 #include "engine/chara/npc_task.h"
 #include "engine/chara/player.h"
-#include "engine/chara/ply_task.h"
 #include "engine/cutscene/cutscene_pause.h"
 #include "engine/d2anime/anime_menu.h"
 #include "engine/d2anime/anime_mouse.h"
@@ -133,7 +132,6 @@ void Game::AttachTitle() {
   SceneNode::AttachTitle();
   LightSystem::AttachTitle();
   EffSystem::AttachTitle();
-  PlyTask::AttachTitle();
   D2AnimeTask::AttachTitle();
   AnimeMenu::AttachTitle();
   MiniMapTask::AttachTitle();
@@ -174,7 +172,6 @@ void Game::DetachTitle() {
   D2AnimeTask::DetachTitle();
   CutscenePause::Get().Reset();
   FrameInterp::Get().Reset();
-  PlyTask::DetachTitle();
   EffSystem::DetachTitle();
   LightSystem::DetachTitle();
   SceneNode::DetachTitle();

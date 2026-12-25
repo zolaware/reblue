@@ -150,6 +150,15 @@ public:
   // lock.
   void RegisterBones();
 
+  // The task whose draw is running, or zero. Every object submitted meanwhile
+  // is tracked as one of its own. Task draws only.
+  static void SetDrawer(u32 task);
+
+  // On a tick the task does not draw its objects, notes the poses the logic
+  // gave them, so that the next tick blends from there. Task draws only, takes
+  // the lock.
+  static void KeepPoses(u32 task);
+
   // va lies in a bone palette or a blended copy of one.
   static bool OwnsBoneAddress(const FrameInterp::Lock &, u32 va);
 

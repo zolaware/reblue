@@ -88,6 +88,11 @@ struct BoneArray {
   u32 blended = 0;
   u32 scratch = 0;
   u32 scratchCount = 0;
+  // The task whose tracked draw last submitted the object, or zero.
+  u32 drawer = 0;
+
+  // Takes live as the pose of this tick, the first time in the tick.
+  void Roll(const be_f32 *live);
 
   // The blended palette for this frame, or zero to serve the live one.
   u32 Serve(double now);
@@ -157,6 +162,26 @@ std::optional<VisualObject::HostState> g_host;
 // The color of each object submitted this tick, by its address.
 TickSteps<4> g_colors;
 
+// The task being drawn, if its draw is tracked. The render thread waits then.
+u32 g_drawer = 0;
+
+void BoneArray::Roll(const be_f32 *live) {
+  const u64 tick = TickCount();
+  const size_t floats = size_t(count) * 16;
+  const bool first = tickTarget.size() != floats;
+  if (!first && blendTick == tick)
+    return;
+  if (first)
+    tickTarget.resize(floats);
+  else
+    prevPose = tickTarget;
+  ReadFloats(live, tickTarget.data(), int(floats));
+  if (first)
+    prevPose = tickTarget;
+  blendTick = tick;
+  blendsStale = true;
+}
+
 u32 BoneArray::Serve(double now) {
   if (now - copyTime > kBoneCopyFresh)
     return 0;
@@ -198,19 +223,7 @@ u32 BoneArray::Serve(double now) {
   if (scratch == 0)
     return 0;
   auto *dst = mem::at<be_f32>(scratch);
-  const u64 tick = TickCount();
-  if (tickTarget.size() != size_t(floats)) {
-    tickTarget.resize(size_t(floats));
-    ReadFloats(cur, tickTarget.data(), floats);
-    prevPose = tickTarget;
-    blendTick = tick;
-    blendsStale = true;
-  } else if (blendTick != tick) {
-    prevPose = tickTarget;
-    ReadFloats(cur, tickTarget.data(), floats);
-    blendTick = tick;
-    blendsStale = true;
-  }
+  Roll(cur);
   const auto *raw = reinterpret_cast<const u32 *>(cur);
   lastLive.assign(raw, raw + floats);
   if (FrameInterp::Get().CutThisTick()) {
@@ -372,6 +385,22 @@ void VisualObject::RegisterBones() {
   e.count = count;
   g_host->Map(e.currEA, e.currEA, count);
   e.copyTime = FrameTime();
+  if (g_drawer)
+    e.drawer = g_drawer;
+}
+
+void VisualObject::SetDrawer(u32 task) { g_drawer = task; }
+
+void VisualObject::KeepPoses(u32 task) {
+  FrameInterp::Lock lock;
+  for (auto &[holder, e] : g_host->boneArrays) {
+    if (e.drawer != task)
+      continue;
+    const auto *buffer = mem::try_at<const DoubleBuffer_t>(holder);
+    if (!buffer || !buffer->Resolves(e.count * 64u))
+      continue;
+    e.Roll(mem::at<be_f32>(mem::try_load<u32>(buffer->slots[0].buffer)));
+  }
 }
 
 bool VisualObject::OwnsBoneAddress(const FrameInterp::Lock &, u32 va) {
@@ -587,7 +616,10 @@ REX_MIDASM_AT(bdCameraRefractionUvScaleHook, kbdCameraRefractionUvScaleHook_2,
 // The object is in the render list of a view, and its color and alpha are the
 // ones the game wants drawn.
 REX_MIDASM_HOOK(bdModelColorSampleHook, (u32 visualObject)) {
-  bd::engine::VisualObject(visualObject).SampleColor();
+  bd::engine::VisualObject vo(visualObject);
+  vo.SampleColor();
+  if (bd::engine::g_drawer)
+    vo.RegisterBones();
 }
 REX_MIDASM_AT(bdModelColorSampleHook, kbdModelColorSampleHook, before, r30);
 

@@ -36,21 +36,10 @@ public:
   u32 BlinkArm() const;
   bool SetBlinkArm(u32 v);
 
-  // The host state of the blink hold, defined in ply_task.cpp.
-  struct HostState;
-
-  // While interpolating, a blink the engine arms for one tick holds the body
-  // at half alpha until the tick ends, so every frame of that tick shows it.
-  void HoldBlinkAlpha();
-
-  // Restores the alpha a blink hold replaced, once per tick.
-  static void FlushBlinkWindow();
-
-  // Before the title launches.
-  static void AttachTitle();
-
-  // After the title unloaded. Clears every blink hold.
-  static void DetachTitle();
+  // Before a draw while interpolating. The engine blinks the body out for one
+  // draw, so this arms the blink again for the other frames of that tick.
+  // Returns true when the coming draw skips the body.
+  bool HoldBlink();
 };
 
 } // namespace bd::engine

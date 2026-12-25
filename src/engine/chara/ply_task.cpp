@@ -7,31 +7,24 @@
 #include "engine/chara/ply_task.h"
 
 #include <cstddef>
-#include <optional>
-#include <unordered_map>
 
 #include <rex/ppc/context.h>
 #include <rex/ppc/hook.h>
 #include <rex/ppc/midasm.h>
 
+#include "engine/cutscene/cutscene_pause.h"
 #include "engine/graphics/frame_clock.h"
+#include "engine/graphics/visual_object.h"
 
 namespace bd::engine {
 
 namespace {
 
-constexpr f32 kBlinkAlpha = 0.5f;
-constexpr u64 kBlinkWindowTicks = 2;
-
-struct BlinkState {
-  u64 tick = 0;
-  f32 alpha = 1.0f;
-  u32 dirty = 0;
-  bool held = false;
-};
-
 constexpr u32 kFlagVisible = 0x1;
 constexpr u32 kFlagHidden = 0x4;
+
+// The value of blinkArm that makes PlyTask__Draw skip the body and clear it.
+constexpr u32 kBlinkSkipDraw = 1;
 
 struct PlyTask_t {
   /* 0x0000 */ u8 _pad0000[0x70];
@@ -49,15 +42,11 @@ static_assert(offsetof(PlyTask_t, nextParty) == 0x289C);
 static_assert(offsetof(PlyTask_t, uniqueId) == 0x28A4);
 static_assert(offsetof(PlyTask_t, blinkArm) == 0x28C0);
 
-} // namespace
-
-struct PlyTask::HostState {
-  std::unordered_map<u32, BlinkState> blinkWindow;
-};
-
-namespace {
-
-std::optional<PlyTask::HostState> g_host;
+// The last tick a party member was blinked out for.
+struct {
+  u32 task = 0;
+  u64 tick = ~0ull;
+} g_blink;
 
 } // namespace
 
@@ -100,52 +89,17 @@ bool PlyTask::SetBlinkArm(u32 v) {
   return true;
 }
 
-void PlyTask::HoldBlinkAlpha() {
-  Player chara = Chara();
-  if (!chara)
-    return;
-  const u32 task = Address();
+bool PlyTask::HoldBlink() {
   const u32 arm = BlinkArm();
-  if (arm == 1) {
-    SetBlinkArm(0u);
-    g_host->blinkWindow[task].tick = TickCount();
+  if (arm == kBlinkSkipDraw) {
+    g_blink = {Address(), TickCount()};
+    return true;
   }
-  if (arm > 1)
-    return;
-  auto it = g_host->blinkWindow.find(task);
-  if (it == g_host->blinkWindow.end() || it->second.held)
-    return;
-  const f32 cur = chara.Alpha();
-  if (cur > kBlinkAlpha) {
-    it->second.alpha = cur;
-    it->second.dirty = chara.AlphaDirty();
-    it->second.held = true;
-    chara.SetAlpha(kBlinkAlpha);
-    chara.SetAlphaDirty(1u);
-  }
+  if (arm != 0 || g_blink.task != Address() || g_blink.tick != TickCount() ||
+      CutscenePause::Get().Frozen())
+    return false;
+  return SetBlinkArm(kBlinkSkipDraw);
 }
-
-void PlyTask::FlushBlinkWindow() {
-  const u64 tick = TickCount();
-  auto &window = g_host->blinkWindow;
-  for (auto it = window.begin(); it != window.end();) {
-    if (it->second.held) {
-      if (auto chara = PlyTask(it->first).Chara()) {
-        chara.SetAlpha(it->second.alpha);
-        chara.SetAlphaDirty(it->second.dirty);
-      }
-      it->second.held = false;
-    }
-    if (tick - it->second.tick > kBlinkWindowTicks)
-      it = window.erase(it);
-    else
-      ++it;
-  }
-}
-
-void PlyTask::AttachTitle() { g_host.emplace(); }
-
-void PlyTask::DetachTitle() { g_host.reset(); }
 
 } // namespace bd::engine
 
@@ -159,7 +113,14 @@ REX_MIDASM_AT(bdPlayerAmbientRampGateHook, kbdPlayerAmbientRampGateHook, before,
               kbdPlayerAmbientRampGateHook_Target);
 
 REX_DETOUR(PlyTask__Draw, void, (u32 task)) {
-  bd::engine::PlyTask(bd::engine::InterpolationActive() ? task : 0)
-      .HoldBlinkAlpha();
+  using bd::engine::VisualObject;
+  if (!bd::engine::InterpolationActive()) {
+    original(task);
+    return;
+  }
+  if (bd::engine::PlyTask(task).HoldBlink())
+    VisualObject::KeepPoses(task);
+  VisualObject::SetDrawer(task);
   original(task);
+  VisualObject::SetDrawer(0);
 }

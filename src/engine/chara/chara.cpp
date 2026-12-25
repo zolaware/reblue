@@ -316,32 +316,6 @@ Vec3 Chara::Rotation() const {
   return v;
 }
 
-f32 Chara::Alpha() const {
-  const auto *self = Self<Chara_t>();
-  return self ? static_cast<f32>(self->charaVO.base.alpha) : 0.0f;
-}
-
-bool Chara::SetAlpha(f32 v) {
-  auto *self = Self<Chara_t>();
-  if (!self)
-    return false;
-  self->charaVO.base.alpha = v;
-  return true;
-}
-
-u32 Chara::AlphaDirty() const {
-  const auto *self = Self<Chara_t>();
-  return self ? static_cast<u32>(self->charaVO.base.alphaDirty) : 0;
-}
-
-bool Chara::SetAlphaDirty(u32 v) {
-  auto *self = Self<Chara_t>();
-  if (!self)
-    return false;
-  self->charaVO.base.alphaDirty = v;
-  return true;
-}
-
 } // namespace bd::engine
 
 REX_MIDASM_HOOK(CharaConstructedHook, (u32 chara)) {

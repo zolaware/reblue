@@ -12,7 +12,6 @@
 #include <rex/platform/perf.h>
 #include <rex/types.h>
 
-#include "engine/chara/ply_task.h"
 #include "engine/d2anime/d2anime_task.h"
 #include "engine/graphics/camera_view.h"
 #include "engine/graphics/frame_clock.h"
@@ -48,10 +47,8 @@ void FrameInterp::OnGameStep() {
   if (TickDue())
     IssEvent::FlushHidePending();
   IssEvent::StepScenes();
-  if (InterpolationActive() && TickDue()) {
-    PlyTask::FlushBlinkWindow();
+  if (InterpolationActive() && TickDue())
     LightSystem::ClearChangedList();
-  }
 }
 
 void FrameInterp::MarkCameraSteered() {

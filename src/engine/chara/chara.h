@@ -488,11 +488,6 @@ public:
 
   Vec3 Position() const;
   Vec3 Rotation() const;
-
-  f32 Alpha() const;
-  bool SetAlpha(f32 v);
-  u32 AlphaDirty() const;
-  bool SetAlphaDirty(u32 v);
 };
 
 inline constexpr EnumSet kAbilityCodeSet{
