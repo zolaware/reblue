@@ -8,6 +8,7 @@
  * @license     BSD 3-Clause - see LICENSE
  */
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <iterator>
@@ -30,6 +31,7 @@
 #include "engine/game/game.h"
 #include "engine/gmk/gimmicks.h"
 #include "engine/graphics/guest_texlist.h"
+#include "engine/graphics/tick_step.h"
 #include "engine/input/glyph_set.h"
 #include "engine/map/mini_map_task.h"
 #include "engine/menus/local_map_layout.h"
@@ -213,6 +215,7 @@ private:
   int floor_ = -1; // -1 follows the floor the engine itself picked
   float panU_ = 0.5f;
   float panV_ = 0.5f;
+  TickStep<2> panStep_;
   std::vector<MiniMapDB> floors_;
   std::vector<std::pair<MiniMapDB, gpu::TextureContent>> content_;
   std::vector<HiddenAnime> hidden_;
@@ -470,6 +473,7 @@ void AreaMap::SyncPrompts(bool available) {
 }
 
 void AreaMap::Pan() {
+  const std::array before{panU_, panV_};
   const float scale = kPanRate / kZoomSteps[zoom_];
   const float x = StickValue(StickAxis::RightX);
   const float y = StickValue(StickAxis::RightY);
@@ -480,6 +484,7 @@ void AreaMap::Pan() {
     panV_ -= y * scale;
   panU_ = rex::saturate(panU_);
   panV_ = rex::saturate(panV_);
+  panStep_.Record(before, {panU_, panV_});
 }
 
 bool AreaMap::Update(const MechattMapMainTask &screen) {
@@ -596,8 +601,10 @@ void AreaMap::Draw(const MechattMapMainTask &screen) {
   const float halfH = drawH * 0.5f;
   const float halfU = drawW / (artW * fit * zoom) * 0.5f;
   const float halfV = drawH / (artH * fit * zoom) * 0.5f;
-  const float panU = std::clamp(panU_, halfU, 1.0f - halfU);
-  const float panV = std::clamp(panV_, halfV, 1.0f - halfV);
+  const std::array live{panU_, panV_};
+  const std::array pan = panStep_.Blend(live).value_or(live);
+  const float panU = std::clamp(pan[0], halfU, 1.0f - halfU);
+  const float panV = std::clamp(pan[1], halfV, 1.0f - halfV);
   const float windowU = content.u0 + panU * content.Width();
   const float windowV = content.v0 + panV * content.Height();
   const float u0 = content.u0 + (panU - halfU) * content.Width();
