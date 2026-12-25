@@ -44,26 +44,57 @@ GuestTexture *ResolveSourceForFlagsLocked(VideoState &s, u32 flags) {
   return s.back_buffer_surface;
 }
 
-// Draws one triangle over the whole of target and leaves nothing bound.
-void DrawFullscreenLocked(VideoState &s, GuestTexture &target,
+NRIPtr<nri::Descriptor> CreateTargetView(const GuestTexture &t, nri::Dim_t mip,
+                                         nri::Dim_t layer) {
+  return CreateHostTextureView(
+      {.texture = t.texture,
+       .type = IsDepthFormat(t.format)
+                   ? nri::TextureView::DEPTH_STENCIL_ATTACHMENT
+                   : nri::TextureView::COLOR_ATTACHMENT,
+       .format = t.format,
+       .mipOffset = mip,
+       .mipNum = 1,
+       .layerOffset = layer,
+       .layerNum = 1},
+      "target");
+}
+
+// Draws one triangle over the whole of target, or of the resolve level and face
+// of a cube, and leaves nothing bound.
+bool DrawFullscreenLocked(VideoState &s, GuestTexture &target,
                           const nri::Pipeline &pipeline, const void *constants,
                           u32 constants_size) {
   auto &cmd = *s.command_list;
-  const Attachment attachment = target.Target();
+  Attachment attachment = target.Target();
+  u32 width = target.hostWidth;
+  u32 height = target.hostHeight;
+  NRIPtr<nri::Descriptor> view;
+  if (target.viewDimension == TextureDimension::kCube) {
+    view = CreateTargetView(target,
+                            static_cast<nri::Dim_t>(target.resolveLevel),
+                            static_cast<nri::Dim_t>(target.resolveFace));
+    if (!view)
+      return false;
+    attachment.view = view.get();
+    width = std::max(width >> target.resolveLevel, 1u);
+    height = std::max(height >> target.resolveLevel, 1u);
+  }
   if (IsDepthFormat(target.format))
     cmd.SetTargets({}, attachment);
   else
     cmd.SetTargets(attachment, {});
-  cmd.SetFullViewport(target.hostWidth, target.hostHeight);
+  cmd.SetFullViewport(width, height);
   cmd.SetPipeline(pipeline);
   cmd.SetRootConstants(kRootConstantsIndex, constants, constants_size,
                        kHostConstantsOffset);
   cmd.Draw({.vertexNum = 3, .instanceNum = 1});
   cmd.ClearTargets();
+  Video::ParkTextureUntilFenceLocked(std::move(view));
 
   s.current_pso = nullptr;
   s.dirtyStates.pipelineState = true;
   s.draw_framebuffer_bound = false;
+  return true;
 }
 
 // Clears every mip level and layer, depth to 1 and stencil to 0, and leaves the
@@ -79,16 +110,7 @@ void ClearTargetLocked(VideoState &s, GuestTexture &t,
       Attachment target = t.Target();
       NRIPtr<nri::Descriptor> view;
       if (layer || mip) {
-        view = CreateHostTextureView(
-            {.texture = t.texture,
-             .type = depth ? nri::TextureView::DEPTH_STENCIL_ATTACHMENT
-                           : nri::TextureView::COLOR_ATTACHMENT,
-             .format = t.format,
-             .mipOffset = mip,
-             .mipNum = 1,
-             .layerOffset = layer,
-             .layerNum = 1},
-            "clear-target");
+        view = CreateTargetView(t, mip, layer);
         target.view = view.get();
       }
       if (!target.view)
@@ -188,12 +210,6 @@ bool CopySurfaceToTextureLocked(VideoState &s, GuestTexture *src,
       s.command_list->CopyTexture(dst->texture, src->texture, &dst_region,
                                   &src_region);
     }
-  } else if (dst_is_cube) {
-    REXBD_WARN_FIRST(8, "{}: cube resolve dst needs convert/scale (src={}x{} fmt={} "
-                        "dst fmt={} scale={}), no per-face target, skipping",
-                     reason, src->width, src->height, static_cast<int>(src->format),
-                     static_cast<int>(dst->format), resolve_scale);
-    return false;
   } else {
     if (src->descriptorIndex == kInvalidDescriptorIndex) {
       BindTextureSRVLocked(s, src);
@@ -249,7 +265,8 @@ bool CopySurfaceToTextureLocked(VideoState &s, GuestTexture *src,
     const CopyPushConstants push{src->descriptorIndex,
                                  depth_dst ? 1.0f : resolve_scale, box_param};
     s.command_list->Transition(*src, kStateShaderRead);
-    DrawFullscreenLocked(s, *dst, *pipeline, &push, sizeof(push));
+    if (!DrawFullscreenLocked(s, *dst, *pipeline, &push, sizeof(push)))
+      return false;
   }
 
   s.command_list->Transition(*dst, kStateShaderRead);
