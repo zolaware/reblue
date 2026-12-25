@@ -816,6 +816,7 @@
 0x82203CF8 = { name = "bdNpcCharInitMovement", size = 0x504 }
 0x82204200 = { name = "bdNpcCharStartDismiss", size = 0xB0 }
 0x82205938 = { name = "bdPlayerFieldUpdateDispatch", size = 0x714 }
+0x82206050 = { name = "EneTask__Draw", size = 0xA08 }
 0x82206A58 = { name = "bdPlayerFieldUpdateMain", size = 0x7B8 }
 0x82207210 = { name = "bdPlayerFieldCanMove", size = 0xF0 }
 0x82207858 = { name = "bdPlayerFieldMovementUpdate", size = 0xB6C }

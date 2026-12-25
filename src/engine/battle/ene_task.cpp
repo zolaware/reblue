@@ -8,7 +8,12 @@
 
 #include <cstddef>
 
+#include <rex/ppc/hook.h>
+
 #include "core/mem.h"
+#include "engine/graphics/beam_step.h"
+#include "engine/graphics/frame_clock.h"
+#include "engine/graphics/tick_step.h"
 
 namespace bd::engine {
 
@@ -32,13 +37,40 @@ struct EneTask_t {
   // anything reachable from the battle manager takes nextInGroup.
   /* 0x1BA8 */ be_u32 spawnNext;
   /* 0x1BAC */ be_u32 nextInGroup;
-  /* 0x1BB0 */ u8 _pad1BB0[0x278];
+  /* 0x1BB0 */ u8 _pad1BB0[0x184];
+  /* 0x1D34 */ be_f32 beamPhase; // pulses the red of the search beam
+  /* 0x1D38 */ u8 _pad1D38[0x0C];
+  /* 0x1D44 */ be_f32 beamStart[3];
+  /* 0x1D50 */ be_f32 beamEnd[3];
+  /* 0x1D5C */ u8 _pad1D5C[0x62];
+  /* 0x1DBE */ u8 hasSearchBeam;
+  /* 0x1DBF */ u8 _pad1DBF[0x49];
+  /* 0x1E08 */ be_u32 hiddenByScript;
+  /* 0x1E0C */ u8 _pad1E0C[0x1C];
 };
 static_assert(offsetof(EneTask_t, chara) == 0x0070);
 static_assert(offsetof(EneTask_t, typeId) == 0x1BA4);
 static_assert(offsetof(EneTask_t, spawnNext) == 0x1BA8);
 static_assert(offsetof(EneTask_t, nextInGroup) == 0x1BAC);
+static_assert(offsetof(EneTask_t, beamPhase) == 0x1D34);
+static_assert(offsetof(EneTask_t, beamStart) == 0x1D44);
+static_assert(offsetof(EneTask_t, beamEnd) == 0x1D50);
+static_assert(offsetof(EneTask_t, hasSearchBeam) == 0x1DBE);
+static_assert(offsetof(EneTask_t, hiddenByScript) == 0x1E08);
 REX_STATIC_ASSERT_SIZE(EneTask_t, 0x1E28);
+
+// The search beams of the patrol robots, by EneTask address.
+TickSteps<7> g_searchBeams;
+
+// A patrol robot walks about 3 units a tick.
+constexpr f32 kBeamMaxMove = 6.0f;
+constexpr f32 kBeamMaxStretch = 5.0f;
+
+GuestFloats<7> SearchBeamFields(EneTask_t &enemy) {
+  return {&enemy.beamStart[0], &enemy.beamStart[1], &enemy.beamStart[2],
+          &enemy.beamEnd[0],   &enemy.beamEnd[1],   &enemy.beamEnd[2],
+          &enemy.beamPhase};
+}
 
 } // namespace
 
@@ -69,3 +101,23 @@ Enemy EneTask::Chara() const {
 }
 
 } // namespace bd::engine
+
+// Update finds the player and places the alarm's enemy with these points, so
+// they are blended for the draw alone. A robot that a script hides is left out,
+// so its beam starts at its new place.
+REX_DETOUR(EneTask__Draw, void, (u32 task)) {
+  auto *enemy = bd::engine::InterpolationActive()
+                    ? bd::mem::at<bd::engine::EneTask_t>(task)
+                    : nullptr;
+  if (!enemy || !enemy->hasSearchBeam || enemy->hiddenByScript) {
+    original(task);
+    return;
+  }
+  const auto fields = bd::engine::SearchBeamFields(*enemy);
+  auto &step = bd::engine::g_searchBeams.At(task);
+  if (step.Sample(bd::engine::LoadFloats(fields)))
+    bd::engine::SnapBeamJump(step, bd::engine::kBeamMaxMove,
+                             bd::engine::kBeamMaxStretch);
+  const bd::engine::DrawLoan<7> loan(fields, step);
+  original(task);
+}

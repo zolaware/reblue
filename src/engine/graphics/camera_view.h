@@ -95,6 +95,11 @@ public:
 
   // False when the view does not resolve.
   bool Matrices(float view[16], float proj[16]) const;
+
+  // The main view shows another shot since the last tick. A cut is only marked
+  // when the view renders, which is after the tasks have updated and drawn.
+  // Game thread.
+  static bool MainCut();
 };
 
 class CameraViewParams : public Object {

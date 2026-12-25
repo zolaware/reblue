@@ -162,6 +162,7 @@ thread_local u32 t_renderViewObj = 0;
 
 struct CameraViewParams::HostState {
   std::unordered_map<u32, MatrixTrack> views;
+  MatrixTrack mainView; // for CameraView::MainCut, on the game thread
   Scratch viewScratch;
   FrameLook frameLook;
   std::unordered_map<u64, GlobalViewTrack> globalViews;
@@ -315,6 +316,21 @@ bool CameraView::Matrices(float view[16], float proj[16]) const {
   ReadFloats(self->view, view, 16);
   ReadFloats(self->proj, proj, 16);
   return true;
+}
+
+bool CameraView::MainCut() {
+  float view[16];
+  float proj[16];
+  if (!Main().Matrices(view, proj))
+    return false;
+  MatrixTrack &track = g_host->mainView;
+  track.derived = true;
+  if (track.Advance(view, FrameTime()) == Roll::Rolled)
+    track.DetectCut();
+  const FrameInterp &interp = FrameInterp::Get();
+  return interp.CutThisTick() ||
+         (track.cut && track.changeTick == TickCount() &&
+          !interp.SteeredThisTick());
 }
 
 bool CameraViewParams::InShadowDepthPass() {
