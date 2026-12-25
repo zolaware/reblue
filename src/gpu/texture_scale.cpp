@@ -14,6 +14,7 @@
 #include <algorithm>
 #include <mutex>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "core/logging.h"
@@ -23,6 +24,36 @@
 #include "gpu/surface_registry.h"
 
 namespace bd::gpu {
+
+namespace {
+
+void AttachHostTexture(GuestTexture *tex, NRIPtr<nri::Texture> texture) {
+  tex->textureHolder = std::move(texture);
+  tex->state = kStateUndefined;
+  tex->fresh = true;
+  tex->SetTexture(tex->textureHolder.get());
+  tex->roleNamed = false;
+}
+
+// On failure the old texture stays in use, and the next present tries again.
+void RescaleBackBuffer(GuestTexture *bb, float kx, float ky) {
+  if (!bb || (bb->scaleX == kx && bb->scaleY == ky))
+    return;
+  auto texture = CreateHostTexture(
+      HostTextureDesc(bb->format, GuestTexture::HostExtent(bb->width, kx),
+                      GuestTexture::HostExtent(bb->height, ky)),
+      "backbuffer-rt");
+  if (!texture)
+    return;
+  Video::RetireTextureBindings(bb);
+  ParkTextureGPUObjects(bb);
+  bb->SetScale(kx, ky);
+  bb->SetSize(bb->width, bb->height);
+  AttachHostTexture(bb, std::move(texture));
+  Video::BindTextureSRV(bb);
+}
+
+} // namespace
 
 void Video::ResizeTexture(GuestTexture *tex, u32 width, u32 height) {
   if (!tex || !tex->texture || (tex->width == width && tex->height == height))
@@ -48,22 +79,21 @@ void Video::ForgetPromoted(GuestTexture *tex) {
 void Video::ApplyHostScaleChange() {
   static u32 applied = ~0u;
   const u32 generation = Output::Generation();
-  if (generation == applied)
-    return;
-  applied = generation;
-
   float kx = 1.0f;
   float ky = 1.0f;
   Output::HostScale(kx, ky);
 
   auto &s = state();
+  RescaleBackBuffer(s.back_buffer_surface, kx, ky);
+  if (generation == applied)
+    return;
+  applied = generation;
+
   std::vector<GuestTexture *> promoted;
   {
     std::lock_guard lock(s.promoted_mutex);
     promoted.assign(s.promoted.begin(), s.promoted.end());
   }
-  if (s.back_buffer_surface)
-    promoted.push_back(s.back_buffer_surface);
   u32 textures = 0;
   u32 cpu_written = 0;
   for (GuestTexture *tex : promoted) {
@@ -141,11 +171,7 @@ bool BuildHostTexture(GuestTexture *tex, std::string_view tag) {
   desc.mipNum = static_cast<nri::Dim_t>(std::max(tex->mipLevels, 1u));
   desc.sampleNum = tex->sampleCount;
 
-  tex->textureHolder = CreateHostTexture(desc, tag);
-  tex->state = kStateUndefined;
-  tex->fresh = true;
-  tex->SetTexture(tex->textureHolder.get());
-  tex->roleNamed = false;
+  AttachHostTexture(tex, CreateHostTexture(desc, tag));
   return tex->texture != nullptr;
 }
 
