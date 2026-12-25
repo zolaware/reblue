@@ -1,7 +1,17 @@
 #ifndef REBLUE_SHADER_HLSLI
 #define REBLUE_SHADER_HLSLI
 
+// The reciprocal, log and exp functions of rexglue are precise, which turns off
+// fast math for every value that feeds them. Vertex shaders keep it, which
+// gives two passes over one mesh the same position.
+#ifndef __SHADER_TARGET_STAGE
+#error The shader compiler does not define __SHADER_TARGET_STAGE
+#endif
+#if __SHADER_TARGET_STAGE == __SHADER_STAGE_PIXEL
+#define precise
+#endif
 #include "rexglue_shader.hlsli"
+#undef precise
 #include "vertex_input.hlsli"
 
 #ifdef __spirv__
