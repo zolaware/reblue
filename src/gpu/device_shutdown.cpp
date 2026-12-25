@@ -23,7 +23,6 @@
 #include "gpu/physical_buffers.h"
 #include "gpu/pipeline/pipeline_cache.h"
 #include "gpu/pipeline/pso_precache.h"
-#include "gpu/pipeline/pso_predictor.h"
 #include "gpu/pipeline/pso_recorder.h"
 #include "gpu/pipeline/vulkan_pipeline_cache.h"
 #include "gpu/reflection_visibility.h"
@@ -80,13 +79,12 @@ void ResetVideoStateLocked(VideoState &s) {
   s.current_pso = nullptr;
   s.viewport = {0.0f, 0.0f, kDesignCanvasWidth, kDesignCanvasHeight,
                 0.0f, 1.0f};
-  s.design_canvas_drain = false;
   s.frame_present_committed = false;
   s.occlusion_counting = false;
   for (bool &pending : s.occlusion_result_pending)
     pending = false;
   s.occlusion_last_count = kOcclusionFullCount;
-  (void)ReflectionVisibility::Get().Hidden(nullptr);
+  (void)ReflectionVisibility::Get().HiddenLocked(nullptr);
   s.guest_gamma = 0.5f;
 }
 
@@ -195,16 +193,13 @@ void Video::Reset() {
   HostHeap::Get().Shutdown();
   ResetPipelineCache();
   ResetBootReplay();
-  ResetPredictions();
   ResetPSOPrecache();
   ResetShaderCacheEntries();
   ResetVertexDeclarations();
-  ResetBlitShaders();
   ResetSurfaceLevels();
   ResetBeginVertices();
   ResetPhysicalBuffers();
   ResetConstantShadows();
-  Video::InvalidateStageCaches();
   SetAlphaThreshold(0.0f);
   SetColorWriteOverride(-1);
 }

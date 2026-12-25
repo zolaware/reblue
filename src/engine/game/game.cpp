@@ -38,11 +38,14 @@
 #include "engine/graphics/frame_interp.h"
 #include "engine/graphics/free_dfs_task.h"
 #include "engine/graphics/light_system.h"
+#include "engine/graphics/pso_predictor.h"
 #include "engine/graphics/scene_node.h"
+#include "engine/graphics/shader_system.h"
 #include "engine/graphics/shadow_map_info.h"
 #include "engine/graphics/ssscattering_object.h"
 #include "engine/graphics/visual_object.h"
 #include "engine/graphics/visual_render.h"
+#include "engine/hud/design_canvas.h"
 #include "engine/hud/hud_fade.h"
 #include "engine/input/button_map.h"
 #include "engine/input/glyph_set.h"
@@ -123,6 +126,7 @@ void Game::AttachTitle() {
   ItemDrop::AttachTitle();
   FreeDfsTask::AttachTitle();
   VisualRender::AttachTitle();
+  PSOPredictor::AttachTitle();
   ShadowMapInfo::AttachTitle();
   VisualObject::AttachTitle();
   CameraViewParams::AttachTitle();
@@ -177,7 +181,10 @@ void Game::DetachTitle() {
   CameraViewParams::DetachTitle();
   VisualObject::DetachTitle();
   ShadowMapInfo::DetachTitle();
+  ShaderSystem::DetachTitle();
+  PSOPredictor::DetachTitle();
   VisualRender::DetachTitle();
+  DesignCanvas::DetachTitle();
   FreeDfsTask::DetachTitle();
   ItemDrop::DetachTitle();
   CompassTask::DetachTitle();

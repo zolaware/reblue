@@ -218,7 +218,7 @@ struct ShadowMapInfo::HostState {
   Snapshot<ActiveCamera_t> active;
 
   void ApplySettings(i32 chosen, i32 newDimension, f64 newDistance);
-  // As the renderer's coverage scale: event scenes keep BD's.
+  // Event scenes keep BD's coverage.
   f64 FarDistance() const;
   // Never more than the far map's.
   f64 NearDistance() const;
@@ -352,6 +352,10 @@ void ShadowMapInfo::HostState::Stabilize(u32 camera) {
   hold.sunBuild = false;
   if (farSun) {
     stabilized = false;
+    const f64 reach = std::clamp(FarDistance(), 1.0, kMaxShadowDistance);
+    const f64 texels = std::max(512, dimension.load());
+    gpu::Video::SetShadowPcfScale(
+        static_cast<f32>(std::max(1.0 / reach, kGameShadowTexels / texels)));
     // A view without a near pass must not sample the last view's near map.
     if (nearPublished) {
       gpu::Video::SetSunShadowNear({});
@@ -534,3 +538,22 @@ REX_MIDASM_HOOK(bdShadowMapTextureResizeHook,
 }
 REX_MIDASM_AT(bdShadowMapTextureResizeHook, kbdShadowMapTextureResizeHook,
               before, r31);
+
+REX_MIDASM_HOOK(bdShadowResolutionScaleHook,
+                (PPCRegister &r3, PPCRegister &r4)) {
+  const u32 d = static_cast<u32>(bd::cvars::Get().shadow_dimension.Get());
+  r3.u32 = d;
+  r4.u32 = d;
+  bd::gpu::SurfaceRegistry::ExemptNext(d, d);
+}
+REX_MIDASM_AT(bdShadowResolutionScaleHook, kbdShadowResolutionScaleHook_1,
+              before, r3, r4);
+REX_MIDASM_AT(bdShadowResolutionScaleHook, kbdShadowResolutionScaleHook_2,
+              before, r3, r4);
+
+// The cube shadow depth surface is created at its own size.
+REX_MIDASM_HOOK(bdShadowTargetExemptHook, (u32 width, u32 height)) {
+  bd::gpu::SurfaceRegistry::ExemptNext(width, height);
+}
+REX_MIDASM_AT(bdShadowTargetExemptHook, kbdShadowTargetExemptHook, before, r3,
+              r4);

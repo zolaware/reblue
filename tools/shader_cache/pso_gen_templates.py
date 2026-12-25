@@ -22,7 +22,7 @@ header rather than replacing it.
 Usage:
   pso_gen_templates.py [--hashes tools/shader_cache/shader_hashes.csv]
                        [--desc tools/shader_cache/shader_table_descriptors.csv]
-                       -o src/gpu/pipeline/cache/pso_state_templates.h
+                       -o src/engine/graphics/cache/pso_state_templates.h
                        capture.csv [capture2.csv ...]
 """
 import argparse

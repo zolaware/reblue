@@ -10,25 +10,7 @@
  */
 #pragma once
 
-#include <optional>
-#include <rex/types.h>
-
-#include "gpu/pipeline/pipeline_state.h"
-
 namespace bd::gpu {
-
-// Templates and captures carry a sampleCount of 1 so they stay
-// config-independent, but under bd_msaa the scene pass draws at the cvar count
-// and its PSO key includes sampleCount. The scene signature, the only surface
-// pair BD multisamples, needs this twin or every scene PSO compiles on the
-// render thread at first draw.
-std::optional<PipelineState> SceneMSAATwin(const PipelineState &state,
-                                           nri::Sample_t msaa);
-
-// 'state' MUST already be sanitized (SanitizePipelineState) so its dedup hash
-// matches the cache key. Priority work compiles ahead of background coverage.
-// No-op until host device.
-void EnqueuePipeline(const PipelineState &state, bool priority);
 
 // Stops the compiler threads and joins them. Queued work is dropped.
 void StopPSOPrecache();

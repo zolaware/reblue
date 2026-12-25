@@ -22,7 +22,6 @@
 #include <unordered_map>
 #include <utility>
 
-#include <rex/kernel/memory_view.h>
 #include <rex/kernel/title_runtime.h>
 #include <rex/platform/native_window.h>
 #include <rex/ui/style.h>
@@ -479,10 +478,6 @@ const char *Video::BackendName() {
 const nri::PipelineLayout *Video::MainPipelineLayout() {
   return state().pipeline_layout.get();
 }
-
-namespace addr {
-REX_GUEST_GLOBAL(be_u32, kCurrentRenderPassId, 0x82777474);
-} // namespace addr
 
 u32 CurrentRenderPassId() {
   return bd::mem::global_load_fast(addr::kCurrentRenderPassId);

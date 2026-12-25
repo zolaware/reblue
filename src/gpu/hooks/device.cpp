@@ -3,9 +3,8 @@
  * @brief   Device lifecycle and per-frame device calls:
  *          Direct3D_CreateDevice, which allocates and seeds the guest
  *          D3DDevice struct while NRI holds the real swapchain,
- *          Reset/SetResolution, Clear, Swap, the gamma ramp, the occlusion
- *          query, and the no-op stubs for device calls the host renderer does
- *          not model.
+ *          Reset/SetResolution, Clear, Swap, the occlusion query, and the
+ *          no-op stubs for device calls the host renderer does not model.
  * @copyright Copyright (c) 2026 Tom Clay <tomc@tctechstuff.com>
  *            All rights reserved.
  * @license   BSD 3-Clause License
@@ -41,22 +40,6 @@ u32 D3DDevice_Clear_hook(u32 /*device*/, u32 /*count*/, u32 /*rects*/,
   return 0;
 }
 
-// Builds the X360 scanout ramp pow(sqrt(x), (2-sub[ch]) * mul[ch]) and
-// uploads it via SetGammaRamp. The defaults give x^0.5, which is how BD
-// gamma-encodes its linear front buffer. The host has no scanout LUT, so the
-// exponent is captured and applied in the present gamma pass instead.
-void bdBuildGammaRampLUT_hook(MappedF32 sub, MappedF32 mul) {
-  if (!sub || !mul)
-    return;
-  const be_f32 *s = sub;
-  const be_f32 *m = mul;
-  float g = 0.0f;
-  for (int ch = 0; ch < 3; ++ch) {
-    g += (2.0f - s[ch]) * m[ch];
-  }
-  bd::gpu::state().guest_gamma = g / 6.0f;
-}
-
 // D3DDevice_Swap(D3DDevice*, D3DBaseTexture* pFrontBuffer, scaler params).
 // pFrontBuffer is the resolved finished frame, so present it exactly rather
 // than guessing from draw history.
@@ -86,10 +69,10 @@ u32 D3DQuery_Issue_hook(u32 /*pThis*/, u32 dwIssueFlags) {
 
 u32 D3DQuery_GetData_hook(u32 /*pThis*/, rex::memory::MappedPtr<u8> pData, u32 size,
                           u32 /*flags*/) {
-  // Sun OCCLUSION query: the consumer (mcl__helper_3DE8) builds a 64-bit count
-  // from dword[0] (low) + dword[3] (high), /16384.0 (128x128 test quad) -> 0..1
-  // fraction-of-sun-visible scaling the lens flare. The high dword MUST stay 0:
-  // nonzero overflows the count -> flare alpha NaN -> ghost quads render black.
+  // Sun OCCLUSION query: the consumer builds a 64-bit count from dword[0] (low)
+  // + dword[3] (high), /16384.0 (128x128 test quad) -> 0..1 fraction of sun
+  // visible scaling the lens flare. The high dword MUST stay 0: nonzero
+  // overflows the count -> flare alpha NaN -> ghost quads render black.
   if (pData && size >= 16) {
     auto *q = reinterpret_cast<be_u32 *>(static_cast<u8 *>(pData));
     q[0] = bd::gpu::Occlusion::Count();
@@ -107,10 +90,6 @@ u32 D3DQuery_GetData_hook(u32 /*pThis*/, rex::memory::MappedPtr<u8> pData, u32 s
 // BD's real D3DDevice allocation size (D3D_AllocAlignedZeroed at
 // Direct3D_CreateDevice 0x8246B710), which is also sizeof(D3DDevice).
 constexpr u32 kGuestDeviceSize = bd::gpu::kD3DDeviceAllocSize;
-namespace addr {
-constexpr u32 kRenderStateTable = 0x82751D68;
-constexpr u32 kSamplerStateTable = 0x827521F8;
-} // namespace addr
 
 template <size_t N>
 void CopyDispatchTable(u32 table_addr, be_u32 (&getCall)[N],
@@ -144,9 +123,10 @@ u32 Direct3D_CreateDevice_hook(u32 /*adapter*/, u32 /*deviceType*/,
   bd::mem::Zero(device_guest, kGuestDeviceSize);
   auto *device = bd::mem::at<bd::gpu::D3DDevice>(device_guest);
   if (device) {
-    CopyDispatchTable(addr::kRenderStateTable, device->m_GetRenderStateCall,
+    CopyDispatchTable(bd::gpu::addr::kRenderStateTable,
+                      device->m_GetRenderStateCall,
                       device->m_SetRenderStateCall);
-    CopyDispatchTable(addr::kSamplerStateTable,
+    CopyDispatchTable(bd::gpu::addr::kSamplerStateTable,
                       device->m_GetSamplerStateCall,
                       device->m_SetSamplerStateCall);
   }
@@ -211,7 +191,6 @@ REX_HOOK(Direct3D_CreateDevice, Direct3D_CreateDevice_hook);
 REX_HOOK(D3DDevice_Reset, D3DDevice_SetResolution_hook);
 REX_HOOK(D3DDevice_Clear, D3DDevice_Clear_hook);
 REX_HOOK(D3DDevice_Swap, D3DDevice_Swap_hook);
-REX_HOOK(bdBuildGammaRampLUT, bdBuildGammaRampLUT_hook);
 REX_HOOK(D3DQuery_Issue, D3DQuery_Issue_hook);
 REX_HOOK(D3DQuery_GetData, D3DQuery_GetData_hook);
 

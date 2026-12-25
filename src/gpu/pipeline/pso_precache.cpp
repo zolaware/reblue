@@ -13,6 +13,7 @@
 #include <deque>
 #include <exception>
 #include <mutex>
+#include <optional>
 #include <thread>
 #include <unordered_set>
 #include <vector>
@@ -113,6 +114,42 @@ void StartWorkerPool() {
   });
 }
 
+// Templates and captures carry a sampleCount of 1 so they stay
+// config-independent, but under bd.msaa the scene pass draws at the setting's
+// count and its PSO key includes sampleCount. The scene signature, the only
+// surface pair BD multisamples, needs this twin or every scene PSO compiles on
+// the render thread at first draw.
+std::optional<PipelineState> SceneMSAATwin(const PipelineState &state,
+                                           nri::Sample_t msaa) {
+  if (msaa == 1 || state.renderTargetFormat != kSceneColorFormat ||
+      !HasStencil(state.depthStencilFormat))
+    return std::nullopt;
+  PipelineState twin = state;
+  twin.sampleCount = msaa;
+  return twin;
+}
+
+void EnqueuePipeline(const PipelineState &state, bool priority) {
+  if (!Video::HostDevice())
+    return;
+  const u64 key = HashPipelineState(state);
+  {
+    std::lock_guard<std::mutex> lock(g_dedupMutex);
+    if (!g_queuedOrDone.insert(key).second)
+      return;
+  }
+
+  StartWorkerPool();
+
+  {
+    std::lock_guard<std::mutex> lock(g_queueMutex);
+    if (g_suspended)
+      return;
+    (priority ? g_priorityQueue : g_queue).push_back(state);
+  }
+  g_queueCv.notify_one();
+}
+
 } // namespace
 
 void StopPSOPrecache() {
@@ -143,35 +180,12 @@ void ResetPSOPrecache() {
   g_suspended = false;
 }
 
-std::optional<PipelineState> SceneMSAATwin(const PipelineState &state,
-                                           nri::Sample_t msaa) {
-  if (msaa == 1 || state.renderTargetFormat != kSceneColorFormat ||
-      !HasStencil(state.depthStencilFormat))
-    return std::nullopt;
-  PipelineState twin = state;
-  twin.sampleCount = msaa;
-  return twin;
-}
-
-void EnqueuePipeline(const PipelineState &state, bool priority) {
-  if (!Video::HostDevice())
-    return;
-  const u64 key = HashPipelineState(state);
-  {
-    std::lock_guard<std::mutex> lock(g_dedupMutex);
-    if (!g_queuedOrDone.insert(key).second)
-      return;
-  }
-
-  StartWorkerPool();
-
-  {
-    std::lock_guard<std::mutex> lock(g_queueMutex);
-    if (g_suspended)
-      return;
-    (priority ? g_priorityQueue : g_queue).push_back(state);
-  }
-  g_queueCv.notify_one();
+void Video::PrecachePipeline(const PipelineState &state, bool priority) {
+  PipelineState sanitized = state;
+  SanitizePipelineState(sanitized);
+  EnqueuePipeline(sanitized, priority);
+  if (const auto twin = SceneMSAATwin(sanitized, CvarMSAASampleCount()))
+    EnqueuePipeline(*twin, priority);
 }
 
 } // namespace bd::gpu

@@ -9,12 +9,10 @@
  *            See LICENSE file in the project root for full license text.
  */
 #include <algorithm>
-#include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <iterator>
 #include <mutex>
-#include <optional>
 #include <string_view>
 #include <vector>
 
@@ -36,7 +34,6 @@
 #include "gpu/format.h"
 #include "gpu/frame.h"
 #include "gpu/host_resource_heap.h"
-#include "gpu/output.h"
 #include "gpu/reflection_visibility.h"
 #include "gpu/shaders/shader_cache.h"
 
@@ -165,64 +162,21 @@ void DispatchDraw(u32 device_guest, u32 primitive_type, const char *name,
   }
 }
 
-// bdBuildQuadVertices assembles every glyph into this one buffer, and unlike
-// bdPrim it divides each position by the 2D basis on the way in, so text
-// arrives in the unit square while sprites arrive in canvas pixels.
-namespace addr {
-constexpr u32 kTextQuadBatch = 0x82DBECF0;
-} // namespace addr
-
-// Set while bdRenderDebugText or bdMindowsDraw runs. Their glyph and rect
-// builders also divide by the 2D basis, so those draws arrive in the unit
-// square too.
-bool g_debugOverlayDraw = false;
-
-class DebugOverlayDraw : public rex::NonCopyable {
-public:
-  DebugOverlayDraw()
-      : drain_(bd::gpu::Video::DesignCanvasDrain()),
-        overlay_(g_debugOverlayDraw) {
-    bd::gpu::Video::SetDesignCanvasDrain(true);
-    g_debugOverlayDraw = true;
-  }
-  ~DebugOverlayDraw() {
-    g_debugOverlayDraw = overlay_;
-    bd::gpu::Video::SetDesignCanvasDrain(drain_);
-  }
-
-private:
-  bool drain_;
-  bool overlay_;
-};
-
-// Which edges of a quad's UV rect the inset is allowed to move.
-enum class UVEdges {
-  All,      // every edge, for a batch whose cells are known to abut
-  CellSeam, // only edges sitting on an interior texel boundary
-};
-
-void FitDesignCanvasVertices(u8 *verts, u32 primitiveType, u32 vertexCount,
-                             u32 vertexStride, bool normalized);
-void InsetQuadUVs(u8 *verts, u32 vertexCount, u32 vertexStride, UVEdges edges);
-bool IsScreenSpriteQuad(u32 primitiveType, u32 vertexCount, u32 vertexStride);
+bd::gpu::Video::UpVerticesFilter g_up_vertices_filter = nullptr;
 
 bool UploadAndBindUpVertices(u32 primitiveType, u32 pVertexData,
-                             u32 vertexCount, u32 vertexStride) {
+                             u32 vertexCount, u32 vertexStride, u32 source) {
   if (!pVertexData || !vertexCount || !vertexStride)
     return false;
   const u32 totalSize = vertexCount * vertexStride;
-  // The fit and the inset read the vertices back, so they run on a host copy
-  // rather than on the write-combined upload.
+  // The filter reads the vertices back, so it runs on a host copy rather than
+  // on the write-combined upload.
   thread_local std::vector<u8> t_verts;
   t_verts.resize(totalSize);
   bd::gpu::ByteSwap32ToHost(t_verts.data(), pVertexData, totalSize);
-  const bool text_batch = pVertexData == addr::kTextQuadBatch;
-  FitDesignCanvasVertices(t_verts.data(), primitiveType, vertexCount,
-                          vertexStride, text_batch || g_debugOverlayDraw);
-  if (text_batch)
-    InsetQuadUVs(t_verts.data(), vertexCount, vertexStride, UVEdges::All);
-  else if (IsScreenSpriteQuad(primitiveType, vertexCount, vertexStride))
-    InsetQuadUVs(t_verts.data(), vertexCount, vertexStride, UVEdges::CellSeam);
+  if (g_up_vertices_filter)
+    g_up_vertices_filter(t_verts, vertexStride, primitiveType, source,
+                         bd::gpu::state().textures[0]);
   auto alloc = bd::gpu::UploadHostBytes(t_verts.data(), totalSize,
                                         /*alignment=*/4);
   if (!alloc.memory)
@@ -231,260 +185,11 @@ bool UploadAndBindUpVertices(u32 primitiveType, u32 pVertexData,
   return true;
 }
 
-// Zooming an event sprite about an off-canvas pivot retreats the authored art
-// inside the frame and lets the power-of-two padding take the edge, which X360
-// TV overscan hid. Pull the sampled UV back until the art edge meets the
-// frame edge. Sibling of bdMotionBlurQuadInsetHook in gpu/hooks/tweaks.cpp.
-constexpr u32 kQuadVertices = 4;
-
-// An overshoot an artist could hide had to fit inside title-safe overscan. Past
-// that, the art fills its canvas and the UV means what it says.
-constexpr float kOverscanFraction = 0.05f;
-
-// bdPrimPushVertex2D's layout. bdDrawRectPrimitive shares the stride but puts
-// the color where u sits here, and submits nothing but QUADLIST or LINESTRIP,
-// so the primitive type is what tells the two apart.
-struct ScreenSpriteVertex {
-  be_f32 x;
-  be_f32 y;
-  be_f32 u;
-  be_f32 v;
-  be_u32 color;
-};
-REX_STATIC_ASSERT_SIZE(ScreenSpriteVertex, 0x14);
-
-// The layout bdPrimBegin sizes for its two texture flag, as
-// MiniMapTask__DrawLayerPrim writes it.
-struct ScreenDualTexVertex {
-  be_f32 x;
-  be_f32 y;
-  be_f32 u0;
-  be_f32 v0;
-  be_f32 u1;
-  be_f32 v1;
-  be_u32 color;
-};
-REX_STATIC_ASSERT_SIZE(ScreenDualTexVertex, 0x1C);
-
-// Stride tells the prim system's three vertex layouts apart. The two 2D ones
-// lead with a canvas position, the 3D one with a world position.
-bool Is2DPrimStride(u32 stride) {
-  return stride == sizeof(ScreenSpriteVertex) ||
-         stride == sizeof(ScreenDualTexVertex);
-}
-
-// bdPrimPushVertex2D writes x,y,u,v,color and always submits a strip, while
-// bdDrawRectPrimitive shares the stride but puts the color where u sits and
-// submits QUADLIST or LINESTRIP. Matching all three tells the two apart.
-bool IsScreenSpriteQuad(u32 primitiveType, u32 vertexCount, u32 vertexStride) {
-  return static_cast<xe::PrimitiveType>(primitiveType) ==
-             xe::PrimitiveType::kTriangleStrip &&
-         vertexCount == kQuadVertices &&
-         vertexStride == sizeof(ScreenSpriteVertex);
-}
-
-// uv runs linearly from uv_lo at pos_lo to uv_hi at pos_hi. Yields the uv_hi
-// that puts art_uv on the frame edge, or nothing when the quad already keeps
-// the padding off screen.
-std::optional<float> InsetSampledSpan(float pos_lo, float pos_hi, float uv_lo,
-                                      float uv_hi, float frame_extent,
-                                      float art_uv) {
-  const float span = pos_hi - pos_lo;
-  const float reach = frame_extent - pos_lo;
-  if (span <= 0.0f || uv_hi <= uv_lo || uv_lo >= art_uv)
-    return std::nullopt;
-  // Only a quad covering the whole frame can put padding on screen.
-  if (pos_lo > 0.0f || pos_hi < frame_extent)
-    return std::nullopt;
-  const float at_edge = uv_lo + reach * (uv_hi - uv_lo) / span;
-  if (at_edge <= art_uv || at_edge > art_uv * (1.0f + kOverscanFraction))
-    return std::nullopt;
-  return uv_lo + (art_uv - uv_lo) * span / reach;
-}
-
-void InsetOverscanSprite(u32 pVertexData, u32 primitiveType,
-                         u32 vertexCount, u32 vertexStride) {
-  if (!IsScreenSpriteQuad(primitiveType, vertexCount, vertexStride))
-    return;
-
-  const auto *tex = bd::gpu::state().textures[0];
-  if (!tex)
-    return;
-  const auto tex_w = static_cast<float>(tex->width);
-  const auto tex_h = static_cast<float>(tex->height);
-  if (tex_w <= bd::gpu::kDesignCanvasWidth ||
-      tex_h <= bd::gpu::kDesignCanvasHeight)
-    return;
-
-  auto *v = bd::mem::at<ScreenSpriteVertex>(pVertexData);
-  if (!v)
-    return;
-
-  // Strip order is top-left, bottom-left, top-right, bottom-right, so u is
-  // shared down each column and v across each row.
-  if (auto inset_u = InsetSampledSpan(v[0].x, v[2].x, v[0].u, v[2].u,
-                                      bd::gpu::kDesignCanvasWidth,
-                                      bd::gpu::kDesignCanvasWidth / tex_w)) {
-    v[2].u = *inset_u;
-    v[3].u = *inset_u;
-  }
-  if (auto inset_v = InsetSampledSpan(v[0].y, v[1].y, v[0].v, v[1].v,
-                                      bd::gpu::kDesignCanvasHeight,
-                                      bd::gpu::kDesignCanvasHeight / tex_h)) {
-    v[1].v = *inset_v;
-    v[3].v = *inset_v;
-  }
-}
-
-// Guest UV rects sit on exact texel boundaries, so a fraction of a texel of
-// slack is float noise rather than an authored position.
-constexpr float kTexelBoundaryTolerance = 0.01f;
-
-// An atlas packs its cells flush against each other, so a UV edge on a texel
-// boundary with texture on both sides is a cell seam. An edge at 0 or 1 has no
-// neighbor to reach across, and CLAMP already returns the border texel there.
-bool OnCellSeam(float uv, float extent) {
-  if (uv <= 0.0f || uv >= 1.0f)
-    return false;
-  const float texel = uv * extent;
-  return std::abs(texel - std::round(texel)) < kTexelBoundaryTolerance;
-}
-
-// At any scale but 1:1 a bilinear tap at a quad edge reaches past it, so an
-// edge on a cell seam returns the neighbor cell (the next glyph's ink, the far
-// half of a nine slice). The edge moves half a source texel inward, which keeps
-// every tap inside its cell at any scale and puts the 1:1 case on texel
-// centers. UVEdges::All moves both edges, for the glyph batch whose cells abut.
-// CellSeam moves only edges that measure onto a boundary, which leaves a quad
-// spanning a whole texture, the frame composite above all, on its own texel
-// grid. Applied to the uploaded copy after the byte swap.
-void InsetQuadUVs(u8 *verts, u32 vertexCount, u32 vertexStride, UVEdges edges) {
-  if (vertexStride != sizeof(ScreenSpriteVertex))
-    return;
-  const auto *tex = bd::gpu::state().textures[0];
-  if (!tex || !tex->width || !tex->height)
-    return;
-  const float extent[2] = {static_cast<float>(tex->width),
-                           static_cast<float>(tex->height)};
-
-  for (u32 base = 0; base + kQuadVertices <= vertexCount;
-       base += kQuadVertices) {
-    auto uv = [verts, vertexStride, base](u32 i) {
-      return reinterpret_cast<float *>(verts +
-                                       (base + i) * size_t{vertexStride}) +
-             2;
-    };
-    for (u32 axis = 0; axis < 2; ++axis) {
-      const float inset = 0.5f / extent[axis];
-      float lo = uv(0)[axis], hi = lo;
-      for (u32 i = 1; i < kQuadVertices; ++i) {
-        lo = std::min(lo, uv(i)[axis]);
-        hi = std::max(hi, uv(i)[axis]);
-      }
-      if (hi - lo <= 2.0f * inset)
-        continue;
-      const bool move_lo =
-          edges == UVEdges::All || OnCellSeam(lo, extent[axis]);
-      const bool move_hi =
-          edges == UVEdges::All || OnCellSeam(hi, extent[axis]);
-      // bdBuildQuadVertices copies the rect's two u and two v values verbatim
-      // into the corners, so comparing against the extremes recovers which
-      // corner each vertex is regardless of winding or mirroring.
-      for (u32 i = 0; i < kQuadVertices; ++i) {
-        float &c = uv(i)[axis];
-        if (move_lo && c == lo)
-          c = lo + inset;
-        else if (move_hi && c == hi)
-          c = hi - inset;
-      }
-    }
-  }
-}
-
-// Authored extents this far apart still count as the same canvas edge.
-constexpr float kCanvasEdgeTolerance = 8.0f;
-
-bool IsOnePrimitive(u32 primitiveType, u32 vertexCount) {
-  switch (static_cast<xe::PrimitiveType>(primitiveType)) {
-  case xe::PrimitiveType::kTriangleStrip:
-  case xe::PrimitiveType::kTriangleFan:
-  case xe::PrimitiveType::kLineStrip:
-    return true;
-  default:
-    return vertexCount <= 4;
-  }
-}
-
-// Scales one 2D draw about the canvas center. It has to be the geometry rather
-// than a shrunk viewport: the rasterizer clips to the NDC box before the
-// viewport transform, so a backdrop reaching for the surface edge would be cut
-// off at exactly the rect it was trying to escape.
-//
-// Applied to the uploaded copy, so guest memory is untouched. 'normalized' says
-// the draw arrived already divided by the 2D basis, as the text batch is.
-void FitDesignCanvasVertices(u8 *verts, u32 primitiveType, u32 vertexCount,
-                             u32 vertexStride, bool normalized) {
-  if (!verts || !bd::gpu::Video::DesignCanvasDrain() ||
-      !Is2DPrimStride(vertexStride) || !vertexCount)
-    return;
-  const float kx = bd::gpu::Output::DesignScaleX();
-  const float ky = bd::gpu::Output::DesignScaleY();
-  if (kx == 1.0f && ky == 1.0f)
-    return;
-
-  const float canvas_x = normalized ? 1.0f : bd::gpu::kDesignCanvasWidth;
-  const float canvas_y = normalized ? 1.0f : bd::gpu::kDesignCanvasHeight;
-  const float tol_x = kCanvasEdgeTolerance * canvas_x / bd::gpu::kDesignCanvasWidth;
-  const float tol_y =
-      kCanvasEdgeTolerance * canvas_y / bd::gpu::kDesignCanvasHeight;
-
-  // Uploaded already byte-swapped, so position is two host floats at the front
-  // of each vertex.
-  auto pos = [verts, vertexStride](u32 i) {
-    return reinterpret_cast<float *>(verts + i * vertexStride);
-  };
-
-  float min_x = 999999.0f, min_y = 999999.0f;
-  float max_x = -999999.0f, max_y = -999999.0f;
-  for (u32 i = 0; i < vertexCount; ++i) {
-    const float *p = pos(i);
-    min_x = std::min(min_x, p[0]);
-    min_y = std::min(min_y, p[1]);
-    max_x = std::max(max_x, p[0]);
-    max_y = std::max(max_y, p[1]);
-  }
-
-  // Covering the canvas, not matching it: a menu's ground is often authored
-  // well past the edges, and scaling one of those inward opens a gap at the
-  // very edge it was oversized to reach.
-  const bool one = IsOnePrimitive(primitiveType, vertexCount);
-  const bool covers_x = one && min_x <= tol_x && max_x >= canvas_x - tol_x;
-  const bool covers_y = one && min_y <= tol_y && max_y >= canvas_y - tol_y;
-  const bool flush_x = one && (min_x <= tol_x || max_x >= canvas_x - tol_x);
-  const bool flush_y = one && (min_y <= tol_y || max_y >= canvas_y - tol_y);
-  const bool spans_x = covers_x || (covers_y && flush_x);
-  const bool spans_y = covers_y || (covers_x && flush_y);
-  const float scale_x = spans_x ? 1.0f : kx;
-  const float scale_y = spans_y ? 1.0f : ky;
-  if (scale_x == 1.0f && scale_y == 1.0f)
-    return;
-
-  const float mid_x = canvas_x * 0.5f;
-  const float mid_y = canvas_y * 0.5f;
-  for (u32 i = 0; i < vertexCount; ++i) {
-    float *p = pos(i);
-    p[0] = mid_x + (p[0] - mid_x) * scale_x;
-    p[1] = mid_y + (p[1] - mid_y) * scale_y;
-  }
-}
-
 u32 D3DDevice_DrawVerticesUP_hook(u32 device_guest, u32 primitiveType,
                                   u32 vertexCount, u32 pVertexData,
                                   u32 vertexStride) {
-  InsetOverscanSprite(pVertexData, primitiveType, vertexCount,
-                      vertexStride);
   if (!UploadAndBindUpVertices(primitiveType, pVertexData, vertexCount,
-                               vertexStride))
+                               vertexStride, pVertexData))
     return 0;
   DrawArgs args{};
   args.vertexOrIndexCount = vertexCount;
@@ -548,7 +253,7 @@ u32 D3DDevice_EndVertices_hook(u32 /*device_guest*/) {
     return 0;
 
   if (!UploadAndBindUpVertices(p.primitive_type, p.data_va, p.vertex_count,
-                               p.stride))
+                               p.stride, 0))
     return 0;
   DrawArgs args{};
   args.vertexOrIndexCount = p.vertex_count;
@@ -668,22 +373,13 @@ void bd::gpu::Video::DrawTriangleStrip(u32 device_guest, const void *vertices,
                "DrawTriangleStrip", args);
 }
 
+void bd::gpu::Video::SetUpVerticesFilter(UpVerticesFilter filter) {
+  g_up_vertices_filter = filter;
+}
+
 void bd::gpu::ResetBeginVertices() {
   g_begin_vertices_scratch = {};
   g_begin_vertices_pending = {};
-}
-
-// The debug text and the Mindows chrome draw from bdRenderFrame rather than
-// through bdRenderSubmitList, so they get the same aspect fit marked here.
-REX_DETOUR(bdRenderDebugText, void, (u32 state)) {
-  DebugOverlayDraw mark;
-  original(state);
-}
-
-// Recurses into child windows, so the mark restores rather than clears.
-REX_DETOUR(bdMindowsDraw, void, (u32 window)) {
-  DebugOverlayDraw mark;
-  original(window);
 }
 
 REX_HOOK(D3DDevice_DrawVertices, D3DDevice_DrawVertices_hook);

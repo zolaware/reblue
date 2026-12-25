@@ -140,6 +140,21 @@ public:
 
   static void PruneBones(const FrameInterp::Lock &);
 
+  // Steps when a stage loads or unloads and when the title unloads. A return to
+  // the title screen destroys the Scripts without an unload.
+  static u32 StageEpoch();
+  static void AdvanceStageEpoch();
+
+  // Clears a table that holds one stage's objects when the epoch differs from
+  // seen. Each table belongs to one thread.
+  template <class Map> static void ClearOnStageChange(Map &table, u32 &seen) {
+    const u32 epoch = StageEpoch();
+    if (seen == epoch)
+      return;
+    seen = epoch;
+    table.clear();
+  }
+
   // Before the title launches.
   static void AttachTitle();
 

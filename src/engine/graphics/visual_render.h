@@ -19,6 +19,14 @@
 
 namespace bd::engine {
 
+struct ShaderConstant_t {
+  be_f32 x;
+  be_f32 y;
+  be_f32 z;
+  be_f32 w;
+};
+REX_STATIC_ASSERT_SIZE(ShaderConstant_t, 0x10);
+
 class VisualRender : public Object {
 public:
   VisualRender() = default;

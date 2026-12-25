@@ -21,14 +21,17 @@ class CommandList;
 struct GuestTexture;
 struct VideoState;
 
-// Every call needs state().mutex held.
+// Hidden takes state().mutex. Every other call needs it held.
 class ReflectionVisibility : public rex::NonCopyable {
 public:
   static ReflectionVisibility &Get();
 
+  // HiddenLocked for the texture at a title address. With reset it starts over
+  // first.
+  static bool Hidden(u32 texture, bool reset);
   // True once no draw showed a pixel of the texture for several frames in a
   // row. A new texture starts over, and null is never hidden.
-  bool Hidden(const GuestTexture *texture);
+  bool HiddenLocked(const GuestTexture *texture);
   // Starts over, for a change that makes the texture's content wrong.
   void Reset();
 

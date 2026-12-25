@@ -9,6 +9,7 @@
  */
 #include "engine/graphics/ssscattering_object.h"
 
+#include <cmath>
 #include <iterator>
 #include <optional>
 
@@ -37,6 +38,7 @@ namespace bd::engine {
 
 namespace addr {
 REX_GUEST_GLOBAL(be_i32, kShadowLightType, 0x82774168); // g_shadowLightType
+constexpr u32 kSsScatterBlur = 0x82DF4344;
 } // namespace addr
 
 namespace {
@@ -60,6 +62,10 @@ constexpr u32 kSsScatterSampler = 12;
 // The pending mask mcl__ssscattering_object__BindConstantsAndTexture passes
 // with sampler 12.
 constexpr u64 kSsScatterSamplerMask = 0x80000000ull;
+
+constexpr u32 kSsScatterPrepassWidth = 320;
+constexpr u32 kSsScatterPrepassHeight = 180;
+constexpr f64 kSsScatterStockTextureDim = 256.0;
 
 // Render thread only.
 struct HostState {
@@ -92,7 +98,26 @@ bool DrawsWithSsScatter(u32 visualObject) {
   return vo && u32(vo->mirror) == 0;
 }
 
+// The prepass's logical size at the scene's render rate.
+void SsScatterPrepassSize(u32 &w, u32 &h) {
+  const f64 rate = VisualRender::SceneRenderScale();
+  w = static_cast<u32>(std::lround(kSsScatterPrepassWidth * rate));
+  h = static_cast<u32>(std::lround(kSsScatterPrepassHeight * rate));
+}
+
 } // namespace
+
+bool SsScatteringObject::IsBlur(u32 blur) {
+  return blur == addr::kSsScatterBlur;
+}
+
+void SsScatteringObject::PinBlurTapStep(f64 &w, f64 &h) {
+  f32 kx = 1.0f;
+  f32 ky = 1.0f;
+  gpu::Output::HostScale(kx, ky);
+  w = kSsScatterStockTextureDim * static_cast<f64>(kx) / static_cast<f64>(ky);
+  h = kSsScatterStockTextureDim;
+}
 
 void SsScatteringObject::Bind() {
   if (!g_host->ssScatterConstants)
@@ -157,3 +182,43 @@ REX_DETOUR(CharaVO__BindConstantsAndTexture, void, (u32 visualObject)) {
       bd::engine::DrawsWithSsScatter(visualObject))
     bd::engine::SsScatteringObject::Bind();
 }
+
+// The subsurface scattering prepass color and depth targets, created every
+// frame, take the render rate here and the host scale in SurfaceRegistry.
+REX_MIDASM_HOOK(bdSsScatterPrepassSizeHook,
+                (PPCRegister &r3, PPCRegister &r4)) {
+  u32 w = 0;
+  u32 h = 0;
+  bd::engine::SsScatterPrepassSize(w, h);
+  r3.u32 = w;
+  r4.u32 = h;
+}
+REX_MIDASM_AT(bdSsScatterPrepassSizeHook, kbdSsScatterPrepassSizeHook_1, before,
+              r3, r4);
+REX_MIDASM_AT(bdSsScatterPrepassSizeHook, kbdSsScatterPrepassSizeHook_2, before,
+              r3, r4);
+
+// The scattering texture starts at the prepass's 16:9 shape in place of
+// 256x256, and takes the host scale on its first resolve.
+REX_MIDASM_HOOK(bdSsScatterTextureSizeHook,
+                (PPCRegister &r3, PPCRegister &r4)) {
+  r3.u32 = bd::engine::kSsScatterPrepassWidth;
+  r4.u32 = bd::engine::kSsScatterPrepassHeight;
+}
+REX_MIDASM_AT(bdSsScatterTextureSizeHook, kbdSsScatterTextureSizeHook, before,
+              r3, r4);
+
+// r6 is the scattering texture the prepass resolves into. It follows the
+// render rate here, and the blur surfaces built from its size follow it.
+REX_MIDASM_HOOK(bdSsScatterTextureResizeHook, (u32 textureVA)) {
+  auto *texture =
+      bd::gpu::HostResourceHeap::FromGuest<bd::gpu::GuestTexture>(textureVA);
+  if (!texture)
+    return;
+  u32 w = 0;
+  u32 h = 0;
+  bd::engine::SsScatterPrepassSize(w, h);
+  bd::gpu::Video::ResizeTexture(texture, w, h);
+}
+REX_MIDASM_AT(bdSsScatterTextureResizeHook, kbdSsScatterTextureResizeHook,
+              before, r6);

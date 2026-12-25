@@ -23,7 +23,6 @@
 #include "gpu/device.h"
 #include "gpu/format.h"
 #include "gpu/host_resource_heap.h"
-#include "gpu/hooks/tweaks.h"
 #include "gpu/native_texture_mirror.h"
 #include "gpu/nri_interface.h"
 #include "gpu/output.h"
@@ -32,17 +31,6 @@
 #include "gpu/texture_upload.h"
 
 namespace {
-
-// Guest LoadTexture resource object (LoadTexture__Release). Only
-// the two host-read fields are modeled, and the rest of the object is opaque.
-struct LoadTextureResource {
-  u8 pad0[0xBC];
-  be_u32 textureVa; // D3DTexture VA owned by the resource
-  be_u32 pad_c0;
-  be_u32 xphysicalData; // non-zero only for native-malloc textures
-};
-static_assert(offsetof(LoadTextureResource, textureVa) == 0xBC);
-static_assert(offsetof(LoadTextureResource, xphysicalData) == 0xC4);
 
 constexpr double kTargetAlignment = 8.0;
 
@@ -470,32 +458,6 @@ REX_HOOK(D3DResource_AddRef, D3DResource_AddRef_hook);
 REX_HOOK(D3DResource_Destroy, D3DResource_Destroy_hook);
 REX_HOOK(D3DResource_GetType, D3DResource_GetType_hook);
 REX_HOOK(D3DTexture_GetSurfaceLevel, D3DTexture_GetSurfaceLevel_hook);
-
-// bdAllocRenderBuffer's native malloc branch hand-builds a 52-byte D3DTexture
-// outside every D3D hook, the sole producer of FromGuest-null textures, so a
-// host mirror is built and registered for ResolveGuestTexture to find.
-REX_DETOUR(bdAllocRenderBuffer, u32,
-           (u32 name, u32 texture, u32 data, u32 param, u32 outTexture,
-            u32 outData)) {
-  const u32 result = original(name, texture, data, param, outTexture, outData);
-  if (result &&
-      !bd::gpu::HostResourceHeap::FromGuest<bd::gpu::GuestTexture>(result)) {
-    bd::gpu::GetOrCreateNativeMirror(result, name);
-  }
-  return result;
-}
-
-// LoadTexture__Release releases a texture resource object. A native malloc
-// texture has its XPhysical data slot set, so its registry entry is evicted
-// before the original frees and zeroes the fields. DDS textures leave that
-// slot at 0 and are left alone.
-REX_DETOUR(LoadTexture__Release, u32, (u32 self)) {
-  const auto *res = bd::mem::at<const LoadTextureResource>(self);
-  if (res && u32(res->xphysicalData)) {
-    bd::gpu::EvictNativeTexture(res->textureVa);
-  }
-  return original(self);
-}
 
 REX_IMPORT(__imp__D3DSurface_GetDesc, OriginalSurfaceGetDesc,
            void(u32, u32));

@@ -12,6 +12,7 @@
 #include "engine/d2anime/d2anime_task.h"
 #include "engine/game/loader.h"
 #include "engine/graphics/free_dfs_task.h"
+#include "engine/hud/design_canvas.h"
 #include "gpu/gpu.h"
 
 #include <cstddef>
@@ -29,8 +30,8 @@
 namespace {
 
 void AnchorBottomRight(PPCRegister &x, PPCRegister &y) {
-  x.f64 += bd::gpu::Output::DesignOverscanX();
-  y.f64 += bd::gpu::Output::DesignOverscanY();
+  x.f64 += bd::engine::DesignCanvas::OverscanX();
+  y.f64 += bd::engine::DesignCanvas::OverscanY();
 }
 
 // Extreme points per axis, uv included: a bounding box would not do, since uv
@@ -85,8 +86,8 @@ bool IsWindowed(const Outline &o) {
 // mirrored one out of its corner and leaves it floating mid-screen, so take the
 // direction per axis from the edge the outline was authored against.
 void AnchorOutwards(const Outline &o, PPCRegister &x, PPCRegister &y) {
-  const double over_x = bd::gpu::Output::DesignOverscanX();
-  const double over_y = bd::gpu::Output::DesignOverscanY();
+  const double over_x = bd::engine::DesignCanvas::OverscanX();
+  const double over_y = bd::engine::DesignCanvas::OverscanY();
   x.f64 += bd::gpu::kDesignCanvasWidth - o.x.far_pos < o.x.near_pos ? over_x
                                                                     : -over_x;
   y.f64 += bd::gpu::kDesignCanvasHeight - o.y.far_pos < o.y.near_pos ? over_y
@@ -178,7 +179,7 @@ REX_MIDASM_AT(bdCloseUpFrameAnchorHook, kbdCloseUpFrameAnchorHook, after, r31,
 // so moving the two ends of the slide and the base they are laid out from
 // carries the whole row down together.
 REX_MIDASM_HOOK(bdPartyPanelSlideAnchorHook, (PPCRegister &f30, PPCRegister &f31)) {
-  const double over_y = bd::gpu::Output::DesignOverscanY();
+  const double over_y = bd::engine::DesignCanvas::OverscanY();
   f30.f64 += over_y;
   f31.f64 += over_y;
 }
@@ -186,7 +187,7 @@ REX_MIDASM_AT(bdPartyPanelSlideAnchorHook, kbdPartyPanelSlideAnchorHook, after,
               f30, f31);
 
 REX_MIDASM_HOOK(bdPartyPanelBaseAnchorHook, (PPCRegister &f13)) {
-  f13.f64 += bd::gpu::Output::DesignOverscanY();
+  f13.f64 += bd::engine::DesignCanvas::OverscanY();
 }
 REX_MIDASM_AT(bdPartyPanelBaseAnchorHook, kbdPartyPanelBaseAnchorHook, after,
               f13);
@@ -194,8 +195,8 @@ REX_MIDASM_AT(bdPartyPanelBaseAnchorHook, kbdPartyPanelBaseAnchorHook, after,
 // The now-loading wheel belongs in the screen's bottom-left corner, not the
 // canvas'.
 REX_MIDASM_HOOK(bdNowLoadingAnchorHook, (u32 loader)) {
-  const float over_x = bd::gpu::Output::DesignOverscanX();
-  const float over_y = bd::gpu::Output::DesignOverscanY();
+  const float over_x = bd::engine::DesignCanvas::OverscanX();
+  const float over_y = bd::engine::DesignCanvas::OverscanY();
   if (over_x == 0.0f && over_y == 0.0f)
     return;
   bd::engine::AnimeData bag =
@@ -208,14 +209,14 @@ REX_MIDASM_HOOK(bdNowLoadingAnchorHook, (u32 loader)) {
 REX_MIDASM_AT(bdNowLoadingAnchorHook, kbdNowLoadingAnchorHook, before, r31);
 
 REX_MIDASM_HOOK(bdFieldEncounterMenuAnchorHook, (PPCRegister &f30)) {
-  f30.f64 += bd::gpu::Output::DesignOverscanX();
+  f30.f64 += bd::engine::DesignCanvas::OverscanX();
 }
 REX_MIDASM_AT(bdFieldEncounterMenuAnchorHook, kbdFieldEncounterMenuAnchorHook,
               after, f30);
 
 REX_MIDASM_HOOK(bdFieldEncounterPanelAnchorHook, (PPCRegister &f1)) {
   constexpr double mid = bd::gpu::kDesignCanvasWidth * 0.5;
-  f1.f64 = mid + (f1.f64 - mid) * bd::gpu::Output::DesignScaleX();
+  f1.f64 = mid + (f1.f64 - mid) * bd::engine::DesignCanvas::ScaleX();
 }
 REX_MIDASM_AT(bdFieldEncounterPanelAnchorHook, kbdFieldEncounterPanelAnchorHook,
               after, f1);

@@ -10,14 +10,16 @@ if(NOT REBLUE_DXC)
 endif()
 message(STATUS "reblue: dxc at ${REBLUE_DXC}")
 
-set(REBLUE_HLSL_DIR "${CMAKE_CURRENT_SOURCE_DIR}/src/gpu/shaders/hlsl")
-# dxc emits no header deps, so each shader depends on every .hlsli beside it.
-file(GLOB REBLUE_HLSL_INCLUDES CONFIGURE_DEPENDS "${REBLUE_HLSL_DIR}/*.hlsli")
+# reblue_host_shader(<folder> <stem> <profile> [dxc args...]) emits
+# <folder>/<stem>.hlsl.<dxil|spirv>.h exposing g_<stem>_<dxil|spirv>, once per
+# backend in the build, and adds each header to the exes that consume that form.
+function(reblue_host_shader FOLDER STEM PROFILE)
+    set(source "${CMAKE_CURRENT_SOURCE_DIR}/${FOLDER}/${STEM}.hlsl")
+    # dxc emits no header deps, so each shader depends on every .hlsli beside
+    # it.
+    file(GLOB includes CONFIGURE_DEPENDS
+         "${CMAKE_CURRENT_SOURCE_DIR}/${FOLDER}/*.hlsli")
 
-# reblue_host_shader(<stem> <profile> [dxc args...]) emits
-# <stem>.hlsl.<dxil|spirv>.h exposing g_<stem>_<dxil|spirv>, once per backend
-# in the build, and adds each header to the exes that consume that form.
-function(reblue_host_shader STEM PROFILE)
     foreach(target_list IN ITEMS REBLUE_D3D12_TARGETS REBLUE_VULKAN_TARGETS)
         if(NOT ${target_list})
             continue()
@@ -35,17 +37,16 @@ function(reblue_host_shader STEM PROFILE)
             endif()
         endif()
 
-        set(out "${REBLUE_GEN_DIR}/src/gpu/shaders/hlsl/${STEM}.hlsl.${ext}.h")
+        set(out "${REBLUE_GEN_DIR}/${FOLDER}/${STEM}.hlsl.${ext}.h")
         add_custom_command(
             OUTPUT "${out}"
             COMMAND ${REBLUE_DXC}
                     -T ${PROFILE} -HV 2021 -all-resources-bound
                     -Wno-ignored-attributes ${format_args}
                     -I "${CMAKE_CURRENT_SOURCE_DIR}"
-                    -Fh "${out}" "${REBLUE_HLSL_DIR}/${STEM}.hlsl"
+                    -Fh "${out}" "${source}"
                     -Vn g_${STEM}_${ext} ${ARGN}
-            DEPENDS "${REBLUE_HLSL_DIR}/${STEM}.hlsl" ${REBLUE_HLSL_INCLUDES}
-                    "${REBLUE_SHADER_COMMON_H}"
+            DEPENDS "${source}" ${includes} "${REBLUE_SHADER_COMMON_H}"
             COMMENT "Compiling ${STEM}.hlsl (${PROFILE}, ${ext})"
             VERBATIM)
         foreach(target IN LISTS ${target_list})

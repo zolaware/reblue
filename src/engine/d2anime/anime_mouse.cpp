@@ -24,6 +24,7 @@
 #include "engine/d2anime/command_select_task.h"
 #include "engine/game/game.h"
 #include "engine/graphics/field_camera.h"
+#include "engine/hud/design_canvas.h"
 #include "engine/input/action_state.h"
 #include "engine/input/binding_registry.h"
 #include "engine/input/input_sources.h"
@@ -262,11 +263,11 @@ bool MenuMouse::CursorInMenuSpace(f32 &x, f32 &y) {
   x = (wx - f32(offX)) * bd::gpu::kDesignCanvasWidth / f32(fitW);
   y = (wy - f32(offY)) * bd::gpu::kDesignCanvasHeight / f32(fitH);
 
-  // FitDesignCanvasVertices scales every 2D draw about the canvas center to
-  // reach a render rect of another ratio, so undo that scale to return to
-  // the coordinates the menu was authored in. Both scales are 1 at 16:9.
-  const f32 scaleX = bd::gpu::Output::DesignScaleX();
-  const f32 scaleY = bd::gpu::Output::DesignScaleY();
+  // DesignCanvas scales every 2D draw about the canvas center to reach a render
+  // rect of another ratio, so undo that scale to return to the coordinates the
+  // menu was authored in. Both scales are 1 at 16:9.
+  const f32 scaleX = DesignCanvas::ScaleX();
+  const f32 scaleY = DesignCanvas::ScaleY();
   if (scaleX <= 0.0f || scaleY <= 0.0f)
     return false;
   constexpr f32 kCenterX = bd::gpu::kDesignCanvasWidth * 0.5f;

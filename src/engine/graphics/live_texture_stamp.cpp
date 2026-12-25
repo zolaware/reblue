@@ -9,6 +9,7 @@
 
 #include <algorithm>
 
+#include "engine/graphics/guest_texture.h"
 #include "gpu/gpu.h"
 
 namespace bd::engine {
@@ -37,10 +38,11 @@ void LiveTextureStamp::Sync(
       if (blob.empty())
         return;
     }
+    const GuestTextureFile file = SplitGuestTexture(blob);
     // Recorded even when the replace is refused: a geometry mismatch means the
     // instance was not loaded from this provider's art, and asking again next
     // tick cannot change that.
-    texture.Replace(blob);
+    texture.Replace(file.header, file.texels);
     stamped_[texture.Sequence()] = generation;
   }
 }

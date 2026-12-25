@@ -12,7 +12,6 @@
 
 #include <algorithm>
 #include <atomic>
-#include <cmath>
 #include <string>
 #include <vector>
 
@@ -23,7 +22,6 @@
 #include "core/cvar_table.h"
 #include "core/logging.h"
 #include "gpu/device.h"
-#include "gpu/pipeline/pso_predictor.h"
 #include "platform/platform.h"
 
 namespace bd::gpu {
@@ -39,10 +37,6 @@ void Watch() {
   auto &c = bd::cvars::Get();
   g_watches.push_back(
       c.aspect_ratio.OnChange([](const i32 &) { Output::Recompute(); }));
-  g_watches.push_back(c.msaa.OnChange([](const i32 &now) {
-    if (now != 0)
-      ReemitPredictions();
-  }));
   g_watches.push_back(
       REX_UI()->GetSettings().resolution.OnChange(
           [](const std::string &) { Output::Recompute(); }));
@@ -190,41 +184,6 @@ double Output::RenderAspect() {
 
 double Output::ProjectionAspect() {
   return StretchToFill() ? kDesignCanvasAspect : RenderAspect();
-}
-
-bool Output::DesignFitActive() {
-  return std::fabs(ProjectionAspect() - kDesignCanvasAspect) >
-         kDesignCanvasAspectEpsilon;
-}
-
-float Output::DesignScaleX() {
-  const double ar = ProjectionAspect();
-  if (!DesignFitActive() || ar <= kDesignCanvasAspect)
-    return 1.0f;
-  return static_cast<float>(kDesignCanvasAspect / ar);
-}
-
-float Output::DesignScaleY() {
-  const double ar = ProjectionAspect();
-  if (!DesignFitActive() || ar >= kDesignCanvasAspect)
-    return 1.0f;
-  return static_cast<float>(ar / kDesignCanvasAspect);
-}
-
-float Output::DesignOverscanX() {
-  const double ar = ProjectionAspect();
-  if (!DesignFitActive() || ar <= kDesignCanvasAspect)
-    return 0.0f;
-  return static_cast<float>(kDesignCanvasWidth * 0.5 *
-                            (ar / kDesignCanvasAspect - 1.0));
-}
-
-float Output::DesignOverscanY() {
-  const double ar = ProjectionAspect();
-  if (!DesignFitActive() || ar >= kDesignCanvasAspect)
-    return 0.0f;
-  return static_cast<float>(kDesignCanvasHeight * 0.5 *
-                            (kDesignCanvasAspect / ar - 1.0));
 }
 
 void Output::ComputeFit(u32 swapW, u32 swapH, double aspect, u32 &fitW,

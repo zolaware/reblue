@@ -15,18 +15,21 @@ reblue_shader_cache(
 set(REBLUE_GENERATED_SOURCES "${REBLUE_GEN_DIR}/shader_cache.cpp")
 
 foreach(shader IN ITEMS copy_vs imgui_vs)
-    reblue_host_shader(${shader} vs_6_0)
+    reblue_host_shader(src/gpu/shaders/hlsl ${shader} vs_6_0)
 endforeach()
 foreach(shader IN ITEMS
         copy_color_ps copy_depth_ps gamma_correction_ps pfx_occlusion_count_ps
-        bd_2d_blit_ps imgui_ps
+        imgui_ps
         ao_occlusion_ps gtao_occlusion_ps ao_blur_ps ao_composite_ps
         resolve_msaa_color_ps resolve_msaa_depth_ps)
-    reblue_host_shader(${shader} ps_6_0)
+    reblue_host_shader(src/gpu/shaders/hlsl ${shader} ps_6_0)
 endforeach()
-reblue_host_shader(bd_2d_blit_vs vs_6_0 -D REBLUE_RECOMP)
+reblue_host_shader(src/engine/graphics/hlsl bd_2d_blit_ps ps_6_0)
+reblue_host_shader(src/engine/graphics/hlsl bd_2d_blit_vs vs_6_0
+                   -D REBLUE_RECOMP)
 foreach(shader IN ITEMS bd_pe_ps_brightpass_clamp bd_pe_ps_ms_bright_clamp)
-    reblue_host_shader(${shader} ps_6_0 -D REBLUE_RECOMP)
+    reblue_host_shader(src/engine/graphics/hlsl ${shader} ps_6_0
+                       -D REBLUE_RECOMP)
 endforeach()
 
 if(REBLUE_BUILD_INSTALLER)

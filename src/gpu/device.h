@@ -35,8 +35,6 @@
 
 namespace bd::gpu {
 
-inline constexpr u32 kOpaqueBlackArgb = 0xFF000000u;
-
 constexpr nri::ShaderDesc ShaderStage(nri::StageBits stage,
                                       const void *bytecode, u64 size) {
   return {.stage = stage,
@@ -97,6 +95,8 @@ nri::MemoryLocation GeometryMemory(GeometryClass cls);
 // Recorded alongside each PSO so the load-time predictor learns per-pass state.
 // 0 outside a render pass.
 u32 CurrentRenderPassId();
+
+f32 SceneRenderScale();
 
 // Frames in flight. Two lets the CPU record N+1 while the GPU runs N, which
 // hides the swap hook stall. One would block on the GPU between every frame.
@@ -204,8 +204,8 @@ struct VideoState {
     f32 band = 0.0f;
   } sun_shadow_near;
   NRIPtr<nri::Pipeline> gamma_correction_pipeline;
-  // Exponent of the guest's scanout gamma ramp, captured by the
-  // bdBuildGammaRampLUT hook: BD uploads ramp(x) = x^((2-sub)*mul/2) via
+  // Exponent of the guest's scanout gamma ramp, set by
+  // Video::SetGammaExponent: BD uploads ramp(x) = x^((2-sub)*mul/2) via
   // SetGammaRamp, default settings give x^0.5. Applied at present.
   float guest_gamma = 0.5f;
 
@@ -255,7 +255,6 @@ struct VideoState {
 
   nri::Viewport viewport{0.0f, 0.0f, kDesignCanvasWidth, kDesignCanvasHeight,
                          0.0f, 1.0f};
-  bool design_canvas_drain = false;
   PipelineState pipelineState{};
   DirtyStates dirtyStates{true};
   // The engine's pending masks folded since the last VS and PS upload, one bit
@@ -408,7 +407,6 @@ bool DiagShouldLog(DroppedDraw kind, const GuestTexture *t, u32 *n_out);
 void DestroyResources(std::span<const ResourceEntry> entries);
 // Each sets a hook file's state to its value before the first title launch.
 // Addresses are zeroed, never freed.
-void ResetBlitShaders();
 void ResetSurfaceLevels();
 void ResetBeginVertices();
 void ParkTextureGPUObjects(GuestTexture *tex);

@@ -27,12 +27,7 @@
 #include "gpu/pipeline/pso_recorder.h"
 #include "gpu/shaders/shader_cache.h"
 
-#if defined(REBLUE_D3D12)
-#include "src/gpu/shaders/hlsl/bd_pe_ps_brightpass_clamp.hlsl.dxil.h"
-#include "src/gpu/shaders/hlsl/bd_pe_ps_ms_bright_clamp.hlsl.dxil.h"
-#else
-#include "src/gpu/shaders/hlsl/bd_pe_ps_brightpass_clamp.hlsl.spirv.h"
-#include "src/gpu/shaders/hlsl/bd_pe_ps_ms_bright_clamp.hlsl.spirv.h"
+#if !defined(REBLUE_D3D12)
 #include <smolv.h>
 #endif
 
@@ -83,24 +78,16 @@ std::span<const u8> ShaderCode(const ShaderCacheEntry &entry, u32 variant) {
   return {g_shader_code.get() + range.offset, range.size};
 }
 
-// X360 exports BD's bloom bright mask into an LDR EDRAM tile, saturating it at
-// 1.0 before the gaussian blur, but reblue's FP16 posteff chain keeps the raw
-// mask (wc01 authors BLOOM BriMulti=50 -> exports ~59) and the blur spreads it
-// into giant white blobs. These two masks are substituted by copies whose
-// export is clamped to [0,1].
-bool BloomMaskClampBlob(u64 hash, const void *&blob, size_t &size) {
-  switch (hash) {
-  case 0xFFDBD782126EB6E8ull: // bd_pe_ps_brightpass
-    blob = REBLUE_BLOB_SYMBOL(bd_pe_ps_brightpass_clamp);
-    size = sizeof(REBLUE_BLOB_SYMBOL(bd_pe_ps_brightpass_clamp));
-    return true;
-  case 0xD386EA2FABF16CE9ull: // bd_pe_ps_ms_bright
-    blob = REBLUE_BLOB_SYMBOL(bd_pe_ps_ms_bright_clamp);
-    size = sizeof(REBLUE_BLOB_SYMBOL(bd_pe_ps_ms_bright_clamp));
-    return true;
-  default:
-    return false;
-  }
+struct ReplacedShader {
+  u64 hash;
+  std::span<const u8> code;
+};
+std::vector<ReplacedShader> g_replacedShaders;
+
+const ReplacedShader *FindReplacedShader(u64 hash) {
+  const auto it =
+      std::ranges::find(g_replacedShaders, hash, &ReplacedShader::hash);
+  return it != g_replacedShaders.end() ? &*it : nullptr;
 }
 
 // Publishes the first bytecode built for gs, a concurrent builder's copy is
@@ -142,6 +129,12 @@ bool DeclaresReflectTexture(const ShaderContainer &container) {
 
 } // namespace
 
+u64 ShaderHash(const GuestShader *s) {
+  if (!s || !s->shaderCacheEntry)
+    return 0;
+  return s->shaderCacheEntry->hash;
+}
+
 GuestShader *CreateShader(const be_u32 *function, ResourceType type) {
   // The cache key hashes the whole container, matching how XenosRecomp keyed
   // the entries it generated.
@@ -179,26 +172,24 @@ const nri::ShaderDesc *GetOrCreateShader(GuestShader *gs, bool alphaTest) {
   if (!entry)
     return gs->shaders[0].bytecode ? &gs->shaders[0] : nullptr;
 
-  const void *blob = nullptr;
-  size_t size = 0;
-  // The clamp shaders write an alpha of 1, so they have no alpha test version.
-  const bool clamp = BloomMaskClampBlob(entry->hash, blob, size);
+  const ReplacedShader *replaced = FindReplacedShader(entry->hash);
   const u32 variant =
-      alphaTest && !clamp && gs->type == ResourceType::PixelShader ? 1 : 0;
+      alphaTest && !replaced && gs->type == ResourceType::PixelShader ? 1 : 0;
   {
     std::lock_guard lock(g_shader_mutex);
     if (gs->shaders[variant].bytecode)
       return &gs->shaders[variant];
   }
 
+  const std::span<const u8> code =
+      replaced ? replaced->code : ShaderCode(*entry, variant);
+  if (!code.data())
+    return nullptr;
+  const void *blob = code.data();
+  size_t size = code.size();
   std::vector<u8> decoded;
-  if (!clamp) {
-    const std::span<const u8> code = ShaderCode(*entry, variant);
-    if (!code.data())
-      return nullptr;
-    blob = code.data();
-    size = code.size();
 #if !defined(REBLUE_D3D12)
+  if (!replaced) {
     decoded.resize(smolv::GetDecodedBufferSize(blob, size));
     if (decoded.empty() ||
         !smolv::Decode(blob, size, decoded.data(), decoded.size())) {
@@ -208,8 +199,8 @@ const nri::ShaderDesc *GetOrCreateShader(GuestShader *gs, bool alphaTest) {
     }
     blob = decoded.data();
     size = decoded.size();
-#endif
   }
+#endif
   return PublishShader(gs, variant, blob, size, std::move(decoded));
 }
 
@@ -219,6 +210,10 @@ GuestShader *FindGuestShaderByHash(u64 hash) {
     return nullptr;
   std::lock_guard lock(g_shader_mutex);
   return entry->guestShader;
+}
+
+void Video::ReplacePixelShader(u64 hash, std::span<const u8> code) {
+  g_replacedShaders.push_back({hash, code});
 }
 
 void ResetShaderCacheEntries() {

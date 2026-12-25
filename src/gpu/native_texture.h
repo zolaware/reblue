@@ -24,6 +24,13 @@ namespace bd::gpu {
 // thread, like everything else here.
 class NativeTexture {
 public:
+  // Builds the host mirror of the D3DTexture at address. A mirror already
+  // there is stale and is replaced. The name may be empty.
+  static void Create(u32 address, std::string_view name);
+
+  // Queues the host mirror for deferred teardown.
+  static void Evict(u32 address);
+
   // The live native textures whose asset name matches, compared as a lowercased
   // basename with no directory or extension, so both the full path a texlist
   // request logs and the bare stem a preload names find the same entry.
@@ -34,13 +41,12 @@ public:
   u32 Address() const { return address_; }
   u64 Sequence() const { return sequence_; }
 
-  // Rewrites the texture's tiled payload from a whole blob file image (the
-  // bdAllocRenderBuffer non-DDS layout) and rebuilds the host mirror, so every
-  // prompt already on screen shows the new texels on its next draw. The blob
-  // must carry the same dimensions and format the live texture was created
-  // with, a mismatch is refused, since the physical allocation cannot change
-  // size underneath the engine.
-  bool Replace(std::span<const u8> blob) const;
+  // Rewrites the texture's tiled payload and rebuilds the host mirror, so every
+  // prompt already on screen shows the new texels on its next draw. The header
+  // is a D3DTexture. It must carry the same dimensions and format the live
+  // texture was created with, a mismatch is refused, since the physical
+  // allocation cannot change size underneath the engine.
+  bool Replace(std::span<const u8> header, std::span<const u8> texels) const;
 
 private:
   NativeTexture(u32 address, u64 sequence)

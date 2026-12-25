@@ -1,21 +1,15 @@
 /**
  * @file    gpu/hooks/state.cpp
- * @brief   Hooks that set the draw state: targets, viewport, bindings and
- *          render state.
+ * @brief   Hooks that set the draw state: targets, viewport and bindings.
  *
  * @copyright Copyright (c) 2026 Tom Clay <tomc@tctechstuff.com>
  *            All rights reserved.
  * @license   BSD 3-Clause License
  *            See LICENSE file in the project root for full license text.
  */
-#include <cstring>
-
-#include <rex/kernel/title_runtime.h>
 #include <rex/ppc/hook.h>
 #include <rex/types.h>
 
-#include "core/logging.h"
-#include "core/mem.h"
 #include "gpu/d3d.h"
 #include "gpu/device.h"
 #include "gpu/format.h"
@@ -184,42 +178,6 @@ void D3DDevice_SetIndices_hook(u32 /*device*/, u32 indices_guest) {
 // own m_Mask[0] and m_Mask[1], which FlushDirtyConstantMasks consumes at draw
 // time.
 
-namespace {
-
-// bdSetRenderState. BD's chokepoint for nearly every D3DRS write. The per-state
-// setters are reached through the dispatch table at 0x82751D68, keyed by the
-// render state's byte offset (its index * 4). Five are also called directly:
-// ClipPlaneEnable, ColorWriteEnable, HalfPixelOffset, PresentInterval and
-// PresentImmediateThreshold. ColorWriteEnable is the one the draw flush reads.
-constexpr u32 kRsAlphaTestEnable = 24 * 4;
-constexpr u32 kRsAlphaRef = 25 * 4;
-constexpr float kAlphaRefScale = 1.0f / 256.0f; // ALPHAREF is 0..255
-
-REX_IMPORT(__imp__bdSetRenderState, SetRenderStateUncached, void(u32, u32));
-
-void bdSetRenderState_hook(u32 offset, u32 value) {
-  // Depth/cull/color-write are read from g_renderStateCache at draw time
-  // (ReadDeviceRenderState), which sees LTCG-inlined sites a function
-  // hook can't. Only alpha test feeds SharedConstants: it is fixed-function ROP
-  // on X360, and PipelineState::alphaTest selects a pixel shader that clips.
-  if (offset == kRsAlphaTestEnable) {
-    bd::gpu::Video::SetAlphaTestMode(value != 0);
-  } else if (offset == kRsAlphaRef) {
-    bd::gpu::Video::SetAlphaThreshold(static_cast<float>(value) *
-                                      kAlphaRefScale);
-  }
-  // The engine function skips a value the cache already holds.
-  const auto *cached = bd::mem::at<const be_u32>(
-      bd::gpu::addr::kRenderStateCache + offset);
-  if (cached && u32(*cached) == value)
-    return;
-  if (offset == bd::gpu::kRsColorWriteEnable)
-    bd::gpu::Video::SetColorWriteOverride(-1);
-  SetRenderStateUncached(offset, value);
-}
-
-} // namespace
-
 REX_HOOK(D3DDevice_SetViewport, D3DDevice_SetViewport_hook);
 REX_HOOK(D3DDevice_SetRenderTarget, D3DDevice_SetRenderTarget_hook);
 REX_HOOK(D3DDevice_SetDepthStencilSurface,
@@ -231,14 +189,3 @@ REX_HOOK(D3DDevice_SetVertexDeclaration, D3DDevice_SetVertexDeclaration_hook);
 REX_HOOK(D3DDevice_SetTexture, D3DDevice_SetTexture_hook);
 REX_HOOK(D3DDevice_SetStreamSource, D3DDevice_SetStreamSource_hook);
 REX_HOOK(D3DDevice_SetIndices, D3DDevice_SetIndices_hook);
-REX_HOOK(bdSetRenderState, bdSetRenderState_hook);
-
-// Visual__UnitNormal__End restores 0xF through this setter without going
-// through bdSetRenderState, so the cache keeps the 7 Begin wrote while the
-// device holds 0xF. The next bdSetRenderState of that same 7 is skipped on the
-// console, so the cache is left alone and the device value rides as an override.
-REX_DETOUR(D3DDevice_SetRenderState_ColorWriteEnable, void,
-           (u32 device, u32 value)) {
-  original(device, value);
-  bd::gpu::Video::SetColorWriteOverride(static_cast<i32>(value));
-}

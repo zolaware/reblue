@@ -21,7 +21,6 @@
 
 #include <rex/memory/endian.h>
 #include <rex/ppc/hook.h>
-#include <rex/ppc/midasm.h>
 #include <rex/types.h>
 
 #include "core/logging.h"
@@ -312,22 +311,31 @@ GuestBuffer *AdoptPhysicalBufferLocked(u32 struct_va, ResourceType rtype,
                                         retired);
 }
 
+} // namespace
+
+void PhysicalBuffers::AddBlock(u32 base, u32 size) {
+  std::lock_guard lock(g_physicalBuffersMutex);
+  PhysicalBlock &block = g_physicalBlocks[base];
+  block.base = base;
+  block.size = size;
+}
+
 // The engine frees a model's whole VB/IB block at once, so the host mirrors
 // must go with it or the UPLOAD heap grows without bound. Serialized against
 // the render thread's draw-time lookups by the BD DrawStart/DrawEnd handshake.
 // The guest block memory is the engine's, freed by the following
 // XPhysicalFree.
-void EvictPhysicalBlock(u32 block_base, u32 block_size) {
-  if (!block_base || !block_size)
+void PhysicalBuffers::RemoveBlock(u32 base, u32 size) {
+  if (!base || !size)
     return;
-  const u32 block_end = block_base + block_size;
+  const u32 end = base + size;
   std::vector<NRIPtr<nri::Buffer>> retired;
   {
     std::lock_guard lock(g_physicalBuffersMutex);
     u32 evicted = 0;
     u64 freed_bytes = 0;
     for (auto it = g_physicalBuffers.begin(); it != g_physicalBuffers.end();) {
-      if (it->first < block_base || it->first >= block_end) {
+      if (it->first < base || it->first >= end) {
         ++it;
         continue;
       }
@@ -350,7 +358,7 @@ void EvictPhysicalBlock(u32 block_base, u32 block_size) {
     // Exact base: the destroy hook passes the same obj+0x18 the build hook
     // registered.
     u32 block_buffers = 0;
-    if (auto ait = g_physicalBlocks.find(block_base);
+    if (auto ait = g_physicalBlocks.find(base);
         ait != g_physicalBlocks.end()) {
       PhysicalBlock &block = ait->second;
       if (block.buffer) {
@@ -384,8 +392,6 @@ void EvictPhysicalBlock(u32 block_base, u32 block_size) {
   for (NRIPtr<nri::Buffer> &buffer : retired)
     RetireBuffer(std::move(buffer));
 }
-
-} // namespace
 
 GuestBuffer *ResolveGuestBuffer(u32 va, ResourceType type) {
   if (!va)
@@ -480,58 +486,8 @@ void XGOffsetResourceAddress_hook(u32 resource, u32 base) {
   }
 }
 
-// Only the two fields read here are named.
-struct BDSceneGraphObject_t {
-  u8 _pad00[0x04];
-  be_u32 hdbHeader1;
-  u8 _pad08[0x18 - 0x08];
-  // XPhysicalAllocEx geometry block base, 0 = model has no geometry block.
-  be_u32 physicalBlockBase;
-
-  // HDB header[1] copy taken at build. The exact size passed to
-  // XPhysicalAllocEx.
-  u32 BlockSize() const { return (u32(hdbHeader1) >> 1) & 0x0FFF0000u; }
-};
-static_assert(offsetof(BDSceneGraphObject_t, hdbHeader1) == 0x04);
-static_assert(offsetof(BDSceneGraphObject_t, physicalBlockBase) == 0x18);
-
 } // namespace
 
 } // namespace bd::gpu
 
 REX_HOOK(XGOffsetResourceAddress, bd::gpu::XGOffsetResourceAddress_hook);
-
-// Evicting at bdSceneGraphDestroy's XPhysicalFree ties host UPLOAD buffer
-// lifetime to the guest geometry it mirrors, so a reused block cannot serve
-// stale geometry.
-REX_MIDASM_HOOK(bdSceneGraphDestroyHook,
-                (u32 block_base, const bd::gpu::BDSceneGraphObject_t *obj)) {
-  if (!block_base)
-    return;
-  if (!obj)
-    return;
-  bd::gpu::EvictPhysicalBlock(block_base, obj->BlockSize());
-}
-REX_MIDASM_AT(bdSceneGraphDestroyHook, kbdSceneGraphDestroyHook, before, r3,
-              r31);
-
-// After obj+0x18 receives the block base and before the meshes are
-// bump-allocated into it, so the per-mesh feeders resolve base_va to this
-// block. Registers [base, size) only, the host buffer waits for the first mesh.
-// Reads the same two obj fields the destroy hook frees by, so the two agree.
-REX_MIDASM_HOOK(bdSceneGraphBuildHook,
-                (const bd::gpu::BDSceneGraphObject_t *obj)) {
-  if (!obj)
-    return;
-  const u32 block_base = obj->physicalBlockBase;
-  if (!block_base)
-    return;
-  const u32 block_size = obj->BlockSize();
-  if (!block_size)
-    return;
-  std::lock_guard lock(bd::gpu::g_physicalBuffersMutex);
-  bd::gpu::PhysicalBlock &a = bd::gpu::g_physicalBlocks[block_base];
-  a.base = block_base;
-  a.size = block_size;
-}
-REX_MIDASM_AT(bdSceneGraphBuildHook, kbdSceneGraphBuildHook, before, r31);

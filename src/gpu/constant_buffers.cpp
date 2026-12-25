@@ -8,6 +8,7 @@
 #include "gpu/constant_buffers.h"
 
 #include <algorithm>
+#include <atomic>
 #include <bit>
 #include <cstddef>
 #include <cstring>
@@ -30,7 +31,6 @@
 #include "gpu/format.h"
 #include "gpu/frame.h"
 #include "gpu/host_resource_heap.h"
-#include "gpu/hooks/tweaks.h"
 #include "gpu/sampler_cache.h"
 #include "gpu/shaders/shader_cache.h"
 
@@ -134,7 +134,6 @@ struct UploadState {
   bool samplersValid = false;
   // shared.texture2DIndices[0] holds the prefiltered texture.
   bool slot0Prefiltered = false;
-  float shadowPcfScale = 1.0f;
   bool sharedBound = false;
   bool ready = false;
 };
@@ -144,11 +143,7 @@ UploadState &upload_state() {
   return s;
 }
 
-void RecomputeShadowPcfScale(UploadState &s) {
-  const f64 dist = std::clamp(ShadowCoverageScale(), 1.0, kMaxShadowDistance);
-  const f64 dim = std::max(512, bd::cvars::Get().shadow_dimension.Get());
-  s.shadowPcfScale = static_cast<float>(std::max(1.0 / dist, 1024.0 / dim));
-}
+std::atomic<f32> g_shadowPcfScale{1.0f};
 
 bool CreateChunk(UploadChunk &chunk) {
   UploadChunk created;
@@ -270,6 +265,10 @@ bool CopyByteSwap32FlushNaN(u8 *dst, u32 guest_va, u32 size) {
 
 } // namespace
 
+void Video::SetShadowPcfScale(f32 scale) {
+  g_shadowPcfScale.store(scale, std::memory_order_relaxed);
+}
+
 void InitConstantBuffers() {
   auto &s = upload_state();
   if (s.ready)
@@ -285,7 +284,6 @@ void InitConstantBuffers() {
   s.samplersValid = false;
   s.textureSlots.valid = false;
   InvalidateConstantBindings();
-  RecomputeShadowPcfScale(s);
   s.ready = true;
 }
 
@@ -297,7 +295,6 @@ void ResetFrame(u32 slot) {
   FrameUpload &up = s.frames[slot];
   up.chunkIndex = 0;
   up.chunkOffset = 0;
-  RecomputeShadowPcfScale(s);
 }
 
 void InvalidateConstantBindings() {
@@ -329,7 +326,6 @@ namespace {
 // turns gray). bdCameraRefractionUvScaleHook pins reg50 at the bdCameraRender
 // writers, and this catches blur draws they miss.
 constexpr u32 kScreenUVScaleRegByteOffset = 50 * 16;
-constexpr u64 kBDBlurPSHash = 0xD94E164866C3B9BCull;
 bool NeedsScreenUVScalePin() {
   const auto *ps = bd::gpu::state().pipelineState.pixelShader;
   return bd::gpu::ShaderHash(ps) == kBDBlurPSHash;
@@ -592,7 +588,7 @@ ConstantAllocation UploadSharedConstants(u32 device_guest) {
   s.shared.vertexInputTypes =
       vs.pipelineState.vertexDeclaration->vertexInputTypes;
 
-  s.shared.shadowPcfScale = s.shadowPcfScale;
+  s.shared.shadowPcfScale = g_shadowPcfScale.load(std::memory_order_relaxed);
   // The sun map's compares run in the sampler where the device supports it.
   s.shared.shadowComparisonSlots = c.comparisonSlots;
   // The near map is sampled where its resolve left it.

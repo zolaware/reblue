@@ -18,6 +18,7 @@
 #include "engine/chara/field_player_entity.h"
 #include "engine/game/game.h"
 #include "engine/gmk/gimmicks.h"
+#include "engine/hud/design_canvas.h"
 #include "engine/hud/hud_fade.h"
 #include "engine/map/mini_map_task.h"
 #include "engine/menus/map_markers.h"
@@ -26,7 +27,6 @@
 #include "engine/script/script_man_task.h"
 #include "engine/script/stage_record.h"
 #include "engine/settings/settings.h"
-#include "gpu/gpu.h"
 
 namespace bd::engine {
 
@@ -134,8 +134,8 @@ void MiniMapMarkers::Draw(const MiniMapTask &miniMap) {
   const float spanX = db.TexW() / db.DispW() * kCompassHalf / db.ScaleX();
   const float spanY = db.TexH() / db.DispH() * kCompassHalf / db.ScaleZ();
 
-  const float compassX = kCompassX + gpu::Output::DesignOverscanX();
-  const float compassY = kCompassY + gpu::Output::DesignOverscanY();
+  const float compassX = kCompassX + DesignCanvas::OverscanX();
+  const float compassY = kCompassY + DesignCanvas::OverscanY();
 
   PrimSelectTexture(kChromeMarker, miniMap.ChromeTexAddress());
   const auto *prim = mem::at<VisualPrim_t>(PrimState());

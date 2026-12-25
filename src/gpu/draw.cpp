@@ -10,7 +10,6 @@
  */
 #include "gpu/frame.h"
 
-#include <cstddef>
 #include <cstring>
 
 #include <rex/platform/perf.h>
@@ -26,46 +25,6 @@
 
 namespace bd::gpu {
 namespace {
-
-// Guest D3DRENDERSTATETYPE byte offsets. Only the fields
-// ReadDeviceRenderState consumes are modeled.
-struct BdRenderStateCache {
-  u8 pad_0000[40];            // +0x00
-  be_u32 zEnable;             // +0x28 (40)  D3DRS_ZENABLE
-  be_u32 zFunc;               // +0x2C (44)  D3DRS_ZFUNC
-  be_u32 zWriteEnable;        // +0x30 (48)  D3DRS_ZWRITEENABLE
-  be_u32 fillMode;            // +0x34 (52)  D3DRS_FILLMODE
-  be_u32 cullMode;            // +0x38 (56)  D3DRS_CULLMODE
-  u8 pad_003C[48];            // +0x3C
-  be_u32 stencilEnable;       // +0x6C (108) D3DRS_STENCILENABLE
-  be_u32 twoSidedStencilMode; // +0x70 (112) D3DRS_TWOSIDEDSTENCILMODE
-  be_u32 stencilFail;         // +0x74 (116) D3DRS_STENCILFAIL
-  be_u32 stencilZFail;        // +0x78 (120) D3DRS_STENCILZFAIL
-  be_u32 stencilPass;         // +0x7C (124) D3DRS_STENCILPASS
-  be_u32 stencilFunc;         // +0x80 (128) D3DRS_STENCILFUNC
-  be_u32 stencilRef;          // +0x84 (132) D3DRS_STENCILREF
-  // Cache 0 means never-set and must read as the X360 runtime default
-  // 0xFFFFFFFF (BD never writes STENCILMASK/STENCILWRITEMASK).
-  be_u32 stencilMask;      // +0x88 (136) D3DRS_STENCILMASK
-  be_u32 stencilWriteMask; // +0x8C (140) D3DRS_STENCILWRITEMASK
-  u8 pad_0090[212 - 144];  // +0x90
-  be_u32 colorWriteEnable; // +0xD4 (212) D3DRS_COLORWRITEENABLE
-};
-static_assert(offsetof(BdRenderStateCache, zEnable) == 0x28);
-static_assert(offsetof(BdRenderStateCache, zFunc) == 0x2C);
-static_assert(offsetof(BdRenderStateCache, zWriteEnable) == 0x30);
-static_assert(offsetof(BdRenderStateCache, fillMode) == 0x34);
-static_assert(offsetof(BdRenderStateCache, cullMode) == 0x38);
-static_assert(offsetof(BdRenderStateCache, stencilEnable) == 0x6C);
-static_assert(offsetof(BdRenderStateCache, twoSidedStencilMode) == 0x70);
-static_assert(offsetof(BdRenderStateCache, stencilFail) == 0x74);
-static_assert(offsetof(BdRenderStateCache, stencilZFail) == 0x78);
-static_assert(offsetof(BdRenderStateCache, stencilPass) == 0x7C);
-static_assert(offsetof(BdRenderStateCache, stencilFunc) == 0x80);
-static_assert(offsetof(BdRenderStateCache, stencilRef) == 0x84);
-static_assert(offsetof(BdRenderStateCache, stencilMask) == 0x88);
-static_assert(offsetof(BdRenderStateCache, stencilWriteMask) == 0x8C);
-static_assert(offsetof(BdRenderStateCache, colorWriteEnable) == 0xD4);
 
 // Blend state comes from the Xenos register shadow, where the guest SDK folds
 // AlphaBlendEnable and friends together across many call sites.
@@ -249,7 +208,8 @@ bool Video::FlushRenderStateLocked(u32 device_guest) {
       // 'built' means this draw compiled the PSO synchronously, so neither
       // residual nor predictor covered it. Warns once per pipeline, and
       // REBLUE_PSO_CAP builds also capture it for the residual/template tooling.
-      RecordPipelineState(lookup, CurrentRenderPassId(), built);
+      if (built)
+        RecordPipelineState(lookup, CurrentRenderPassId());
       s.command_list->SetPipeline(*pso);
       s.command_list->SetStencilReference(lookup.stencilRef);
       s.current_pso = pso;

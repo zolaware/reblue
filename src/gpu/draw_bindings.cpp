@@ -17,6 +17,9 @@
 #include <mutex>
 #include <utility>
 
+#include "gpu/host_resource_heap.h"
+#include "gpu/surface_registry.h"
+
 namespace bd::gpu {
 
 // ALPHAREF mirror for SharedConstants. Set by the bdSetRenderState hook (arg
@@ -24,6 +27,7 @@ namespace bd::gpu {
 namespace {
 std::atomic<u32> g_alpha_threshold_bits{0};
 std::atomic<i32> g_color_write_override{-1};
+f32 (*g_sceneRenderScale)() = nullptr;
 } // namespace
 
 void Video::SetTexture(u32 index, GuestTexture *texture) {
@@ -185,9 +189,37 @@ void Video::SetDefaultViewport(D3DDevice *device, GuestTexture *surface) {
   }
 }
 
-void Video::SetDesignCanvasDrain(bool on) { state().design_canvas_drain = on; }
+void Video::SetSunShadowNear(const SunShadowNear &nearMap) {
+  auto &s = state();
+  std::lock_guard lock(s.mutex);
+  auto &held = s.sun_shadow_near;
+  held.texture =
+      nearMap.texture
+          ? HostResourceHeap::FromGuest<GuestTexture>(nearMap.texture)
+          : nullptr;
+  std::copy_n(nearMap.uv, 4, held.uv);
+  std::copy_n(nearMap.depth, 2, held.depth);
+  held.band = nearMap.band;
+}
 
-bool Video::DesignCanvasDrain() { return state().design_canvas_drain; }
+void Video::BeginSunShadowNearPass(u32 texture_va) {
+  constexpr u8 kSunShadowNearPool = 1;
+  SurfaceRegistry::SetPool(kSunShadowNearPool);
+  auto &s = state();
+  std::lock_guard lock(s.mutex);
+  if (auto *texture = HostResourceHeap::FromGuest<GuestTexture>(texture_va))
+    DetachSourceSurfaceLocked(s, texture);
+}
+
+void Video::EndSunShadowNearPass() { SurfaceRegistry::SetPool(0); }
+
+f32 SceneRenderScale() {
+  return g_sceneRenderScale ? g_sceneRenderScale() : 1.0f;
+}
+
+void Video::SetSceneRenderScaleSource(f32 (*source)()) {
+  g_sceneRenderScale = source;
+}
 
 void Video::FlushViewport() {
   auto &s = state();

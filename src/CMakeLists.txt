@@ -2,6 +2,7 @@ file(GLOB_RECURSE reblue_all RELATIVE "${CMAKE_CURRENT_SOURCE_DIR}"
      CONFIGURE_DEPENDS "*.cpp" "*.h")
 
 set(reblue_backend_only
+    engine/graphics/shader_system.cpp
     gpu/command_list.cpp
     gpu/device.cpp
     gpu/device_pipelines.cpp
@@ -12,7 +13,6 @@ set(reblue_backend_only
     gpu/frame_gpu_timer.cpp
     gpu/frame_ring.cpp
     gpu/gpu_profiling.cpp
-    gpu/hooks/shader.cpp
     gpu/imgui_overlay_drawer.cpp
     gpu/occlusion.cpp
     gpu/present.cpp

@@ -16,14 +16,12 @@
 
 namespace bd::gpu {
 
-// Called for every PSO bound by a draw. 'builtOnRenderThread' means the draw
-// compiled it synchronously: a first-encounter miss neither the compiled-in
-// residual nor the predictor covered. Warns once per pipeline, and
-// REBLUE_PSO_CAP builds also write the state to
+// Called for every PSO a draw compiled synchronously: a first-encounter miss
+// neither the compiled-in residual nor the predictor covered. Warns once per
+// pipeline, and REBLUE_PSO_CAP builds also write the state to
 // <cache>/pso_misses_<session>.csv for the cache header generator. Precompiled
 // pipelines are never captured, so the dump is exactly what prediction missed.
-void RecordPipelineState(const PipelineState &state, u32 renderPassId,
-                         bool builtOnRenderThread);
+void RecordPipelineState(const PipelineState &state, u32 renderPassId);
 
 // Precompile the generated pipeline state cache on the background pool,
 // deferring each entry until its shaders/decl exist. Call once after the host

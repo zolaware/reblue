@@ -19,6 +19,7 @@
 #pragma once
 
 #include <cstddef>
+#include <rex/kernel/memory_view.h>
 #include <rex/memory/endian.h>
 #include <rex/types.h>
 #include <rex/xenos/fetch.h>
@@ -375,10 +376,59 @@ static_assert(offsetof(D3DDevice, rbBlendControl3) == 0x28E0);
 
 // BD g_renderStateCache: a DWORD array indexed by D3DRS byte offset. Written
 // only by bdSetRenderState, read by the draw flush.
+struct BdRenderStateCache {
+  u8 pad_0000[40];
+  be_u32 zEnable;
+  be_u32 zFunc;
+  be_u32 zWriteEnable;
+  be_u32 fillMode;
+  be_u32 cullMode;
+  u8 pad_003C[48];
+  be_u32 stencilEnable;
+  be_u32 twoSidedStencilMode;
+  be_u32 stencilFail;
+  be_u32 stencilZFail;
+  be_u32 stencilPass;
+  be_u32 stencilFunc;
+  be_u32 stencilRef;
+  // 0 means never written and stands for the runtime default 0xFFFFFFFF.
+  be_u32 stencilMask;
+  be_u32 stencilWriteMask;
+  u8 pad_0090[212 - 144];
+  be_u32 colorWriteEnable;
+};
+static_assert(offsetof(BdRenderStateCache, zEnable) == 0x28);
+static_assert(offsetof(BdRenderStateCache, zFunc) == 0x2C);
+static_assert(offsetof(BdRenderStateCache, zWriteEnable) == 0x30);
+static_assert(offsetof(BdRenderStateCache, fillMode) == 0x34);
+static_assert(offsetof(BdRenderStateCache, cullMode) == 0x38);
+static_assert(offsetof(BdRenderStateCache, stencilEnable) == 0x6C);
+static_assert(offsetof(BdRenderStateCache, twoSidedStencilMode) == 0x70);
+static_assert(offsetof(BdRenderStateCache, stencilFail) == 0x74);
+static_assert(offsetof(BdRenderStateCache, stencilZFail) == 0x78);
+static_assert(offsetof(BdRenderStateCache, stencilPass) == 0x7C);
+static_assert(offsetof(BdRenderStateCache, stencilFunc) == 0x80);
+static_assert(offsetof(BdRenderStateCache, stencilRef) == 0x84);
+static_assert(offsetof(BdRenderStateCache, stencilMask) == 0x88);
+static_assert(offsetof(BdRenderStateCache, stencilWriteMask) == 0x8C);
+static_assert(offsetof(BdRenderStateCache, colorWriteEnable) == 0xD4);
+constexpr u32 kRsColorWriteEnable = 0xD4;
+
 namespace addr {
 constexpr u32 kRenderStateCache = 0x82DBE1A8;
+constexpr u32 kRenderStateTable = 0x82751D68;
+constexpr u32 kSamplerStateTable = 0x827521F8;
+REX_GUEST_GLOBAL(be_u32, kCurrentRenderPassId, 0x82777474);
 } // namespace addr
-constexpr u32 kRsColorWriteEnable = 0xD4;
+
+constexpr u64 kBDBlurPSHash = 0xD94E164866C3B9BCull;
+constexpr u64 kBDFurPSHash = 0xD94FD5175EEE4951ull;
+
+// bd_pe_ps_ms_weight: c0 to c12 are tap UV offsets, c26.x is the tap count.
+constexpr u64 kMsWeightPSHash = 0x1E2676BD7DBBE4F7ull;
+constexpr u32 kMsWeightOffsetReg = 0;
+constexpr u32 kMsWeightMaxTaps = 13;
+constexpr u32 kMsWeightCountReg = 26;
 
 constexpr u32 kClearTarget = 0x1u;
 constexpr u32 kClearZBuffer = 0x10u;

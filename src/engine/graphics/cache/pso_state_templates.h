@@ -1,5 +1,5 @@
 /**
- * @file    gpu/pipeline/cache/pso_state_templates.h
+ * @file    engine/graphics/cache/pso_state_templates.h
  * @brief   Generated PSO state template tables (cores + groups) crossed by the
  *          load-time predictor.
  *

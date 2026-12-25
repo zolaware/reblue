@@ -37,7 +37,6 @@
 #include "core/logging.h"
 #include "gpu/device.h"
 #include "gpu/pipeline/pipeline_cache.h"
-#include "gpu/pipeline/pso_precache.h"
 #include "gpu/shaders/shader_cache.h"
 #include "gpu/vertex_declaration.h"
 
@@ -108,11 +107,7 @@ bool TryResolveAndEnqueueLocked(const PipelineState &entry) {
   resolved.vertexShader = vs;
   resolved.pixelShader = ps;
   resolved.vertexDeclaration = decl;
-  SanitizePipelineState(resolved);
-  EnqueuePipeline(resolved, true);
-  if (const auto ms =
-          SceneMSAATwin(resolved, Video::CvarMSAASampleCount()))
-    EnqueuePipeline(*ms, true);
+  Video::PrecachePipeline(resolved, true);
   return true;
 }
 
@@ -324,11 +319,7 @@ void CaptureMiss(const PipelineState &state, u32 renderPassId, u64 vsHash,
 
 } // namespace
 
-void RecordPipelineState(const PipelineState &state, u32 renderPassId,
-                         bool builtOnRenderThread) {
-  if (!builtOnRenderThread)
-    return;
-
+void RecordPipelineState(const PipelineState &state, u32 renderPassId) {
   const u64 vsHash = ShaderHash(state.vertexShader);
   const u64 psHash = ShaderHash(state.pixelShader);
   const u64 declHash =

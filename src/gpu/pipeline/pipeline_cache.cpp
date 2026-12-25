@@ -32,7 +32,6 @@
 namespace bd::gpu {
 
 namespace {
-constexpr u64 kBDFurPSHash = 0xD94FD5175EEE4951ull;
 constexpr u32 kMaxVertexSlots = 16;
 // Holds the inputs a declaration omits, see CreateVertexDeclaration.
 constexpr u32 kOmittedInputSlot = 15;

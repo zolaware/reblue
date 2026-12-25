@@ -25,6 +25,7 @@
 #include <rex/memory/mapped_ptr.h>
 #include <rex/platform/perf.h>
 #include <rex/ppc/hook.h>
+#include <rex/ppc/midasm.h>
 #include <rex/types.h>
 
 #include "core/mem.h"
@@ -48,6 +49,9 @@ constexpr u32 kMaxBoneMatrices = 1024;
 constexpr u32 kEffectObjectSize = 0x13BC;
 constexpr double kBoneCopyFresh = kTickSeconds * 1.5;
 constexpr double kBoneArrayLinger = 2.0;
+constexpr u32 kScreenUVScaleReg = 50;
+
+std::atomic<u32> g_stageEpoch{0};
 
 struct BoneBlend {
   bool snap = false;
@@ -354,12 +358,21 @@ void VisualObject::PruneBones(const FrameInterp::Lock &) {
   }
 }
 
+u32 VisualObject::StageEpoch() {
+  return g_stageEpoch.load(std::memory_order_relaxed);
+}
+
+void VisualObject::AdvanceStageEpoch() {
+  g_stageEpoch.fetch_add(1, std::memory_order_relaxed);
+}
+
 void VisualObject::AttachTitle() {
   FrameInterp::Lock lock;
   g_host.emplace();
 }
 
 void VisualObject::DetachTitle() {
+  AdvanceStageEpoch();
   FrameInterp::Lock lock;
   g_host.reset();
 }
@@ -517,3 +530,20 @@ REX_DETOUR(bdDoubleBufferAcquire, u32, (u32 holder)) {
     return served;
   return result;
 }
+
+// The NDC->UV half-scale is always 0.5, but the game derives it as
+// sceneRT.dim/1280x720*0.5, so every resolution setting leaks into screen-space
+// FX. Pixel stage only: Toon/Fur/caustics/cloud author VS reg50 as their own
+// per-object data. The hook runs right before the writer ORs its group into
+// m_Mask[1], so the pin rides the same upload.
+REX_MIDASM_HOOK(bdCameraRefractionUvScaleHook, (bd::gpu::D3DDevice *dev)) {
+  if (!dev)
+    return;
+  be_f32 *ps = dev->psFloatConstants[bd::engine::kScreenUVScaleReg];
+  ps[0] = 0.5f;
+  ps[1] = 0.5f;
+}
+REX_MIDASM_AT(bdCameraRefractionUvScaleHook, kbdCameraRefractionUvScaleHook_1,
+              before, r11);
+REX_MIDASM_AT(bdCameraRefractionUvScaleHook, kbdCameraRefractionUvScaleHook_2,
+              before, r11);

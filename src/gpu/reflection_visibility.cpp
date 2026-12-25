@@ -8,9 +8,11 @@
 #include "gpu/reflection_visibility.h"
 
 #include <algorithm>
+#include <mutex>
 
 #include "gpu/command_list.h"
 #include "gpu/device.h"
+#include "gpu/host_resource_heap.h"
 #include "gpu/nri_interface.h"
 
 namespace bd::gpu {
@@ -73,7 +75,16 @@ bool ReflectionVisibility::CreateQueries() {
   return queries_->readback != nullptr;
 }
 
-bool ReflectionVisibility::Hidden(const GuestTexture *texture) {
+bool ReflectionVisibility::Hidden(u32 texture, bool reset) {
+  const auto *resolved = HostResourceHeap::FromGuest<GuestTexture>(texture);
+  std::lock_guard lock(state().mutex);
+  ReflectionVisibility &visibility = Get();
+  if (reset)
+    visibility.Reset();
+  return visibility.HiddenLocked(resolved);
+}
+
+bool ReflectionVisibility::HiddenLocked(const GuestTexture *texture) {
   if (texture != texture_) {
     Reset();
     texture_ = texture;

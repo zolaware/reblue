@@ -408,13 +408,6 @@ void Video::ResolveRtToTexture(GuestTexture *dst) {
 
 namespace {
 
-// bd_pe_ps_ms_weight, the one pixel shader behind every post blur. c0 to c12
-// are the tap UV offsets and c26.x is how many of them it takes.
-constexpr u64 kMsWeightPSHash = 0x1E2676BD7DBBE4F7ull;
-constexpr u32 kMsWeightOffsetReg = 0;
-constexpr u32 kMsWeightMaxTaps = 13;
-constexpr u32 kMsWeightCountReg = 26;
-
 // Tap steps in host texels. At or under the minimum the taps hit
 // neighboring texels, so 720p without supersampling keeps its exact frame. The
 // maximum is copy_color_ps's kMaxBoxTaps.

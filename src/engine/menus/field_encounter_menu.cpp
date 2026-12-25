@@ -12,7 +12,7 @@
 
 #include "core/mem.h"
 #include "engine/battle/ene_pty_task.h"
-#include "gpu/gpu.h"
+#include "engine/hud/design_canvas.h"
 
 namespace bd::engine {
 
@@ -150,7 +150,7 @@ int FieldEncounterMenu::CursorAt(f32 x, f32 y,
   if (!self)
     return -1;
 
-  x -= bd::gpu::Output::DesignOverscanX();
+  x -= DesignCanvas::OverscanX();
   if (x < kBarX || x > kBarX + kBarW)
     return -1;
   const bool inItemBar = x <= kBarX + kItemBarW;

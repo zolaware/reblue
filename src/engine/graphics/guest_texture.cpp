@@ -7,14 +7,19 @@
  */
 #include "engine/graphics/guest_texture.h"
 
+#include <cstddef>
 #include <cstring>
 
 #include <rex/math.h>
 #include <rex/memory/endian.h>
+#include <rex/ppc/hook.h>
+#include <rex/ppc/midasm.h>
 #include <rex/xenos/fetch.h>
 #include <rex/xenos/texture.h>
 #include <rex/xenos/format.h>
 
+#include "core/mem.h"
+#include "gpu/gpu.h"
 #include "vfs/vfs.h"
 
 namespace bd::engine {
@@ -26,6 +31,8 @@ namespace xe = rex::xenos;
 // Field values are transcribed from the stock UI atlases (d2anime\res\ic_item,
 // camp\cfg\res\mark_config) and, for the format word, from the one shipped
 // k_8_8_8_8 (map\...\dg03_cbr01).
+constexpr size_t kHeaderOffset = 4;
+constexpr size_t kHeaderBytes = 52;
 constexpr size_t kPayloadOffset = 2048;
 constexpr u32 kTexelBytes = 4;
 constexpr u32 kTexelBytesLog2 = 2;
@@ -46,6 +53,16 @@ constexpr u32 kFetchFormat = 0x00000086;
 constexpr u32 kFetchSwizzle = 0x00000D10;
 // 2D, no packed mip tail, mip address zero.
 constexpr u32 kFetchDimension = 0x00000200;
+
+struct LoadTextureResource {
+  /* 0x00 */ u8 unk_0x00[0xBC];
+  /* 0xBC */ be_u32 textureVa;
+  /* 0xC0 */ u8 unk_0xC0[0x04];
+  // DDS textures have no XPhysical data.
+  /* 0xC4 */ be_u32 xphysicalData;
+};
+static_assert(offsetof(LoadTextureResource, textureVa) == 0xBC);
+static_assert(offsetof(LoadTextureResource, xphysicalData) == 0xC4);
 
 void PutBe32(std::vector<u8> &out, u32 v) {
   out.push_back(static_cast<u8>(v >> 24));
@@ -99,12 +116,20 @@ void DecodeBcBlock(const u8 *block, u8 *dst, u32 pitch,
 
 } // namespace
 
-std::vector<u8> DecodeGuestUiTexture(std::span<const u8> blob, u32 width,
-                                     u32 height) {
-  if (blob.size() < kPayloadOffset || !width || !height)
+GuestTextureFile SplitGuestTexture(std::span<const u8> blob) {
+  if (blob.size() < kPayloadOffset)
     return {};
   const u32 payloadBytes = rex::memory::load_and_swap<u32>(blob.data());
   if (payloadBytes > blob.size() - kPayloadOffset)
+    return {};
+  return {.header = blob.subspan(kHeaderOffset, kHeaderBytes),
+          .texels = blob.subspan(kPayloadOffset, payloadBytes)};
+}
+
+std::vector<u8> DecodeGuestUiTexture(std::span<const u8> blob, u32 width,
+                                     u32 height) {
+  const GuestTextureFile file = SplitGuestTexture(blob);
+  if (file.texels.empty() || !width || !height)
     return {};
 
   u32 words[6];
@@ -139,9 +164,9 @@ std::vector<u8> DecodeGuestUiTexture(std::span<const u8> blob, u32 width,
     for (u32 x = 0; x < width / edge; ++x) {
       const i32 offset = xe::GetTiledOffset2D(
           i32(x + packedX), i32(y + packedY), pitch, blockLog2);
-      if (offset < 0 || size_t(offset) + blockBytes > payloadBytes)
+      if (offset < 0 || size_t(offset) + blockBytes > file.texels.size())
         return {};
-      const u8 *src = blob.data() + kPayloadOffset + offset;
+      const u8 *src = file.texels.data() + offset;
       u8 *dst = rgba.data() + (size_t(y) * width + x) * edge * 4;
       u8 block[16];
       xe::CopySwapBlock(fetch.endianness, bc ? block : dst, src, blockBytes);
@@ -203,3 +228,32 @@ std::vector<u8> BuildGuestTexture(const std::vector<u8> &rgba, u32 width,
 }
 
 } // namespace bd::engine
+
+// The native malloc branch builds a D3DTexture outside every D3D create call.
+REX_DETOUR(bdAllocRenderBuffer, u32,
+           (u32 name, u32 texture, u32 data, u32 param, u32 outTexture,
+            u32 outData)) {
+  const u32 result = original(name, texture, data, param, outTexture, outData);
+  if (result &&
+      !bd::gpu::HostResourceHeap::FromGuest<bd::gpu::GuestTexture>(result)) {
+    bd::gpu::NativeTexture::Create(result, bd::mem::cstr(name));
+  }
+  return result;
+}
+
+REX_DETOUR(LoadTexture__Release, u32, (u32 self)) {
+  const auto *res = bd::mem::at<const bd::engine::LoadTextureResource>(self);
+  if (res && u32(res->xphysicalData)) {
+    bd::gpu::NativeTexture::Evict(res->textureVa);
+  }
+  return original(self);
+}
+
+// r25 is the texture struct address, r26 its XPhysical allocation. This free
+// path of the preload table bypasses LoadTexture__Release.
+REX_MIDASM_HOOK(bdPreloadTableFreeTextureHook, (u32 textureVa, u32 physical)) {
+  if (physical)
+    bd::gpu::NativeTexture::Evict(textureVa);
+}
+REX_MIDASM_AT(bdPreloadTableFreeTextureHook, kbdPreloadTableFreeTextureHook,
+              before, r25, r26);

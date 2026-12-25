@@ -11,6 +11,7 @@
 
 #include <functional>
 #include <memory>
+#include <span>
 #include <string_view>
 #include <rex/platform/native_window.h>
 #include <rex/types.h>
@@ -25,7 +26,10 @@ struct GuestBuffer;
 struct GuestShader;
 struct GuestTexture;
 struct GuestVertexDeclaration;
+struct PipelineState;
 enum class ResourceType : u32;
+
+inline constexpr u32 kOpaqueBlackArgb = 0xFF000000u;
 
 class Video {
 public:
@@ -155,25 +159,16 @@ public:
   // Called once per Swap. True skips the frame rather than presenting it.
   static void SetSparseFrameTest(bool (*test)());
 
-  // While true, the sun shadow keeps BD's own coverage.
-  static void SetEventSceneTest(bool (*test)());
-
-  // True during a tick whose camera does not continue the last one.
-  static void SetCameraCutTest(bool (*test)());
-
   // The render rate of the scene view.
   static void SetSceneRenderScaleSource(f32 (*source)());
 
-  // Fills the base technique and the render pass of the VisualObject at
-  // visual_va, leaving either unchanged when it cannot be read.
-  using ModelTechniqueReader = void (*)(u32 visual_va, u32 &technique,
-                                        u32 &render_pass);
-  static void SetModelTechniqueReader(ModelTechniqueReader reader);
+  static void SetGammaExponent(f32 exponent);
 
-  // Resets the bloom and reflection size caches and the reflection visibility.
-  // The engine calls it after each stage load and unload, since a new stage
-  // rebuilds those objects at their stock sizes.
-  static void InvalidateStageCaches();
+  static void PrecachePipeline(const PipelineState &state, bool priority);
+
+  // Before the title launches. The code must outlive the renderer, and it has
+  // no alpha test version.
+  static void ReplacePixelShader(u64 hash, std::span<const u8> code);
 
   // The near sun map the receivers of the view being drawn sample: the game
   // texture it resolved into, and the far map's UV and depth mapped onto it
@@ -187,6 +182,9 @@ public:
     f32 band = 0.0f;
   };
   static void SetSunShadowNear(const SunShadowNear &nearMap);
+
+  // Scales the filter kernel of the sun shadow receivers. Any thread.
+  static void SetShadowPcfScale(f32 scale);
 
   // Around the near sun map's pass. Its depth surface comes from a pool of its
   // own, so neither pass takes the surface the other's resolve still lives in
@@ -297,10 +295,13 @@ public:
 
   static void FlushViewport();
 
-  // Held across the 2D overlay drain, where every draw's vertices are in
-  // design canvas coordinates and get fit to the render rect one at a time.
-  static void SetDesignCanvasDrain(bool on);
-  static bool DesignCanvasDrain();
+  // Runs on the drawing thread without state().mutex, over a host byte order
+  // copy of the vertices, and must not call a function that takes the mutex.
+  // source is the title address of the vertices, 0 for a streamed draw.
+  using UpVerticesFilter = void (*)(std::span<u8> vertices, u32 stride,
+                                    u32 primitiveType, u32 source,
+                                    const GuestTexture *texture0);
+  static void SetUpVerticesFilter(UpVerticesFilter filter);
 
   // False means a precondition failed and the caller must skip the draw. The
   // caller holds state().mutex.

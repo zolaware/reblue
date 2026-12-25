@@ -326,6 +326,8 @@ bool BuildSwapChain(VideoState &s, u32 width, u32 height) {
 
 void Video::SetMoviePlayingTest(bool (*test)()) { g_moviePlaying = test; }
 
+void Video::SetGammaExponent(f32 exponent) { state().guest_gamma = exponent; }
+
 void Video::Clear(u32 flags, u32 color_argb, float depth, u32 stencil) {
   auto &s = state();
   std::lock_guard lock(s.mutex);

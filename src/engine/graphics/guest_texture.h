@@ -26,6 +26,14 @@ namespace bd::engine {
 std::vector<u8> BuildGuestTexture(const std::vector<u8> &rgba, u32 width,
                                   u32 height);
 
+// The header and texels of a BuildGuestTexture file, or both empty when the
+// file is shorter than its payload size states.
+struct GuestTextureFile {
+  std::span<const u8> header;
+  std::span<const u8> texels;
+};
+GuestTextureFile SplitGuestTexture(std::span<const u8> blob);
+
 // Decode the base level of a tiled Xbox 360 UI texture to straight RGBA.
 std::vector<u8> DecodeGuestUiTexture(std::span<const u8> blob, u32 width,
                                      u32 height);

@@ -62,22 +62,6 @@ public:
   // composes at the design canvas while the rasterizer covers the window.
   static double ProjectionAspect();
 
-  // Whether the composed ratio is far enough off the design canvas to be worth
-  // re-fitting the 2D layer into its centered sub-rect.
-  static bool DesignFitActive();
-
-  // What a design canvas coordinate is scaled by, about the canvas center, to
-  // keep BD's authored 2D layout on a render rect of another ratio. 1 on the
-  // axis the ratio left alone.
-  static float DesignScaleX();
-  static float DesignScaleY();
-
-  // How far past the design canvas, in canvas units, an element has to be moved
-  // for that scale to put it on the surface edge rather than the canvas edge.
-  // Zero on the axis the ratio left alone.
-  static float DesignOverscanX();
-  static float DesignOverscanY();
-
   // fitW/fitH round down to a multiple of 8 for BD buffer alignment. An aspect
   // of 0 fills the rectangle, leaving no bars.
   static void ComputeFit(u32 swapW, u32 swapH, double aspect, u32 &fitW,

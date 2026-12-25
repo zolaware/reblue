@@ -27,9 +27,11 @@
 #include "engine/graphics/frame_clock.h"
 #include "engine/graphics/interp_track.h"
 #include "engine/graphics/visual_object.h"
-#include "engine/iss/iss_event.h"
+#include "engine/hud/design_canvas.h"
 #include "engine/state_layout.h"
 #include "gpu/gpu.h"
+
+REX_IMPORT(__imp__bdSetRenderState, SetRenderStateUncached, void(u32, u32));
 
 namespace bd::engine {
 
@@ -222,6 +224,24 @@ static_assert(offsetof(VisualRender_t, shadowList) == 0x1B68);
 static_assert(offsetof(VisualRender_t, renderRate) == 0x1BC4);
 static_assert(offsetof(VisualRender_t, fsaa) == 0x1BC8);
 
+// bdShaderConstantFlush's argument. The range ends before endRegister.
+struct ShaderConstantFlush_t {
+  /* 0x00 */ be_u32 flags;
+  /* 0x04 */ be_u32 startRegister;
+  /* 0x08 */ be_u32 endRegister;
+  /* 0x0C */ be_u32 data;
+};
+static_assert(offsetof(ShaderConstantFlush_t, data) == 0x0C);
+
+constexpr u32 kFlushPixelShader = 2;
+// g_vWaveParams1 in bd_water_ps.
+constexpr u32 kWaveParams1Register = 51;
+
+// bdSetRenderState takes the byte offset of a render state, its index * 4.
+constexpr u32 kRsAlphaTestEnable = 24 * 4;
+constexpr u32 kRsAlphaRef = 25 * 4;
+constexpr f32 kAlphaRefScale = 1.0f / 256.0f;
+
 } // namespace
 
 struct VisualRender::HostState {
@@ -316,24 +336,13 @@ void VisualRender::Init() {
   gpu::Video::SetMoviePlayingTest(&SofdecPlayer::Playing);
   gpu::Video::SetSparseFrameTest(
       [] { return FrameInterp::Get().SparseFrame(); });
-  gpu::Video::SetEventSceneTest([] { return IssEvent::LiveCount() > 0; });
-  // Cuts are detected only while the camera interpolates.
-  gpu::Video::SetCameraCutTest([] {
-    return !InterpolationActive() || FrameInterp::Get().CutThisTick();
-  });
   gpu::Video::SetSceneRenderScaleSource(&SceneRenderScale);
-  gpu::Video::SetModelTechniqueReader(
-      [](u32 va, u32 &technique, u32 &renderPass) {
-        technique = mem::try_field<u32>(
-            va, offsetof(VisualObject_t, baseTechnique), technique);
-        renderPass = mem::try_field<u32>(
-            va, offsetof(VisualObject_t, renderPass), renderPass);
-      });
+  gpu::Video::SetUpVerticesFilter(&DesignCanvas::FilterUpVertices);
   Events::Subscribe<PostMapLoaded>([](const PostMapLoaded &) {
-    gpu::Video::InvalidateStageCaches();
+    VisualObject::AdvanceStageEpoch();
   });
   Events::Subscribe<PreMapUnloaded>([](const PreMapUnloaded &) {
-    gpu::Video::InvalidateStageCaches();
+    VisualObject::AdvanceStageEpoch();
   });
 }
 
@@ -567,6 +576,91 @@ REX_MIDASM_HOOK(bdSceneRenderScaleHook, (u32 renderVA)) {
 }
 REX_MIDASM_AT(bdSceneRenderScaleHook, kbdSceneRenderScaleHook_1, after, r31);
 REX_MIDASM_AT(bdSceneRenderScaleHook, kbdSceneRenderScaleHook_2, before, r31);
+
+namespace {
+
+// BD builds the scanout ramp as pow(sqrt(x), (2 - sub) * mul).
+void bdBuildGammaRampLUT_hook(MappedF32 sub, MappedF32 mul) {
+  if (!sub || !mul)
+    return;
+  const be_f32 *s = sub;
+  const be_f32 *m = mul;
+  float g = 0.0f;
+  for (int ch = 0; ch < 3; ++ch) {
+    g += (2.0f - s[ch]) * m[ch];
+  }
+  bd::gpu::Video::SetGammaExponent(g / 6.0f);
+}
+
+} // namespace
+
+REX_HOOK(bdBuildGammaRampLUT, bdBuildGammaRampLUT_hook);
+
+REX_MIDASM_BRANCH(bdSceneTilingSuppressHook, ()) { return true; }
+REX_MIDASM_AT(bdSceneTilingSuppressHook, kbdSceneTilingSuppressHook, before,
+              kbdSceneTilingSuppressHook_Target);
+
+// The fountain water object authors c51.w = 1000 and bd_water_ps computes
+// color = 2*c51.w*lit, so a glint reaches ~5748 HDR. 1.0 matches the milder
+// sibling water object.
+REX_MIDASM_HOOK(bdWaterSpecIntensityClampHook,
+                (const bd::engine::ShaderConstantFlush_t *d)) {
+  constexpr f32 kCeiling = 1.0f;
+  if (!d)
+    return;
+  if ((static_cast<u32>(d->flags) & bd::engine::kFlushPixelShader) == 0)
+    return;
+  const u32 startReg = d->startRegister;
+  const u32 endReg = d->endRegister;
+  if (startReg > bd::engine::kWaveParams1Register ||
+      endReg <= bd::engine::kWaveParams1Register)
+    return;
+  const u32 data = d->data;
+  if (!data)
+    return;
+  auto *c = bd::mem::at<bd::engine::ShaderConstant_t>(
+      data + (bd::engine::kWaveParams1Register - startReg) *
+                 static_cast<u32>(sizeof(bd::engine::ShaderConstant_t)));
+  if (c && static_cast<f32>(c->w) > kCeiling)
+    c->w = kCeiling;
+}
+REX_MIDASM_AT(bdWaterSpecIntensityClampHook, kbdWaterSpecIntensityClampHook_1,
+              before, r3);
+REX_MIDASM_AT(bdWaterSpecIntensityClampHook, kbdWaterSpecIntensityClampHook_2,
+              before, r3);
+
+// The game writes nearly every render state through bdSetRenderState. The
+// per-state setters are reached through the dispatch table at 0x82751D68. Five
+// are also called directly: ClipPlaneEnable, ColorWriteEnable, HalfPixelOffset,
+// PresentInterval and PresentImmediateThreshold.
+void bdSetRenderState_hook(u32 offset, u32 value) {
+  if (offset == bd::engine::kRsAlphaTestEnable) {
+    bd::gpu::Video::SetAlphaTestMode(value != 0);
+  } else if (offset == bd::engine::kRsAlphaRef) {
+    bd::gpu::Video::SetAlphaThreshold(static_cast<f32>(value) *
+                                      bd::engine::kAlphaRefScale);
+  }
+  // The engine function skips a value the cache already holds.
+  const auto *cached = bd::mem::at<const be_u32>(
+      bd::gpu::addr::kRenderStateCache + offset);
+  if (cached && u32(*cached) == value)
+    return;
+  if (offset == bd::gpu::kRsColorWriteEnable)
+    bd::gpu::Video::SetColorWriteOverride(-1);
+  SetRenderStateUncached(offset, value);
+}
+REX_HOOK(bdSetRenderState, bdSetRenderState_hook);
+
+// Visual__UnitNormal__End restores 0xF through this setter without going
+// through bdSetRenderState, so the cache keeps the 7 Begin wrote while the
+// device holds 0xF. The next bdSetRenderState of that same 7 is skipped on the
+// console, so the cache is left alone and the device value rides as an
+// override.
+REX_DETOUR(D3DDevice_SetRenderState_ColorWriteEnable, void,
+           (u32 device, u32 value)) {
+  original(device, value);
+  bd::gpu::Video::SetColorWriteOverride(static_cast<i32>(value));
+}
 
 // SAFE/RATE under the Mindows RENDER>DEBUG tree, the f32 scale of the guide box
 // the renderer draws when SAFE/DISP is on. Stock 0.9 is the CRT overscan
