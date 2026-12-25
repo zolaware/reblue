@@ -86,7 +86,10 @@ struct VisualObject_t {
   /* 0x0BDC */ be_u32 alphaDirty;
   /* 0x0BE0 */ u8 unk_0xBE0[0xD4C - 0xBE0];
   /* 0x0D4C */ be_f32 drawColor[4];
-  /* 0x0D5C */ u8 unk_0xD5C[0x1228 - 0xD5C];
+  /* 0x0D5C */ u8 unk_0xD5C[0xDE8 - 0xD5C];
+  /* 0x0DE8 */ be_u32 uvAnim; // VisualUVAnimEntry_t array
+  /* 0x0DEC */ be_i32 uvAnimCount;
+  /* 0x0DF0 */ u8 unk_0xDF0[0x1228 - 0xDF0];
 };
 static_assert(offsetof(VisualObject_t, renderPass) == 0x740);
 static_assert(offsetof(VisualObject_t, alphaBlend) == 0x748);
@@ -104,14 +107,21 @@ static_assert(offsetof(VisualObject_t, diffuse) == 0xBBC);
 static_assert(offsetof(VisualObject_t, alpha) == 0xBC8);
 static_assert(offsetof(VisualObject_t, alphaDirty) == 0xBDC);
 static_assert(offsetof(VisualObject_t, drawColor) == 0xD4C);
+static_assert(offsetof(VisualObject_t, uvAnim) == 0xDE8);
+static_assert(offsetof(VisualObject_t, uvAnimCount) == 0xDEC);
 REX_STATIC_ASSERT_SIZE(VisualObject_t, 0x1228);
 
 struct VisualUVAnimEntry_t {
-  /* 0x00 */ u8 _pad00[0x1C];
+  /* 0x00 */ u8 _pad00[0x10];
+  /* 0x10 */ be_u32 uvconRot; // the offsets follow the angles of a node
+  /* 0x14 */ be_u32 scrollEnable;
+  /* 0x18 */ u8 _pad18[0x1C - 0x18];
   /* 0x1C */ be_f32 offsetU;
   /* 0x20 */ be_f32 offsetV;
   /* 0x24 */ u8 _pad24[0x98 - 0x24];
 };
+static_assert(offsetof(VisualUVAnimEntry_t, uvconRot) == 0x10);
+static_assert(offsetof(VisualUVAnimEntry_t, scrollEnable) == 0x14);
 static_assert(offsetof(VisualUVAnimEntry_t, offsetU) == 0x1C);
 static_assert(offsetof(VisualUVAnimEntry_t, offsetV) == 0x20);
 REX_STATIC_ASSERT_SIZE(VisualUVAnimEntry_t, 0x98);
@@ -136,6 +146,15 @@ public:
 
   // An element of the particle model pool, whose bones are never blended.
   bool InParticleModelPool() const;
+
+  // Notes the texture offsets of a submitted object. Game thread.
+  void SampleTextureOffsets() const;
+
+  // Puts the noted U (axis 0) or V (axis 1) of the pair at address into offset,
+  // blended at the frame's alpha, or as noted when interpolation is off. False
+  // when none was noted this tick. The render thread calls it without a lock,
+  // since submits only happen while it waits.
+  static bool ServeTextureOffset(u32 address, u32 axis, f64 &offset);
 
   // Red, green, blue and alpha.
   using Color = std::array<f32, 4>;

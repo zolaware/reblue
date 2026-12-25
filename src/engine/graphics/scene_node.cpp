@@ -176,6 +176,12 @@ struct NodeDrawScope {
   }
 };
 
+void ServeUVOffset(u32 entry, u32 axis, f64 &offset) {
+  const u32 pair = entry + offsetof(VisualUVAnimEntry_t, offsetU);
+  if (!VisualObject::ServeTextureOffset(pair, axis, offset))
+    FrameInterp::Get().LerpTickCounter(pair + axis * sizeof(be_f32), offset);
+}
+
 } // namespace
 
 void SceneNode::ServeWorldMatrix(u32 &world) {
@@ -254,8 +260,7 @@ REX_DETOUR(bdSceneNodeDrawSingle, void,
 }
 
 REX_MIDASM_HOOK(bdUVAnimOffsetULerpHook, (PPCRegister &offset, u32 entry)) {
-  bd::engine::FrameInterp::Get().LerpTickCounter(
-      entry + offsetof(bd::engine::VisualUVAnimEntry_t, offsetU), offset.f64);
+  bd::engine::ServeUVOffset(entry, 0, offset.f64);
 }
 REX_MIDASM_AT(bdUVAnimOffsetULerpHook, kbdUVAnimOffsetULerpHook_1, after, f0,
               r11);
@@ -263,8 +268,7 @@ REX_MIDASM_AT(bdUVAnimOffsetULerpHook, kbdUVAnimOffsetULerpHook_2, after, f0,
               r11);
 
 REX_MIDASM_HOOK(bdUVAnimOffsetVLerpHook, (PPCRegister &offset, u32 entry)) {
-  bd::engine::FrameInterp::Get().LerpTickCounter(
-      entry + offsetof(bd::engine::VisualUVAnimEntry_t, offsetV), offset.f64);
+  bd::engine::ServeUVOffset(entry, 1, offset.f64);
 }
 REX_MIDASM_AT(bdUVAnimOffsetVLerpHook, kbdUVAnimOffsetVLerpHook_1, after, f0,
               r11);

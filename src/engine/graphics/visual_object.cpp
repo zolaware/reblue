@@ -166,6 +166,21 @@ std::optional<VisualObject::HostState> g_host;
 // by its address.
 TickSteps<5> g_colors;
 
+// The texture offsets of those objects, by the address of each U and V pair.
+// The next update rewrites them while the render thread still draws this tick,
+// so the draw takes them from here at any frame rate.
+TickSteps<2> g_textureOffsets;
+
+// Texture coordinates repeat after 1, so an offset that wraps goes the short
+// way round.
+void SampleOffset(u32 address, f32 u, f32 v, bool wraps) {
+  auto &step = g_textureOffsets.At(address);
+  if (!step.Sample({u, v}) || !wraps)
+    return;
+  for (size_t i = 0; i < step.from.size(); ++i)
+    step.from[i] += std::round(step.to[i] - step.from[i]);
+}
+
 // The task being drawn, if its draw is tracked. The render thread waits then.
 u32 g_drawer = 0;
 
@@ -377,6 +392,33 @@ std::optional<VisualObject::Color> VisualObject::ShownColor() const {
     return std::nullopt;
   const auto shown = FrameInterp::Get().CutThisTick() ? step->to : step->Now();
   return Color{shown[0], shown[1], shown[2], shown[3]};
+}
+
+void VisualObject::SampleTextureOffsets() const {
+  const auto *self = Self<const VisualObject_t>();
+  if (!self)
+    return;
+  if (!self->uvAnim)
+    return;
+  for (i32 i = 0; i < self->uvAnimCount; ++i) {
+    const u32 entry = self->uvAnim + u32(i) * sizeof(VisualUVAnimEntry_t);
+    const auto *anim = mem::try_at<const VisualUVAnimEntry_t>(entry);
+    if (!anim)
+      return;
+    // Only offsets that follow an angle are known to wrap. Others, such as a
+    // gaze, may really jump.
+    if (anim->scrollEnable)
+      SampleOffset(entry + offsetof(VisualUVAnimEntry_t, offsetU),
+                   anim->offsetU, anim->offsetV, anim->uvconRot != 0);
+  }
+}
+
+bool VisualObject::ServeTextureOffset(u32 address, u32 axis, f64 &offset) {
+  const auto *step = g_textureOffsets.Find(address);
+  if (!step || step->tick != TickCount())
+    return false;
+  offset = InterpolationActive() ? step->Now()[axis] : step->to[axis];
+  return true;
 }
 
 void VisualObject::RegisterBones() {
@@ -621,11 +663,12 @@ REX_MIDASM_AT(bdCameraRefractionUvScaleHook, kbdCameraRefractionUvScaleHook_1,
 REX_MIDASM_AT(bdCameraRefractionUvScaleHook, kbdCameraRefractionUvScaleHook_2,
               before, r11);
 
-// The object is in the render list of a view, and its color and alpha are the
-// ones the game wants drawn.
+// The object is in the render list of a view, and its color, alpha and texture
+// offsets are the ones the game wants drawn.
 REX_MIDASM_HOOK(bdModelColorSampleHook, (u32 visualObject)) {
   bd::engine::VisualObject vo(visualObject);
   vo.SampleColor();
+  vo.SampleTextureOffsets();
   if (bd::engine::g_drawer)
     vo.RegisterBones();
 }
