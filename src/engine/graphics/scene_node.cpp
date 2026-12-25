@@ -275,6 +275,38 @@ REX_MIDASM_AT(bdUVAnimOffsetVLerpHook, kbdUVAnimOffsetVLerpHook_1, after, f0,
 REX_MIDASM_AT(bdUVAnimOffsetVLerpHook, kbdUVAnimOffsetVLerpHook_2, after, f0,
               r11);
 
+REX_MIDASM_HOOK(bdModelUVScrollULerpHook, (PPCRegister &offset, u32 object)) {
+  bd::engine::VisualObject::ServeTextureOffset(
+      object + offsetof(bd::engine::VisualObject_t, uvScrollOffset), 0,
+      offset.f64);
+}
+REX_MIDASM_AT(bdModelUVScrollULerpHook, kbdModelUVScrollULerpHook_1, after, f0,
+              r23);
+REX_MIDASM_AT(bdModelUVScrollULerpHook, kbdModelUVScrollULerpHook_2, after, f0,
+              r23);
+REX_MIDASM_AT(bdModelUVScrollULerpHook, kbdModelUVScrollULerpHook_3, after, f0,
+              r23);
+REX_MIDASM_AT(bdModelUVScrollULerpHook, kbdModelUVScrollULerpHook_4, after, f0,
+              r23);
+REX_MIDASM_AT(bdModelUVScrollULerpHook, kbdModelUVScrollULerpHook_5, after, f0,
+              r23);
+
+REX_MIDASM_HOOK(bdModelUVScrollVLerpHook, (PPCRegister &offset, u32 object)) {
+  bd::engine::VisualObject::ServeTextureOffset(
+      object + offsetof(bd::engine::VisualObject_t, uvScrollOffset), 1,
+      offset.f64);
+}
+REX_MIDASM_AT(bdModelUVScrollVLerpHook, kbdModelUVScrollVLerpHook_1, after, f0,
+              r23);
+REX_MIDASM_AT(bdModelUVScrollVLerpHook, kbdModelUVScrollVLerpHook_2, after, f0,
+              r23);
+REX_MIDASM_AT(bdModelUVScrollVLerpHook, kbdModelUVScrollVLerpHook_3, after, f0,
+              r23);
+REX_MIDASM_AT(bdModelUVScrollVLerpHook, kbdModelUVScrollVLerpHook_4, after, f0,
+              r23);
+REX_MIDASM_AT(bdModelUVScrollVLerpHook, kbdModelUVScrollVLerpHook_5, after, f13,
+              r23);
+
 // r3 is the block bdHeapBumpAlloc returns. A block allocated while a node
 // draws keys the matrices later read from it to that node.
 REX_MIDASM_HOOK(bdAlphaPrimCaptureHook, (u32 prim)) {

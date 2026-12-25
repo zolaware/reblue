@@ -398,6 +398,10 @@ void VisualObject::SampleTextureOffsets() const {
   const auto *self = Self<const VisualObject_t>();
   if (!self)
     return;
+  // A particle model takes another scroll for each particle.
+  if (self->uvScrollAll && !InParticleModelPool())
+    SampleOffset(address_ + offsetof(VisualObject_t, uvScrollOffset),
+                 self->uvScrollOffset[0], self->uvScrollOffset[1], true);
   if (!self->uvAnim)
     return;
   for (i32 i = 0; i < self->uvAnimCount; ++i) {

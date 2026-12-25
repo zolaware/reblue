@@ -86,7 +86,11 @@ struct VisualObject_t {
   /* 0x0BDC */ be_u32 alphaDirty;
   /* 0x0BE0 */ u8 unk_0xBE0[0xD4C - 0xBE0];
   /* 0x0D4C */ be_f32 drawColor[4];
-  /* 0x0D5C */ u8 unk_0xD5C[0xDE8 - 0xD5C];
+  /* 0x0D5C */ u8 unk_0xD5C[0xD70 - 0xD5C];
+  /* 0x0D70 */ be_u32 uvScrollAll;
+  /* 0x0D74 */ be_f32 uvScrollOffset[4];
+  /* 0x0D84 */ be_f32 uvScrollSpeed[4]; // per tick
+  /* 0x0D94 */ u8 unk_0xD94[0xDE8 - 0xD94];
   /* 0x0DE8 */ be_u32 uvAnim; // VisualUVAnimEntry_t array
   /* 0x0DEC */ be_i32 uvAnimCount;
   /* 0x0DF0 */ u8 unk_0xDF0[0x1228 - 0xDF0];
@@ -107,6 +111,9 @@ static_assert(offsetof(VisualObject_t, diffuse) == 0xBBC);
 static_assert(offsetof(VisualObject_t, alpha) == 0xBC8);
 static_assert(offsetof(VisualObject_t, alphaDirty) == 0xBDC);
 static_assert(offsetof(VisualObject_t, drawColor) == 0xD4C);
+static_assert(offsetof(VisualObject_t, uvScrollAll) == 0xD70);
+static_assert(offsetof(VisualObject_t, uvScrollOffset) == 0xD74);
+static_assert(offsetof(VisualObject_t, uvScrollSpeed) == 0xD84);
 static_assert(offsetof(VisualObject_t, uvAnim) == 0xDE8);
 static_assert(offsetof(VisualObject_t, uvAnimCount) == 0xDEC);
 REX_STATIC_ASSERT_SIZE(VisualObject_t, 0x1228);
