@@ -75,45 +75,7 @@ float reblueShadowOffset(float value, float scale)
 
 #define REBLUE_SHADOW_OFFSET(value) reblueShadowOffset(value, g_ShadowPcfScale)
 
-// The coordinate of a cube fetch is the result of the cube instruction: the face
-// coordinates from 1 to 2 and the face.
-float3 reblueCubeDirection(float3 face)
-{
-    float2 st = face.xy * 2.0 - 3.0;
-    uint index = (uint)face.z;
-    float side = (index & 1u) != 0u ? -1.0 : 1.0;
-    if (index < 2u)
-        return float3(side, -st.y, -st.x * side);
-    if (index < 4u)
-        return float3(st.x, side, st.y * side);
-    return float3(st.x * side, -st.y, side);
-}
-
-// Every fetch in the game has a normalized coordinate, no offset and the LOD of
-// the quad, and the sampler holds the clamp modes and filters. The shaders read
-// no fetch constant.
-#define tfetch2D(index, samplerIndex, fetch, uv, ...) g_Texture2DDescriptorHeap[index].Sample(g_SamplerDescriptorHeap[samplerIndex], uv)
-#define tfetch3D(index, samplerIndex, fetch, uvw, ...) g_Texture3DDescriptorHeap[index].Sample(g_SamplerDescriptorHeap[samplerIndex], uvw)
-#define tfetchCube(index, samplerIndex, fetch, face, ...) g_TextureCubeDescriptorHeap[index].Sample(g_SamplerDescriptorHeap[samplerIndex], reblueCubeDirection(face))
-#define rexGetHostGradients(coordinate) ((rexGradients)0)
-#define rexGetHostCubeGradients(...) ((rexGradients)0)
-
-// Finite results of rcp, rsq, log and exp make a plain multiply by zero give
-// zero.
-#define rexReduceFloatPrecision(value) clamp(value, -REX_FLT_MAX, REX_FLT_MAX)
-#define rexRsq(value) clamp(rsqrt(value), -REX_FLT_MAX, REX_FLT_MAX)
-#define rexMul(a, b) ((a) * (b))
-#define rexMulK(a, k) ((a) * (k))
-#define rexMax(a, b) max(a, b)
-#define rexMin(a, b) min(a, b)
-
-// Vertex shaders keep precise math, which gives two passes over one mesh the
-// same position.
-#ifndef __SHADER_TARGET_STAGE
-#error The shader compiler does not define __SHADER_TARGET_STAGE
-#endif
-#if __SHADER_TARGET_STAGE == __SHADER_STAGE_PIXEL
-#define precise
-#endif
+// The game has no stacked texture, and the host writes no fetch constants.
+#define tfetch3D(index, samplerIndex, fetch, uvw) g_Texture3DDescriptorHeap[index].Sample(g_SamplerDescriptorHeap[samplerIndex], uvw)
 
 #endif

@@ -131,8 +131,8 @@ name = "g_PointSizeMax"
 type = "uint"
 offset = 444
 
-# The translator needs this entry to accept a texture fetch. The functions of
-# reblue_shader.hlsli read no fetch constant, and the host does not write it.
+# The translator needs this entry to accept a 3D fetch. tfetch3D of
+# reblue_shader.hlsli reads no fetch constant, and the host writes none.
 [[shared_constant]]
 name = "g_TextureFetchConstants"
 type = "uint4"
