@@ -231,7 +231,8 @@ REX_MIDASM_AT(bdTickGateHook, kbdTickGateHook_16, before,
 // ActEv03 steps its party cards while it draws.
 REX_MIDASM_AT(bdTickGateHook, kbdTickGateHook_17, before,
               kbdTickGateHook_17_Target);
-// ActEv07 sways the camera while it draws, once Shu is defeated.
+// ActEv07 sways the camera while it draws, and on every frame once Shu is
+// defeated.
 REX_MIDASM_AT(bdTickGateHook, kbdTickGateHook_18, before,
               kbdTickGateHook_18_Target);
 // The star over an empty search point fades while it draws. Only the store is

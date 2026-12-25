@@ -273,7 +273,7 @@ REX_DETOUR(MiniMapTask__DrawWidget, void, (u32 taskVA)) {
     draw();
     return;
   }
-  // The floor is picked from the lent position too, so it always fits the map.
+  // The floor is picked from the lent x and z too, to match the map.
   const auto fields = bd::engine::LeaderFields(*leader);
   bd::engine::SampleLeader(address, bd::engine::LoadFloats(fields));
   const bd::engine::DrawLoan<3> loan(fields, bd::engine::g_leaderStep);
