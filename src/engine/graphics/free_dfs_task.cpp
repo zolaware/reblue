@@ -195,15 +195,16 @@ void Show(FreeDfsTask_t &window, const WindowStep::Values &values) {
 
 // The game renders the picture at the size of the box around the corners, which
 // sharpens it in steps while the window grows. Render it at its open size until
-// the window outgrows that, and then at full size. Both shapes in cam_fix.csv
-// open to 420 x 420, which the game rounds up to 512 x 432. ActEv07's window
-// rounds up to the same, ActEv05's to 512 x 504.
+// the window outgrows that. A full-size picture costs the full scene rate, so
+// beyond that the game's own sizes stay. Both shapes in cam_fix.csv open to
+// 420 x 420, which the game rounds up to 512 x 432. ActEv07's window rounds up
+// to the same, ActEv05's to 512 x 504.
 void HoldViewSize(FreeDfsTask_t &window) {
   const f32 openHeight = window.viewId == kActEv05ViewId ? 504.0f : 432.0f;
-  const bool fits =
-      window.viewWidth <= 512.0f && window.viewHeight <= openHeight;
-  window.viewWidth = fits ? 512.0f : gpu::kDesignCanvasWidth;
-  window.viewHeight = fits ? openHeight : gpu::kDesignCanvasHeight;
+  if (window.viewWidth > 512.0f || window.viewHeight > openHeight)
+    return;
+  window.viewWidth = 512.0f;
+  window.viewHeight = openHeight;
 }
 
 // On the first draw of a tick, while the window still has its changes pending.
