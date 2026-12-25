@@ -11,9 +11,11 @@
 #include <cstddef>
 
 #include <rex/ppc/hook.h>
+#include <rex/ppc/midasm.h>
 #include <rex/types.h>
 
 #include "core/mem.h"
+#include "engine/d2anime/anime_data.h"
 #include "engine/d2anime/anime_var.h"
 #include "engine/graphics/frame_clock.h"
 #include "engine/graphics/tick_step.h"
@@ -101,3 +103,25 @@ VarStepScope::~VarStepScope() {
 }
 
 } // namespace bd::engine
+
+// The bar of the button-mashing scenes, before its new length is set. It drains
+// by less than 5 a tick, so a larger fall is a cut and shows at once.
+// ActEv03 sets the same length again on every frame, which changes nothing.
+REX_MIDASM_HOOK(bdActEvMeterHook, (u32 anime, f64 length)) {
+  constexpr f64 kMaxDrop = 5.0;
+  if (!bd::engine::InterpolationActive())
+    return;
+  const u32 address = bd::engine::AnimeData(anime).FindVar("MeterLength");
+  const auto *var = bd::mem::at<const bd::engine::AnimeVar_t>(address);
+  if (!var || !var->Is(bd::engine::AnimeVarType::Float))
+    return;
+  const f32 before = var->value;
+  if (before - length <= kMaxDrop)
+    bd::engine::RecordVarStep(anime, address, 0, before,
+                              static_cast<f32>(length));
+}
+REX_MIDASM_AT(bdActEvMeterHook, kbdActEvMeterHook_1, before, r3, f1);
+REX_MIDASM_AT(bdActEvMeterHook, kbdActEvMeterHook_2, before, r3, f1);
+REX_MIDASM_AT(bdActEvMeterHook, kbdActEvMeterHook_3, before, r3, f1);
+REX_MIDASM_AT(bdActEvMeterHook, kbdActEvMeterHook_4, before, r3, f1);
+REX_MIDASM_AT(bdActEvMeterHook, kbdActEvMeterHook_5, before, r3, f1);
