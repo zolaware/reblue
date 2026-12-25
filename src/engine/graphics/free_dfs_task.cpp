@@ -38,6 +38,7 @@ REX_GUEST_GLOBAL(be_u32, kBattleXscaFade, 0x82DC9990); // BattleXscaFadeTask
 namespace {
 
 constexpr u32 kTalkViewId = 8;
+constexpr u32 kActEv05ViewId = 1;
 constexpr u16 kChangeRect = 1; // or the corners of an outlined window
 constexpr u16 kChangeColor = 8;
 constexpr u16 kChangeViewSize = 0x10;
@@ -137,13 +138,16 @@ bool IsBattleCloseUp(u32 task) {
                              kBattleCloseUp) == task;
 }
 
-// What a window moves in one tick: its alpha, then the four corners when it is
-// outlined.
+// What a window moves in one tick: its alpha, then its rectangle, or the four
+// corners when it is outlined.
 using WindowStep = TickStep<9>;
 
 WindowStep::Values ValuesOf(const FreeDfsTask_t &window) {
-  if (!window.outlined)
-    return {AlphaOf(window.quad.color)};
+  if (!window.outlined) {
+    const CloseUpRect &rect = window.quad.rect;
+    return {AlphaOf(window.quad.color), rect.x, rect.y, rect.width,
+            rect.height};
+  }
   const auto &p = window.outline.points;
   return {AlphaOf(p[0].color), p[0].x, p[0].y, p[1].x, p[1].y,
           p[2].x,              p[2].y, p[3].x, p[3].y};
@@ -177,6 +181,7 @@ void FitPicture(CloseUpOutline &outline) {
 void Show(FreeDfsTask_t &window, const WindowStep::Values &values) {
   if (!window.outlined) {
     window.quad.color = WithAlpha(window.quad.color, values[0]);
+    window.quad.rect = {values[1], values[2], values[3], values[4]};
     return;
   }
   for (size_t i = 0; i < 4; ++i) {
@@ -191,11 +196,14 @@ void Show(FreeDfsTask_t &window, const WindowStep::Values &values) {
 // The game renders the picture at the size of the box around the corners, which
 // sharpens it in steps while the window grows. Render it at its open size until
 // the window outgrows that, and then at full size. Both shapes in cam_fix.csv
-// open to 420 x 420, which the game rounds up to 512 x 432.
+// open to 420 x 420, which the game rounds up to 512 x 432. ActEv07's window
+// rounds up to the same, ActEv05's to 512 x 504.
 void HoldViewSize(FreeDfsTask_t &window) {
-  const bool fits = window.viewWidth <= 512.0f && window.viewHeight <= 432.0f;
+  const f32 openHeight = window.viewId == kActEv05ViewId ? 504.0f : 432.0f;
+  const bool fits =
+      window.viewWidth <= 512.0f && window.viewHeight <= openHeight;
   window.viewWidth = fits ? 512.0f : gpu::kDesignCanvasWidth;
-  window.viewHeight = fits ? 432.0f : gpu::kDesignCanvasHeight;
+  window.viewHeight = fits ? openHeight : gpu::kDesignCanvasHeight;
 }
 
 // On the first draw of a tick, while the window still has its changes pending.
@@ -318,7 +326,9 @@ public:
     if (!window || window->hidden)
       return;
     const BattleXscaFadeTask_t *dissolve = DissolveOf(task);
-    if (!dissolve && !IsBattleCloseUp(task))
+    // The battle cuts its other windows in ways of their own.
+    if (!dissolve && !IsBattleCloseUp(task) &&
+        mem::global_load(addr::kBattleCameraCtl))
       return;
     if (window->outlined && (window->changes & kChangeViewSize))
       HoldViewSize(*window);
@@ -334,10 +344,10 @@ public:
     quad_ = window->quad;
     outline_ = window->outline;
     Show(*window, step.Now());
-    // The corners carry their color along. A dissolve hands over only
-    // that, since its rectangle has another depth than the camera view.
-    window->changes =
-        window->changes | (window->outlined ? kChangeRect : kChangeColor);
+    // The rectangle and the corners carry their color along. A dissolve hands
+    // over only that, since its rectangle has another depth than the camera
+    // view.
+    window->changes = window->changes | (dissolve ? kChangeColor : kChangeRect);
   }
 
   ~WindowLoan() {
