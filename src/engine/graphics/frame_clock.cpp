@@ -231,6 +231,9 @@ REX_MIDASM_AT(bdTickGateHook, kbdTickGateHook_16, before,
 // ActEv03 steps its party cards while it draws.
 REX_MIDASM_AT(bdTickGateHook, kbdTickGateHook_17, before,
               kbdTickGateHook_17_Target);
+// ActEv07 sways the camera while it draws, once Shu is defeated.
+REX_MIDASM_AT(bdTickGateHook, kbdTickGateHook_18, before,
+              kbdTickGateHook_18_Target);
 
 REX_MIDASM_HOOK(bdFrameStepScaleHook, (PPCRegister &step)) {
   step.f64 *= bd::engine::FrameStepRatio();
