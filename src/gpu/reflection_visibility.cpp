@@ -38,6 +38,7 @@ struct ReflectionVisibility::Queries {
   // The results of slot i start at i * kSlotBytes.
   NRIPtr<nri::Buffer> readback;
   Slot slots[kNumFrames];
+  bool createTried = false;
 };
 
 ReflectionVisibility::ReflectionVisibility()
@@ -52,26 +53,26 @@ ReflectionVisibility &ReflectionVisibility::Get() {
 }
 
 bool ReflectionVisibility::CreateQueries() {
-  if (!queries_->pool) {
-    const auto &nri = NRIInterface::Get();
-    if (!nri.GetDeviceDesc(*state().device).features.occlusion)
-      return false;
-    const nri::QueryPoolDesc desc{.queryType = nri::QueryType::OCCLUSION,
-                                  .capacity = kNumFrames * kQueriesPerSlot};
-    queries_->pool = CreateHostObject<nri::QueryPool>(
-        "query pool", "reflection-visibility",
-        [&](nri::Device &device, nri::QueryPool *&pool) {
-          return nri.CreateQueryPool(device, desc, pool);
-        });
-    if (!queries_->pool)
-      return false;
-  }
-  if (!queries_->readback) {
-    nri::BufferDesc desc{};
-    desc.size = kNumFrames * kSlotBytes;
-    queries_->readback = CreateHostBuffer(
-        desc, nri::MemoryLocation::HOST_READBACK, "reflection-visibility");
-  }
+  if (queries_->createTried)
+    return queries_->readback != nullptr;
+  queries_->createTried = true;
+  const auto &nri = NRIInterface::Get();
+  if (!nri.GetDeviceDesc(*state().device).features.occlusion)
+    return false;
+  const nri::QueryPoolDesc pool_desc{.queryType = nri::QueryType::OCCLUSION,
+                                     .capacity = kNumFrames * kQueriesPerSlot};
+  queries_->pool = CreateHostObject<nri::QueryPool>(
+      "query pool", "reflection-visibility",
+      [&](nri::Device &device, nri::QueryPool *&pool) {
+        return nri.CreateQueryPool(device, pool_desc, pool);
+      });
+  if (!queries_->pool)
+    return false;
+  nri::BufferDesc readback_desc{};
+  readback_desc.size = kNumFrames * kSlotBytes;
+  queries_->readback =
+      CreateHostBuffer(readback_desc, nri::MemoryLocation::HOST_READBACK,
+                       "reflection-visibility");
   return queries_->readback != nullptr;
 }
 
