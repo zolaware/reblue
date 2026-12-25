@@ -25,13 +25,16 @@
 #include <unordered_map>
 #include <utility>
 
+#if REX_PLATFORM_WIN32
+// Before rex/app/app.h, whose windows.h defines ERROR over nri::Message::ERROR.
+#include "core/windows_lean.h"
+#endif
+
 #include <rex/app/app.h>
 #include <rex/kernel/title_runtime.h>
 #include <rex/platform/native_window.h>
 #include <rex/ui/style.h>
 #if defined(REBLUE_D3D12)
-#include "core/windows_lean.h"
-
 #include <d3d12.h>
 #endif
 
