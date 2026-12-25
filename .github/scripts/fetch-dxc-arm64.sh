@@ -6,7 +6,7 @@
 set -euo pipefail
 
 DXC_BIN_COMMIT=781065589d5dba23598b746b3d2e457e985b1442
-DXC_BIN_DIR=thirdparty/XenosRecomp/thirdparty/dxc-bin
+DXC_BIN_DIR=thirdparty/dxc-bin
 
 fetch() {  # <path under dxc-bin> <sha256> <mode>
   local out="${DXC_BIN_DIR}/$1"

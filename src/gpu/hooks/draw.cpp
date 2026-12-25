@@ -35,7 +35,6 @@
 #include "gpu/frame.h"
 #include "gpu/host_heap.h"
 #include "gpu/reflection_visibility.h"
-#include "gpu/shaders/shader_cache.h"
 
 namespace {
 

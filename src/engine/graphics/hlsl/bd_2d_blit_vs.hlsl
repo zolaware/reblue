@@ -1,22 +1,24 @@
 // Host DXIL substitute for the engine's 2D blit VS: it's built at runtime via
-// hcgVertexShaderCreateByHlsl from HLSL text the recompiler can't see.
+// hcgVertexShaderCreateByHlsl from HLSL text, so the shader cache does not
+// hold it.
 // Y-flipped (top-left origin).
 
-#include "thirdparty/XenosRecomp/XenosRecomp/shader_common.h"
+#include "src/gpu/shaders/hlsl/bindless.hlsli"
+#include "src/gpu/shaders/hlsl/vertex_input.hlsli"
 
 #ifdef __spirv__
-#define g_BlitHalfPixelOffset \
-    vk::RawBufferLoad<float2>(g_PushConstants.SharedConstants + 336)
+#define g_BlitHalfPixelOffset SHARED_CONSTANT(float2, 336)
+#define g_VertexInputType(i) SHARED_CONSTANT(uint, 288 + (i) * 4)
 #else
 cbuffer SharedConstants : register(b2, space4)
 {
     uint4 g_VertexInputTypesArr[3] : packoffset(c18);
     float2 g_BlitHalfPixelOffset : packoffset(c21.x);
 };
+#define g_VertexInputType(i) (g_VertexInputTypesArr[(i) / 4][(i) % 4])
 #endif
 
-// Locations must match REBLUE_VERTEX_INPUT_LOCATIONS: this VS is bound against
-// a guest vertex declaration, whose input layout is numbered from that table.
+// The locations of the [[vertex_input]] entries in config/shader_layout.toml.
 struct VS_IN
 {
     [[vk::location(0)]]  uint4 Position : POSITION;

@@ -38,9 +38,6 @@ if(NOT MSVC AND CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|AMD64")
 endif()
 
 set(REBLUE_GEN_DIR "${CMAKE_CURRENT_BINARY_DIR}/generated")
-set(REBLUE_SHADER_COMMON_H
-    "${CMAKE_CURRENT_SOURCE_DIR}/thirdparty/XenosRecomp/XenosRecomp/shader_common.h")
-cmake_path(GET REBLUE_SHADER_COMMON_H PARENT_PATH REBLUE_SHADER_COMMON_DIR)
 
 # Release is what ships, and a shipped build carries no profiler.
 set(REBLUE_PROFILING_ON
@@ -117,12 +114,11 @@ function(reblue_backend_sources)
 endfunction()
 
 # The include directories and profiling define every reblue target compiles
-# with. shader_common.h is the one source of the vertex input locations, shared
-# with the recompiler and the host HLSL.
+# with.
 function(reblue_apply_includes_and_profiling target)
     target_include_directories(${target} PRIVATE
         "${CMAKE_CURRENT_SOURCE_DIR}" src "${REBLUE_GEN_DIR}"
-        "${REBLUE_SHADER_COMMON_DIR}" "${REXGLUE_ENTRYPOINT_INCLUDE_DIR}")
+        "${REXGLUE_ENTRYPOINT_INCLUDE_DIR}")
     target_compile_definitions(${target} PRIVATE
         $<${REBLUE_PROFILING_ON}:REXGLUE_ENABLE_PROFILING>)
 endfunction()
@@ -216,7 +212,6 @@ foreach(target IN LISTS REBLUE_MODULE_TARGETS REBLUE_TARGETS)
         NRI
         reblue_thirdparty
         SDL3::SDL3
-        xxHash::xxhash
         # The SDK only links TracyClient into non-Release configs, so a Release
         # build that forces zones on has to pull it in itself.
         $<${REBLUE_PROFILING_ON}:rex::TracyClient>)

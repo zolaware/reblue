@@ -1,14 +1,14 @@
-// bd_pe_ps_ms_bright (0xD386EA2FABF16CE9) from the XenosRecomp shader cache,
-// with the bright-mask export clamp reblue swaps in when it creates the shader.
+// bd_pe_ps_ms_bright (0xD386EA2FABF16CE9) with the bright-mask export clamp
+// reblue swaps in when it creates the shader.
 // Shared plumbing lives in bd_pe_ps_common.hlsli.
 
 #include "bd_pe_ps_common.hlsli"
 
 #ifdef __spirv__
 
-#define g_vCount vk::RawBufferLoad<float4>(g_PushConstants.PixelShaderConstants + 416, 0x10)
-#define g_vSampleOffsets(INDEX) select((INDEX) < 224, vk::RawBufferLoad<float4>(g_PushConstants.PixelShaderConstants + (0 + min(INDEX, 223)) * 16, 0x10), 0.0)
-#define g_vSampleWeights(INDEX) select((INDEX) < 211, vk::RawBufferLoad<float4>(g_PushConstants.PixelShaderConstants + (13 + min(INDEX, 210)) * 16, 0x10), 0.0)
+#define g_vCount PIXEL_CONSTANT(float4, 416)
+#define g_vSampleOffsets(INDEX) select((INDEX) < 224, PIXEL_CONSTANT(float4, (0 + min(INDEX, 223)) * 16), 0.0)
+#define g_vSampleWeights(INDEX) select((INDEX) < 211, PIXEL_CONSTANT(float4, (13 + min(INDEX, 210)) * 16), 0.0)
 
 #else
 
@@ -45,7 +45,7 @@ void main(BD_PE_PS_PARAMS)
 	if (p0)
 	{
 		r0.zw = r0.xy + g_vSampleOffsets(0).xy;
-		r2.xyz = tfetch2D(ScreenTexture_Texture2DDescriptorIndex, ScreenTexture_SamplerDescriptorIndex, r0.zw, float2(0, 0)).xyz;
+		r2.xyz = SampleScreen(r0.zw);
 		r0.z = g_vCount.x > c252.y;
 		r3.xyz = r2.xyz + -c252.www;
 		r1.xyz = min(r2.xyz, c252.www);
@@ -60,7 +60,7 @@ void main(BD_PE_PS_PARAMS)
 		if (p0)
 		{
 			r0.zw = r0.xy + g_vSampleOffsets(1).xy;
-			r2.xyz = tfetch2D(ScreenTexture_Texture2DDescriptorIndex, ScreenTexture_SamplerDescriptorIndex, r0.zw, float2(0, 0)).xyz;
+			r2.xyz = SampleScreen(r0.zw);
 			r0.z = g_vCount.x > c255.x;
 			r1.xyz = r2.zxy * g_vSampleWeights(1).zxy + r1.zxy;
 			r3.xyz = r2.xyz + -c252.www;
@@ -75,7 +75,7 @@ void main(BD_PE_PS_PARAMS)
 			if (p0)
 			{
 				r0.zw = r0.xy + g_vSampleOffsets(2).xy;
-				r2.xyz = tfetch2D(ScreenTexture_Texture2DDescriptorIndex, ScreenTexture_SamplerDescriptorIndex, r0.zw, float2(0, 0)).xyz;
+				r2.xyz = SampleScreen(r0.zw);
 				r0.z = g_vCount.x > c251.y;
 				r1.xyz = r2.zxy * g_vSampleWeights(2).zxy + r1.zxy;
 				r3.xyz = r2.xyz + -c252.www;
@@ -90,7 +90,7 @@ void main(BD_PE_PS_PARAMS)
 				if (p0)
 				{
 					r0.zw = r0.xy + g_vSampleOffsets(3).xy;
-					r2.xyz = tfetch2D(ScreenTexture_Texture2DDescriptorIndex, ScreenTexture_SamplerDescriptorIndex, r0.zw, float2(0, 0)).xyz;
+					r2.xyz = SampleScreen(r0.zw);
 					r0.z = g_vCount.x > c253.w;
 					r1.xyz = r2.zxy * g_vSampleWeights(3).zxy + r1.zxy;
 					r3.xyz = r2.xyz + -c252.www;
@@ -105,7 +105,7 @@ void main(BD_PE_PS_PARAMS)
 					if (p0)
 					{
 						r0.zw = r0.xy + g_vSampleOffsets(4).xy;
-						r2.xyz = tfetch2D(ScreenTexture_Texture2DDescriptorIndex, ScreenTexture_SamplerDescriptorIndex, r0.zw, float2(0, 0)).xyz;
+						r2.xyz = SampleScreen(r0.zw);
 						r0.z = g_vCount.x > c254.w;
 						r1.xyz = r2.zxy * g_vSampleWeights(4).zxy + r1.zxy;
 						r3.xyz = r2.xyz + -c252.www;
@@ -120,7 +120,7 @@ void main(BD_PE_PS_PARAMS)
 						if (p0)
 						{
 							r0.zw = r0.xy + g_vSampleOffsets(5).xy;
-							r2.xyz = tfetch2D(ScreenTexture_Texture2DDescriptorIndex, ScreenTexture_SamplerDescriptorIndex, r0.zw, float2(0, 0)).xyz;
+							r2.xyz = SampleScreen(r0.zw);
 							r0.z = g_vCount.x > c252.x;
 							r1.xyz = r2.zxy * g_vSampleWeights(5).zxy + r1.zxy;
 							r3.xyz = r2.xyz + -c252.www;
@@ -135,7 +135,7 @@ void main(BD_PE_PS_PARAMS)
 							if (p0)
 							{
 								r0.zw = r0.xy + g_vSampleOffsets(6).xy;
-								r2.xyz = tfetch2D(ScreenTexture_Texture2DDescriptorIndex, ScreenTexture_SamplerDescriptorIndex, r0.zw, float2(0, 0)).xyz;
+								r2.xyz = SampleScreen(r0.zw);
 								r0.z = g_vCount.x > c251.x;
 								r1.xyz = r2.zxy * g_vSampleWeights(6).zxy + r1.zxy;
 								r3.xyz = r2.xyz + -c252.www;
@@ -150,7 +150,7 @@ void main(BD_PE_PS_PARAMS)
 								if (p0)
 								{
 									r0.zw = r0.xy + g_vSampleOffsets(7).xy;
-									r2.xyz = tfetch2D(ScreenTexture_Texture2DDescriptorIndex, ScreenTexture_SamplerDescriptorIndex, r0.zw, float2(0, 0)).xyz;
+									r2.xyz = SampleScreen(r0.zw);
 									r0.z = g_vCount.x > c251.w;
 									r1.xyz = r2.zxy * g_vSampleWeights(7).zxy + r1.zxy;
 									r3.xyz = r2.xyz + -c252.www;
@@ -165,7 +165,7 @@ void main(BD_PE_PS_PARAMS)
 									if (p0)
 									{
 										r0.zw = r0.xy + g_vSampleOffsets(8).xy;
-										r2.xyz = tfetch2D(ScreenTexture_Texture2DDescriptorIndex, ScreenTexture_SamplerDescriptorIndex, r0.zw, float2(0, 0)).xyz;
+										r2.xyz = SampleScreen(r0.zw);
 										r0.z = g_vCount.x > c253.y;
 										r1.xyz = r2.zxy * g_vSampleWeights(8).zxy + r1.zxy;
 										r3.xyz = r2.xyz + -c252.www;
@@ -180,7 +180,7 @@ void main(BD_PE_PS_PARAMS)
 										if (p0)
 										{
 											r0.zw = r0.xy + g_vSampleOffsets(9).xy;
-											r2.xyz = tfetch2D(ScreenTexture_Texture2DDescriptorIndex, ScreenTexture_SamplerDescriptorIndex, r0.zw, float2(0, 0)).xyz;
+											r2.xyz = SampleScreen(r0.zw);
 											r0.z = g_vCount.x > c251.z;
 											r1.xyz = r2.zxy * g_vSampleWeights(9).zxy + r1.zxy;
 											r3.xyz = r2.xyz + -c252.www;
@@ -195,7 +195,7 @@ void main(BD_PE_PS_PARAMS)
 											if (p0)
 											{
 												r0.zw = r0.xy + g_vSampleOffsets(10).xy;
-												r2.xyz = tfetch2D(ScreenTexture_Texture2DDescriptorIndex, ScreenTexture_SamplerDescriptorIndex, r0.zw, float2(0, 0)).xyz;
+												r2.xyz = SampleScreen(r0.zw);
 												r0.z = g_vCount.x > c253.x;
 												r1.xyz = r2.zxy * g_vSampleWeights(10).zxy + r1.zxy;
 												r3.xyz = r2.xyz + -c252.www;
@@ -210,7 +210,7 @@ void main(BD_PE_PS_PARAMS)
 												if (p0)
 												{
 													r0.zw = r0.xy + g_vSampleOffsets(11).xy;
-													r2.xyz = tfetch2D(ScreenTexture_Texture2DDescriptorIndex, ScreenTexture_SamplerDescriptorIndex, r0.zw, float2(0, 0)).xyz;
+													r2.xyz = SampleScreen(r0.zw);
 													r0.z = g_vCount.x > c252.z;
 													r1.xyz = r2.zxy * g_vSampleWeights(11).zxy + r1.zxy;
 													r3.xyz = r2.xyz + -c252.www;
@@ -225,7 +225,7 @@ void main(BD_PE_PS_PARAMS)
 													if (p0)
 													{
 														r0.xy = r0.xy + g_vSampleOffsets(12).xy;
-														r3.xyz = tfetch2D(ScreenTexture_Texture2DDescriptorIndex, ScreenTexture_SamplerDescriptorIndex, r0.xy, float2(0, 0)).xyz;
+														r3.xyz = SampleScreen(r0.xy);
 														r0.xyz = r3.zxy * g_vSampleWeights(12).zxy + r1.zxy;
 														r2.xyz = r3.xyz + -c252.www;
 														r1.xyz = min(r3.xyz, c252.www);

@@ -1,0 +1,459 @@
+header = "reblue_shader.hlsli"
+alpha_test_variants = true
+pixel_position_expression = "float4((iPos.xy * g_PixelScaleInv - 0.5) * float2(iFace ? 1.0 : -1.0, 1.0), 0.0, 0.0)"
+
+# The file names of the sun shadow shaders on the disc.
+[shader_names]
+bd_caustics_ps = "0x02F3FE3370653D9B"
+bd_caustics_ps_ref = "0xC6AD22F960883F72"
+bd_fur_ps = "0xD94FD5175EEE4951"
+bd_fur_ps_nz = "0x8F27CFD9F823B81D"
+bd_fur_ps_nz1 = "0xF71AD7E90B661B3D"
+bd_fur_ps_nz2 = "0xFFC12F60DD11E622"
+bd_glass_ps = "0x9AF701FE87C858AE"
+bd_glass_ps_ref = "0x544FFACAA166E417"
+bd_mirror_ps = "0x8ADCF394F3205A06"
+bd_mirror_ps_ref = "0x517DE919265679D3"
+bd_normal_ps = "0xFB83DD3F5E67CEB7"
+bd_normal_ps_barrier = "0xCCA789890600F4B6"
+bd_normal_ps_dir = "0xD16823E3570521D7"
+bd_normal_ps_ref = "0xEB3ADDDCA069A291"
+bd_normal_ps_spot = "0x7276D92E89FD906D"
+bd_normal_ps_wind = "0xBEE9FB4516ADF0EF"
+bd_ssscatter_ps = "0xC416A47AC59B6D06"
+bd_ssscatter_ps_inner = "0x03913BE4A5194D9F"
+bd_ssscatter_ps_ref = "0xD24ED927BCD31706"
+bd_toon_ps = "0xDEE2B1556C478B0C"
+bd_toon_ps_nz = "0x5490CD78FB236EFC"
+bd_toon_ps_nz1 = "0xFF1D9B680C0979C3"
+bd_toon_ps_nz2 = "0x84BB0D31E8AE00A4"
+bd_toon_ps_ref = "0xD3A679F94675F358"
+bd_toon_ps_sp = "0xB6C9D371D5B29F0B"
+bd_waterfall_ps = "0xC4CB4438AAEA8DEC"
+bd_waterfall_ps_ref = "0x98ACAF8DFAFD3BD9"
+
+[compile.dxil]
+arguments = ["-HV", "2021", "-all-resources-bound", "-Wno-ignored-attributes", "-Qstrip_reflect", "-Qstrip_debug"]
+
+[compile.spirv]
+arguments = ["-HV", "2021", "-all-resources-bound", "-fvk-use-dx-layout", "-Qstrip_debug"]
+vertex_arguments = ["-fvk-invert-y"]
+
+[[shared_constant]]
+name = "g_BooleansArray"
+type = "uint4"
+offset = 256
+count = 2
+
+[[shared_constant]]
+name = "g_VertexInputTypes"
+type = "uint4"
+offset = 288
+count = 3
+
+[[shared_constant]]
+name = "g_PixelScaleInv"
+type = "float2"
+offset = 344
+
+[[shared_constant]]
+name = "g_ShadowComparisonSlots"
+type = "uint"
+offset = 368
+
+[[shared_constant]]
+name = "g_ShadowNearIndex"
+type = "uint"
+offset = 372
+
+[[shared_constant]]
+name = "g_ShadowNearBand"
+type = "float"
+offset = 376
+
+[[shared_constant]]
+name = "g_ShadowPcfScale"
+type = "float"
+offset = 380
+
+[[shared_constant]]
+name = "g_ShadowNearUV"
+type = "float4"
+offset = 384
+
+[[shared_constant]]
+name = "g_ShadowNearDepth"
+type = "float2"
+offset = 400
+
+[[shared_constant]]
+name = "g_HalfPixelOffset"
+type = "float2"
+offset = 408
+
+[[shared_constant]]
+name = "g_AlphaTestReference"
+type = "float"
+offset = 416
+
+[[shared_constant]]
+name = "g_AlphaTestFunction"
+type = "uint"
+offset = 420
+
+[[shared_constant]]
+name = "g_VertexIndexOffset"
+type = "int"
+offset = 424
+
+[[shared_constant]]
+name = "g_VertexIndexMin"
+type = "uint"
+offset = 428
+
+[[shared_constant]]
+name = "g_VertexIndexMax"
+type = "uint"
+offset = 432
+
+[[shared_constant]]
+name = "g_PointSize"
+type = "uint"
+offset = 436
+
+[[shared_constant]]
+name = "g_PointSizeMin"
+type = "uint"
+offset = 440
+
+[[shared_constant]]
+name = "g_PointSizeMax"
+type = "uint"
+offset = 444
+
+# The translator needs this entry to accept a texture fetch. The functions of
+# reblue_shader.hlsli read no fetch constant, and the host does not write it.
+[[shared_constant]]
+name = "g_TextureFetchConstants"
+type = "uint4"
+offset = 448
+count = 24
+
+[[vertex_input]]
+usage = "Position"
+format = "32_32_32_32"
+integer = true
+location = 0
+wrapper = "decodeVertexInput(g_VertexInputType(0), iPosition0, 0.0)"
+
+[[vertex_input]]
+usage = "Position"
+index = 1
+format = "32_32_32_32"
+integer = true
+location = 1
+wrapper = "decodeVertexInput(g_VertexInputType(1), iPosition1, 0.0)"
+
+[[vertex_input]]
+usage = "Position"
+index = 2
+format = "32_32_32_32"
+integer = true
+location = 2
+wrapper = "decodeVertexInput(g_VertexInputType(2), iPosition2, 0.0)"
+
+[[vertex_input]]
+usage = "Position"
+index = 3
+format = "32_32_32_32"
+integer = true
+location = 3
+wrapper = "decodeVertexInput(g_VertexInputType(3), iPosition3, 0.0)"
+
+[[vertex_input]]
+usage = "Position"
+index = 4
+format = "32_32_32_32"
+integer = true
+location = 4
+wrapper = "decodeVertexInput(g_VertexInputType(4), iPosition4, 0.0)"
+
+[[vertex_input]]
+usage = "Normal"
+format = "32_32_32_32"
+integer = true
+location = 5
+wrapper = "decodeVertexInput(g_VertexInputType(5), iNormal0, 1.0)"
+
+[[vertex_input]]
+usage = "Tangent"
+format = "32_32_32_32"
+integer = true
+location = 6
+wrapper = "decodeVertexInput(g_VertexInputType(6), iTangent0, 1.0)"
+
+[[vertex_input]]
+usage = "TexCoord"
+format = "32_32_32_32"
+integer = true
+location = 7
+wrapper = "decodeVertexInput(g_VertexInputType(7), iTexCoord0, 1.0)"
+
+[[vertex_input]]
+usage = "TexCoord"
+index = 1
+format = "32_32_32_32"
+integer = true
+location = 8
+wrapper = "decodeVertexInput(g_VertexInputType(8), iTexCoord1, 1.0)"
+
+[[vertex_input]]
+usage = "TexCoord"
+index = 2
+format = "32_32_32_32"
+integer = true
+location = 9
+wrapper = "decodeVertexInput(g_VertexInputType(9), iTexCoord2, 1.0)"
+
+[[vertex_input]]
+usage = "Color"
+format = "32_32_32_32"
+integer = true
+location = 10
+wrapper = "decodeVertexInput(g_VertexInputType(10), iColor0, 1.0)"
+
+[[compare_fetch]]
+shaders = [
+  "bd_caustics_ps",
+  "bd_toon_ps",
+  "bd_toon_ps_nz",
+  "bd_toon_ps_nz1",
+  "bd_toon_ps_nz2",
+  "bd_toon_ps_sp",
+]
+register = 1
+function = "REBLUE_SHADOW_TAP({texture}, {uv}, {center}, {ref})"
+
+[[compare_fetch]]
+shaders = [
+  "bd_normal_ps",
+  "bd_normal_ps_barrier",
+  "bd_normal_ps_dir",
+  "bd_normal_ps_spot",
+  "bd_normal_ps_wind",
+]
+register = 3
+function = "REBLUE_SHADOW_TAP({texture}, {uv}, {center}, {ref})"
+
+[[compare_fetch]]
+shaders = ["bd_glass_ps"]
+register = 4
+function = "REBLUE_SHADOW_TAP({texture}, {uv}, {center}, {ref})"
+
+[[compare_fetch]]
+shaders = ["bd_toon_ps", "bd_toon_ps_sp"]
+register = 5
+function = "REBLUE_SHADOW_TAP({texture}, {uv}, {center}, {ref})"
+
+[[compare_fetch]]
+shaders = [
+  "bd_caustics_ps",
+  "bd_normal_ps",
+  "bd_normal_ps_dir",
+  "bd_normal_ps_spot",
+  "bd_normal_ps_wind",
+  "bd_toon_ps_nz",
+  "bd_toon_ps_nz1",
+  "bd_toon_ps_nz2",
+]
+register = 6
+function = "REBLUE_SHADOW_TAP({texture}, {uv}, {center}, {ref})"
+
+[[compare_fetch]]
+shaders = ["bd_ssscatter_ps_inner"]
+register = 7
+function = "REBLUE_SHADOW_TAP({texture}, {uv}, {center}, {ref})"
+
+[[compare_fetch]]
+shaders = ["bd_fur_ps_nz"]
+register = 8
+function = "REBLUE_SHADOW_TAP({texture}, {uv}, {center}, {ref})"
+
+[[compare_fetch]]
+shaders = ["bd_normal_ps_barrier"]
+register = 10
+function = "REBLUE_SHADOW_TAP({texture}, {uv}, {center}, {ref})"
+
+# No compare of these shaders matches the rule. The taps in the register count
+# toward the center of the kernel.
+[[compare_fetch]]
+shaders = ["bd_ssscatter_ps_inner"]
+register = 6
+function = "REBLUE_SHADOW_TAP({texture}, {uv}, {center}, {ref})"
+allow_unused = true
+
+[[compare_fetch]]
+shaders = ["bd_glass_ps"]
+register = 1
+function = "REBLUE_SHADOW_TAP({texture}, {uv}, {center}, {ref})"
+allow_unused = true
+
+# The tap offsets of the shadow kernel, 0.5 + k and 1.0 + k.
+[[literal_rule]]
+shaders = ["bd_caustics_ps"]
+literals = ["c250.z", "c251.y", "c252.z", "c253.y", "c255.xyzw"]
+expression = "REBLUE_SHADOW_OFFSET({value})"
+
+[[literal_rule]]
+shaders = ["bd_caustics_ps_ref"]
+literals = ["c250.y", "c251.y", "c252.z", "c253.y", "c255.xyzw"]
+expression = "REBLUE_SHADOW_OFFSET({value})"
+
+[[literal_rule]]
+shaders = ["bd_fur_ps"]
+literals = ["c251.z", "c254.xyz"]
+expression = "REBLUE_SHADOW_OFFSET({value})"
+
+[[literal_rule]]
+shaders = ["bd_fur_ps_nz"]
+literals = ["c248.x", "c254.xyz"]
+expression = "REBLUE_SHADOW_OFFSET({value})"
+
+[[literal_rule]]
+shaders = ["bd_fur_ps_nz1", "bd_fur_ps_nz2"]
+literals = ["c249.x", "c253.xyz"]
+expression = "REBLUE_SHADOW_OFFSET({value})"
+
+[[literal_rule]]
+shaders = ["bd_glass_ps", "bd_glass_ps_ref"]
+literals = ["c248.y", "c250.w", "c251.z", "c252.y", "c255.xyzw"]
+expression = "REBLUE_SHADOW_OFFSET({value})"
+
+[[literal_rule]]
+shaders = ["bd_mirror_ps", "bd_mirror_ps_ref"]
+literals = ["c249.x", "c250.w", "c251.w", "c253.w", "c255.xyzw"]
+expression = "REBLUE_SHADOW_OFFSET({value})"
+
+[[literal_rule]]
+shaders = ["bd_normal_ps", "bd_normal_ps_barrier", "bd_normal_ps_wind"]
+literals = ["c250.z", "c251.w", "c252.w", "c254.xyzw", "c255.x"]
+expression = "REBLUE_SHADOW_OFFSET({value})"
+
+[[literal_rule]]
+shaders = ["bd_normal_ps_dir", "bd_normal_ps_spot"]
+literals = ["c252.xyw", "c253.w", "c255.xyzw"]
+expression = "REBLUE_SHADOW_OFFSET({value})"
+
+[[literal_rule]]
+shaders = ["bd_normal_ps_ref"]
+literals = ["c250.xz", "c251.w", "c252.w", "c254.xyzw"]
+expression = "REBLUE_SHADOW_OFFSET({value})"
+
+[[literal_rule]]
+shaders = ["bd_ssscatter_ps"]
+literals = ["c250.xyz", "c251.y", "c255.xyzw"]
+expression = "REBLUE_SHADOW_OFFSET({value})"
+
+[[literal_rule]]
+shaders = ["bd_ssscatter_ps_inner"]
+literals = ["c251.xy", "c252.z", "c253.w", "c255.xyzw"]
+expression = "REBLUE_SHADOW_OFFSET({value})"
+
+[[literal_rule]]
+shaders = ["bd_ssscatter_ps_ref"]
+literals = ["c250.yz", "c251.w", "c252.w", "c255.xyzw"]
+expression = "REBLUE_SHADOW_OFFSET({value})"
+
+[[literal_rule]]
+shaders = ["bd_toon_ps"]
+literals = ["c250.yzw", "c252.w", "c254.xyzw"]
+expression = "REBLUE_SHADOW_OFFSET({value})"
+
+[[literal_rule]]
+shaders = ["bd_toon_ps_nz"]
+literals = ["c247.xz", "c248.z", "c250.z", "c254.xyzw"]
+expression = "REBLUE_SHADOW_OFFSET({value})"
+
+[[literal_rule]]
+shaders = ["bd_toon_ps_nz1"]
+literals = ["c248.x", "c249.z", "c250.z", "c251.y", "c254.xyzw"]
+expression = "REBLUE_SHADOW_OFFSET({value})"
+
+[[literal_rule]]
+shaders = ["bd_toon_ps_nz2"]
+literals = ["c248.w", "c249.y", "c250.y", "c251.y", "c254.xyzw"]
+expression = "REBLUE_SHADOW_OFFSET({value})"
+
+[[literal_rule]]
+shaders = ["bd_toon_ps_ref"]
+literals = ["c249.x", "c250.yw", "c252.w", "c254.xyzw"]
+expression = "REBLUE_SHADOW_OFFSET({value})"
+
+[[literal_rule]]
+shaders = ["bd_toon_ps_sp"]
+literals = ["c248.x", "c249.y", "c250.z", "c252.w", "c255.xyzw"]
+expression = "REBLUE_SHADOW_OFFSET({value})"
+
+[[literal_rule]]
+shaders = ["bd_waterfall_ps"]
+literals = ["c250.y", "c251.z", "c252.w", "c253.w", "c255.xyzw"]
+expression = "REBLUE_SHADOW_OFFSET({value})"
+
+[[literal_rule]]
+shaders = ["bd_waterfall_ps_ref"]
+literals = ["c250.x", "c251.z", "c252.z", "c253.w", "c255.xyzw"]
+expression = "REBLUE_SHADOW_OFFSET({value})"
+
+# The step that moves the kernel of neighboring pixels apart, which prints a
+# checkerboard.
+[[literal_rule]]
+shaders = ["bd_caustics_ps", "bd_caustics_ps_ref"]
+literals = ["c254.z"]
+expression = "0.0f"
+
+[[literal_rule]]
+shaders = ["bd_fur_ps", "bd_glass_ps_ref", "bd_normal_ps_dir", "bd_normal_ps_spot"]
+literals = ["c253.x"]
+expression = "0.0f"
+
+[[literal_rule]]
+shaders = ["bd_fur_ps_nz", "bd_toon_ps_nz"]
+literals = ["c251.z"]
+expression = "0.0f"
+
+[[literal_rule]]
+shaders = [
+  "bd_fur_ps_nz1",
+  "bd_fur_ps_nz2",
+  "bd_mirror_ps_ref",
+  "bd_normal_ps",
+  "bd_normal_ps_barrier",
+  "bd_normal_ps_ref",
+  "bd_normal_ps_wind",
+  "bd_ssscatter_ps",
+  "bd_ssscatter_ps_ref",
+  "bd_toon_ps",
+  "bd_toon_ps_ref",
+]
+literals = ["c252.z"]
+expression = "0.0f"
+
+[[literal_rule]]
+shaders = [
+  "bd_glass_ps",
+  "bd_ssscatter_ps_inner",
+  "bd_waterfall_ps",
+  "bd_waterfall_ps_ref",
+]
+literals = ["c253.z"]
+expression = "0.0f"
+
+[[literal_rule]]
+shaders = ["bd_mirror_ps", "bd_toon_ps_nz1", "bd_toon_ps_nz2"]
+literals = ["c252.x"]
+expression = "0.0f"
+
+[[literal_rule]]
+shaders = ["bd_toon_ps_sp"]
+literals = ["c251.x"]
+expression = "0.0f"

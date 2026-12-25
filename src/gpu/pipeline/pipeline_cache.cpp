@@ -28,7 +28,6 @@
 #include "core/logging.h"
 #include "gpu/device.h"
 #include "gpu/occlusion.h"
-#include "gpu/shaders/shader_cache.h"
 
 namespace bd::gpu {
 

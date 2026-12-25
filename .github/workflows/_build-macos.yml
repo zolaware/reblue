@@ -82,12 +82,6 @@ jobs:
         with:
           key: mac-${{ matrix.arch }}
 
-      # ccache drags in Homebrew's fmt, and on Intel the Homebrew prefix is
-      # /usr/local, which clang reaches before the SDK. The two disagree over
-      # whether detail::allocate exists, and the SDK's libfmt decides the link.
-      - name: Drop the Homebrew fmt headers
-        run: rm -rf /usr/local/include/fmt
-
       - name: Fetch ReXGlue SDK (${{ inputs.sdk_tag }})
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

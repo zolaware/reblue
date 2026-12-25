@@ -36,7 +36,6 @@
 #include "gpu/device.h"
 #include "gpu/format.h"
 #include "gpu/pipeline/pipeline_cache.h"
-#include "gpu/shaders/shader_cache.h"
 #include "gpu/vertex_declaration.h"
 
 namespace bd::gpu {

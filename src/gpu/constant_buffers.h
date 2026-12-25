@@ -16,13 +16,13 @@
 #include <array>
 #include <cstddef>
 #include <rex/types.h>
+#include <rex/xenos/state.h>
 
 #include "gpu/command_list.h"
 
 namespace bd::gpu {
 
-// Layout is fixed by the recompiled shader prelude. A change means regenerating
-// every shader.
+// Laid out by config/shader_layout.toml and the host shaders that read it.
 struct SharedConstants {
   u32 texture2DIndices[16]{};
   u32 texture3DIndices[16]{};
@@ -34,33 +34,29 @@ struct SharedConstants {
   float blitHalfPixelOffsetY{};
   float pixelScaleInvX{1.0f};
   float pixelScaleInvY{1.0f};
-  u32 scaledFetchSlots{};
-  float fetchScaleX{1.0f};
-  float fetchScaleY{1.0f};
-  float alphaThreshold{};
+  u32 _pad160[4]{};
   u32 shadowComparisonSlots{};
   // A band of 0 turns the near sun map off.
   u32 shadowNearIndex{};
   float shadowNearBand{};
   // Scales the PCF tap offsets, which are shader literals in 1/1024 map units.
+  // The [[literal_rule]] entries of the layout apply it.
   float shadowPcfScale{1.0f};
   float shadowNearUV[4]{1.0f, 1.0f, 0.0f, 0.0f};
   float shadowNearDepth[2]{1.0f, 0.0f};
   float halfPixelOffsetX{};
   float halfPixelOffsetY{};
+  float alphaTestReference{};
+  rex::xenos::CompareFunction alphaTestFunction =
+      rex::xenos::CompareFunction::kAlways;
+  i32 vertexIndexOffset{};
+  u32 vertexIndexMin{};
+  u32 vertexIndexMax{0xFFFFFF};
+  // In eighths of a pixel.
+  u32 pointSize{8};
+  u32 pointSizeMin{8};
+  u32 pointSizeMax{8};
 };
-REX_STATIC_ASSERT_SIZE(SharedConstants, 0x1A0);
-static_assert(offsetof(SharedConstants, vertexInputTypes) == 288);
-static_assert(offsetof(SharedConstants, alphaThreshold) == 364);
-static_assert(offsetof(SharedConstants, shadowPcfScale) == 380);
-static_assert(offsetof(SharedConstants, halfPixelOffsetX) == 408);
-static_assert(offsetof(SharedConstants, shadowComparisonSlots) == 368);
-static_assert(offsetof(SharedConstants, shadowNearIndex) == 372);
-static_assert(offsetof(SharedConstants, shadowNearUV) == 384);
-static_assert(offsetof(SharedConstants, shadowNearDepth) == 400);
-static_assert(offsetof(SharedConstants, pixelScaleInvX) == 0x158);
-static_assert(offsetof(SharedConstants, scaledFetchSlots) == 0x160);
-static_assert(offsetof(SharedConstants, fetchScaleX) == 0x164);
 
 // memory stays valid until ResetFrame.
 struct ConstantAllocation {

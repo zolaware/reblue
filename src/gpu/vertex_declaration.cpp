@@ -17,29 +17,35 @@
 #include <rex/hash.h>
 
 #include "core/logging.h"
+#include "generated/shaders/shared_constants.h"
 #include "gpu/device.h"
 #include "gpu/format.h"
 #include "gpu/host_heap.h"
 #include "gpu/pipeline/pipeline_precache.h"
-
-#define SHADER_COMMON_HOST
-#include <shader_common.h>
 
 namespace bd::gpu {
 
 namespace {
 std::mutex g_declByHashMutex;
 std::unordered_map<u64, GuestVertexDeclaration *> g_declByHash;
-// The table the recompiler tags [[vk::location]] from.
 struct Location {
   D3DDeclUsage usage;
   u32 usageIndex;
   u32 location;
 };
-#define REBLUE_VERTEX_LOCATION_ROW(u, i, l) {D3DDeclUsage::k##u, i, l},
 constexpr Location kLocations[] = {
-    REBLUE_VERTEX_INPUT_LOCATIONS(REBLUE_VERTEX_LOCATION_ROW)};
-#undef REBLUE_VERTEX_LOCATION_ROW
+    {D3DDeclUsage::kPosition, 0, rex::shader::kPosition0Location},
+    {D3DDeclUsage::kPosition, 1, rex::shader::kPosition1Location},
+    {D3DDeclUsage::kPosition, 2, rex::shader::kPosition2Location},
+    {D3DDeclUsage::kPosition, 3, rex::shader::kPosition3Location},
+    {D3DDeclUsage::kPosition, 4, rex::shader::kPosition4Location},
+    {D3DDeclUsage::kNormal, 0, rex::shader::kNormal0Location},
+    {D3DDeclUsage::kTangent, 0, rex::shader::kTangent0Location},
+    {D3DDeclUsage::kTexCoord, 0, rex::shader::kTexCoord0Location},
+    {D3DDeclUsage::kTexCoord, 1, rex::shader::kTexCoord1Location},
+    {D3DDeclUsage::kTexCoord, 2, rex::shader::kTexCoord2Location},
+    {D3DDeclUsage::kColor, 0, rex::shader::kColor0Location},
+};
 
 static_assert(std::ranges::all_of(kLocations, [](const Location &loc) {
   return loc.location <
@@ -57,7 +63,7 @@ constexpr auto resolve_location = [](D3DDeclUsage usage, u32 usage_index) {
   return kNoLocation;
 };
 
-// bd_2d_blit_vs.hlsl writes these three [[vk::location]] values by hand.
+// The [[vk::location]] values in bd_2d_blit_vs.hlsl.
 static_assert(resolve_location(D3DDeclUsage::kPosition, 0) == 0 &&
               resolve_location(D3DDeclUsage::kTexCoord, 0) == 7 &&
               resolve_location(D3DDeclUsage::kColor, 0) == 10);

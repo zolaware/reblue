@@ -23,6 +23,7 @@
 #include <rex/types.h>
 #include <rex/utility.h>
 #include <rex/xenos/format.h>
+#include <rex/xenos/shader_cache.h>
 #include <span>
 #include <string_view>
 #include <unordered_set>
@@ -32,7 +33,6 @@
 #include "gpu/command_list.h"
 #include "gpu/d3d.h"
 #include "gpu/nri_interface.h"
-#include "gpu/shaders/shader_cache.h"
 
 namespace bd::gpu {
 
@@ -300,12 +300,11 @@ struct GuestShader : rex::NonCopyable {
 
   ResourceType type = ResourceType::VertexShader;
 
-  // Index 1 is a pixel shader that discards on the alpha test.
-  // A null bytecode means not built.
+  // Index 1 is a pixel shader with the alpha test. A null bytecode means not
+  // built.
   nri::ShaderDesc shaders[2]{};
-  // Backs shaders[i].bytecode when the cache does not hold it decoded.
-  std::vector<u8> bytecode[2];
-  const ShaderCacheEntry *shaderCacheEntry = nullptr;
+  // Null for a shader the cache does not hold, such as the blit pair.
+  const rex::xenos::ShaderCacheEntry *shaderCacheEntry = nullptr;
   bool samplesReflection = false;
 
   GuestShader() = default;
@@ -369,7 +368,7 @@ const nri::ShaderDesc *GetOrCreateShader(GuestShader *shader, bool alphaTest);
 
 GuestShader *FindGuestShaderByHash(u64 hash);
 
-void ResetShaderCacheEntries();
+void ResetShaders();
 
 GuestTexture *GetOrCreateDebugTexture();
 

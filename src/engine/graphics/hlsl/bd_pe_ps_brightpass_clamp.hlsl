@@ -1,12 +1,12 @@
-// bd_pe_ps_brightpass (0xFFDBD782126EB6E8) from the XenosRecomp shader cache,
-// with the bright-mask export clamp reblue swaps in when it creates the shader.
+// bd_pe_ps_brightpass (0xFFDBD782126EB6E8) with the bright-mask export clamp
+// reblue swaps in when it creates the shader.
 // Shared plumbing lives in bd_pe_ps_common.hlsli.
 
 #include "bd_pe_ps_common.hlsli"
 
 #ifdef __spirv__
 
-#define g_vParam vk::RawBufferLoad<float4>(g_PushConstants.PixelShaderConstants + 432, 0x10)
+#define g_vParam PIXEL_CONSTANT(float4, 432)
 
 #else
 
@@ -29,7 +29,7 @@ void main(BD_PE_PS_PARAMS)
 
 	BD_PE_PS_REGISTERS;
 
-	r0.xyz = tfetch2D(ScreenTexture_Texture2DDescriptorIndex, ScreenTexture_SamplerDescriptorIndex, r0.xy, float2(0, 0)).xyz;
+	r0.xyz = SampleScreen(r0.xy);
 	r1.xyz = r0.xyz + -g_vParam.xxx;
 	r0.xzw = min(r0.xyz, c254.xxx);
 	ps = max(g_vParam.y, g_vParam.y);

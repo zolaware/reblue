@@ -33,27 +33,14 @@ if(REBLUE_D3D12)
     set(REBLUE_AGILITY_SDK_VERSION "${NRI_AGILITY_SDK_VERSION_MAJOR}" PARENT_SCOPE)
 endif()
 
-add_subdirectory(XenosRecomp EXCLUDE_FROM_ALL)
-target_compile_definitions(XenosRecomp PRIVATE REBLUE_RECOMP)
-target_precompile_headers(XenosRecomp PRIVATE <fmt/format.h>)
-
-if(NOT TARGET xxHash::xxhash)
-    set(XXHASH_BUILD_XXHSUM OFF CACHE BOOL "" FORCE)
-    set(build_shared_prev ${BUILD_SHARED_LIBS})
-    set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
-    add_subdirectory(XenosRecomp/thirdparty/xxHash/cmake_unofficial EXCLUDE_FROM_ALL)
-    set(BUILD_SHARED_LIBS ${build_shared_prev} CACHE BOOL "" FORCE)
+# vcpkg installs dxc on Windows only.
+if(NOT WIN32)
+    add_subdirectory(dxc-bin EXCLUDE_FROM_ALL)
 endif()
 
 add_library(reblue_thirdparty OBJECT
     miniz/miniz.cpp
-    stb/stb_image.cpp
-    zstd/zstddeclib.c)
-
-if(REBLUE_VULKAN_TARGETS)
-    target_sources(reblue_thirdparty PRIVATE
-        XenosRecomp/thirdparty/smol-v/source/smolv.cpp)
-endif()
+    stb/stb_image.cpp)
 
 # Built as C++ so a Lua error unwinds as an exception through host code.
 file(GLOB reblue_lua_sources CONFIGURE_DEPENDS lua/*.c)
@@ -72,8 +59,6 @@ target_include_directories(reblue_thirdparty SYSTEM PUBLIC
     miniz
     picosha2
     stb
-    tomlplusplus/include
-    zstd
-    XenosRecomp/thirdparty/smol-v/source)
+    tomlplusplus/include)
 target_compile_options(reblue_thirdparty PRIVATE -w)
 target_link_libraries(reblue_thirdparty PRIVATE rex::sdk)

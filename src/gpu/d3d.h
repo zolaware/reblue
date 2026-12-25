@@ -170,7 +170,6 @@ REX_STATIC_ASSERT_SIZE(D3DVertexShader, 0x18);
 REX_STATIC_ASSERT_SIZE(D3DPixelShader, 0x18);
 REX_STATIC_ASSERT_SIZE(D3DVertexDeclaration, 0x18);
 
-// Layout as in thirdparty/XenosRecomp/XenosRecomp/shader.h.
 struct ShaderContainer {
   be_u32 flags;
   be_u32 virtualSize;

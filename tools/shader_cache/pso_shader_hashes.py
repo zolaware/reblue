@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Compute reblue shader-cache content hashes for loose .vso/.pso files.
 
-Replicates XenosRecomp's container scan (XenosRecomp/main.cpp): scan for the
-X360 shader container magic ((flags & 0xFFFFFF00) == 0x102A1100, big-endian),
-hash XXH3_64 over virtualSize+physicalSize bytes from the container start.
+Scans for the X360 shader container magic ((flags & 0xFFFFFF00) == 0x102A1100,
+big-endian) and hashes XXH3_64 over virtualSize+physicalSize bytes from the
+container start.
 These hashes match ShaderCacheEntry.hash at runtime.
 
 Usage: pso_shader_hashes.py <shader-dir> [out.csv]

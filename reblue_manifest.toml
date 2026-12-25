@@ -14,6 +14,14 @@ sdk_version = "0.16.0"
 name = "reblue"
 hook_sources = ["src"]
 
+[shaders]
+input = "assets"
+layout = "config/shader_layout.toml"
+include_directories = ["src/gpu/shaders/hlsl"]
+out_directory_path = "generated/shaders"
+targets = ["dxil", "spirv"]
+dxc_directory = "out/dxc"
+
 [variant.global.entrypoint]
 file_path = "assets/default.xex"
 includes = [

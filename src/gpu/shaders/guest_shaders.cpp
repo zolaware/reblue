@@ -1,7 +1,7 @@
 /**
  * @file    gpu/shaders/guest_shaders.cpp
- * @brief   Turning a guest shader into a host one: cache lookup, DXIL/SPIR-V
- *          decompression, and the shader descriptions pipelines are built from.
+ * @brief   Turning a game shader into a host one: cache lookup and the shader
+ *          descriptions pipelines are built from.
  *
  * @copyright Copyright (c) 2026 Tom Clay <tomc@tctechstuff.com>
  *            All rights reserved.
@@ -11,70 +11,43 @@
 #include "gpu/device.h"
 
 #include <algorithm>
-#include <memory>
 #include <mutex>
 #include <span>
 #include <string_view>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
 #include <rex/hash.h>
-#include <zstd.h>
+#include <rex/xenos/shader_cache.h>
 
 #include "core/logging.h"
 #include "gpu/backend.h"
 #include "gpu/host_heap.h"
 #include "gpu/pipeline/pipeline_precache.h"
-#include "gpu/shaders/shader_cache.h"
-
-#if !defined(REBLUE_D3D12)
-#include <smolv.h>
-#endif
 
 namespace bd::gpu {
 
 namespace {
-ShaderCacheEntry *FindShaderCacheEntry(u64 hash) {
-  auto *end = g_shaderCacheEntries + g_shaderCacheEntryCount;
-  auto *result = std::lower_bound(
-      g_shaderCacheEntries, end, hash,
-      [](const ShaderCacheEntry &lhs, u64 rhs) { return lhs.hash < rhs; });
-  return (result != end && result->hash == hash) ? result : nullptr;
-}
+// Guards GuestShader::shaders and g_shaderByHash.
+std::mutex g_shaderMutex;
+std::unordered_map<u64, GuestShader *> g_shaderByHash;
 
-// Guards GuestShader::shaders, its bytecode and ShaderCacheEntry::guestShader.
-// Decoding runs unlocked, so the precache workers build in parallel.
-std::mutex g_shader_mutex;
-
-std::once_flag g_shader_code_once;
-std::unique_ptr<u8[]> g_shader_code;
-
-std::span<const u8> ShaderCode(const ShaderCacheEntry &entry, u32 variant) {
+const rex::xenos::ShaderObjects &Objects() {
+  static const rex::xenos::ShaderObjects objects = [] {
 #if defined(REBLUE_D3D12)
-  const u8 *const compressed = g_compressedDxilCache;
-  const size_t compressedSize = g_dxilCacheCompressedSize;
-  const size_t size = g_dxilCacheDecompressedSize;
-  const ShaderBlob &range = entry.dxil[variant];
+    auto loaded = REX_SHADER_CACHE().LoadDXIL();
 #else
-  const u8 *const compressed = g_compressedSpirvCache;
-  const size_t compressedSize = g_spirvCacheCompressedSize;
-  const size_t size = g_spirvCacheDecompressedSize;
-  const ShaderBlob &range = entry.spirv[variant];
+    auto loaded = REX_SHADER_CACHE().LoadSPIRV();
 #endif
-  std::call_once(g_shader_code_once, [&] {
-    auto code = std::make_unique<u8[]>(size);
-    const size_t n =
-        ZSTD_decompress(code.get(), size, compressed, compressedSize);
-    if (ZSTD_isError(n) || n != size) {
-      REXBD_ERROR("shader cache decompression failed ({} of {} bytes)", n,
-                  size);
-      return;
+    if (!loaded) {
+      REXBD_ERROR("shader cache not decoded: {}",
+                  loaded.error().GetDescription());
+      return rex::xenos::ShaderObjects{};
     }
-    g_shader_code = std::move(code);
-  });
-  if (!g_shader_code)
-    return {};
-  return {g_shader_code.get() + range.offset, range.size};
+    return std::move(*loaded);
+  }();
+  return objects;
 }
 
 struct ReplacedShader {
@@ -87,22 +60,6 @@ const ReplacedShader *FindReplacedShader(u64 hash) {
   const auto it =
       std::ranges::find(g_replacedShaders, hash, &ReplacedShader::hash);
   return it != g_replacedShaders.end() ? &*it : nullptr;
-}
-
-const nri::ShaderDesc *PublishShader(GuestShader *gs, u32 variant,
-                                     const void *blob, size_t size,
-                                     std::vector<u8> owned) {
-  std::lock_guard lock(g_shader_mutex);
-  auto &shader = gs->shaders[variant];
-  if (!shader.bytecode) {
-    // Moving a vector keeps its storage, so 'blob' stays valid.
-    gs->bytecode[variant] = std::move(owned);
-    shader = ShaderStage(gs->type == ResourceType::PixelShader
-                             ? nri::StageBits::FRAGMENT_SHADER
-                             : nri::StageBits::VERTEX_SHADER,
-                         blob, size);
-  }
-  return &shader;
 }
 
 // Matched by name, since the ScreenTexture array of bd_pe_ps_ms_tex covers the
@@ -132,7 +89,6 @@ u64 ShaderHash(const GuestShader *s) {
 }
 
 GuestShader *CreateShader(const be_u32 *function, ResourceType type) {
-  // XenosRecomp keys the cache by the hash of the whole container.
   const auto *container = reinterpret_cast<const ShaderContainer *>(function);
   const u32 hash_len = container->virtualSize + container->physicalSize;
   const u64 hash = rex::HashXXH3(
@@ -144,11 +100,10 @@ GuestShader *CreateShader(const be_u32 *function, ResourceType type) {
     return nullptr;
   }
   shader->samplesReflection = DeclaresReflectTexture(*container);
-  if (ShaderCacheEntry *entry = FindShaderCacheEntry(hash)) {
-    shader->shaderCacheEntry = entry;
-    std::lock_guard lock(g_shader_mutex);
-    if (!entry->guestShader)
-      entry->guestShader = shader;
+  shader->shaderCacheEntry = REX_SHADER_CACHE().FindEntry(hash);
+  if (shader->shaderCacheEntry) {
+    std::lock_guard lock(g_shaderMutex);
+    g_shaderByHash.try_emplace(hash, shader);
   } else {
     REXBD_WARN("Shader cache miss: hash=0x{:016X} len={} type={}", hash, hash_len,
             static_cast<u32>(type));
@@ -161,58 +116,44 @@ const nri::ShaderDesc *GetOrCreateShader(GuestShader *gs, bool alphaTest) {
   if (!gs)
     return nullptr;
   // A shader compiled from HLSL has no cache entry.
-  const ShaderCacheEntry *entry = gs->shaderCacheEntry;
+  const rex::xenos::ShaderCacheEntry *entry = gs->shaderCacheEntry;
   if (!entry)
     return gs->shaders[0].bytecode ? &gs->shaders[0] : nullptr;
 
   const ReplacedShader *replaced = FindReplacedShader(entry->hash);
-  const u32 variant =
-      alphaTest && !replaced && gs->type == ResourceType::PixelShader ? 1 : 0;
+  auto &shader = gs->shaders[alphaTest && !replaced ? 1 : 0];
   {
-    std::lock_guard lock(g_shader_mutex);
-    if (gs->shaders[variant].bytecode)
-      return &gs->shaders[variant];
+    std::lock_guard lock(g_shaderMutex);
+    if (shader.bytecode)
+      return &shader;
   }
-
   const std::span<const u8> code =
-      replaced ? replaced->code : ShaderCode(*entry, variant);
-  if (!code.data())
+      replaced ? replaced->code : Objects().Get(*entry, alphaTest);
+  if (code.empty())
     return nullptr;
-  const void *blob = code.data();
-  size_t size = code.size();
-  std::vector<u8> decoded;
-#if !defined(REBLUE_D3D12)
-  if (!replaced) {
-    decoded.resize(smolv::GetDecodedBufferSize(blob, size));
-    if (decoded.empty() ||
-        !smolv::Decode(blob, size, decoded.data(), decoded.size())) {
-      REXBD_ERROR("GetOrCreateShader: SPIR-V decode failed (hash=0x{:016X})",
-                  entry->hash);
-      return nullptr;
-    }
-    blob = decoded.data();
-    size = decoded.size();
-  }
-#endif
-  return PublishShader(gs, variant, blob, size, std::move(decoded));
+
+  std::lock_guard lock(g_shaderMutex);
+  if (!shader.bytecode)
+    shader = ShaderStage(gs->type == ResourceType::PixelShader
+                             ? nri::StageBits::FRAGMENT_SHADER
+                             : nri::StageBits::VERTEX_SHADER,
+                         code.data(), code.size());
+  return &shader;
 }
 
 GuestShader *FindGuestShaderByHash(u64 hash) {
-  const ShaderCacheEntry *entry = FindShaderCacheEntry(hash);
-  if (!entry)
-    return nullptr;
-  std::lock_guard lock(g_shader_mutex);
-  return entry->guestShader;
+  std::lock_guard lock(g_shaderMutex);
+  const auto it = g_shaderByHash.find(hash);
+  return it != g_shaderByHash.end() ? it->second : nullptr;
 }
 
 void Video::ReplacePixelShader(u64 hash, std::span<const u8> code) {
   g_replacedShaders.push_back({hash, code});
 }
 
-void ResetShaderCacheEntries() {
-  std::lock_guard lock(g_shader_mutex);
-  for (size_t i = 0; i < g_shaderCacheEntryCount; ++i)
-    g_shaderCacheEntries[i].guestShader = nullptr;
+void ResetShaders() {
+  std::lock_guard lock(g_shaderMutex);
+  g_shaderByHash.clear();
 }
 
 } // namespace bd::gpu

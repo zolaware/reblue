@@ -26,12 +26,12 @@
 #include "core/cvar_table.h"
 #include "core/logging.h"
 #include "core/mem.h"
+#include "generated/shaders/shared_constants.h"
 #include "gpu/d3d.h"
 #include "gpu/device.h"
 #include "gpu/format.h"
 #include "gpu/frame.h"
 #include "gpu/host_heap.h"
-#include "gpu/shaders/shader_cache.h"
 
 #if defined(REX_ARCH_AMD64)
 #include <immintrin.h>
@@ -40,6 +40,32 @@
 namespace bd::gpu {
 
 namespace {
+
+#define REBLUE_ASSERT_SHADER_OFFSET(field, name)                                \
+  static_assert(offsetof(SharedConstants, field) ==                            \
+                offsetof(rex::shader::SharedConstants, name))
+REBLUE_ASSERT_SHADER_OFFSET(booleansArr, g_BooleansArray);
+REBLUE_ASSERT_SHADER_OFFSET(vertexInputTypes, g_VertexInputTypes);
+REBLUE_ASSERT_SHADER_OFFSET(pixelScaleInvX, g_PixelScaleInv);
+REBLUE_ASSERT_SHADER_OFFSET(shadowComparisonSlots, g_ShadowComparisonSlots);
+REBLUE_ASSERT_SHADER_OFFSET(shadowNearIndex, g_ShadowNearIndex);
+REBLUE_ASSERT_SHADER_OFFSET(shadowNearBand, g_ShadowNearBand);
+REBLUE_ASSERT_SHADER_OFFSET(shadowPcfScale, g_ShadowPcfScale);
+REBLUE_ASSERT_SHADER_OFFSET(shadowNearUV, g_ShadowNearUV);
+REBLUE_ASSERT_SHADER_OFFSET(shadowNearDepth, g_ShadowNearDepth);
+REBLUE_ASSERT_SHADER_OFFSET(halfPixelOffsetX, g_HalfPixelOffset);
+REBLUE_ASSERT_SHADER_OFFSET(alphaTestReference, g_AlphaTestReference);
+REBLUE_ASSERT_SHADER_OFFSET(alphaTestFunction, g_AlphaTestFunction);
+REBLUE_ASSERT_SHADER_OFFSET(vertexIndexOffset, g_VertexIndexOffset);
+REBLUE_ASSERT_SHADER_OFFSET(vertexIndexMin, g_VertexIndexMin);
+REBLUE_ASSERT_SHADER_OFFSET(vertexIndexMax, g_VertexIndexMax);
+REBLUE_ASSERT_SHADER_OFFSET(pointSize, g_PointSize);
+REBLUE_ASSERT_SHADER_OFFSET(pointSizeMin, g_PointSizeMin);
+REBLUE_ASSERT_SHADER_OFFSET(pointSizeMax, g_PointSizeMax);
+#undef REBLUE_ASSERT_SHADER_OFFSET
+// No shader reads the fetch constants, which are last.
+static_assert(sizeof(SharedConstants) ==
+              offsetof(rex::shader::SharedConstants, g_TextureFetchConstants));
 
 constexpr u32 kCBVAlignment = 256;
 
@@ -81,12 +107,9 @@ struct TextureSlotCache {
   u32 texture2D[16]{};
   u32 texture3D[16]{};
   u32 textureCube[16]{};
-  float scaleX[16]{};
-  float scaleY[16]{};
   u32 sampledSlots = 0;
   u32 comparisonSlots = 0;
   u32 clamp3DSlots = 0;
-  u32 scaledSlots = 0;
   u64 generation = 0;
   const GuestTexture *renderTarget = nullptr;
   const GuestTexture *depthStencil = nullptr;
@@ -340,7 +363,6 @@ void TextureSlotCache::Recompute(const VideoState &vs, u32 i) {
   sampledSlots &= ~bit;
   comparisonSlots &= ~bit;
   clamp3DSlots &= ~bit;
-  scaledSlots &= ~bit;
 
   const GuestTexture *tex = SampledTexture(vs, bound_texture);
   if (tex && tex->descriptorIndex != kInvalidDescriptorIndex) {
@@ -373,13 +395,6 @@ void TextureSlotCache::Recompute(const VideoState &vs, u32 i) {
     sampledSlots |= bit;
     if (tex->viewDimension == TextureDimension::k3D)
       clamp3DSlots |= bit;
-  }
-
-  if (bound_texture &&
-      !(bound_texture->scaleX == 1.0f && bound_texture->scaleY == 1.0f)) {
-    scaledSlots |= bit;
-    scaleX[i] = bound_texture->scaleX;
-    scaleY[i] = bound_texture->scaleY;
   }
 }
 
@@ -532,16 +547,11 @@ ConstantAllocation UploadSharedConstants(u32 device_guest) {
   bd::gpu::BoundTargetScale(vs, target_kx, target_ky);
   s.shared.pixelScaleInvX = 1.0f / target_kx;
   s.shared.pixelScaleInvY = 1.0f / target_ky;
-  s.shared.scaledFetchSlots = c.scaledSlots;
-  s.shared.fetchScaleX = 1.0f;
-  s.shared.fetchScaleY = 1.0f;
-  if (c.scaledSlots) {
-    const u32 last = 31u - static_cast<u32>(std::countl_zero(c.scaledSlots));
-    s.shared.fetchScaleX = c.scaleX[last];
-    s.shared.fetchScaleY = c.scaleY[last];
-  }
 
-  s.shared.alphaThreshold = bd::gpu::Video::AlphaThreshold();
+  s.shared.alphaTestReference = bd::gpu::Video::AlphaThreshold();
+  s.shared.alphaTestFunction = vs.pipelineState.alphaTest
+                                   ? rex::xenos::CompareFunction::kGreaterEqual
+                                   : rex::xenos::CompareFunction::kAlways;
   s.shared.vertexInputTypes =
       vs.pipelineState.vertexDeclaration->vertexInputTypes;
 

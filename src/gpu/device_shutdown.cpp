@@ -153,7 +153,7 @@ void Video::Reset() {
   HostHeap::Get().Shutdown();
   PipelineCache::Get().Reset();
   PipelinePrecache::Get().Reset();
-  ResetShaderCacheEntries();
+  ResetShaders();
   ResetVertexDeclarations();
   ResetBeginVertices();
   PhysicalBuffers::Get().Reset();

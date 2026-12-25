@@ -1,14 +1,11 @@
 // Host substitute for the engine's 2D blit pixel shader: samples Tex0 through
 // the bindless heap (via SharedConstants), like every recompiled shader.
 
-#include "thirdparty/XenosRecomp/XenosRecomp/shader_common.h"
+#include "src/gpu/shaders/hlsl/bindless.hlsli"
 
-// Declared field-by-field, not via DEFINE_SHARED_CONSTANTS(): this shader is
-// built without REBLUE_RECOMP, so that macro would place them on the other
-// layout's offsets.
 #ifdef __spirv__
-#define Tex0_ResourceDescriptorIndex vk::RawBufferLoad<uint>(g_PushConstants.SharedConstants + 0)
-#define Tex0_SamplerDescriptorIndex  vk::RawBufferLoad<uint>(g_PushConstants.SharedConstants + 192)
+#define Tex0_ResourceDescriptorIndex SHARED_CONSTANT(uint, 0)
+#define Tex0_SamplerDescriptorIndex  SHARED_CONSTANT(uint, 192)
 #else
 cbuffer SharedConstants : register(b2, space4)
 {
