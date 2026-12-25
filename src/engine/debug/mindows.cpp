@@ -177,11 +177,17 @@ void Mindows::PollKeyboard(bool publish) {
           return rex::IsSameInput(s, source);
         }))
       continue;
-    entry->vkCode = source.code;
+    // The engine knows one key for each modifier, not the left and right ones.
+    VK vk = key.vk;
+    const rex::KeyModifiers modifier = rex::GetKeyModifier(vk);
+    if (modifier != rex::KeyModifiers::kNone)
+      vk = modifier == rex::KeyModifiers::kShift  ? VK::kShift
+           : modifier == rex::KeyModifiers::kCtrl ? VK::kControl
+                                                  : VK::kMenu;
+    entry->vkCode = static_cast<u16>(vk);
     // Modifier presses have a physical key, but must not insert a control byte.
-    const bool modifier = key.vk == VK::kShift || key.vk == VK::kControl ||
-                          key.vk == VK::kMenu;
-    entry->charCode = modifier ? 0 : source.code;
+    entry->charCode =
+        modifier != rex::KeyModifiers::kNone ? 0 : static_cast<u16>(vk);
     entry->modifiers = static_cast<u8>(key.modifiers);
     g_editorCharacter = key.character;
     break;
