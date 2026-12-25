@@ -14,7 +14,6 @@
 #include <mutex>
 #include <utility>
 
-#include "core/cvar_table.h"
 #include "core/logging.h"
 #include "gpu/backend.h"
 #include "gpu/frame.h"
@@ -114,22 +113,17 @@ void Occlusion::Begin() {
       const u32 count = *static_cast<const u32 *>(mapped);
       nri.UnmapBuffer(readback);
       // The query draws into the host-scaled scene target, so the host scale
-      // multiplies the count along with supersampling and MSAA.
+      // multiplies the count along with supersampling. MSAA does not, but it
+      // counts edge pixels whole and pixels on the quad's diagonal twice, so a
+      // visible sun can exceed the full count.
       const f32 ss = SceneRenderScale();
       f32 kx = 1.0f;
       f32 ky = 1.0f;
       Output::HostScale(kx, ky);
-      f32 oversample = ss * ss * kx * ky;
-      oversample *= static_cast<f32>(Video::CvarMSAASampleCount());
+      const f32 oversample = ss * ss * kx * ky;
       const u32 normalized =
           oversample > 1.0f ? static_cast<u32>(count / oversample + 0.5f) : count;
       s.occlusion_last_count = std::min(normalized, kOcclusionFullCount);
-      if (normalized > kOcclusionFullCount)
-        if (::bd::cvars::Get().devmode.Get()) {
-          REXBD_WARN("occlusion normalized count {} (raw {} / {}x) > {} (slot "
-                 "{}), clamped",
-                 normalized, count, oversample, kOcclusionFullCount, slot);
-        }
     } else {
       REXBD_ERROR("occlusion readback map failed (slot {}), keeping count {}",
                slot, s.occlusion_last_count);
