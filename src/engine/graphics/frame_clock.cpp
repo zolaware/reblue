@@ -228,6 +228,9 @@ REX_MIDASM_AT(bdTickGateHook, kbdTickGateHook_15, before,
 // moves once per tick. The blur itself is still worked out on every frame.
 REX_MIDASM_AT(bdTickGateHook, kbdTickGateHook_16, before,
               kbdTickGateHook_16_Target);
+// ActEv03 steps its party cards while it draws.
+REX_MIDASM_AT(bdTickGateHook, kbdTickGateHook_17, before,
+              kbdTickGateHook_17_Target);
 
 REX_MIDASM_HOOK(bdFrameStepScaleHook, (PPCRegister &step)) {
   step.f64 *= bd::engine::FrameStepRatio();
