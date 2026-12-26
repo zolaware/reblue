@@ -40,11 +40,11 @@ constexpr f32 kChargeBarWidth = 234.0f;
 constexpr f32 kDrainSlack = 0.01f;
 
 struct PlayerControl_t {
-  /* 0x000 */ u8 _pad000[0x1F8];
+  /* 0x000 */ u8 unk_0x000[0x1F8];
   /* 0x1F8 */ be_i32 charge;
-  /* 0x1FC */ u8 _pad1FC[0x04];
+  /* 0x1FC */ u8 unk_0x1FC[0x04];
   /* 0x200 */ be_i32 chargeMax;
-  /* 0x204 */ u8 _pad204[0x0C];
+  /* 0x204 */ u8 unk_0x204[0x0C];
   /* 0x210 */ be_i32 chargeDrain; // per tick while not aiming
 };
 static_assert(offsetof(PlayerControl_t, charge) == 0x1F8);
@@ -53,13 +53,13 @@ static_assert(offsetof(PlayerControl_t, chargeDrain) == 0x210);
 
 struct MoonLaserTask_t {
   /* 0x000 */ Task_t base;
-  /* 0x068 */ u8 _pad068[0x04];
+  /* 0x068 */ u8 unk_0x068[0x04];
   /* 0x06C */ be_u32 player; // PlayerControl_t
-  /* 0x070 */ u8 _pad070[0x08];
+  /* 0x070 */ u8 unk_0x070[0x08];
   /* 0x078 */ be_u32 target; // index of the marked enemy
-  /* 0x07C */ u8 _pad07C[0x08];
+  /* 0x07C */ u8 unk_0x07C[0x08];
   /* 0x084 */ be_u32 hud; // D2AnimeTask
-  /* 0x088 */ u8 _pad088[0x04];
+  /* 0x088 */ u8 unk_0x088[0x04];
   /* 0x08C */ be_u32 cursor; // D2AnimeTask
 };
 static_assert(offsetof(MoonLaserTask_t, player) == 0x06C);

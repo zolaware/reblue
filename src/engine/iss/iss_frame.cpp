@@ -59,10 +59,10 @@ REX_DETOUR(issFrame__Update, void, (u32 task)) {
 }
 
 // Time is already a step ahead of the color. A fade that covers the screen runs
-// towards the next tick's color, to be done in time for a cut. One that uncovers
-// it runs towards this tick's color, since the cut behind it can come a tick
-// after its start. The fade stays where it is while the frame is suspended. A
-// fade of a single step is a flash or a cut and shows as it is.
+// towards the next tick's color, to be done in time for a cut. One that
+// uncovers it runs towards this tick's color, since the cut behind it can come
+// a tick after its start. The fade stays where it is while the frame is
+// suspended. A fade of a single step is a flash or a cut and shows as it is.
 REX_DETOUR(issFrame__DrawFade, void, (u32 task)) {
   auto *frame = bd::engine::InterpolationActive()
                     ? bd::mem::at<bd::engine::IssFrame_t>(task)

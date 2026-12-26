@@ -20,6 +20,7 @@
 #include "engine/d2anime/anime_var.h"
 #include "engine/db/game_tables.h"
 #include "engine/game/game.h"
+#include "engine/hud/party_panel.h"
 #include "engine/input/action_state.h"
 #include "engine/input/actions.h"
 #include "engine/menus/config_layout.h"
@@ -35,32 +36,6 @@ REX_GUEST_GLOBAL(be_u32, kCampMainTask, 0x82DC9A34);
 namespace {
 
 constexpr size_t kTopMenuSlot = 2;
-constexpr size_t kPartyPanelRows = 5;
-
-// One member's window. PartyPanel_PopulateFromRoster keeps the rows in slot
-// order, slotId / 10 - 1, and stacks the shown ones by moving their pos.
-struct PartyPanelRow_t {
-  /* 0x000 */ be_u32 posVar; // the row template's 'pos', x y w h pri
-  /* 0x004 */ u8 unk_0x004[0x13C];
-  /* 0x140 */ be_u32 varBag;
-  /* 0x144 */ be_u32 member; // PlyTask
-  /* 0x148 */ be_u32 shown;
-  /* 0x14C */ be_i32 order;
-  /* 0x150 */ u8 unk_0x150[0x10];
-};
-static_assert(offsetof(PartyPanelRow_t, varBag) == 0x140);
-static_assert(offsetof(PartyPanelRow_t, member) == 0x144);
-static_assert(offsetof(PartyPanelRow_t, shown) == 0x148);
-static_assert(offsetof(PartyPanelRow_t, order) == 0x14C);
-REX_STATIC_ASSERT_SIZE(PartyPanelRow_t, 0x160);
-
-struct PartyPanel_t {
-  /* 0x000 */ be_u32 layoutBag;
-  /* 0x004 */ PartyPanelRow_t rows[kPartyPanelRows];
-  /* 0x6E4 */ u8 unk_0x6E4[0x748 - 0x6E4];
-};
-static_assert(offsetof(PartyPanel_t, rows) == 0x004);
-REX_STATIC_ASSERT_SIZE(PartyPanel_t, 0x748);
 
 struct CampMainTask_t {
   /* 0x0000 */ u8 unk_0x0000[0x6C];

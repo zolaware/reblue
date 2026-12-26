@@ -26,20 +26,20 @@ constexpr u32 kPlateStateFadedOut = 4;
 
 struct MapPlateTask_t {
   /* 0x000 */ Task_t base;
-  /* 0x068 */ u8 _pad068[0x10];
+  /* 0x068 */ u8 unk_0x068[0x10];
   /* 0x078 */ be_u32 style;
-  /* 0x07C */ u8 _pad07C[0x3C];
+  /* 0x07C */ u8 unk_0x07C[0x3C];
   /* 0x0B8 */ be_f32 nameAlpha;
-  /* 0x0BC */ u8 _pad0BC[0x10];
+  /* 0x0BC */ u8 unk_0x0BC[0x10];
   /* 0x0CC */ be_f32 subNameWidth;
-  /* 0x0D0 */ u8 _pad0D0[0x04];
+  /* 0x0D0 */ u8 unk_0x0D0[0x04];
   /* 0x0D4 */ be_f32 subNameAlpha;
-  /* 0x0D8 */ u8 _pad0D8[0x10];
+  /* 0x0D8 */ u8 unk_0x0D8[0x10];
   /* 0x0E8 */ be_f32 lineWidth;
-  /* 0x0EC */ u8 _pad0EC[0x04];
+  /* 0x0EC */ u8 unk_0x0EC[0x04];
   /* 0x0F0 */ be_f32 lineAlpha;
   /* 0x0F4 */ be_u32 state;
-  /* 0x0F8 */ u8 _pad0F8[0x28];
+  /* 0x0F8 */ u8 unk_0x0F8[0x28];
 };
 static_assert(offsetof(MapPlateTask_t, style) == 0x078);
 static_assert(offsetof(MapPlateTask_t, nameAlpha) == 0x0B8);

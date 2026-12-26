@@ -25,7 +25,7 @@
 #include "engine/graphics/interp_track.h"
 #include "engine/graphics/tick_step.h"
 #include "engine/task.h"
-#include "gpu/output.h"
+#include "gpu/gpu.h"
 
 namespace bd::engine {
 
@@ -36,7 +36,7 @@ struct Gauge_t {
   /* 0x00 */ be_f32 target;
   /* 0x04 */ be_f32 current;
   /* 0x08 */ be_f32 max;
-  /* 0x0C */ u8 _pad0C[0x1C];
+  /* 0x0C */ u8 unk_0x0C[0x1C];
 
   f32 Fill() const { return f32(current) / f32(max); }
 };
@@ -45,7 +45,7 @@ static_assert(offsetof(Gauge_t, max) == 0x08);
 REX_STATIC_ASSERT_SIZE(Gauge_t, 0x28);
 
 struct GaugeLayout_t {
-  /* 0x00 */ u8 _pad00[0x14];
+  /* 0x00 */ u8 unk_0x00[0x14];
   /* 0x14 */ be_f32 hpWidth;
   /* 0x18 */ be_f32 enemyWidth;
   /* 0x1C */ be_f32 heatWidth;
@@ -56,15 +56,15 @@ static_assert(offsetof(GaugeLayout_t, heatWidth) == 0x1C);
 
 struct GaugeRender_t {
   /* 0x000 */ Task_t base;
-  /* 0x068 */ u8 _pad068[0x10];
+  /* 0x068 */ u8 unk_0x068[0x10];
   /* 0x078 */ u8 active; // zero skips the whole Update
   /* 0x079 */ u8 _pad079[0x03];
   /* 0x07C */ Gauge_t hp;
   /* 0x0A4 */ be_u32 enemy; // Gauge_t, zero without an enemy bar
   /* 0x0A8 */ Gauge_t heat;
-  /* 0x0D0 */ u8 _pad0D0[0x50];
+  /* 0x0D0 */ u8 unk_0x0D0[0x50];
   /* 0x120 */ be_u32 hud; // D2AnimeTask
-  /* 0x124 */ u8 _pad124[0x04];
+  /* 0x124 */ u8 unk_0x124[0x04];
   /* 0x128 */ be_u32 layout; // GaugeLayout_t
 };
 static_assert(offsetof(GaugeRender_t, active) == 0x078);
@@ -77,7 +77,7 @@ static_assert(offsetof(GaugeRender_t, layout) == 0x128);
 TickSteps<2> g_crosshairs;
 
 struct LockonTarget_t {
-  /* 0x00 */ u8 _pad00[0xE0];
+  /* 0x00 */ u8 unk_0x00[0xE0];
   /* 0xE0 */ be_f32 point[3]; // in the world
 };
 static_assert(offsetof(LockonTarget_t, point) == 0xE0);

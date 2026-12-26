@@ -34,12 +34,14 @@ constexpr f64 kGaugeMaxDrop = 0.25;
 
 struct BtlChargeTask_t {
   /* 0x000 */ Task_t base;
-  /* 0x068 */ u8 _pad068[0x08];
+  /* 0x068 */ be_u32 stage;
+  /* 0x06C */ u8 unk_0x06C[0x04];
   /* 0x070 */ be_u32 transition; // zero at rest
-  /* 0x074 */ u8 _pad074[0x3CC];
+  /* 0x074 */ u8 unk_0x074[0x3CC];
   /* 0x440 */ be_f32 shift; // how far the help strip pushes the panels down
   /* 0x444 */ be_f32 timer;
 };
+static_assert(offsetof(BtlChargeTask_t, stage) == 0x068);
 static_assert(offsetof(BtlChargeTask_t, transition) == 0x070);
 static_assert(offsetof(BtlChargeTask_t, shift) == 0x440);
 static_assert(offsetof(BtlChargeTask_t, timer) == 0x444);

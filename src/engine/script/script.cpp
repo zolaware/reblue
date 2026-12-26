@@ -157,9 +157,9 @@ struct Script_t {
   /* 0x074 */ u8 _pad074[0x078 - 0x074];
   /* 0x078 */ be_u32 nextCategory;
   /* 0x07C */ be_u32 nextCombinedNum;
-  /* 0x080 */ u8 _pad080[0x104 - 0x080];
+  /* 0x080 */ u8 unk_0x080[0x104 - 0x080];
   /* 0x104 */ be_u32 closeUp;
-  /* 0x108 */ u8 _pad108[0x130 - 0x108];
+  /* 0x108 */ u8 unk_0x108[0x130 - 0x108];
   /* 0x130 */ be_u32 state;
   /* 0x134 */ be_u32 nextState;
   /* 0x138 */ be_u32 phase;
@@ -174,7 +174,7 @@ struct Script_t {
   /* 0x478 */ u8 _pad478[0x47C - 0x478];
   /* 0x47C */ be_u32 eneEmit;
   /* 0x480 */ be_u32 textBox;
-  /* 0x484 */ u8 _pad484[0x4A0 - 0x484];
+  /* 0x484 */ u8 unk_0x484[0x4A0 - 0x484];
   /* 0x4A0 */ be_u32 block;
   /* 0x4A4 */ be_u32 blockStart;
   /* 0x4A8 */ be_u32 pc;

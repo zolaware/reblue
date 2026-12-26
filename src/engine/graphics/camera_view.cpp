@@ -610,7 +610,7 @@ REX_MIDASM_HOOK(bdViewProjectionAspectHook,
                  PPCRegister &aspect)) {
   if (!task)
     return;
-  const f32 width = static_cast<float>(task->width);
+  const f32 width = static_cast<float>(task->quad.rect.width);
   if (!bd::engine::IsFullFrameView(
           width / bd::engine::VisualRender::SceneRenderScale()))
     return;

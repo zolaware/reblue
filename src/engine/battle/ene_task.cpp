@@ -37,16 +37,16 @@ struct EneTask_t {
   // anything reachable from the battle manager takes nextInGroup.
   /* 0x1BA8 */ be_u32 spawnNext;
   /* 0x1BAC */ be_u32 nextInGroup;
-  /* 0x1BB0 */ u8 _pad1BB0[0x184];
+  /* 0x1BB0 */ u8 unk_0x1BB0[0x184];
   /* 0x1D34 */ be_f32 beamPhase; // pulses the red of the search beam
-  /* 0x1D38 */ u8 _pad1D38[0x0C];
+  /* 0x1D38 */ u8 unk_0x1D38[0x0C];
   /* 0x1D44 */ be_f32 beamStart[3];
   /* 0x1D50 */ be_f32 beamEnd[3];
-  /* 0x1D5C */ u8 _pad1D5C[0x62];
+  /* 0x1D5C */ u8 unk_0x1D5C[0x62];
   /* 0x1DBE */ u8 hasSearchBeam;
-  /* 0x1DBF */ u8 _pad1DBF[0x49];
+  /* 0x1DBF */ u8 unk_0x1DBF[0x49];
   /* 0x1E08 */ be_u32 hiddenByScript;
-  /* 0x1E0C */ u8 _pad1E0C[0x1C];
+  /* 0x1E0C */ u8 unk_0x1E0C[0x1C];
 };
 static_assert(offsetof(EneTask_t, chara) == 0x0070);
 static_assert(offsetof(EneTask_t, typeId) == 0x1BA4);

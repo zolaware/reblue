@@ -22,7 +22,8 @@
 #include "engine/graphics/frame_clock.h"
 #include "engine/graphics/tick_step.h"
 #include "engine/hud/design_canvas.h"
-#include "gpu/output.h"
+#include "engine/hud/party_panel.h"
+#include "gpu/gpu.h"
 
 namespace bd::engine {
 
@@ -31,40 +32,8 @@ namespace {
 // PartyPanelRow_t::flashState once a hit, a heal or a hop is over.
 constexpr u32 kFlashIdle = 3;
 
-// One card of a PartyPanel and the layout variables it drives.
-struct PartyPanelRow_t {
-  /* 0x000 */ be_u32 posVar;
-  /* 0x004 */ u8 _pad004[0x3C - 0x04];
-  /* 0x03C */ be_u32 hpBarVar;
-  /* 0x040 */ u8 _pad040[0x68 - 0x40];
-  /* 0x068 */ be_u32 mpBarVar;
-  /* 0x06C */ u8 _pad06C[0x94 - 0x6C];
-  /* 0x094 */ be_u32 spBarVar;
-  /* 0x098 */ u8 _pad098[0xA8 - 0x98];
-  /* 0x0A8 */ be_u32 spColorVar;
-  /* 0x0AC */ be_u32 spAlphaVar;
-  /* 0x0B0 */ u8 _pad0B0[0xBC - 0xB0];
-  /* 0x0BC */ be_i32 spPulseTicks;
-  /* 0x0C0 */ be_u32 winColorVar;
-  /* 0x0C4 */ u8 _pad0C4[0x140 - 0xC4];
-  /* 0x140 */ be_u32 varBag;
-  /* 0x144 */ u8 _pad144[0x150 - 0x144];
-  /* 0x150 */ be_i32 flashTicks;
-  /* 0x154 */ be_u32 flashState;
-  /* 0x158 */ be_u32 easing; // zero sets the values at once
-  /* 0x15C */ u8 _pad15C[0x160 - 0x15C];
-};
-static_assert(offsetof(PartyPanelRow_t, hpBarVar) == 0x03C);
-static_assert(offsetof(PartyPanelRow_t, mpBarVar) == 0x068);
-static_assert(offsetof(PartyPanelRow_t, spBarVar) == 0x094);
-static_assert(offsetof(PartyPanelRow_t, spColorVar) == 0x0A8);
-static_assert(offsetof(PartyPanelRow_t, spPulseTicks) == 0x0BC);
-static_assert(offsetof(PartyPanelRow_t, varBag) == 0x140);
-static_assert(offsetof(PartyPanelRow_t, flashTicks) == 0x150);
-REX_STATIC_ASSERT_SIZE(PartyPanelRow_t, 0x160);
-
 struct StatusIconTex_t {
-  /* 0x00 */ u8 _pad00[0x20];
+  /* 0x00 */ u8 texture[0x20]; // VisualTexture
   /* 0x20 */ be_u32 ticks; // also picks the icon, so it stays whole
 };
 static_assert(offsetof(StatusIconTex_t, ticks) == 0x20);

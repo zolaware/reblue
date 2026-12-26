@@ -22,16 +22,16 @@ namespace {
 // One line of text or one picture.
 struct StaffSubTask_t {
   /* 0x000 */ Task_t base;
-  /* 0x068 */ u8 _pad068[0x04];
+  /* 0x068 */ u8 unk_0x068[0x04];
   /* 0x06C */ be_f32 counter;
-  /* 0x070 */ u8 _pad070[0x184];
+  /* 0x070 */ u8 unk_0x070[0x184];
   /* 0x1F4 */ be_f32 width;
   /* 0x1F8 */ be_f32 height;
   /* 0x1FC */ be_f32 x;
   /* 0x200 */ be_f32 y;
-  /* 0x204 */ u8 _pad204[0x14];
+  /* 0x204 */ u8 unk_0x204[0x14];
   /* 0x218 */ be_f32 alpha;
-  /* 0x21C */ u8 _pad21C[0x14];
+  /* 0x21C */ u8 unk_0x21C[0x14];
 };
 static_assert(offsetof(StaffSubTask_t, counter) == 0x06C);
 static_assert(offsetof(StaffSubTask_t, width) == 0x1F4);
@@ -43,9 +43,9 @@ REX_STATIC_ASSERT_SIZE(StaffSubTask_t, 0x230);
 
 struct StaffRoll_t {
   /* 0x000 */ Task_t base;
-  /* 0x068 */ u8 _pad068[0x25C];
+  /* 0x068 */ u8 unk_0x068[0x25C];
   /* 0x2C4 */ be_f32 logoAlpha;
-  /* 0x2C8 */ u8 _pad2C8[0x24];
+  /* 0x2C8 */ u8 unk_0x2C8[0x24];
   /* 0x2EC */ be_f32 fadeOut;
 };
 static_assert(offsetof(StaffRoll_t, logoAlpha) == 0x2C4);

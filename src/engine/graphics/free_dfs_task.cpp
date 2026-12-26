@@ -21,13 +21,14 @@
 #include <rex/types.h>
 
 #include "core/mem.h"
+#include "engine/battle/battle_camera_task.h"
 #include "engine/graphics/frame_clock.h"
 #include "engine/graphics/guest_prim.h"
 #include "engine/graphics/tick_step.h"
 #include "engine/script/script.h"
 #include "engine/script/script_window.h"
 #include "engine/state_layout.h"
-#include "gpu/output.h"
+#include "gpu/gpu.h"
 
 namespace bd::engine {
 
@@ -46,36 +47,11 @@ constexpr f32 kFrostAlpha = 128.0f;
 // The text box steps its fade by a tenth. Its first closing tick covers two of
 // them here, and anything further is a cut.
 constexpr f32 kMaxFadeStep = 0.25f;
-// BattleCameraTask's own window, the slanted close-up of the acting character.
-constexpr u32 kBattleCloseUp = 0x98;
-
-struct CloseUpRect {
-  be_f32 x;
-  be_f32 y;
-  be_f32 width;
-  be_f32 height;
-};
-
-struct CloseUpQuad {
-  be_u32 color;
-  CloseUpRect rect;
-};
 
 struct FreeDfsTask_t {
   /* 0x000 */ Task_t base;
-  /* 0x068 */ u8 _pad068[0x074 - 0x068];
-  /* 0x074 */ CloseUpRect fullRect;
-  /* 0x084 */ u8 _pad084[0x1E8 - 0x084];
-  /* 0x1E8 */ be_u32 viewId;
-  /* 0x1EC */ be_f32 viewWidth; // the size its picture is rendered at
-  /* 0x1F0 */ be_f32 viewHeight;
-  /* 0x1F4 */ u8 _pad1F4[0x224 - 0x1F4];
-  /* 0x224 */ be_u32 hidden;
-  /* 0x228 */ u8 _pad228[0x04];
-  /* 0x22C */ CloseUpQuad quad;
-  /* 0x240 */ u8 _pad240[0x250 - 0x240];
-  /* 0x250 */ CloseUpOutline outline;
-  /* 0x2A0 */ u8 _pad2A0[0x2C4 - 0x2A0];
+  /* 0x068 */ BaseDfs_t dfs;
+  /* 0x2C0 */ u8 _pad2C0[0x04];
   /* 0x2C4 */ be_u32 active;
   /* 0x2C8 */ be_u32 dying;
   /* 0x2CC */ be_u16 changes; // what Draw still has to hand to the camera view
@@ -83,13 +59,7 @@ struct FreeDfsTask_t {
   /* 0x2D0 */ be_u32 outlined;
   /* 0x2D4 */ u8 _pad2D4[0x04];
 };
-static_assert(offsetof(FreeDfsTask_t, fullRect) == 0x074);
-static_assert(offsetof(FreeDfsTask_t, viewId) == 0x1E8);
-static_assert(offsetof(FreeDfsTask_t, viewWidth) == 0x1EC);
-static_assert(offsetof(FreeDfsTask_t, viewHeight) == 0x1F0);
-static_assert(offsetof(FreeDfsTask_t, hidden) == 0x224);
-static_assert(offsetof(FreeDfsTask_t, quad) == 0x22C);
-static_assert(offsetof(FreeDfsTask_t, outline) == 0x250);
+static_assert(offsetof(FreeDfsTask_t, dfs) == 0x068);
 static_assert(offsetof(FreeDfsTask_t, active) == 0x2C4);
 static_assert(offsetof(FreeDfsTask_t, dying) == 0x2C8);
 static_assert(offsetof(FreeDfsTask_t, changes) == 0x2CC);
@@ -103,7 +73,7 @@ struct BattleXscaFadeTask_t {
   /* 0x68 */ be_u32 window;
   /* 0x6C */ be_f32 remaining; // in ticks
   /* 0x70 */ be_f32 total;
-  /* 0x74 */ u8 _pad74[0x04];
+  /* 0x74 */ u8 unk_0x74[0x04];
 };
 static_assert(offsetof(BattleXscaFadeTask_t, window) == 0x68);
 static_assert(offsetof(BattleXscaFadeTask_t, remaining) == 0x6C);
@@ -134,8 +104,9 @@ f32 NextAlpha(const BattleXscaFadeTask_t &dissolve) {
 }
 
 bool IsBattleCloseUp(u32 task) {
-  return mem::try_field<u32>(mem::global_load(addr::kBattleCameraCtl),
-                             kBattleCloseUp) == task;
+  const auto *camera = mem::try_at<const BattleCameraTask_t>(
+      mem::global_load(addr::kBattleCameraCtl));
+  return camera && camera->closeUp == task;
 }
 
 // What a window moves in one tick: its alpha, then its rectangle, or the four
@@ -144,11 +115,11 @@ using WindowStep = TickStep<9>;
 
 WindowStep::Values ValuesOf(const FreeDfsTask_t &window) {
   if (!window.outlined) {
-    const CloseUpRect &rect = window.quad.rect;
-    return {AlphaOf(window.quad.color), rect.x, rect.y, rect.width,
+    const CloseUpRect &rect = window.dfs.quad.rect;
+    return {AlphaOf(window.dfs.quad.color), rect.x, rect.y, rect.width,
             rect.height};
   }
-  const auto &p = window.outline.points;
+  const auto &p = window.dfs.outline.points;
   return {AlphaOf(p[0].color), p[0].x, p[0].y, p[1].x, p[1].y,
           p[2].x,              p[2].y, p[3].x, p[3].y};
 }
@@ -180,17 +151,17 @@ void FitPicture(CloseUpOutline &outline) {
 
 void Show(FreeDfsTask_t &window, const WindowStep::Values &values) {
   if (!window.outlined) {
-    window.quad.color = WithAlpha(window.quad.color, values[0]);
-    window.quad.rect = {values[1], values[2], values[3], values[4]};
+    window.dfs.quad.color = WithAlpha(window.dfs.quad.color, values[0]);
+    window.dfs.quad.rect = {values[1], values[2], values[3], values[4]};
     return;
   }
   for (size_t i = 0; i < 4; ++i) {
-    BdPrim2DVertex &p = window.outline.points[i];
+    BdPrim2DVertex &p = window.dfs.outline.points[i];
     p.x = values[1 + i * 2];
     p.y = values[2 + i * 2];
     p.color = WithAlpha(p.color, values[0]);
   }
-  FitPicture(window.outline);
+  FitPicture(window.dfs.outline);
 }
 
 // The game renders the picture at the size of the box around the corners, which
@@ -200,11 +171,11 @@ void Show(FreeDfsTask_t &window, const WindowStep::Values &values) {
 // 420 x 420, which the game rounds up to 512 x 432. ActEv07's window rounds up
 // to the same, ActEv05's to 512 x 504.
 void HoldViewSize(FreeDfsTask_t &window) {
-  const f32 openHeight = window.viewId == kActEv05ViewId ? 504.0f : 432.0f;
-  if (window.viewWidth > 512.0f || window.viewHeight > openHeight)
+  const f32 openHeight = window.dfs.viewId == kActEv05ViewId ? 504.0f : 432.0f;
+  if (window.dfs.viewWidth > 512.0f || window.dfs.viewHeight > openHeight)
     return;
-  window.viewWidth = 512.0f;
-  window.viewHeight = openHeight;
+  window.dfs.viewWidth = 512.0f;
+  window.dfs.viewHeight = openHeight;
 }
 
 // On the first draw of a tick, while the window still has its changes pending.
@@ -224,7 +195,7 @@ void TakeStep(WindowStep &step, const FreeDfsTask_t &window,
 // The text box the window belongs to, null for a window that is not the talk
 // window or is on its way out.
 const ScriptWindow_t *TalkTextBox(u32 task, const FreeDfsTask_t &window) {
-  if (window.viewId != kTalkViewId || window.outlined || !window.active ||
+  if (window.dfs.viewId != kTalkViewId || window.outlined || !window.active ||
       window.dying)
     return nullptr;
   const Script script(Task(task).Parent().Address());
@@ -246,10 +217,10 @@ public:
   }
 
   CloseUpQuad QuadAt(const FreeDfsTask_t &window, f32 fade) const {
-    CloseUpQuad quad = window.quad;
+    CloseUpQuad quad = window.dfs.quad;
     quad.color = WithAlpha(quad.color, fade * 255.0f);
     if (zooming_) {
-      const CloseUpRect &full = window.fullRect;
+      const CloseUpRect &full = window.dfs.fullRect;
       const f32 width = full.width;
       const f32 height = full.height;
       quad.rect.x = full.x + width * (1.0f - fade) * 0.5f;
@@ -264,7 +235,7 @@ private:
   void Step(const FreeDfsTask_t &window, const ScriptWindow_t &textBox) {
     const u64 tick = TickCount();
     const u64 uid = window.base.taskUID;
-    const f32 shown = static_cast<f32>(u32(window.quad.color) >> 24) / 255.0f;
+    const f32 shown = AlphaOf(window.dfs.quad.color) / 255.0f;
     const bool follows = uid_ == uid && tick_ + 1 == tick;
     from_ = follows ? to_ : shown;
     uid_ = uid;
@@ -324,7 +295,7 @@ std::optional<FreeDfsTask::HostState> g_host;
 class WindowLoan {
 public:
   WindowLoan(u32 task, FreeDfsTask_t *window) {
-    if (!window || window->hidden)
+    if (!window || window->dfs.hidden)
       return;
     const BattleXscaFadeTask_t *dissolve = DissolveOf(task);
     // The battle cuts its other windows in ways of their own.
@@ -342,8 +313,8 @@ public:
     if (!settling && step.from == step.to)
       return;
     window_ = window;
-    quad_ = window->quad;
-    outline_ = window->outline;
+    quad_ = window->dfs.quad;
+    outline_ = window->dfs.outline;
     Show(*window, step.Now());
     // The rectangle and the corners carry their color along. A dissolve hands
     // over only that, since its rectangle has another depth than the camera
@@ -354,8 +325,8 @@ public:
   ~WindowLoan() {
     if (!window_)
       return;
-    window_->quad = quad_;
-    window_->outline = outline_;
+    window_->dfs.quad = quad_;
+    window_->dfs.outline = outline_;
   }
 
   WindowLoan(const WindowLoan &) = delete;
@@ -399,17 +370,17 @@ REX_DETOUR(FreeDfsTask__Draw, void, (u32 task)) {
   }
   bd::engine::TalkFade &talk = bd::engine::g_host->talk;
   const f32 fade = talk.Now(*window, *textBox);
-  const bd::engine::CloseUpQuad held = window->quad;
-  window->quad = talk.QuadAt(*window, fade);
+  const bd::engine::CloseUpQuad held = window->dfs.quad;
+  window->dfs.quad = talk.QuadAt(*window, fade);
   // The rectangle carries the color with it, so nothing pending is lost.
   window->changes = window->changes | bd::engine::kChangeRect;
   // The script renders the picture larger on every tick of the opening, which
   // sharpens it in steps. Render it at its open size from the start.
   if (window->changes & bd::engine::kChangeViewSize) {
-    window->viewWidth = window->fullRect.width;
-    window->viewHeight = window->fullRect.height;
+    window->dfs.viewWidth = window->dfs.fullRect.width;
+    window->dfs.viewHeight = window->dfs.fullRect.height;
   }
   original(task);
-  bd::engine::g_host->frost.Draw(window->quad.rect, fade);
-  window->quad = held;
+  bd::engine::g_host->frost.Draw(window->dfs.quad.rect, fade);
+  window->dfs.quad = held;
 }

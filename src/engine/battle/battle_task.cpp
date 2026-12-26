@@ -92,12 +92,12 @@ struct BattleTask_t {
   /* 0x07C */ be_u32 enemyGroups;
   /* 0x080 */ be_u32 loadState;
   /* 0x084 */ be_f32 screenFade; // scales the alpha of the screen fade
-  /* 0x088 */ u8 _pad088[0x094 - 0x088];
+  /* 0x088 */ u8 unk_0x088[0x094 - 0x088];
   /* 0x094 */ be_u32 phase;
   /* 0x098 */ be_u32 subPhase;
-  /* 0x09C */ u8 _pad09C[0x0A8 - 0x09C];
+  /* 0x09C */ u8 unk_0x09C[0x0A8 - 0x09C];
   /* 0x0A8 */ be_f32 stepTime; // ticks, what the action steps count from
-  /* 0x0AC */ u8 _pad0AC[0x10C - 0x0AC];
+  /* 0x0AC */ u8 unk_0x0AC[0x10C - 0x0AC];
   /* 0x10C */ be_u32 gold;
   /* 0x110 */ u8 _pad110[0x118 - 0x110];
   /* 0x118 */ rex::kernel::GuestStdVector<BattleCommand_t, rex::kernel::GuestStdVectorLayout::kWithAllocator> commands;

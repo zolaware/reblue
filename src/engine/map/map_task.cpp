@@ -44,7 +44,8 @@ static_assert(offsetof(MapTask_t, loadState) == 0x9E0);
 static_assert(offsetof(MapTask_t, partsHead) == 0x1274);
 
 struct PartsLocate_t {
-  /* 0x000 */ u8 _pad000[0x6C];
+  /* 0x000 */ Task_t base;
+  /* 0x068 */ u8 unk_0x068[0x04];
   /* 0x06C */ be_u32 type;
   /* 0x070 */ be_u32 next;
   /* 0x074 */ u8 _pad074[0x04];
@@ -68,13 +69,12 @@ static_assert(offsetof(PartsModel_t, mapBounds) == 0x868);
 
 // PartsDlt. The light blends while blendFrame is below blendFrames.
 struct PartsDefaultLight_t {
-  /* 0x000 */ u8 _pad000[0x8B8];
-  /* 0x8B8 */ be_f32 ambient[3];
-  /* 0x8C4 */ u8 _pad8C4[0x8C8 - 0x8C4];
-  /* 0x8C8 */ be_f32 diffuse[3];
-  /* 0x8D4 */ u8 _pad8D4[0x8F8 - 0x8D4];
+  /* 0x000 */ u8 unk_0x000[0x8B8];
+  /* 0x8B8 */ be_f32 ambient[4];
+  /* 0x8C8 */ be_f32 diffuse[4];
+  /* 0x8D8 */ u8 unk_0x8D8[0x8F8 - 0x8D8];
   /* 0x8F8 */ be_f32 direction[2];
-  /* 0x900 */ u8 _pad900[0xB6C - 0x900];
+  /* 0x900 */ u8 unk_0x900[0xB6C - 0x900];
   /* 0xB6C */ be_i32 blendFrame;
   /* 0xB70 */ be_i32 blendFrames;
 };

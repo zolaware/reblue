@@ -23,10 +23,10 @@ namespace bd::engine {
 namespace {
 
 struct IRSensor_t {
-  /* 0x000 */ u8 _pad000[0x7F4];
+  /* 0x000 */ u8 unk_0x000[0x7F4];
   /* 0x7F4 */ be_f32 beamStart[3];
   /* 0x800 */ be_f32 beamEnd[3];
-  /* 0x80C */ u8 _pad80C[0x10];
+  /* 0x80C */ u8 unk_0x80C[0x10];
   /* 0x81C */ be_u32 enabled;
 };
 static_assert(offsetof(IRSensor_t, beamStart) == 0x7F4);
@@ -49,8 +49,8 @@ GuestFloats<6> IrBeamFields(IRSensor_t &sensor) {
 
 } // namespace bd::engine
 
-// Update tests the player against these points, so they are blended for the draw
-// alone. The pulse is left out, because the draw steps it itself.
+// Update tests the player against these points, so they are blended for the
+// draw alone. The pulse is left out, because the draw steps it itself.
 REX_DETOUR(Gmk__IRSensor__DrawBeam, void, (u32 instance)) {
   auto *sensor = bd::engine::InterpolationActive()
                      ? bd::mem::at<bd::engine::IRSensor_t>(instance)

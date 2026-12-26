@@ -115,7 +115,7 @@ struct CommandSelectTask_t {
   /* 0x0DC */ be_u32 pageMode;
   /* 0x0E0 */ u8 _pad0E0[0x04];
   /* 0x0E4 */ be_u32 rightAlign;
-  /* 0x0E8 */ u8 _pad0E8[0x08];
+  /* 0x0E8 */ u8 unk_0x0E8[0x08];
   // The window's open or close. The fade follows the same time.
   /* 0x0F0 */ be_u32 sliding;
   /* 0x0F4 */ be_f32 slideTime; // counts up opening, down closing
@@ -125,7 +125,7 @@ struct CommandSelectTask_t {
   /* 0x104 */ be_f32 slideStartY;
   /* 0x108 */ be_f32 slideTargetX;
   /* 0x10C */ be_f32 slideTargetY;
-  /* 0x110 */ u8 _pad110[0x10];
+  /* 0x110 */ u8 unk_0x110[0x10];
 };
 static_assert(offsetof(CommandSelectTask_t, flags) == 0x058);
 static_assert(offsetof(CommandSelectTask_t, priority) == 0x068);

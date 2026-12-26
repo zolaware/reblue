@@ -61,7 +61,7 @@ REX_STATIC_ASSERT_SIZE(DoubleBuffer_t, 0x20);
 struct VisualObject_t {
   /* 0x0000 */ u8 _pad0000[0x740];
   /* 0x0740 */ be_i32 renderPass;
-  /* 0x0744 */ u8 _pad0744[0x748 - 0x744];
+  /* 0x0744 */ u8 unk_0x744[0x748 - 0x744];
   /* 0x0748 */ be_u32 alphaBlend; // how the model blends with the scene
   /* 0x074C */ be_i32 boneCount;
   /* 0x0750 */ u8 unk_0x750[0x754 - 0x750];
@@ -119,16 +119,23 @@ static_assert(offsetof(VisualObject_t, uvAnimCount) == 0xDEC);
 REX_STATIC_ASSERT_SIZE(VisualObject_t, 0x1228);
 
 struct VisualUVAnimEntry_t {
-  /* 0x00 */ u8 _pad00[0x10];
+  /* 0x00 */ be_i32 patternIndex; // negative for none
+  /* 0x04 */ be_i32 materialIndex;
+  /* 0x08 */ u8 unk_0x08[0x04];
+  /* 0x0C */ be_i32 nodeIndex;
   /* 0x10 */ be_u32 uvconRot; // the offsets follow the angles of a node
   /* 0x14 */ be_u32 scrollEnable;
-  /* 0x18 */ u8 _pad18[0x1C - 0x18];
+  /* 0x18 */ be_u32 patternEnable;
   /* 0x1C */ be_f32 offsetU;
   /* 0x20 */ be_f32 offsetV;
-  /* 0x24 */ u8 _pad24[0x98 - 0x24];
+  /* 0x24 */ u8 unk_0x24[0x98 - 0x24];
 };
+static_assert(offsetof(VisualUVAnimEntry_t, patternIndex) == 0x00);
+static_assert(offsetof(VisualUVAnimEntry_t, materialIndex) == 0x04);
+static_assert(offsetof(VisualUVAnimEntry_t, nodeIndex) == 0x0C);
 static_assert(offsetof(VisualUVAnimEntry_t, uvconRot) == 0x10);
 static_assert(offsetof(VisualUVAnimEntry_t, scrollEnable) == 0x14);
+static_assert(offsetof(VisualUVAnimEntry_t, patternEnable) == 0x18);
 static_assert(offsetof(VisualUVAnimEntry_t, offsetU) == 0x1C);
 static_assert(offsetof(VisualUVAnimEntry_t, offsetV) == 0x20);
 REX_STATIC_ASSERT_SIZE(VisualUVAnimEntry_t, 0x98);
