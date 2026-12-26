@@ -99,8 +99,13 @@ public:
         return now - kv.second.tick > 1;
       });
       pruned_ = now;
+      last_ = nullptr;
     }
-    return steps_[key];
+    if (!last_ || lastKey_ != key) {
+      last_ = &steps_[key];
+      lastKey_ = key;
+    }
+    return *last_;
   }
 
   const TickStep<N> *Find(u64 key) const {
@@ -111,6 +116,9 @@ public:
 private:
   std::unordered_map<u64, TickStep<N>> steps_;
   u64 pruned_ = ~0ull;
+  // An object enters the render list of several views in a row.
+  TickStep<N> *last_ = nullptr;
+  u64 lastKey_ = 0;
 };
 
 template <size_t N> using GuestFloats = std::array<be_f32 *, N>;

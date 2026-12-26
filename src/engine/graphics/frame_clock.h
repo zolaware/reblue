@@ -40,4 +40,7 @@ void PublishRenderClock();
 void BindRenderThread();
 bool IsRenderThread();
 
+// Counts the frames handed to the render thread.
+u64 RenderFrame();
+
 } // namespace bd::engine

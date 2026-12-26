@@ -154,8 +154,9 @@ public:
   // An element of the particle model pool, whose bones are never blended.
   bool InParticleModelPool() const;
 
-  // Notes the texture offsets of a submitted object. Game thread.
-  void SampleTextureOffsets() const;
+  // Notes the color and the texture offsets the object is submitted with. Task
+  // draws only, since the render thread reads them without a lock.
+  void Sample() const;
 
   // Puts the noted U (axis 0) or V (axis 1) of the pair at address into offset,
   // blended at the frame's alpha, or as noted when interpolation is off. False
@@ -165,10 +166,6 @@ public:
 
   // Red, green, blue and alpha.
   using Color = std::array<f32, 4>;
-
-  // Notes the color the object is submitted with. Task draws only, since the
-  // render thread reads it without a lock.
-  void SampleColor() const;
 
   // The color to draw with this frame, or nothing when the object's own is
   // right.

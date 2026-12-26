@@ -365,14 +365,15 @@ bool VisualObject::InParticleModelPool() const {
   return base != 0 && address_ - base < count * kEffectObjectSize;
 }
 
-void VisualObject::SampleColor() const {
-  auto *self = InterpolationActive() ? Self<VisualObject_t>() : nullptr;
-  if (!self)
+namespace {
+
+void SampleColor(u32 address, const VisualObject_t &self) {
+  if (!InterpolationActive())
     return;
-  const TickStep<5>::Values live = {self->diffuse[0], self->diffuse[1],
-                                    self->diffuse[2], self->alpha,
-                                    static_cast<f32>(u32(self->alphaBlend))};
-  auto &step = g_colors.At(address_);
+  const TickStep<5>::Values live = {self.diffuse[0], self.diffuse[1],
+                                    self.diffuse[2], self.alpha,
+                                    static_cast<f32>(u32(self.alphaBlend))};
+  auto &step = g_colors.At(address);
   if (!step.Sample(live))
     return;
   // The alpha means something else in another blend mode.
@@ -386,26 +387,31 @@ void VisualObject::SampleColor() const {
     step.Snap();
 }
 
-std::optional<VisualObject::Color> VisualObject::ShownColor() const {
-  const auto *step = g_colors.Find(address_);
+std::optional<VisualObject::Color> FindShownColor(u32 address) {
+  const auto *step = g_colors.Find(address);
   if (!step || !step->Current())
     return std::nullopt;
   const auto shown = FrameInterp::Get().CutThisTick() ? step->to : step->Now();
-  return Color{shown[0], shown[1], shown[2], shown[3]};
+  return VisualObject::Color{shown[0], shown[1], shown[2], shown[3]};
 }
 
-void VisualObject::SampleTextureOffsets() const {
-  const auto *self = Self<const VisualObject_t>();
-  if (!self)
-    return;
+// The render thread needs the color of one object several times in a row.
+struct LastShown {
+  u64 frame = ~0ull;
+  u32 address = 0;
+  std::optional<VisualObject::Color> color;
+};
+LastShown g_lastShown;
+
+void SampleTextureOffsets(u32 address, const VisualObject_t &self) {
   // A particle model takes another scroll for each particle.
-  if (self->uvScrollAll && !InParticleModelPool())
-    SampleOffset(address_ + offsetof(VisualObject_t, uvScrollOffset),
-                 self->uvScrollOffset[0], self->uvScrollOffset[1], true);
-  if (!self->uvAnim)
+  if (self.uvScrollAll && !VisualObject(address).InParticleModelPool())
+    SampleOffset(address + offsetof(VisualObject_t, uvScrollOffset),
+                 self.uvScrollOffset[0], self.uvScrollOffset[1], true);
+  if (!self.uvAnim)
     return;
-  for (i32 i = 0; i < self->uvAnimCount; ++i) {
-    const u32 entry = self->uvAnim + u32(i) * sizeof(VisualUVAnimEntry_t);
+  for (i32 i = 0; i < self.uvAnimCount; ++i) {
+    const u32 entry = self.uvAnim + u32(i) * sizeof(VisualUVAnimEntry_t);
     const auto *anim = mem::try_at<const VisualUVAnimEntry_t>(entry);
     if (!anim)
       return;
@@ -415,6 +421,25 @@ void VisualObject::SampleTextureOffsets() const {
       SampleOffset(entry + offsetof(VisualUVAnimEntry_t, offsetU),
                    anim->offsetU, anim->offsetV, anim->uvconRot != 0);
   }
+}
+
+} // namespace
+
+void VisualObject::Sample() const {
+  const auto *self = Self<const VisualObject_t>();
+  if (!self)
+    return;
+  SampleColor(address_, *self);
+  SampleTextureOffsets(address_, *self);
+}
+
+std::optional<VisualObject::Color> VisualObject::ShownColor() const {
+  if (!IsRenderThread())
+    return FindShownColor(address_);
+  LastShown &last = g_lastShown;
+  if (last.frame != RenderFrame() || last.address != address_)
+    last = {RenderFrame(), address_, FindShownColor(address_)};
+  return last.color;
 }
 
 bool VisualObject::ServeTextureOffset(u32 address, u32 axis, f64 &offset) {
@@ -675,8 +700,7 @@ REX_MIDASM_HOOK(bdModelColorSampleHook, (u32 visualObject)) {
   if (bd::engine::InTickUpdate())
     return;
   bd::engine::VisualObject vo(visualObject);
-  vo.SampleColor();
-  vo.SampleTextureOffsets();
+  vo.Sample();
   if (bd::engine::g_drawer)
     vo.RegisterBones();
 }

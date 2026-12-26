@@ -128,6 +128,7 @@ struct RenderClock {
   float alpha = 0.0f;
   bool tickDue = true;
   u64 tick = 0;
+  u64 frame = 0;
 };
 RenderClock g_render;
 thread_local bool t_renderThread = false;
@@ -142,10 +143,12 @@ void PublishRenderClock() {
   g_render.alpha = g_alpha;
   g_render.tickDue = g_tickDue;
   g_render.tick = g_tickCount;
+  ++g_render.frame;
 }
 
 void BindRenderThread() { t_renderThread = true; }
 bool IsRenderThread() { return t_renderThread; }
+u64 RenderFrame() { return g_render.frame; }
 
 void BeginTickUpdate() { g_inTickUpdate = true; }
 void EndTickUpdate() { g_inTickUpdate = false; }
