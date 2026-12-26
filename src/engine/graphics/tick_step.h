@@ -87,8 +87,8 @@ template <size_t N> struct TickStep {
 };
 
 // One step per object, by address or task UID. Game thread. The render thread
-// may call Find on a table that only task draws fill, since the engine draws
-// its tasks while the render thread waits.
+// may call Find on a table that is only filled outside of InTickUpdate, since
+// the engine draws its tasks while the render thread waits.
 template <size_t N> class TickSteps {
 public:
   // Drops the objects the last tick did not touch.

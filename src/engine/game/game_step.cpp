@@ -58,6 +58,7 @@ REX_DETOUR(bdMainGameStep, void, (u32 step)) {
 REX_MIDASM_BRANCH(bdLogicTickGateHook, (PPCRegister &deadSentinel)) {
   if (bd::engine::TickDue()) {
     bd::engine::DebugText::Get().BeginTick();
+    bd::engine::BeginTickUpdate();
     return false;
   }
   bd::engine::DebugText::Get().ReplayTick();
@@ -68,6 +69,7 @@ REX_MIDASM_AT(bdLogicTickGateHook, kbdLogicTickGateHook, before,
               kbdLogicTickGateHook_Target, r28);
 
 REX_MIDASM_HOOK(bdLogicTickEndHook, ()) {
+  bd::engine::EndTickUpdate();
   bd::engine::DebugText::Get().EndTick();
 }
 REX_MIDASM_AT(bdLogicTickEndHook, kbdLogicTickEndHook, before);

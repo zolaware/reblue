@@ -668,8 +668,12 @@ REX_MIDASM_AT(bdCameraRefractionUvScaleHook, kbdCameraRefractionUvScaleHook_2,
               before, r11);
 
 // The object is in the render list of a view, and its color, alpha and texture
-// offsets are the ones the game wants drawn.
+// offsets are the ones the game wants drawn. Camp__Warp__MainTask__Update
+// submits the party leader while the render thread still draws. It keeps its
+// live values.
 REX_MIDASM_HOOK(bdModelColorSampleHook, (u32 visualObject)) {
+  if (bd::engine::InTickUpdate())
+    return;
   bd::engine::VisualObject vo(visualObject);
   vo.SampleColor();
   vo.SampleTextureOffsets();

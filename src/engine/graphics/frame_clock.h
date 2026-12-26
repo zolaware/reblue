@@ -26,6 +26,12 @@ float Alpha();
 
 u64 TickCount();
 
+// Around the task updates of a tick, during which the render thread still draws
+// the last frame. Game thread.
+void BeginTickUpdate();
+void EndTickUpdate();
+bool InTickUpdate();
+
 double FrameTime();
 
 double FrameDelta();

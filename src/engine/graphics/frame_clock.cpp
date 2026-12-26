@@ -42,6 +42,7 @@ double g_accum = 0.0;
 float g_alpha = 0.0f;
 bool g_tickDue = true;
 u64 g_tickCount = 0;
+bool g_inTickUpdate = false;
 constexpr int kDeltaWindow = 8;
 constexpr double kDeltaHitchRatio = 3.0;
 double g_deltaRing[kDeltaWindow] = {};
@@ -145,6 +146,10 @@ void PublishRenderClock() {
 
 void BindRenderThread() { t_renderThread = true; }
 bool IsRenderThread() { return t_renderThread; }
+
+void BeginTickUpdate() { g_inTickUpdate = true; }
+void EndTickUpdate() { g_inTickUpdate = false; }
+bool InTickUpdate() { return g_inTickUpdate; }
 
 bool TickDue() { return t_renderThread ? g_render.tickDue : g_tickDue; }
 float Alpha() {
