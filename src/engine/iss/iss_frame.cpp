@@ -58,10 +58,11 @@ REX_DETOUR(issFrame__Update, void, (u32 task)) {
   bd::engine::g_fadeTimes.At(task).Record({before}, {f32(frame->fade.time)});
 }
 
-// Time is already a step ahead of the color, so the fade runs towards the next
-// tick's color and covers the screen in time for a cut. It stays there while
-// the frame is suspended. A fade of a single step is a flash or a cut and shows
-// as it is.
+// Time is already a step ahead of the color. A fade that covers the screen runs
+// towards the next tick's color, to be done in time for a cut. One that uncovers
+// it runs towards this tick's color, since the cut behind it can come a tick
+// after its start. The fade stays where it is while the frame is suspended. A
+// fade of a single step is a flash or a cut and shows as it is.
 REX_DETOUR(issFrame__DrawFade, void, (u32 task)) {
   auto *frame = bd::engine::InterpolationActive()
                     ? bd::mem::at<bd::engine::IssFrame_t>(task)
@@ -74,7 +75,9 @@ REX_DETOUR(issFrame__DrawFade, void, (u32 task)) {
     return;
   }
   const bd::engine::IssFrameFade_t held = frame->fade;
-  const f32 time = step->Current() ? step->Now()[0] : step->to[0];
+  f32 time = step->Current() ? step->Now()[0] : step->to[0];
+  if (held.to[3] < held.from[3])
+    time -= step->to[0] - step->from[0];
   const f32 t = std::clamp(time / f32(held.duration), 0.0f, 1.0f);
   for (int i = 0; i < 4; ++i)
     frame->fade.color[i] = std::lerp(f32(held.from[i]), f32(held.to[i]), t);
