@@ -160,12 +160,3 @@ REX_MIDASM_HOOK(bdMotionBlurQuadInsetHook,
 }
 REX_MIDASM_AT(bdMotionBlurQuadInsetHook, kbdMotionBlurQuadInsetHook, before,
               r5);
-
-// BD's .pst files enable the NTSC filter on dg29_01, dg29_02 and dg29_07. This
-// zeroes the random offset its PS bends scanlines by, which leaves the PS only
-// its average of the four neighboring pixels.
-REX_MIDASM_BRANCH(bdNtscFilterNoiseDisableHook, ()) {
-  return !bd::cvars::Get().ntsc_filter.Get();
-}
-REX_MIDASM_AT(bdNtscFilterNoiseDisableHook, kbdNtscFilterNoiseDisableHook,
-              before, kbdNtscFilterNoiseDisableHook_Target);
