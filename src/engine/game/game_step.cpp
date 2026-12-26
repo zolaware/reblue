@@ -13,6 +13,7 @@
 #include <rex/ppc/midasm.h>
 
 #include "core/frame_meter.h"
+#include "engine/battle/battle_charge_task.h"
 #include "engine/battle/battle_task.h"
 #include "engine/cutscene/cutscene_pause.h"
 #include "engine/d2anime/anime_mouse.h"
@@ -37,6 +38,7 @@
 REX_DETOUR(bdMainGameStep, void, (u32 step)) {
   bd::engine::FrameInterp::Get().OnGameStep();
   bd::engine::BattleTask::OnBattleGameStep();
+  bd::engine::BtlChargeTask::OnGameStep();
   bd::engine::HudFade::Get().Poll();
   bd::engine::CutscenePause::Get().Poll();
   bd::engine::Game::Get().RunTasks(bd::engine::StepPhase::Before);

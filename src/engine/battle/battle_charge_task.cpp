@@ -6,6 +6,8 @@
  *            All rights reserved.
  * @license   BSD 3-Clause License
  */
+#include "engine/battle/battle_charge_task.h"
+
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
@@ -66,6 +68,10 @@ PanelStep g_panelStep;
 // The real timer while the window draws from an interpolated one.
 std::optional<f32> g_panelTimer;
 
+// The window whose closing slide still runs. Draw hides it in the first frame
+// of the last tick, which would cut the slide short.
+Task g_closing;
+
 // Draw ends a transition itself, in the tick's first frame. A transition begun
 // after the Update leaves another timer and is drawn as it is.
 bool SteppedThisTick(u32 window, const PanelMotion &live) {
@@ -76,6 +82,13 @@ bool SteppedThisTick(u32 window, const PanelMotion &live) {
 }
 
 } // namespace
+
+void BtlChargeTask::OnGameStep() {
+  if (!TickDue() || !g_closing)
+    return;
+  g_closing.SetFlag(kTaskFlagHidden, true);
+  g_closing.Reset();
+}
 
 } // namespace bd::engine
 
@@ -124,11 +137,19 @@ REX_DETOUR(BtlStatusWindow_Draw, void, (u32 task)) {
   original(task);
   bd::engine::g_panelTimer.reset();
   window->timer = live.timer;
-  // Draw clears the shift itself when it ends a transition.
-  if (f32(window->shift) == shift)
+  // Draw clears the shift itself when it ends a transition, which the first
+  // frame of a closing slide's last tick has already done.
+  const bool ended = bd::engine::g_closing.Is(task);
+  if (ended || f32(window->shift) == shift)
     window->shift = live.shift;
   if (live.transition == 0)
     window->transition = 0;
+  bd::engine::Task self(task);
+  if (!(self.Flags() & bd::engine::kTaskFlagHidden) ||
+      !bd::engine::SteppedThisTick(task, bd::engine::MotionOf(*window)))
+    return;
+  self.SetFlag(bd::engine::kTaskFlagHidden, false);
+  bd::engine::g_closing = self;
 }
 
 // The tests that end a transition see the real timer.
