@@ -8,9 +8,12 @@
  * @license   BSD 3-Clause License
  *            See LICENSE file in the project root for full license text.
  */
+#include <cmath>
 #include <cstddef>
 
+#include <rex/ppc/context.h>
 #include <rex/ppc/hook.h>
+#include <rex/ppc/midasm.h>
 #include <rex/types.h>
 
 #include "core/mem.h"
@@ -19,6 +22,7 @@
 #include "engine/d2anime/anime_var_step.h"
 #include "engine/d2anime/d2anime_task.h"
 #include "engine/graphics/frame_clock.h"
+#include "engine/graphics/tick_step.h"
 #include "engine/graphics/visual_render.h"
 #include "engine/task.h"
 
@@ -77,6 +81,20 @@ struct MarkerState {
   u32 target = ~0u; // in Draw
 };
 MarkerState g_marker;
+
+// The alpha of the fades to black at the end of a game and on the way out, up
+// to 255. A tick steps it by a thirtieth of that. Anything faster is a cut.
+constexpr f32 kMaxFadeStep = 10.0f;
+TickStep<1> g_endFade;
+TickStep<1> g_exitFade;
+
+void BlendFade(TickStep<1> &step, PPCRegister &alpha) {
+  const TickStep<1>::Values live = {static_cast<f32>(alpha.f64)};
+  if (step.Sample(live) && std::fabs(step.to[0] - step.from[0]) > kMaxFadeStep)
+    step.Snap();
+  if (const auto shown = step.Blend(live))
+    alpha.f64 = (*shown)[0];
+}
 
 } // namespace
 
@@ -150,3 +168,14 @@ REX_DETOUR(MoonLaserTask__Draw, void, (u32 task)) {
   }
   original(task);
 }
+
+// Before the alphas are cut to whole numbers.
+REX_MIDASM_HOOK(bdMoonLaserEndFadeHook, (PPCRegister &alpha)) {
+  bd::engine::BlendFade(bd::engine::g_endFade, alpha);
+}
+REX_MIDASM_AT(bdMoonLaserEndFadeHook, kbdMoonLaserEndFadeHook, before, f0);
+
+REX_MIDASM_HOOK(bdMoonLaserExitFadeHook, (PPCRegister &alpha)) {
+  bd::engine::BlendFade(bd::engine::g_exitFade, alpha);
+}
+REX_MIDASM_AT(bdMoonLaserExitFadeHook, kbdMoonLaserExitFadeHook, before, f0);
