@@ -56,9 +56,9 @@ constexpr u32 kScreenUVScaleReg = 50;
 
 std::atomic<u32> g_stageEpoch{0};
 
-// A fade moves the alpha by up to 0.25 a tick and a color by up to 0.5.
+// A fade moves the alpha by up to a third a tick and a color by up to 0.5.
 // Anything faster is a flash or a reset, and shows at once.
-constexpr f32 kFadeAlphaCut = 0.3f;
+constexpr f32 kFadeAlphaCut = 0.35f;
 constexpr f32 kFadeColorCut = 0.55f;
 // The red PlyTask__Draw gives a party member that takes damage. The next hit
 // can come before the color has recovered, and still flashes at once.
