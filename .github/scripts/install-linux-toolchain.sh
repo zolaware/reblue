@@ -8,7 +8,7 @@ apt-get update
 apt-get install -y --no-install-recommends \
   ca-certificates curl wget gnupg jq unzip git git-lfs file \
   software-properties-common lsb-release \
-  binutils ccache cmake ninja-build python3 \
+  binutils ccache ninja-build python3 \
   g++-13 libvulkan-dev pkg-config desktop-file-utils \
   libcurl4-openssl-dev
 
@@ -24,6 +24,19 @@ chmod +x /tmp/llvm.sh
 ln -sf /usr/bin/clang-19 /usr/bin/clang
 ln -sf /usr/bin/clang++-19 /usr/bin/clang++
 ln -sf /usr/bin/lld-19 /usr/bin/ld.lld
+
+# NRI needs CMake 3.30 and 24.04 has 3.28.
+CMAKE_VERSION=3.31.12
+CMAKE_ARCH=$(uname -m)
+case "${CMAKE_ARCH}" in
+  x86_64) CMAKE_SHA256=0dc2e9a6860f06bf10bd8fadc03e35d9eeb4df46e33763a7e480e987758f385c ;;
+  aarch64) CMAKE_SHA256=83f8fd91d2038a56556e1400390fcfe42f79602940c494f6c6f1cdae7f9e7f40 ;;
+  *) echo "no CMake package for ${CMAKE_ARCH}" >&2; exit 1 ;;
+esac
+wget -qO /tmp/cmake.tar.gz \
+  "https://github.com/Kitware/CMake/releases/download/v${CMAKE_VERSION}/cmake-${CMAKE_VERSION}-linux-${CMAKE_ARCH}.tar.gz"
+echo "${CMAKE_SHA256}  /tmp/cmake.tar.gz" | sha256sum -c -
+tar -xzf /tmp/cmake.tar.gz -C /usr/local --strip-components=1
 
 cmake --version
 clang++ --version
