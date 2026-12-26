@@ -32,6 +32,8 @@
 #include "engine/script/stage_record.h"
 #include "engine/settings/settings.h"
 
+REX_IMPORT(__imp__MiniMapTask__DrawWidget, DrawMiniMapWidget, void(u32));
+
 namespace bd::engine {
 
 namespace {
@@ -251,7 +253,7 @@ void SampleLeader(u32 address, const TickStep<3>::Values &live) {
 
 } // namespace bd::engine
 
-REX_DETOUR(MiniMapTask__DrawWidget, void, (u32 taskVA)) {
+void MiniMapTask__DrawWidget_hook(u32 taskVA) {
   const bd::engine::MiniMapTask miniMap(taskVA);
   if (!bd::cvars::Get().show_custom_minimaps.Get()) {
     const auto area = static_cast<bd::engine::AreaCategory>(miniMap.Category());
@@ -260,7 +262,7 @@ REX_DETOUR(MiniMapTask__DrawWidget, void, (u32 taskVA)) {
       return;
   }
   const auto draw = [&] {
-    original(taskVA);
+    DrawMiniMapWidget(taskVA);
     bd::engine::MiniMapMarkers::Get().Draw(miniMap);
   };
   const u32 address = bd::engine::Game::Get()
@@ -279,3 +281,4 @@ REX_DETOUR(MiniMapTask__DrawWidget, void, (u32 taskVA)) {
   const bd::engine::DrawLoan<3> loan(fields, bd::engine::g_leaderStep);
   draw();
 }
+REX_HOOK(MiniMapTask__DrawWidget, MiniMapTask__DrawWidget_hook);

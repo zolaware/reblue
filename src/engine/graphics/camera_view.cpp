@@ -39,6 +39,8 @@
 #include "engine/state_layout.h"
 #include "gpu/gpu.h"
 
+REX_IMPORT(__imp__bdCameraRenderMotionBlur, RenderMotionBlur, void(u32));
+
 namespace bd::engine {
 
 namespace addr {
@@ -481,12 +483,13 @@ REX_HOOK(bdSphereInView, bd::engine::CameraViewParams::SphereInView);
 // The blur follows the way the camera moved since the last tick. After a cut
 // that is the way from the old shot to the new one, so only the first frame
 // shows it. A paused cutscene has no movement to blur.
-REX_DETOUR(bdCameraRenderMotionBlur, void, (u32 viewParams)) {
+void bdCameraRenderMotionBlur_hook(u32 viewParams) {
   const bool cut =
       !bd::engine::TickDue() && bd::engine::FrameInterp::Get().CutThisTick();
   if (!cut && !bd::engine::CutscenePause::Get().Frozen())
-    original(viewParams);
+    RenderMotionBlur(viewParams);
 }
+REX_HOOK(bdCameraRenderMotionBlur, bdCameraRenderMotionBlur_hook);
 
 REX_MIDASM_HOOK(bdDofFocusLerpHook, (u32 slot)) {
   if (!bd::engine::InterpolationActive())
