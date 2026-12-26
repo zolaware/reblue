@@ -67,7 +67,8 @@
   },
   "start": {
     "program": ["reblue.exe", "reblue.AppImage", "reblue.app"],
-    "args": ["--game_data_root={install}/game"]
+    "args": ["--game_data_root={install}/game"],
+    "opens": "game"
   },
   "config": [{"id": "main", "format": "toml", "file": [{"path": "{install}/profiles/default/reblue.toml"}]}],
   "settings": [
@@ -844,6 +845,21 @@
   "system": {
     "windows": {"version": "10", "graphics": {"d3d12": "12_0"}},
     "linux": {"glibc": "2.39", "graphics": {"vulkan": "1.2"}},
-    "macos": {"version": "13.3", "graphics": {"vulkan": "1.2"}}
+    "macos": {"version": "13.3", "graphics": {"vulkan": "1.2"}},
+    "minimum": {
+      "os": "Windows 10 version 1909 or later, Ubuntu 24.04 / Fedora 40 / SteamOS 3.6 or later, or macOS 13.3 Ventura or later",
+      "cpu": "Intel Core i5-4460 3.2 GHz 4 Core or AMD Ryzen 3 1200 or Apple M1, or equivalent",
+      "ram": "8 GB RAM",
+      "gpu": "Nvidia GTX 1050 Ti or AMD RX 570, or equivalent performance & VRAM. DirectX 12 with Shader Model 6.0, or Vulkan 1.2, or Metal",
+      "storage": "15 GB available space"
+    },
+    "recommended": {
+      "os": "Windows 11, SteamOS 3.6, or macOS 14 Sonoma or later",
+      "cpu": "AMD Ryzen 5 5600X or Intel Core i5-12400 or Apple M2, or equivalent performance, 6 physical cores minimum",
+      "ram": "16 GB RAM",
+      "gpu": "Nvidia RTX 2060 or AMD RX 5700, or equivalent performance & VRAM. 8 GB VRAM for 4K with MSAA",
+      "storage": "15 GB available space"
+    },
+    "notes": "64-bit ARM processors are supported on Linux and macOS. Windows is x86-64 only."
   }
 }
